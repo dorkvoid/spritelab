@@ -59,13 +59,16 @@ export const SFX = (() => {
 
   let stepFootToggle = 0;
 
-  // Built-in Lush Generative Ambient Soundtrack ("TOYBOX DRIFT")
-  // Voice-led D-Lydian felt Rhodes + breathing analog pad + kalimba/celesta motifs
+  // Built-in Chill Multi-Movement Generative Soundtrack ("TOYBOX DRIFT")
+  // 76 BPM, 56-bar cohesive song arc (~3m per pass, evolving instrumentation):
+  // breathing pad, round warm bass, rolled felt Rhodes, ONE clear singable
+  // lead at a time (kalimba, soft marimba, or airy flute), and whisper-soft pulse.
   const synthState = {
     active: false,
     timer: null,
     barIdx: 0,
-    motifIdx: 0,
+    nextBarTime: 0,
+    sectionName: 'WARM HORIZON',
     padOscs: [],
     padGain: null,
     padFilter: null,
@@ -183,20 +186,20 @@ export const SFX = (() => {
     musicReverb.connect(musicReverbGain);
     musicReverbGain.connect(musicGain);
 
-    // Subtle stereo ping-pong tape echo for Toybox Drift celesta/Rhodes tails
+    // Tempo-synced warm stereo ping-pong tape echo (76 BPM -> 8th = 0.395s, dotted-8th = 0.592s)
     musicDelayIn = ctx.createGain();
-    musicDelayIn.gain.value = 0.26;
+    musicDelayIn.gain.value = 0.22;
     const delayTone = ctx.createBiquadFilter();
     delayTone.type = 'lowpass';
-    delayTone.frequency.value = 1850;
+    delayTone.frequency.value = 1800;
     musicDelayL = ctx.createDelay(1.0);
     musicDelayR = ctx.createDelay(1.0);
-    musicDelayL.delayTime.value = 0.42;
-    musicDelayR.delayTime.value = 0.63;
+    musicDelayL.delayTime.value = (60 / 76) * 0.5;
+    musicDelayR.delayTime.value = (60 / 76) * 0.75;
     const fbL = ctx.createGain();
     const fbR = ctx.createGain();
-    fbL.gain.value = 0.34;
-    fbR.gain.value = 0.32;
+    fbL.gain.value = 0.28;
+    fbR.gain.value = 0.26;
     const outL = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
     const outR = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
     if (hasStereoPanner) {
@@ -392,59 +395,166 @@ export const SFX = (() => {
   }
 
   /* =====================================================================
-     BUILT-IN GENERATIVE AMBIENT SOUNDTRACK ("TOYBOX DRIFT")
-     Warm D-Lydian / D-Major evolving 8-bar progression inspired by C418 &
-     Astroneer: voice-led analog pad, felt Rhodes piano with gentle tine
-     attack, soft round bass anchor, and drifting kalimba/celesta motifs.
+     BUILT-IN CHILL & LIVELY MULTI-MOVEMENT SOUNDTRACK ("TOYBOX DRIFT")
+     76 BPM, 56-bar cohesive song arc (~2m57s full form, with warm arrangement
+     evolution across cycles = 8+ minutes without feeling random or repetitive).
+     Inspired by C418, Fez, Astroneer & LittleBigPlanet:
+       - Cohesive D Major / B Minor / D Lydian tonal home (zero jarring jumps)
+       - Strict "ONE singable lead at a time" rule (zero cluttered polyphony!)
+       - Recurring memorable motifs with natural call-and-response breathing space
+       - Warm felt Rhodes, round velvet bass, breathing analog pad, crystalline
+         kalimba, soft rosewood marimba, airy toy flute & whisper-soft brush pulse
      ===================================================================== */
-  const TOYBOX_PROGRESSION = [
-    // { bass, pad: [3 chord tones], keys: [rolled felt Rhodes voicing] }
-    { bass: 73.42,  pad: [146.83, 220.00, 329.63], keys: [146.83, 220.00, 277.18, 329.63, 369.99] }, // Dmaj9
-    { bass: 98.00,  pad: [196.00, 246.94, 369.99], keys: [196.00, 246.94, 293.66, 369.99, 440.00] }, // Gmaj9
-    { bass: 123.47, pad: [185.00, 246.94, 329.63], keys: [123.47, 220.00, 293.66, 329.63, 369.99] }, // Bm11
-    { bass: 110.00, pad: [164.81, 220.00, 329.63], keys: [110.00, 196.00, 246.94, 329.63, 369.99] }, // A13sus4
-    { bass: 92.50,  pad: [185.00, 220.00, 329.63], keys: [185.00, 220.00, 277.18, 329.63, 440.00] }, // F#m11
-    { bass: 98.00,  pad: [196.00, 246.94, 369.99], keys: [196.00, 246.94, 329.63, 369.99, 440.00] }, // Gmaj13
-    { bass: 82.41,  pad: [164.81, 246.94, 369.99], keys: [164.81, 246.94, 293.66, 369.99, 440.00] }, // Em9
-    { bass: 110.00, pad: [164.81, 220.00, 293.66], keys: [110.00, 185.00, 220.00, 293.66, 329.63] }  // A6/9sus
-  ];
+  const TOYBOX_BPM = 76;
+  const TOYBOX_BEAT = 60 / TOYBOX_BPM; // ~0.7895s per beat (warm, gently buoyant!)
+  const TOYBOX_BAR = TOYBOX_BEAT * 4;  // ~3.1579s per 4/4 bar
 
-  // Expressive composed pentatonic / Lydian music-box motifs [beatOffsetSec, freq, dur, vol]
-  const TOYBOX_MOTIFS = [
-    [[0.85, 587.33, 2.6, 0.052], [1.75, 739.99, 2.4, 0.048], [2.55, 880.00, 3.2, 0.055], [4.10, 659.25, 2.8, 0.042]],
-    [[1.10, 659.25, 2.4, 0.048], [2.25, 587.33, 2.5, 0.045], [3.35, 493.88, 3.0, 0.050], [4.65, 587.33, 2.6, 0.042]],
-    [[0.70, 880.00, 2.8, 0.046], [1.90, 739.99, 2.2, 0.045], [2.65, 659.25, 2.6, 0.050], [3.85, 739.99, 3.2, 0.048]],
-    [[1.30, 554.37, 2.4, 0.044], [2.30, 587.33, 2.6, 0.050], [3.45, 880.00, 3.0, 0.048], [4.75, 739.99, 2.9, 0.042]]
+  function midiHz(m) {
+    return 440 * Math.pow(2, (m - 69) / 12);
+  }
+
+  // 4 deeply cohesive 8-bar harmonic & melodic themes all in warm D Major / B Minor:
+  // Each bar: { b: bass, w: gentle 2nd bass note (or 0), p: pad[3], k: rhodes[5] }
+  // Melody bars: [[beatOffset, midiNote, durBeats, vel], ...] — lyrical, singable, with real rests!
+  const TOYBOX_THEMES = {
+    // Theme A: Warm Horizon (Signature catchy, cozy, gently buoyant main motif!)
+    A: {
+      chords: [
+        { b: 38, w: 45, p: [54, 57, 64], k: [50, 57, 61, 64, 66] }, // Dmaj9
+        { b: 43, w: 50, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 47, w: 42, p: [54, 59, 61], k: [50, 57, 61, 62, 66] }, // Bm9
+        { b: 45, w: 40, p: [52, 57, 64], k: [52, 55, 59, 62, 66] }, // A13sus4
+        { b: 38, w: 45, p: [54, 57, 64], k: [50, 57, 61, 64, 66] }, // Dmaj9
+        { b: 42, w: 49, p: [54, 57, 64], k: [54, 57, 61, 64, 69] }, // F#m11
+        { b: 43, w: 47, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 45, w: 0,  p: [52, 57, 62], k: [52, 57, 61, 62, 66] }  // A6/9sus (gentle resolve)
+      ],
+      // Memorable 8-bar main theme: clear 2-bar motif + tender answer, repeats with warm lift in bars 5-8
+      melody: [
+        [[0.5, 74, 1.1, 0.056], [1.5, 78, 1.1, 0.060], [2.5, 81, 1.6, 0.064]],                         // D5 - F#5 - A5 (signature hook!)
+        [[0.5, 79, 1.0, 0.056], [1.5, 78, 1.0, 0.054], [2.5, 74, 1.7, 0.056]],                         // G5 - F#5 - D5 (warm answer)
+        [[0.5, 76, 1.0, 0.054], [1.5, 74, 1.0, 0.052], [2.5, 71, 1.6, 0.054]],                         // E5 - D5 - B4
+        [[1.0, 73, 1.3, 0.052], [2.5, 76, 1.5, 0.054]],                                                 // C#5 - E5 (calm breath)
+        [[0.5, 74, 1.1, 0.056], [1.5, 78, 1.1, 0.060], [2.5, 81, 1.6, 0.064]],                         // D5 - F#5 - A5 (hook returns!)
+        [[0.5, 81, 0.9, 0.060], [1.5, 78, 1.0, 0.056], [2.5, 76, 1.6, 0.056]],                         // A5 - F#5 - E5
+        [[0.5, 74, 1.0, 0.056], [1.5, 76, 1.0, 0.056], [2.5, 78, 1.5, 0.060]],                         // D5 - E5 - F#5 (warm climb)
+        [[0.5, 76, 1.8, 0.056], [2.5, 74, 1.6, 0.052]]                                                  // E5 -> D5 (peaceful landing)
+      ]
+    },
+
+    // Theme B: High Clouds (Lyrical, uplifting Chorus — soaring long melodic arcs!)
+    B: {
+      chords: [
+        { b: 43, w: 50, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 45, w: 52, p: [57, 61, 66], k: [52, 57, 61, 64, 66] }, // A6/9
+        { b: 42, w: 49, p: [54, 57, 64], k: [54, 57, 61, 64, 69] }, // F#m11
+        { b: 47, w: 42, p: [54, 59, 62], k: [50, 57, 59, 62, 66] }, // Bm11
+        { b: 40, w: 47, p: [52, 59, 66], k: [52, 55, 59, 62, 66] }, // Em9
+        { b: 45, w: 49, p: [55, 61, 66], k: [55, 61, 64, 66, 69] }, // A13
+        { b: 38, w: 45, p: [54, 57, 64], k: [50, 57, 61, 64, 66] }, // Dmaj9
+        { b: 42, w: 45, p: [54, 57, 61], k: [54, 57, 61, 62, 69] }  // Dmaj7/F# (lifts smoothly)
+      ],
+      melody: [
+        [[0.0, 81, 1.6, 0.058], [2.0, 83, 1.0, 0.058], [3.0, 86, 1.2, 0.062]],                         // A5 - B5 - D6 (soaring!)
+        [[0.0, 81, 2.2, 0.058], [2.5, 78, 1.5, 0.054]],                                                 // A5 - F#5
+        [[0.0, 76, 1.5, 0.056], [1.5, 78, 1.0, 0.056], [2.5, 81, 1.6, 0.058]],                         // E5 - F#5 - A5
+        [[0.5, 74, 2.6, 0.056]],                                                                        // D5 (warm open hold)
+        [[0.0, 79, 1.5, 0.058], [1.5, 78, 1.0, 0.054], [2.5, 76, 1.5, 0.054]],                         // G5 - F#5 - E5
+        [[0.0, 78, 1.5, 0.056], [1.5, 81, 2.2, 0.060]],                                                 // F#5 - A5
+        [[0.0, 86, 1.8, 0.062], [2.0, 81, 1.0, 0.056], [3.0, 78, 1.1, 0.054]],                         // D6 - A5 - F#5
+        [[0.0, 76, 1.8, 0.054], [2.0, 78, 1.8, 0.056]]                                                  // E5 - F#5 (warm turn)
+      ]
+    },
+
+    // Theme C: Golden Ridge (Reflective, cozy B-Minor / D-Major bridge with tender movement)
+    C: {
+      chords: [
+        { b: 47, w: 42, p: [54, 59, 61], k: [50, 54, 57, 61, 66] }, // Bm9
+        { b: 43, w: 47, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 38, w: 45, p: [54, 57, 64], k: [50, 57, 61, 64, 66] }, // Dmaj9
+        { b: 42, w: 49, p: [54, 57, 61], k: [54, 57, 61, 64, 69] }, // F#m11
+        { b: 40, w: 47, p: [52, 59, 66], k: [52, 55, 59, 62, 66] }, // Em9
+        { b: 42, w: 47, p: [54, 57, 64], k: [54, 57, 61, 64, 69] }, // F#m11
+        { b: 43, w: 50, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 45, w: 0,  p: [52, 57, 64], k: [52, 55, 59, 62, 66] }  // A13sus4
+      ],
+      melody: [
+        [[0.5, 71, 1.4, 0.054], [2.0, 74, 1.0, 0.056], [3.0, 78, 1.1, 0.058]],                         // B4 - D5 - F#5
+        [[0.5, 76, 1.5, 0.056], [2.25, 74, 1.6, 0.054]],                                                // E5 - D5
+        [[0.5, 81, 1.4, 0.058], [2.0, 78, 1.0, 0.056], [3.0, 76, 1.1, 0.054]],                         // A5 - F#5 - E5
+        [[0.5, 73, 2.5, 0.052]],                                                                        // C#5 (gentle sigh)
+        [[0.5, 74, 1.2, 0.054], [1.75, 76, 1.0, 0.056], [2.75, 79, 1.3, 0.058]],                       // D5 - E5 - G5
+        [[0.5, 78, 1.4, 0.056], [2.0, 76, 1.8, 0.054]],                                                 // F#5 - E5
+        [[0.5, 74, 1.1, 0.054], [1.5, 78, 1.1, 0.058], [2.5, 81, 1.6, 0.060]],                         // D5 - F#5 - A5 (hints back to A!)
+        [[0.5, 76, 2.6, 0.054]]                                                                         // E5 (smooth suspension)
+      ]
+    },
+
+    // Theme D: Lantern Glow (Quiet, hushed D-Lydian interlude — pure cozy calm)
+    D: {
+      chords: [
+        { b: 43, w: 0,  p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 42, w: 0,  p: [54, 57, 64], k: [54, 57, 61, 64, 69] }, // F#m11
+        { b: 40, w: 0,  p: [52, 59, 66], k: [52, 55, 59, 62, 66] }, // Em9
+        { b: 38, w: 0,  p: [54, 57, 64], k: [50, 57, 61, 64, 66] }, // Dmaj9
+        { b: 47, w: 0,  p: [54, 59, 61], k: [50, 54, 57, 61, 66] }, // Bm9
+        { b: 40, w: 0,  p: [52, 55, 62], k: [52, 55, 59, 62, 66] }, // Em9
+        { b: 43, w: 45, p: [55, 59, 66], k: [55, 59, 62, 66, 69] }, // Gmaj9
+        { b: 45, w: 0,  p: [52, 57, 64], k: [52, 55, 59, 62, 66] }  // A13sus4
+      ],
+      melody: [
+        [[1.0, 78, 2.2, 0.050]],                                                                        // F#5
+        [[1.0, 81, 2.2, 0.052]],                                                                        // A5
+        [[0.75, 79, 1.5, 0.050], [2.5, 76, 1.6, 0.048]],                                               // G5 - E5
+        [[1.0, 74, 2.6, 0.050]],                                                                        // D5
+        [[1.0, 78, 1.6, 0.050], [2.75, 81, 1.4, 0.052]],                                               // F#5 - A5
+        [[1.0, 76, 2.2, 0.048]],                                                                        // E5
+        [[0.5, 78, 1.4, 0.052], [2.0, 81, 1.8, 0.054]],                                                // F#5 - A5
+        [[1.0, 76, 2.4, 0.050]]                                                                         // E5 (opens softly into B!)
+      ]
+    }
+  };
+
+  // Cohesive 56-bar (7 x 8-bar) song form (~2m57s per full pass):
+  // Every section features ONE clear lead instrument so the mix stays warm, spacious & chill!
+  // lead: 'kalimba' | 'marimba' | 'flute'
+  // pulse: 'none' | 'soft' | 'cozy'
+  const TOYBOX_ARRANGEMENT = [
+    { theme: 'A', name: 'WARM HORIZON',     lead: 'kalimba', pulse: 'none', rhodesEcho: false, padCutoff: 410 }, // Bars 0-7: Pure cozy Rhodes + signature kalimba theme
+    { theme: 'A', name: 'SUNLIT DRIFT',     lead: 'marimba', pulse: 'cozy', rhodesEcho: true,  padCutoff: 480 }, // Bars 8-15: Theme blooms with soft pulse & warm marimba
+    { theme: 'B', name: 'HIGH CLOUDS',      lead: 'flute',   pulse: 'cozy', rhodesEcho: true,  padCutoff: 560 }, // Bars 16-23: Soaring lyrical flute chorus
+    { theme: 'C', name: 'GOLDEN RIDGE',     lead: 'kalimba', pulse: 'soft', rhodesEcho: true,  padCutoff: 450 }, // Bars 24-31: Reflective cozy B-minor bridge
+    { theme: 'D', name: 'LANTERN GLOW',     lead: 'kalimba', pulse: 'none', rhodesEcho: false, padCutoff: 350 }, // Bars 32-39: Deep hushed breathing space
+    { theme: 'B', name: 'STARLIGHT RETURN', lead: 'marimba', pulse: 'cozy', rhodesEcho: true,  padCutoff: 540 }, // Bars 40-47: Uplifting chorus returns on warm marimba
+    { theme: 'A', name: 'HOMEWARD DRIFT',   lead: 'flute',   pulse: 'soft', rhodesEcho: true,  padCutoff: 440 }  // Bars 48-55: Signature theme returns softly on airy flute!
   ];
 
   function playRhodesKey(freq, startT, dur, peakGain, pan = 0) {
     if (!ctx || !musicGain) return;
-    // Warm fundamental sine body
     const body = ctx.createOscillator();
     body.type = 'sine';
     body.frequency.setValueAtTime(freq, startT);
-    body.detune.setValueAtTime(rand(-3, 3), startT);
+    body.detune.setValueAtTime(rand(-2.5, 2.5), startT);
 
-    // Gentle Rhodes tine bell overtone (softly decays into warm velvet sustain)
     const tine = ctx.createOscillator();
     tine.type = 'triangle';
     tine.frequency.setValueAtTime(freq * 2.0, startT);
-    tine.detune.setValueAtTime(rand(-4, 4), startT);
+    tine.detune.setValueAtTime(rand(-3, 3), startT);
 
     const tineGain = ctx.createGain();
     tineGain.gain.setValueAtTime(0.0001, startT);
-    tineGain.gain.linearRampToValueAtTime(0.18, startT + 0.018);
-    tineGain.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(1.1, dur * 0.35));
+    tineGain.gain.linearRampToValueAtTime(0.16, startT + 0.016);
+    tineGain.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.85, dur * 0.36));
 
     const filt = ctx.createBiquadFilter();
     filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(1450, startT);
-    filt.frequency.exponentialRampToValueAtTime(360, startT + dur);
+    filt.frequency.setValueAtTime(1480, startT);
+    filt.frequency.exponentialRampToValueAtTime(380, startT + dur);
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + 0.055);
-    env.gain.exponentialRampToValueAtTime(peakGain * 0.45, startT + dur * 0.38);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.042);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.44, startT + dur * 0.38);
     env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
 
     body.connect(filt);
@@ -452,18 +562,63 @@ export const SFX = (() => {
     tineGain.connect(filt);
     filt.connect(env);
 
-    routeOut(env, musicGain, musicReverb, 0.52, pan);
+    routeOut(env, musicGain, musicReverb, 0.50, pan);
     if (musicDelayIn) {
       const dSend = ctx.createGain();
-      dSend.gain.value = 0.22;
+      dSend.gain.value = 0.18;
       env.connect(dSend);
       dSend.connect(musicDelayIn);
     }
 
     body.start(startT);
     tine.start(startT);
-    body.stop(startT + dur + 0.08);
-    tine.stop(startT + Math.min(1.2, dur * 0.4) + 0.06);
+    body.stop(startT + dur + 0.07);
+    tine.stop(startT + Math.min(0.95, dur * 0.42) + 0.05);
+  }
+
+  function playToyboxMarimba(freq, startT, dur, peakGain, pan = 0) {
+    if (!ctx || !musicGain) return;
+    // Soft mellow felt-mallet marimba (warm wooden tone, never harsh or brittle)
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.setValueAtTime(freq, startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.setValueAtTime(freq * 4.0, startT);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1950, startT);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.010);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.30, startT + Math.min(0.38, dur * 0.45));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    const overG = ctx.createGain();
+    overG.gain.setValueAtTime(0.0001, startT);
+    overG.gain.linearRampToValueAtTime(peakGain * 0.14, startT + 0.006);
+    overG.gain.exponentialRampToValueAtTime(0.0001, startT + 0.075);
+
+    o1.connect(lp);
+    o2.connect(overG);
+    overG.connect(lp);
+    lp.connect(env);
+
+    routeOut(env, musicGain, musicReverb, 0.48, pan);
+    if (musicDelayIn) {
+      const dSend = ctx.createGain();
+      dSend.gain.value = 0.30;
+      env.connect(dSend);
+      dSend.connect(musicDelayIn);
+    }
+
+    o1.start(startT);
+    o2.start(startT);
+    o1.stop(startT + dur + 0.06);
+    o2.stop(startT + 0.10);
   }
 
   function playToyboxKalimba(freq, startT, dur, peakGain, pan = 0) {
@@ -483,17 +638,17 @@ export const SFX = (() => {
 
     const chimeG = ctx.createGain();
     chimeG.gain.setValueAtTime(0.0001, startT);
-    chimeG.gain.linearRampToValueAtTime(peakGain * 0.22, startT + 0.006);
-    chimeG.gain.exponentialRampToValueAtTime(0.0001, startT + 0.26);
+    chimeG.gain.linearRampToValueAtTime(peakGain * 0.18, startT + 0.006);
+    chimeG.gain.exponentialRampToValueAtTime(0.0001, startT + 0.24);
 
     o1.connect(env);
     o2.connect(chimeG);
     chimeG.connect(env);
 
-    routeOut(env, musicGain, musicReverb, 0.65, pan);
+    routeOut(env, musicGain, musicReverb, 0.58, pan);
     if (musicDelayIn) {
       const dSend = ctx.createGain();
-      dSend.gain.value = 0.48;
+      dSend.gain.value = 0.38;
       env.connect(dSend);
       dSend.connect(musicDelayIn);
     }
@@ -501,107 +656,251 @@ export const SFX = (() => {
     o1.start(startT);
     o2.start(startT);
     o1.stop(startT + dur + 0.06);
-    o2.stop(startT + 0.30);
+    o2.stop(startT + 0.28);
   }
 
-  function playWarmBass(freq, startT, dur, peakGain) {
+  function playToyboxFlute(freq, startT, dur, peakGain, pan = 0) {
     if (!ctx || !musicGain) return;
+    // Soft airy ocarina / toy flute with gentle delayed vibrato
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, startT);
+
+    const vib = ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.setValueAtTime(4.6, startT);
+    const vibG = ctx.createGain();
+    vibG.gain.setValueAtTime(0.0001, startT);
+    vibG.gain.linearRampToValueAtTime(freq * 0.0042, startT + Math.min(0.55, dur * 0.48));
+    vib.connect(vibG);
+    vibG.connect(osc.frequency);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1900, startT);
+
+    const env = ctx.createGain();
+    const atk = Math.min(0.28, dur * 0.30);
+    const rel = Math.min(0.55, dur * 0.36);
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
+    env.gain.setValueAtTime(peakGain * 0.86, startT + Math.max(atk + 0.02, dur - rel));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    osc.connect(lp);
+    lp.connect(env);
+    routeOut(env, musicGain, musicReverb, 0.62, pan);
+    if (musicDelayIn) {
+      const dSend = ctx.createGain();
+      dSend.gain.value = 0.24;
+      env.connect(dSend);
+      dSend.connect(musicDelayIn);
+    }
+
+    osc.start(startT);
+    vib.start(startT);
+    osc.stop(startT + dur + 0.06);
+    vib.stop(startT + dur + 0.06);
+  }
+
+  function playToyboxBass(freq, startT, dur, peakGain) {
+    if (!ctx || !musicGain) return;
+    // Warm velvet sub-acoustic bass (gentle attack, rich low-passed body)
     const o = ctx.createOscillator();
     o.type = 'sine';
     o.frequency.setValueAtTime(freq, startT);
+
     const o2 = ctx.createOscillator();
     o2.type = 'triangle';
     o2.frequency.setValueAtTime(freq * 2, startT);
+
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(240, startT);
+    lp.frequency.setValueAtTime(280, startT);
+    lp.frequency.exponentialRampToValueAtTime(170, startT + Math.min(0.7, dur));
+
     const g2 = ctx.createGain();
     g2.gain.value = 0.14;
+
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + 0.35);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.065);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.58, startT + Math.min(0.55, dur * 0.45));
     env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
     o.connect(lp);
     o2.connect(g2);
     g2.connect(lp);
     lp.connect(env);
     routeOut(env, musicGain, musicReverb, 0.18, 0);
+
     o.start(startT);
     o2.start(startT);
-    o.stop(startT + dur + 0.08);
-    o2.stop(startT + dur + 0.08);
+    o.stop(startT + dur + 0.07);
+    o2.stop(startT + dur + 0.07);
+  }
+
+  function playToyboxPulse(kind, startT, vol = 0.032, pan = 0) {
+    if (!ctx || !musicGain) return;
+    if (kind === 'thump') {
+      // Ultra-soft warm heartbeat pulse (cozy, felt-muffled)
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(92, startT);
+      o.frequency.exponentialRampToValueAtTime(46, startT + 0.10);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, startT);
+      env.gain.linearRampToValueAtTime(vol, startT + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0001, startT + 0.17);
+      o.connect(env);
+      routeOut(env, musicGain, musicReverb, 0.14, 0);
+      o.start(startT);
+      o.stop(startT + 0.19);
+    } else if (kind === 'brush' && whiteBuf) {
+      // Whisper-soft brushed shaker breath on off-beats
+      const src = makeNoise(false);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(rand(3600, 4600), startT);
+      bp.Q.value = 1.4;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, startT);
+      env.gain.linearRampToValueAtTime(vol, startT + 0.016);
+      env.gain.exponentialRampToValueAtTime(0.0001, startT + 0.072);
+      src.connect(bp);
+      bp.connect(env);
+      routeOut(env, musicGain, musicReverb, 0.24, pan);
+      src.start(startT, rand(0, 2.2), 0.09);
+    }
   }
 
   function scheduleAmbientPhrase() {
     if (!synthState.active || !ctx) return;
-    const now = ctx.currentTime + 0.06;
-    const step = TOYBOX_PROGRESSION[synthState.barIdx % TOYBOX_PROGRESSION.length];
-    const barNum = synthState.barIdx;
-    synthState.barIdx++;
+    const nowCtx = ctx.currentTime;
+    if (!synthState.nextBarTime || synthState.nextBarTime < nowCtx + 0.03) {
+      synthState.nextBarTime = nowCtx + 0.07;
+    }
+    const barStart = synthState.nextBarTime;
+    synthState.nextBarTime = barStart + TOYBOX_BAR;
 
-    // Glide the breathing analog pad smoothly to match the current bar's chord tones
+    const barNum = synthState.barIdx++;
+    const formLen = TOYBOX_ARRANGEMENT.length * 8; // 56 bars (~2m57s full arc)
+    const formBar = barNum % formLen;
+    const cycleNum = Math.floor(barNum / formLen);
+    const segIdx = Math.floor(formBar / 8);
+    const barInSec = formBar % 8;
+    const arr = TOYBOX_ARRANGEMENT[segIdx];
+    const theme = TOYBOX_THEMES[arr.theme];
+    const chord = theme.chords[barInSec];
+    const bt = TOYBOX_BEAT;
+
+    const prevSection = synthState.sectionName;
+    synthState.sectionName = arr.name;
+    if (prevSection !== arr.name) notifyUI();
+
+    // 1. Glide the breathing analog pad smoothly across each chord & movement brightness
     if (synthState.padOscs.length === 3) {
-      step.pad.forEach((f, idx) => {
+      chord.p.forEach((m, idx) => {
         try {
-          synthState.padOscs[idx].frequency.setTargetAtTime(f, now, 0.55);
+          synthState.padOscs[idx].frequency.setTargetAtTime(midiHz(m), barStart, 0.45);
         } catch (_) {}
       });
     }
-
-    // Deep warm bass anchor on each chord change
-    playWarmBass(step.bass, now, 5.8, 0.135);
-
-    // Rolled felt Rhodes chord spread smoothly across stereo
-    step.keys.forEach((f, idx) => {
-      const pan = -0.38 + (idx / Math.max(1, step.keys.length - 1)) * 0.76;
-      playRhodesKey(f, now + idx * 0.115 + rand(0, 0.025), 5.6, 0.082 - idx * 0.006, pan);
-    });
-
-    // Gentle mid-bar Rhodes echo touch on odd bars for organic human motion
-    if (barNum % 2 === 1) {
-      const midNote = step.keys[step.keys.length - 2];
-      playRhodesKey(midNote * 2, now + 3.05, 3.2, 0.036, rand(-0.45, 0.45));
+    if (synthState.padFilter) {
+      try {
+        synthState.padFilter.frequency.setTargetAtTime(arr.padCutoff, barStart, 0.75);
+      } catch (_) {}
     }
 
-    // Play a floating kalimba/music-box motif on 3 of every 4 bars (leaving calm breathing bars)
-    if (barNum % 4 !== 3) {
-      const motif = TOYBOX_MOTIFS[synthState.motifIdx % TOYBOX_MOTIFS.length];
-      synthState.motifIdx++;
-      motif.forEach(([off, freq, dur, vol], idx) => {
-        const pan = (idx % 2 === 0 ? -1 : 1) * rand(0.18, 0.52);
-        const octShift = (barNum >= 8 && idx === 2 && Math.random() > 0.55) ? 2 : 1;
-        playToyboxKalimba(freq * octShift, now + off + rand(-0.04, 0.05), dur, vol, pan);
+    // 2. Warm Grounded Bass (smooth 1 or 2 notes per bar — chill, steady, never jumpy!)
+    if (chord.w && arr.pulse !== 'none') {
+      playToyboxBass(midiHz(chord.b), barStart, bt * 2.5, 0.13);
+      playToyboxBass(midiHz(chord.w), barStart + bt * 2.5, bt * 1.6, 0.095);
+    } else {
+      playToyboxBass(midiHz(chord.b), barStart, bt * 3.9, 0.125);
+    }
+
+    // 3. Warm Rolled Felt Rhodes Chords (lush gentle roll on beat 1 + soft optional breath touch on beat 3)
+    const rollStep = arr.pulse === 'none' ? 0.095 : 0.065;
+    chord.k.forEach((m, idx) => {
+      const pan = -0.34 + (idx / Math.max(1, chord.k.length - 1)) * 0.68;
+      playRhodesKey(midiHz(m), barStart + idx * rollStep + rand(0, 0.012), bt * 3.5, 0.064 - idx * 0.005, pan);
+    });
+    if (arr.rhodesEcho && barInSec % 2 === 1) {
+      // Single tender upper-voicing Rhodes echo on beat 3 (never spiky!)
+      const echoNotes = [chord.k[2], chord.k[4]];
+      echoNotes.forEach((m, idx) => {
+        playRhodesKey(midiHz(m), barStart + bt * 2.5 + idx * 0.04, bt * 1.9, 0.036, idx === 0 ? -0.22 : 0.22);
       });
     }
 
-    synthState.timer = setTimeout(scheduleAmbientPhrase, 5800);
+    // 4. ONE Clear, Singable Lead Voice per Section (cycles subtly rotate timbre on repeats so it never goes stale)
+    const cycleLeads = ['kalimba', 'marimba', 'flute'];
+    let leadVoice = arr.lead;
+    if (cycleNum > 0 && arr.theme !== 'D') {
+      const baseIdx = cycleLeads.indexOf(arr.lead);
+      leadVoice = cycleLeads[(baseIdx + cycleNum) % cycleLeads.length];
+    }
+    const melBar = theme.melody[barInSec] || [];
+    melBar.forEach(([bOff, midi, durB, vel], idx) => {
+      const tNote = barStart + bt * bOff + rand(-0.008, 0.008);
+      const pan = (idx % 2 === 0 ? -0.18 : 0.18) + rand(-0.06, 0.06);
+      if (leadVoice === 'flute') {
+        playToyboxFlute(midiHz(midi), tNote, bt * Math.max(1.0, durB * 1.15), vel * 0.88, pan);
+      } else if (leadVoice === 'marimba') {
+        playToyboxMarimba(midiHz(midi), tNote, bt * Math.max(0.95, durB * 1.25), vel * 1.05, pan);
+      } else {
+        playToyboxKalimba(midiHz(midi), tNote, bt * Math.max(1.3, durB * 1.5), vel * 0.96, pan);
+      }
+    });
+
+    // 5. Whisper-Soft Cozy Pulse (only in 'soft' & 'cozy' sections; drops out cleanly in Intro & Lantern Glow!)
+    if (arr.pulse === 'soft') {
+      playToyboxPulse('thump', barStart, 0.038);
+      playToyboxPulse('brush', barStart + bt * 2.0, 0.011, 0.24);
+    } else if (arr.pulse === 'cozy') {
+      playToyboxPulse('thump', barStart, 0.044);
+      playToyboxPulse('thump', barStart + bt * 2.5, 0.030);
+      playToyboxPulse('brush', barStart + bt * 1.0, 0.012, -0.26);
+      playToyboxPulse('brush', barStart + bt * 2.0, 0.009, 0.16);
+      playToyboxPulse('brush', barStart + bt * 3.0, 0.013, 0.26);
+      playToyboxPulse('brush', barStart + bt * 3.5, 0.008, -0.18);
+    }
+
+    // Drift-free audio-clock lookahead (~180ms)
+    const delayMs = Math.max(80, Math.round((synthState.nextBarTime - ctx.currentTime - 0.18) * 1000));
+    synthState.timer = setTimeout(scheduleAmbientPhrase, delayMs);
   }
 
   function startAmbientSynth() {
     if (synthState.active) return;
     if (!ensureContext()) return;
     synthState.active = true;
+    synthState.nextBarTime = 0;
     const now = ctx.currentTime;
-    const first = TOYBOX_PROGRESSION[synthState.barIdx % TOYBOX_PROGRESSION.length];
+    const formLen = TOYBOX_ARRANGEMENT.length * 8;
+    const formBar = synthState.barIdx % formLen;
+    const arr = TOYBOX_ARRANGEMENT[Math.floor(formBar / 8)];
+    const first = TOYBOX_THEMES[arr.theme].chords[formBar % 8];
 
     // Breathing warm low-passed analog pad with subtle filter swell LFO
     const padFilt = ctx.createBiquadFilter();
     padFilt.type = 'lowpass';
-    padFilt.frequency.value = 390;
-    padFilt.Q.value = 0.8;
+    padFilt.frequency.value = arr.padCutoff || 410;
+    padFilt.Q.value = 0.7;
 
     const lfo = ctx.createOscillator();
     lfo.type = 'sine';
-    lfo.frequency.value = 0.095;
+    lfo.frequency.value = 0.10;
     const lfoG = ctx.createGain();
-    lfoG.gain.value = 145;
+    lfoG.gain.value = 105;
     lfo.connect(lfoG);
     lfoG.connect(padFilt.frequency);
     lfo.start(now);
 
     const padG = ctx.createGain();
     padG.gain.setValueAtTime(0.0001, now);
-    padG.gain.linearRampToValueAtTime(0.095, now + 2.4);
+    padG.gain.linearRampToValueAtTime(0.078, now + 2.0);
     padFilt.connect(padG);
     padG.connect(musicGain);
     if (musicReverb) {
@@ -611,11 +910,11 @@ export const SFX = (() => {
       rv.connect(musicReverb);
     }
 
-    synthState.padOscs = first.pad.map((f, i) => {
+    synthState.padOscs = first.p.map((m, i) => {
       const o = ctx.createOscillator();
       o.type = i === 0 ? 'sine' : 'triangle';
-      o.frequency.value = f;
-      o.detune.value = (i - 1) * 6;
+      o.frequency.value = midiHz(m);
+      o.detune.value = (i - 1) * 5.5;
       o.connect(padFilt);
       o.start(now);
       return o;
@@ -632,6 +931,7 @@ export const SFX = (() => {
   function stopAmbientSynth() {
     if (!synthState.active) return;
     synthState.active = false;
+    synthState.nextBarTime = 0;
     clearTimeout(synthState.timer);
     synthState.timer = null;
     if (ctx && synthState.padGain) {
@@ -2548,7 +2848,10 @@ export const SFX = (() => {
       if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
       if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'AMBIENT PAUSED' };
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
-      if (cfg.trackId === 'synth') return { playing: synthState.active, text: 'PLAYING: TOYBOX DRIFT' };
+      if (cfg.trackId === 'synth') {
+        const mov = synthState.sectionName ? `TOYBOX: ${synthState.sectionName}` : 'PLAYING: TOYBOX DRIFT';
+        return { playing: synthState.active, text: synthState.active ? mov : 'PLAYING: TOYBOX DRIFT' };
+      }
       if (ytState.playing) return { playing: true, text: 'YT: ' + tr.label };
       if (synthState.active) return { playing: true, text: 'SYNTH FALLBACK ACTIVE' };
       return { playing: false, text: 'LOADING YT AMBIENT...' };
