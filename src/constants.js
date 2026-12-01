@@ -307,6 +307,12 @@ export const TYPE_DEFS = [
     subTypes: ['SWITCH', 'PRESSURE PLATE', 'TIMER', 'PROXIMITY', 'NOT GATE', 'AND GATE', 'OR / RELAY', 'DOOR', 'PISTON', 'CHANGE'],
     desc: 'Switches, doors, and pistons you can wire together.',
     icon: '<path fill-rule="evenodd" d="M5 9h6v2h3v3H2v-3h3zM4 12h2v1H4z"/><rect x="8" y="7" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="10" y="3" width="2" height="2"/><rect x="11" y="2" width="3" height="3"/>'
+  },
+  {
+    id: 'CAMERA', label: 'CAMERA', layer: 'main',
+    subTypes: ['GAME CAMERA', 'MOVIE CAMERA'],
+    desc: 'LittleBigPlanet-style camera that locks & frames the shot when nearby or wired!',
+    icon: '<rect x="2" y="2" width="4" height="4"/><rect x="3" y="3" width="2" height="2" opacity="0.35"/><rect x="7" y="2" width="4" height="4"/><rect x="8" y="3" width="2" height="2" opacity="0.35"/><rect x="2" y="6" width="9" height="7"/><rect x="4" y="8" width="4" height="3" opacity="0.35"/><rect x="11" y="7" width="2" height="5"/><rect x="13" y="6" width="2" height="7"/>'
   }
 ];
 
@@ -1040,6 +1046,50 @@ export function isWireSourceInfo(info) {
   return info.type === 'INTERACTING';
 }
 
+export const CAM_ZONE_SHAPES = ['CIRCLE', 'BOX'];
+export const CAM_TRANS_SPEEDS = ['INSTANT', 'FAST', 'SMOOTH', 'SLOW'];
+export const CAM_TRACK_MODES = ['LOCKED', 'SOFT', 'FOLLOW'];
+
+export function defaultCamOpts(subType = 'GAME CAMERA') {
+  const isMovie = subType === 'MOVIE CAMERA';
+  return {
+    zoom: isMovie ? 2.0 : 2.2,
+    range: 8,
+    zoneShape: 'CIRCLE',
+    offsetX: 0,
+    offsetY: 0,
+    transIn: 'SMOOTH',
+    transOut: 'SMOOTH',
+    trackMode: 'LOCKED',
+    holdSec: isMovie ? 3 : 0,
+    letterbox: isMovie,
+    hideInPlay: true
+  };
+}
+
+export function sanitizeCamOpts(raw, subType = 'GAME CAMERA') {
+  const base = defaultCamOpts(subType);
+  if (!raw || typeof raw !== 'object') return base;
+  const zoomNum = Number(raw.zoom);
+  const rangeNum = Math.round(Number(raw.range));
+  const offXNum = Math.round(Number(raw.offsetX));
+  const offYNum = Math.round(Number(raw.offsetY));
+  const holdNum = Number(raw.holdSec);
+  return {
+    zoom: Number.isFinite(zoomNum) ? Math.max(1.0, Math.min(5.0, Math.round(zoomNum * 10) / 10)) : base.zoom,
+    range: Number.isFinite(rangeNum) ? Math.max(2, Math.min(28, rangeNum)) : base.range,
+    zoneShape: CAM_ZONE_SHAPES.includes(raw.zoneShape) ? raw.zoneShape : base.zoneShape,
+    offsetX: Number.isFinite(offXNum) ? Math.max(-16, Math.min(16, offXNum)) : base.offsetX,
+    offsetY: Number.isFinite(offYNum) ? Math.max(-12, Math.min(12, offYNum)) : base.offsetY,
+    transIn: CAM_TRANS_SPEEDS.includes(raw.transIn) ? raw.transIn : base.transIn,
+    transOut: CAM_TRANS_SPEEDS.includes(raw.transOut) ? raw.transOut : base.transOut,
+    trackMode: CAM_TRACK_MODES.includes(raw.trackMode) ? raw.trackMode : base.trackMode,
+    holdSec: Number.isFinite(holdNum) ? Math.max(0, Math.min(20, Math.round(holdNum * 2) / 2)) : base.holdSec,
+    letterbox: typeof raw.letterbox === 'boolean' ? raw.letterbox : base.letterbox,
+    hideInPlay: raw.hideInPlay !== false
+  };
+}
+
 export function isWireTargetInfo(info) {
   if (!info) return false;
   if (info.type === 'ACTIVATOR') {
@@ -1053,6 +1103,7 @@ export function isWireTargetInfo(info) {
   if (info.type === 'PHYSICS') {
     return info.subType === 'THRUSTER' || info.subType === 'WHEEL' || info.subType === 'EXPLOSIVE';
   }
+  if (info.type === 'CAMERA') return true;
   if (info.type === 'DYNAMIC') return true;
   if (info.type === 'MOVING') return true;
   if (info.type === 'CHANGING' && info.subType === 'ITEM THROWER') return true;
@@ -1200,6 +1251,8 @@ export function getWireNodeMeta(info) {
   } else if (info.type === 'PHYSICS') {
     const map = { THRUSTER: 'THR', WHEEL: 'WHL', EXPLOSIVE: 'TNT' };
     tag = map[info.subType] || 'PHY';
+  } else if (info.type === 'CAMERA') {
+    tag = info.subType === 'MOVIE CAMERA' ? 'CIN' : 'CAM';
   } else if (info.type === 'DYNAMIC') {
     tag = 'DYN';
   } else if (info.type === 'MOVING') {

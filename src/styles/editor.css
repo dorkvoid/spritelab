@@ -635,12 +635,13 @@
 /* In-World Dialogue Box (TEXTUAL) & Viewable Inspection Overlay */
 .dialogue-box {
   position: fixed;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%) translateY(8px);
-  max-width: min(520px, calc(100vw - 40px));
-  min-width: 260px;
-  background: rgba(17, 19, 23, 0.96);
+  left: 0;
+  top: 0;
+  bottom: auto;
+  transform: translateY(6px);
+  max-width: min(440px, calc(100vw - 24px));
+  min-width: 180px;
+  background: var(--bg-well);
   border: 1px solid var(--accent);
   box-shadow: var(--shadow-float);
   padding: 10px 14px;
@@ -652,8 +653,32 @@
 
 .dialogue-box.show {
   opacity: 1;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
   pointer-events: auto;
+}
+
+.dialogue-box.has-tail::before,
+.dialogue-box.has-tail::after {
+  content: '';
+  position: absolute;
+  left: var(--dialogue-tail-x, 50%);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-style: solid;
+  pointer-events: none;
+}
+
+.dialogue-box.has-tail::before {
+  bottom: -7px;
+  border-width: 7px 7px 0 7px;
+  border-color: var(--accent) transparent transparent transparent;
+}
+
+.dialogue-box.has-tail::after {
+  bottom: -6px;
+  border-width: 6px 6px 0 6px;
+  border-color: var(--bg-well) transparent transparent transparent;
 }
 
 .dialogue-title {
@@ -1004,8 +1029,9 @@
 }
 
 .fx-slider {
-  flex: 1;
-  min-width: 56px;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 44px;
   height: 6px;
   -webkit-appearance: none;
   appearance: none;
@@ -1038,14 +1064,15 @@
   font-size: 16px;
   line-height: 1;
   color: var(--text-main);
-  width: 50px;
+  min-width: 52px;
   text-align: right;
+  white-space: nowrap;
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .fx-slider-row.compact .fx-sl-val {
-  width: 28px;
+  min-width: 36px;
 }
 
 .fx-ctrl-row {

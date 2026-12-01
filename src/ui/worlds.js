@@ -1,11 +1,13 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, getBigThingTileMult, isGearType, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, getBigThingTileMult, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
   exportDataBtn,
   importDataBtn,
   importFileInput,
+  importWorldBtn,
+  importWorldFileInput,
   newWorldBtn,
   openWorldsBtn,
   showToast,
@@ -28,13 +30,14 @@ import {
   savePrefsNow,
   saveSpritesNow,
   saveWorldsNow,
+  serializeSprite,
   serializeSprites
 } from '../storage.js';
 import { hideLoadingScreen, setLoadingProgress, showLoadingScreen, yieldFrame } from './loading.js';
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';
-import { clamp, generateUniqueName, hexToRgb, orientToTransform, starterTileCanvas } from '../utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, generateUniqueName, hexToRgb, orientToTransform, resolveLightBlendBucket, starterTileCanvas } from '../utils.js';
 import { clearWorldHistory, getTileOrient } from '../world.js';
 
 /* =========================================================================
@@ -132,9 +135,16 @@ function drawPreviewTile(ctx, img, dx, dy, dw, dh, orient, alpha = 1) {
 }
 
 function drawPreviewBackdropLights(ctx, bgEntries, camTx, camTy, tilePx, originX, originY) {
-  let stdR = 0, stdG = 0, stdB = 0, stdW = 0, stdMaxA = 0, stdSx = 0, stdSy = 0;
-  let topR = 0, topG = 0, topB = 0, topW = 0, topMaxW = 0;
-  let bestFill = null;
+  const stdBucket = createLightBlendBucket();
+  const topBucket = createLightBlendBucket();
+  const fillBuckets = new Map();
+  let stdBaseASum = 0;
+  let stdSx = 0;
+  let stdSy = 0;
+  let stdInstCW = 0;
+
+  const refX = camTx * TILE;
+  const refY = camTy * TILE;
 
   for (let i = 0; i < bgEntries.length; i++) {
     const e = bgEntries[i];
@@ -142,45 +152,41 @@ function drawPreviewBackdropLights(ctx, bgEntries, camTx, camTy, tilePx, originX
     const sub = e.sp.subType;
     if (sub === 'LIGHT GLOW' || sub === 'SURROUND LIGHT') continue;
 
-    const dist = Math.hypot(e.tx + 0.5 - camTx, e.ty + 0.5 - camTy);
-    const maxDist = 26;
-    if (dist >= maxDist) continue;
-    const w = dist <= 10 ? 1 : (1 - (dist - 10) / (maxDist - 10));
+    const wt = evalLightProximityWeights(e.tx, e.ty, refX, refY, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS, 1);
+    if (!wt) continue;
     const rgb = hexToRgb(e.sp.lightColor || (e.sp.palette && e.sp.palette[0]) || '#f28c38');
     const opts = e.sp.lightOpts || defaultLightOpts();
+    const srcId = e.sp.id || `${rgb.r},${rgb.g},${rgb.b}`;
 
     if (sub === 'TOP LIGHT') {
-      topR += rgb.r * w;
-      topG += rgb.g * w;
-      topB += rgb.b * w;
-      topW += w;
-      if (w > topMaxW) topMaxW = w;
+      addLightBlendSample(topBucket, srcId, rgb, wt.w, wt.cw);
     } else if (sub === 'FILL LIGHT') {
-      if (!bestFill || w >= bestFill.w) {
-        bestFill = { rgb, w, fillMode: opts.fillMode || 'FULL SCREEN' };
+      const mode = opts.fillMode || 'FULL SCREEN';
+      let fb = fillBuckets.get(mode);
+      if (!fb) {
+        fb = createLightBlendBucket();
+        fillBuckets.set(mode, fb);
       }
+      addLightBlendSample(fb, srcId, rgb, wt.w, wt.cw);
     } else {
       const baseA = opts.thick ? 0.54 : 0.30;
-      const contribA = baseA * w;
-      stdR += rgb.r * w;
-      stdG += rgb.g * w;
-      stdB += rgb.b * w;
-      stdW += w;
-      if (contribA > stdMaxA) stdMaxA = contribA;
-      stdSx += clamp(originX + (e.tx + 0.5) * tilePx, -PREVIEW_W * 0.2, PREVIEW_W * 1.2) * w;
-      stdSy += clamp(originY + (e.ty + 0.5) * tilePx, -PREVIEW_H * 0.2, PREVIEW_H * 1.2) * w;
+      addLightBlendSample(stdBucket, srcId, rgb, wt.w, wt.cw);
+      stdBaseASum += baseA * wt.cw;
+      stdSx += clamp(originX + (e.tx + 0.5) * tilePx, -PREVIEW_W * 0.2, PREVIEW_W * 1.2) * wt.cw;
+      stdSy += clamp(originY + (e.ty + 0.5) * tilePx, -PREVIEW_H * 0.2, PREVIEW_H * 1.2) * wt.cw;
+      stdInstCW += wt.cw;
     }
   }
 
-  if (stdW > 0.01) {
-    const r = Math.round(stdR / stdW);
-    const g = Math.round(stdG / stdW);
-    const b = Math.round(stdB / stdW);
-    const cx = clamp(stdSx / stdW, 0, PREVIEW_W);
-    const cy = clamp(stdSy / stdW, 0, PREVIEW_H);
+  const stdRes = stdInstCW > 1e-6 ? resolveLightBlendBucket(stdBucket) : null;
+  if (stdRes) {
+    const { r, g, b, strength } = stdRes;
+    const effA = (stdBaseASum / stdInstCW) * strength;
+    const cx = clamp(stdSx / stdInstCW, 0, PREVIEW_W);
+    const cy = clamp(stdSy / stdInstCW, 0, PREVIEW_H);
     const maxR = Math.hypot(PREVIEW_W, PREVIEW_H) * 0.78;
-    const peakA = clamp(stdMaxA * 1.1, 0, 0.74);
-    const ambA = clamp(stdMaxA * 0.58, 0, 0.48);
+    const peakA = clamp(effA * 1.1, 0, 0.74);
+    const ambA = clamp(effA * 0.58, 0, 0.48);
     const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR);
     grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${peakA})`);
     grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${ambA})`);
@@ -189,57 +195,61 @@ function drawPreviewBackdropLights(ctx, bgEntries, camTx, camTy, tilePx, originX
     ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
   }
 
-  if (bestFill) {
-    const { r, g, b } = bestFill.rgb;
-    const fillA = clamp(bestFill.w * 0.78, 0, 0.84);
-    const m = bestFill.fillMode;
-    if (m === 'TOP HALF') {
-      const grad = ctx.createLinearGradient(0, 0, 0, PREVIEW_H * 0.62);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, PREVIEW_W, Math.ceil(PREVIEW_H * 0.64));
-    } else if (m === 'BOTTOM HALF') {
-      const grad = ctx.createLinearGradient(0, PREVIEW_H * 0.38, 0, PREVIEW_H);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, Math.floor(PREVIEW_H * 0.38), PREVIEW_W, Math.ceil(PREVIEW_H * 0.64));
-    } else if (m === 'LEFT HALF') {
-      const grad = ctx.createLinearGradient(0, 0, PREVIEW_W * 0.62, 0);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, Math.ceil(PREVIEW_W * 0.64), PREVIEW_H);
-    } else if (m === 'RIGHT HALF') {
-      const grad = ctx.createLinearGradient(PREVIEW_W * 0.38, 0, PREVIEW_W, 0);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(Math.floor(PREVIEW_W * 0.38), 0, Math.ceil(PREVIEW_W * 0.64), PREVIEW_H);
-    } else if (m === 'CENTER BAND') {
-      const grad = ctx.createLinearGradient(0, PREVIEW_H * 0.16, 0, PREVIEW_H * 0.84);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.8, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, Math.floor(PREVIEW_H * 0.16), PREVIEW_W, Math.ceil(PREVIEW_H * 0.68));
-    } else {
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillA})`;
-      ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
+  if (fillBuckets.size > 0) {
+    for (let mi = 0; mi < LIGHT_FILL_MODES.length; mi++) {
+      const m = LIGHT_FILL_MODES[mi];
+      const fb = fillBuckets.get(m);
+      if (!fb) continue;
+      const res = resolveLightBlendBucket(fb);
+      if (!res) continue;
+      const { r, g, b, strength } = res;
+      const fillA = clamp(strength * 0.78, 0, 0.84);
+      if (m === 'TOP HALF') {
+        const grad = ctx.createLinearGradient(0, 0, 0, PREVIEW_H * 0.62);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, PREVIEW_W, Math.ceil(PREVIEW_H * 0.64));
+      } else if (m === 'BOTTOM HALF') {
+        const grad = ctx.createLinearGradient(0, PREVIEW_H * 0.38, 0, PREVIEW_H);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, Math.floor(PREVIEW_H * 0.38), PREVIEW_W, Math.ceil(PREVIEW_H * 0.64));
+      } else if (m === 'LEFT HALF') {
+        const grad = ctx.createLinearGradient(0, 0, PREVIEW_W * 0.62, 0);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, Math.ceil(PREVIEW_W * 0.64), PREVIEW_H);
+      } else if (m === 'RIGHT HALF') {
+        const grad = ctx.createLinearGradient(PREVIEW_W * 0.38, 0, PREVIEW_W, 0);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.25, `rgba(${r}, ${g}, ${b}, ${fillA * 0.9})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(Math.floor(PREVIEW_W * 0.38), 0, Math.ceil(PREVIEW_W * 0.64), PREVIEW_H);
+      } else if (m === 'CENTER BAND') {
+        const grad = ctx.createLinearGradient(0, PREVIEW_H * 0.16, 0, PREVIEW_H * 0.84);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.2, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.8, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, Math.floor(PREVIEW_H * 0.16), PREVIEW_W, Math.ceil(PREVIEW_H * 0.68));
+      } else {
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillA})`;
+        ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
+      }
     }
   }
 
-  if (topW > 0.01) {
-    const r = Math.round(topR / topW);
-    const g = Math.round(topG / topW);
-    const b = Math.round(topB / topW);
-    const w = clamp(topMaxW, 0, 1);
+  const topRes = resolveLightBlendBucket(topBucket);
+  if (topRes) {
+    const { r, g, b, strength: w } = topRes;
     const mixLight = c => Math.min(255, Math.round(c + (255 - c) * 0.22));
     const grad = ctx.createLinearGradient(0, 0, 0, PREVIEW_H * 0.82);
     grad.addColorStop(0, `rgba(${mixLight(r)}, ${mixLight(g)}, ${mixLight(b)}, ${clamp(w * 0.78, 0, 0.85)})`);
@@ -486,6 +496,12 @@ export function renderWorldPreviewCanvas(world, canvas) {
       dh = tilePx * mult;
       dx = originX + (e.tx - (mult - 1) * 0.5) * tilePx;
       dy = originY + (e.ty - (mult - 1)) * tilePx;
+    } else if (sp.type === 'PLACES') {
+      const mult = (sp.size || TILE) / TILE;
+      dw = tilePx * mult;
+      dh = tilePx * mult;
+      dx = originX + (e.tx + 0.5) * tilePx - dw * 0.5;
+      dy = originY + (e.ty + 1) * tilePx - dh;
     } else if (sp.type === 'BACK' && sp.subType === 'FAR BACK') {
       alpha = 0.55;
     } else if (sp.type === 'LIGHT' && sp.subType !== 'LIGHT GLOW') {
@@ -504,6 +520,9 @@ export function renderWorldPreviewCanvas(world, canvas) {
   // 4. MAIN Layer (starter blocks + all placed sprites with exact orientation)
   for (let i = 0; i < mainEntries.length; i++) {
     const e = mainEntries[i];
+    if (e.sp && e.sp.type === 'CAMERA' && (!e.sp.camOpts || e.sp.camOpts.hideInPlay !== false)) {
+      continue;
+    }
     const img = e.id === STARTER_TILE_ID
       ? starterTileCanvas
       : (e.sp && e.sp._canvases && e.sp._canvases[0]);
@@ -864,6 +883,16 @@ export function renderWorldsModal() {
       showToast('COPIED ' + copy.name);
     });
 
+    const expBtn = document.createElement('button');
+    expBtn.type = 'button';
+    expBtn.className = 'btn world-act-btn';
+    expBtn.textContent = 'EXP';
+    expBtn.dataset.tip = 'Export this individual world + its sprites as JSON';
+    expBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      exportSingleWorld(w);
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn world-act-btn';
@@ -910,6 +939,7 @@ export function renderWorldsModal() {
 
     acts.appendChild(renBtn);
     acts.appendChild(dupBtn);
+    acts.appendChild(expBtn);
     acts.appendChild(delBtn);
 
     footer.appendChild(head);
@@ -937,6 +967,225 @@ export function openWorldsModal() {
 export function closeWorldsModal() {
   closeOpenCustomSelect(false);
   worldsModal.classList.remove('open');
+}
+
+/* =========================================================================
+   INDIVIDUAL WORLD EXPORT & SAFE MERGE IMPORT (SELF-CONTAINED WORLD PACKS)
+   Bundles only the sprites referenced by that world (including nested item
+   references from Item Throwers & Transforming Big Things) and merges cleanly
+   into existing libraries on import without overwriting existing worlds.
+   ========================================================================= */
+function collectReferencedSpritesForWorld(world) {
+  const seenIds = new Set();
+  const queue = [];
+  const enqueue = id => {
+    if (typeof id !== 'string' || !id || id === STARTER_TILE_ID || seenIds.has(id)) return;
+    seenIds.add(id);
+    queue.push(id);
+  };
+
+  if (world && world.layers) {
+    for (const layerName of ['bg', 'main', 'fg']) {
+      const map = world.layers[layerName];
+      if (!map) continue;
+      for (const k in map) enqueue(map[k]);
+    }
+  }
+
+  const out = [];
+  for (let i = 0; i < queue.length; i++) {
+    const sp = getSpriteById(queue[i]);
+    if (!sp) continue;
+    out.push(serializeSprite(sp));
+    if (sp.changingOpts && sp.changingOpts.throwItemId) {
+      enqueue(sp.changingOpts.throwItemId);
+    }
+    if (sp.bigOpts && sp.bigOpts.giveItemId) {
+      enqueue(sp.bigOpts.giveItemId);
+    }
+  }
+  return out;
+}
+
+function spriteSemanticSig(sp) {
+  const s = serializeSprite(sp);
+  delete s.createdAt;
+  return JSON.stringify(s);
+}
+
+function makeWorldExportFilename(name) {
+  const slug = String(name || 'world')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 28) || 'world';
+  return `spritelab_world_${slug}.json`;
+}
+
+export function exportSingleWorld(world) {
+  if (!world) return;
+  saveWorldsNow(false);
+  const bundledSprites = collectReferencedSpritesForWorld(world);
+  const payload = {
+    format: 'spritelab_world',
+    version: 3,
+    exportedAt: new Date().toISOString(),
+    world: JSON.parse(JSON.stringify(world)),
+    sprites: bundledSprites
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = makeWorldExportFilename(world.name);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast(`EXPORTED ${world.name} (${bundledSprites.length} ${bundledSprites.length === 1 ? 'SPRITE' : 'SPRITES'})`);
+}
+
+function isSingleWorldExportPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  if (data.format === 'spritelab_world' && data.world && typeof data.world === 'object') return true;
+  if (data.world && typeof data.world === 'object' && !Array.isArray(data.worlds)) return true;
+  return false;
+}
+
+async function importWorldsAdditive(rawWorlds, rawSprites) {
+  closeWorldsModal();
+  const isMulti = rawWorlds.length > 1;
+  showLoadingScreen(isMulti ? 'IMPORTING WORLDS...' : 'IMPORTING WORLD...', 8);
+  await yieldFrame();
+
+  const existingById = new Map();
+  for (let i = 0; i < state.sprites.length; i++) {
+    existingById.set(state.sprites[i].id, state.sprites[i]);
+  }
+  const usedIds = new Set(existingById.keys());
+  const idRemap = new Map();
+  const addedSprites = [];
+
+  const listSp = Array.isArray(rawSprites) ? rawSprites : [];
+  const totalSp = listSp.length;
+  const chunk = Math.max(8, Math.ceil(totalSp / 5));
+
+  for (let i = 0; i < totalSp; i++) {
+    const sp = sanitizeSprite(listSp[i]);
+    if (!sp) continue;
+    const origId = sp.id;
+    const existing = existingById.get(origId);
+    if (existing) {
+      if (spriteSemanticSig(existing) !== spriteSemanticSig(sp)) {
+        let nextId = '';
+        let guard = 0;
+        do {
+          nextId = `sp_${Date.now()}_${Math.floor(Math.random() * 99999)}_${guard++}`;
+        } while (usedIds.has(nextId));
+        sp.id = nextId;
+        idRemap.set(origId, nextId);
+        usedIds.add(nextId);
+        state.sprites.push(sp);
+        addedSprites.push(sp);
+      }
+    } else {
+      usedIds.add(origId);
+      state.sprites.push(sp);
+      addedSprites.push(sp);
+    }
+
+    if ((i + 1) % chunk === 0 || i === totalSp - 1) {
+      setLoadingProgress(14 + Math.round(((i + 1) / Math.max(1, totalSp)) * 38), `MERGING SPRITES (${i + 1}/${totalSp})...`);
+      await yieldFrame();
+    }
+  }
+
+  // Apply sprite ID remaps to nested sprite references (Item Throwers & Transforming Big Things)
+  if (idRemap.size > 0) {
+    for (let i = 0; i < addedSprites.length; i++) {
+      const sp = addedSprites[i];
+      if (sp.changingOpts && sp.changingOpts.throwItemId && idRemap.has(sp.changingOpts.throwItemId)) {
+        sp.changingOpts.throwItemId = idRemap.get(sp.changingOpts.throwItemId);
+      }
+      if (sp.bigOpts && sp.bigOpts.giveItemId && idRemap.has(sp.bigOpts.giveItemId)) {
+        sp.bigOpts.giveItemId = idRemap.get(sp.bigOpts.giveItemId);
+      }
+    }
+  }
+
+  rebuildSpriteIndex();
+
+  const existingWorldIds = new Set(state.worlds.map(w => w.id));
+  const importedWorlds = [];
+  for (let i = 0; i < rawWorlds.length; i++) {
+    const clone = JSON.parse(JSON.stringify(rawWorlds[i] || {}));
+    if (idRemap.size > 0 && clone.layers && typeof clone.layers === 'object') {
+      for (const layerName of ['bg', 'main', 'fg']) {
+        const map = clone.layers[layerName];
+        if (!map || typeof map !== 'object') continue;
+        for (const k in map) {
+          if (idRemap.has(map[k])) map[k] = idRemap.get(map[k]);
+        }
+      }
+    }
+
+    let wId = (typeof clone.id === 'string' && clone.id.trim()) ? clone.id.trim() : '';
+    if (!wId || existingWorldIds.has(wId)) {
+      let guard = 0;
+      do {
+        wId = `w_${Date.now()}_${Math.floor(Math.random() * 99999)}_${guard++}`;
+      } while (existingWorldIds.has(wId));
+    }
+    existingWorldIds.add(wId);
+    clone.id = wId;
+
+    const rawName = (typeof clone.name === 'string' && clone.name.trim()) ? clone.name.trim().toUpperCase().slice(0, 24) : `WORLD ${state.worlds.length + 1}`;
+    const takenNames = state.worlds.map(item => item.name);
+    clone.name = takenNames.includes(rawName) ? generateUniqueName(rawName, takenNames, 24, false) : rawName;
+    clone.updatedAt = Date.now();
+
+    const sanitized = sanitizeWorld(clone, state.worlds.length + 1);
+    state.worlds.push(sanitized);
+    importedWorlds.push(sanitized);
+
+    setLoadingProgress(56 + Math.round(((i + 1) / Math.max(1, rawWorlds.length)) * 22), `IMPORTING ${sanitized.name}...`);
+    await yieldFrame();
+  }
+
+  if (importedWorlds.length === 0) {
+    hideLoadingScreen(true);
+    SFX.playError();
+    showToast('NO WORLD FOUND IN FILE');
+    return;
+  }
+
+  state.activeWorldId = importedWorlds[0].id;
+  migrateLegacyWorldSceneryToFarbacks();
+  setLoadingProgress(84, `SYNCING ${importedWorlds[0].name}...`);
+  clearWorldHistory();
+  invalidateBgEffectIndex();
+  loadWorldPlayerPos(getActiveWorld());
+  saveSpritesNow();
+  saveWorldsNow(true);
+  savePrefsNow();
+  updateTopUI();
+  await yieldFrame();
+
+  setLoadingProgress(94, 'BUILDING SPRITE DOCK...');
+  renderSidebar();
+  renderWorldsModal();
+  renderWorld(1);
+  setLoadingProgress(100, 'READY');
+  await yieldFrame();
+  hideLoadingScreen(false);
+
+  const spNote = addedSprites.length > 0 ? ` (+${addedSprites.length} ${addedSprites.length === 1 ? 'SPRITE' : 'SPRITES'})` : '';
+  if (importedWorlds.length === 1) {
+    showToast(`IMPORTED ${importedWorlds[0].name}${spNote}`);
+  } else {
+    showToast(`IMPORTED ${importedWorlds.length} WORLDS${spNote}`);
+  }
 }
 
 export function initWorldsUI() {
@@ -1005,9 +1254,42 @@ export function initWorldsUI() {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
     showToast('EXPORTED JSON');
   });
+
+  if (importWorldBtn && importWorldFileInput) {
+    importWorldBtn.addEventListener('click', () => {
+      importWorldFileInput.value = '';
+      importWorldFileInput.click();
+    });
+
+    importWorldFileInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const data = JSON.parse(String(reader.result || '{}'));
+          if (isSingleWorldExportPayload(data)) {
+            await importWorldsAdditive([data.world], data.sprites || []);
+          } else if (Array.isArray(data.worlds) && data.worlds.length > 0) {
+            await importWorldsAdditive(data.worlds, data.sprites || []);
+          } else if (data && typeof data === 'object' && data.layers && typeof data.layers === 'object') {
+            await importWorldsAdditive([data], []);
+          } else {
+            SFX.playError();
+            showToast('INVALID WORLD JSON FILE');
+          }
+        } catch (_) {
+          hideLoadingScreen(true);
+          SFX.playError();
+          showToast('INVALID JSON FILE');
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
 
   importDataBtn.addEventListener('click', () => {
     importFileInput.value = '';
@@ -1021,6 +1303,10 @@ export function initWorldsUI() {
     reader.onload = async () => {
       try {
         const data = JSON.parse(String(reader.result || '{}'));
+        if (isSingleWorldExportPayload(data)) {
+          await importWorldsAdditive([data.world], data.sprites || []);
+          return;
+        }
         closeWorldsModal();
         showLoadingScreen('IMPORTING BACKUP...', 8);
         await yieldFrame();

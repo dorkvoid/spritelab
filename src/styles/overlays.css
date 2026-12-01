@@ -304,7 +304,10 @@
   position: fixed;
   top: calc(var(--topbar-h) + 6px);
   right: 78px;
-  width: 308px;
+  width: min(326px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--topbar-h) - 14px);
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
@@ -325,15 +328,18 @@
 
 .audio-pop-head {
   height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 16px;
   color: var(--accent-light);
   letter-spacing: 1px;
+  flex-shrink: 0;
 }
 
 .audio-pop-body {
@@ -341,6 +347,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .audio-row {
@@ -348,10 +355,28 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+.audio-mute-btn {
+  flex: 0 0 48px;
+  height: 26px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.audio-vol-val {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .audio-slider {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
   height: 6px;
   -webkit-appearance: none;
   appearance: none;
@@ -387,11 +412,26 @@
 
 .audio-track-btn {
   width: 100%;
+  min-width: 0;
   height: 28px;
   padding: 0 8px;
   justify-content: space-between;
+  gap: 8px;
   font-size: 16px;
   text-align: left;
+}
+
+.audio-track-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-track-tag {
+  flex-shrink: 0;
+  white-space: nowrap;
+  opacity: 0.65;
 }
 
 .audio-status-bar {
@@ -423,7 +463,10 @@
   position: fixed;
   top: calc(var(--topbar-h) + 6px);
   right: 10px;
-  width: 320px;
+  width: min(326px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--topbar-h) - 14px);
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
@@ -468,7 +511,10 @@
   position: fixed;
   top: calc(var(--topbar-h) + 6px);
   left: 360px;
-  width: 226px;
+  width: min(228px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--topbar-h) - 14px);
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: 6px;
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
@@ -518,10 +564,12 @@
 }
 
 .phys-seg-row .btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   height: 26px;
   font-size: 16px;
   padding: 0 5px;
+  white-space: nowrap;
 }
 
 .phys-reset-btn {

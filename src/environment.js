@@ -421,7 +421,7 @@ export const envSys = (() => {
     [bakeLeafFrame(0, '#b8724c', '#e6a06e'), bakeLeafFrame(1, '#b8724c', '#e6a06e')]
   ];
 
-  /* Cloud backdrop placement layout */
+  /* Cloud backdrop placement layout (classic 3-layer fallback when no Farback is active) */
   const clouds = [];
   for (let i = 0; i < 15; i++) {
     const layer = i % 3;
@@ -439,6 +439,18 @@ export const envSys = (() => {
       layer,
       phase: i * 1.37,
       speedMult: 0.36 + layer * 0.34 + ((i * 13) % 10) * 0.025
+    });
+  }
+
+  /* Deterministic multi-band cloud seeds for interleaving across every Farback parallax layer */
+  const cloudBandSeeds = [];
+  for (let i = 0; i < 28; i++) {
+    cloudBandSeeds.push({
+      v: i,
+      xJitter: (((i * 67 + 19) % 100) / 100 - 0.5) * 0.42,
+      yJitter: (((i * 43 + 11) % 100) / 100) * 0.11,
+      phase: i * 1.49,
+      speedJitter: (((i * 29 + 7) % 100) / 100) * 0.14
     });
   }
 
@@ -955,12 +967,75 @@ export const envSys = (() => {
     }
   }
 
+  /* Draw a single depth-matched cloud band for interleaving between Farback parallax layers */
+  function drawCloudBand(ctx, slotIdx, slotCount, bandDepth, opts = null) {
+    const cloudA = clamp(levels.CLOUDS, 0, 1);
+    if (cloudA <= 0.002 || !ctx) return false;
+
+    const vpW = (opts && Number.isFinite(opts.vpW)) ? opts.vpW : viewport.width;
+    const vpH = (opts && Number.isFinite(opts.vpH)) ? opts.vpH : viewport.height;
+    const camX = (opts && Number.isFinite(opts.camX)) ? opts.camX : camera.x;
+    const camY = (opts && Number.isFinite(opts.camY)) ? opts.camY : camera.y;
+    const zoom = (opts && Number.isFinite(opts.zoom)) ? opts.zoom : camera.zoom;
+    const hasExplicitUnit = Boolean(opts && Number.isFinite(opts.baseUnit));
+    const refUnit = hasExplicitUnit ? opts.baseUnit : clamp(vpH / 185, 2.2, 5.5);
+    const zoomRatio = clamp(zoom / 3.0, 0.25, 2.5);
+
+    const depth = clamp(Number(bandDepth) || 0.22, 0.03, 0.72);
+    const t = clamp((depth - 0.04) / 0.62, 0, 1);
+    const zoomResponse = 0.22 + depth * 0.65;
+    const layerZoomMult = hasExplicitUnit ? 1.0 : Math.pow(zoomRatio, zoomResponse);
+
+    // Exact Farback-matched parallax speed so clouds stay strictly depth-ordered between backdrop layers
+    const parX = depth * 0.50 * refUnit * layerZoomMult;
+    const parY = depth * 0.24 * refUnit * layerZoomMult;
+
+    const tier = t < 0.30 ? 0 : (t < 0.66 ? 1 : 2);
+    const totalSlots = Math.max(1, slotCount | 0);
+    const perBand = totalSlots <= 2 ? 5 : (totalSlots <= 4 ? 4 : 3);
+    const spanW = Math.max(vpW + 420, 1520);
+    const bandAlpha = clamp(cloudA * (0.24 + t * 0.28), 0, 0.78);
+    const slotOffset = ((slotIdx * 0.371) + 0.11) % 1;
+    const scaleBias = hasExplicitUnit ? clamp(refUnit / 3.4, 0.5, 1.0) : 1.0;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = bandAlpha;
+
+    for (let j = 0; j < perBand; j++) {
+      const seed = cloudBandSeeds[(slotIdx * 7 + j * 3) % cloudBandSeeds.length];
+      const spriteIdx = tier === 0
+        ? (seed.v % 2)
+        : (tier === 1 ? (2 + (seed.v % 3)) : (5 + (seed.v % 2)));
+      const sp = cloudSprites[spriteIdx];
+      const basePx = tier === 0 ? 2 : (tier === 1 ? 3 : (((j + slotIdx) & 1) === 0 ? 3 : 4));
+      const pxScale = Math.max(1, Math.round(basePx * scaleBias));
+      const drawW = sp.width * pxScale;
+      const drawH = sp.height * pxScale;
+
+      const baseX = ((j + slotOffset + seed.xJitter) / perBand) * spanW;
+      const speedMult = 0.28 + t * 0.78 + seed.speedJitter;
+      const rawX = baseX + cloudScroll * speedMult - camX * parX;
+      const sx = Math.round((((rawX % spanW) + spanW) % spanW) - drawW - 20);
+
+      const bandSpan = (j / Math.max(1, perBand)) * 0.26;
+      const yFrac = clamp(0.05 + t * 0.16 + bandSpan + seed.yJitter * 0.65, 0.04, 0.56);
+      const bob = Math.sin(envTime * (0.28 + t * 0.16) + seed.phase) * (1.4 + t * 1.8);
+      const sy = Math.round(yFrac * vpH - camY * parY * 0.35 + bob);
+      if (sy < -drawH - 20 || sy > vpH + 20) continue;
+      ctx.drawImage(sp, sx, sy, drawW, drawH);
+    }
+
+    ctx.restore();
+    return true;
+  }
+
   /* Screen-space deep sky backdrop: STARS, CLOUDS & warm VILLAGE DUST sunbeams (behind tiles) */
-  function drawBackdrop() {
+  function drawBackdrop(skipClouds = false) {
     const starA = clamp(levels.STARS, 0, 1);
     const cloudA = clamp(levels.CLOUDS, 0, 1);
     const dustA = clamp(levels['VILLAGE DUST'], 0, 1);
-    if (starA <= 0.002 && cloudA <= 0.002 && dustA <= 0.002) return;
+    if (starA <= 0.002 && (skipClouds || cloudA <= 0.002) && dustA <= 0.002) return;
 
     wCtx.save();
     wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
@@ -1053,7 +1128,8 @@ export const envSys = (() => {
     }
 
     // 2. CLOUDS — 3-layer pre-baked sculpted pixel-art cumulus & cirrus clouds with wind parallax
-    if (cloudA > 0.002) {
+    // (Skipped here when renderFarBacks already interleaved clouds across every Farback depth plane)
+    if (!skipClouds && cloudA > 0.002) {
       const spanW = Math.max(viewport.width + 380, 1480);
       for (let depth = 0; depth < 3; depth++) {
         const layerAlpha = clamp(cloudA * (depth === 0 ? 0.24 : (depth === 1 ? 0.36 : 0.48)), 0, 0.82);
@@ -1583,6 +1659,7 @@ export const envSys = (() => {
     reset,
     update,
     drawBackdrop,
+    drawCloudBand,
     drawMistOverlay,
     drawWorldParticles,
     drawEditorPreview,

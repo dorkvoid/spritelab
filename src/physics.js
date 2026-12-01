@@ -630,15 +630,24 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   stopActiveMotion(true);
   closeMotionBar(true);
   closeChatBar(true);
-  runtime.mount = null;
-  runtime.seated = null;
-  runtime.seatCd = 0;
-  runtime.seatNeedsDownRelease = false;
-  runtime.swingLine = null;
-  runtime.collected.clear();
-  runtime.crumbling.clear();
-  syncRuntimeEntities(world, true);
-  hideDialogue();
+  resetRuntimeWorld(world);
+  // Prevent a switch sitting directly on the spawn tile from immediately toggling ON on frame 1
+  {
+    const padX = PHYS.bodyPadX;
+    const padTop = PHYS.bodyPadTop;
+    const pLeft = Math.floor((player.x + padX + 0.5) / TILE);
+    const pRight = Math.floor((player.x + player.w - padX - 0.501) / TILE);
+    const pTop = Math.floor((player.y + padTop + 0.5) / TILE);
+    const pBot = Math.floor((player.y + player.h - 1.5) / TILE);
+    for (let ty = pTop; ty <= pBot; ty++) {
+      for (let tx = pLeft; tx <= pRight; tx++) {
+        const swInfo = getMainTileInfo(world, tx, ty);
+        if (swInfo && swInfo.type === 'ACTIVATOR' && swInfo.subType === 'SWITCH') {
+          runtime.switchOverlap.add(swInfo.key);
+        }
+      }
+    }
+  }
   if (withFx) {
     player.respawnTimer = 0.34;
     spawnBurstParticles(sx + player.w * 0.5, sy + player.h * 0.5, '#f28c38', 10, 65);
@@ -1300,10 +1309,12 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
   _wiredTargets.clear();
   _wiredSources.clear();
   _incomingByTarget.clear();
+  runtime.wiredTargets.clear();
   for (let i = 0; i < wires.length; i++) {
     const w = wires[i];
     _wiredSources.add(w.from);
     _wiredTargets.add(w.to);
+    runtime.wiredTargets.add(w.to);
     let list = _incomingByTarget.get(w.to);
     if (!list) {
       list = [];
@@ -1568,6 +1579,19 @@ export function updateRuntimeObjects(world, dt) {
   if (runtime.dropThruTimer > 0) runtime.dropThruTimer = Math.max(0, runtime.dropThruTimer - dt);
   if (runtime.consumeCd > 0) runtime.consumeCd = Math.max(0, runtime.consumeCd - dt);
   if (runtime.screenShake > 0) runtime.screenShake = Math.max(0, runtime.screenShake - dt * 1.4);
+
+  // Tick Movie Camera timed hold durations strictly in PLAY simulation time
+  if (runtime.cameraTimers.size > 0) {
+    for (const [ck, st] of runtime.cameraTimers.entries()) {
+      if (st && st.state === 'holding') {
+        st.rem -= dt;
+        if (st.rem <= 0) {
+          st.state = 'cooldown';
+          st.rem = 0;
+        }
+      }
+    }
+  }
 
   for (let i = runtime.shockwaves.length - 1; i >= 0; i--) {
     const sw = runtime.shockwaves[i];
@@ -2153,19 +2177,20 @@ export function updateRuntimeObjects(world, dt) {
         }
       }
 
-      // PUSHING directional currents (excluding solid CONVEYOR which applies on contact below)
+      // PUSHING directional wind gusts (strong constant force; prevents moving opposite to the gust)
       const dMidInfo = getMainTileInfo(world, Math.floor((dyn.x + TILE * 0.5) / TILE), Math.floor((dyn.y + TILE * 0.5) / TILE));
-      if (dMidInfo && dMidInfo.type === 'PUSHING' && dMidInfo.subType !== 'CONVEYOR') {
-        const isPushWired = wiredTargets.has(dMidInfo.key);
-        if (!isPushWired || runtime.poweredTargets.has(dMidInfo.key)) {
-          let pbx = 0;
-          let pby = -1.15;
-          if (dMidInfo.subType === 'RIGHT') { pbx = 1; pby = 0; }
-          else if (dMidInfo.subType === 'LEFT') { pbx = -1; pby = 0; }
-          else if (dMidInfo.subType === 'DOWN') { pbx = 0; pby = 1; }
-          const dpv = transformOrientVec(pbx, pby, dMidInfo.orient || 0);
-          dyn.vx += (dpv.x * 380 / spec.mass) * dt;
-          dyn.vy += (dpv.y * 380 / spec.mass) * dt;
+      const dpv = getActivePushWindVec(dMidInfo);
+      if (dpv) {
+        const massInv = 1 / Math.max(0.45, spec.mass);
+        if (Math.abs(dpv.x) > 0.1) {
+          if (dyn.vx * dpv.x < 0) dyn.vx *= 0.15;
+          const tgtX = dpv.x * 235;
+          dyn.vx += (tgtX - dyn.vx) * Math.min(1, 11 * massInv * dt);
+        }
+        if (Math.abs(dpv.y) > 0.1) {
+          if (dyn.vy * dpv.y < 0) dyn.vy *= 0.15;
+          const tgtY = dpv.y < 0 ? -230 : 260;
+          dyn.vy += (tgtY - dyn.vy) * Math.min(1, 12 * massInv * dt);
         }
       }
 
@@ -2967,6 +2992,17 @@ function stepDynamicObjects(world, dt) {
   }
 }
 
+function getActivePushWindVec(info) {
+  if (!info || info.type !== 'PUSHING' || info.subType === 'CONVEYOR') return null;
+  if (runtime.wiredTargets.has(info.key) && !runtime.poweredTargets.has(info.key)) return null;
+  let bx = 0;
+  let by = -1;
+  if (info.subType === 'RIGHT') { bx = 1; by = 0; }
+  else if (info.subType === 'LEFT') { bx = -1; by = 0; }
+  else if (info.subType === 'DOWN') { bx = 0; by = 1; }
+  return transformOrientVec(bx, by, info.orient || 0);
+}
+
 /* =========================================================================
    60 HZ FIXED-TIMESTEP PLAYER PHYSICS (LIQUID BUOYANCY, SWIMMING, SLOPES,
    CLIMBING, BOUNCY, CRUMBLING, MOVING PLATFORMS, MOUNTS & HAZARDS)
@@ -3113,6 +3149,10 @@ export function stepPhysics(dt) {
   let liquidColTx = centerTx;
   let overlapClimb = false;
   let overlapHarmful = false;
+  let pushSumX = 0;
+  let pushSumY = 0;
+  let pushCount = 0;
+  let pushColor = '#d8efff';
   _curSwitches.clear();
   const curSwitches = _curSwitches;
 
@@ -3181,17 +3221,12 @@ export function stepPhysics(dt) {
         } else if (info.type === 'CLIMBABLE') {
           overlapClimb = true;
         } else if (info.type === 'PUSHING' && info.subType !== 'CONVEYOR') {
-          const isPushWired = Array.isArray(world.wires) && world.wires.some(w => w.to === info.key);
-          if (!isPushWired || runtime.poweredTargets.has(info.key)) {
-            const force = 420;
-            let bx = 0;
-            let by = -1.15;
-            if (info.subType === 'RIGHT') { bx = 1; by = 0; }
-            else if (info.subType === 'LEFT') { bx = -1; by = 0; }
-            else if (info.subType === 'DOWN') { bx = 0; by = 1; }
-            const pv = transformOrientVec(bx, by, info.orient || 0);
-            player.vx += pv.x * force * dt;
-            player.vy += pv.y * force * dt;
+          const pv = getActivePushWindVec(info);
+          if (pv) {
+            pushSumX += pv.x;
+            pushSumY += pv.y;
+            pushCount++;
+            pushColor = getTileFxColors(info, '#d8efff').bright || '#d8efff';
           }
         } else if (info.type === 'GATHERABLE' && !runtime.collected.has(info.key)) {
           runtime.collected.add(info.key);
@@ -3726,8 +3761,8 @@ export function stepPhysics(dt) {
       }
     }
 
-    // Variable jump height cut on early release
-    if (!keys.up && player.vy < -60 && !player.jumpCutDone) {
+    // Variable jump height cut on early release (never cut an active upward PUSHING gust)
+    if (!keys.up && player.vy < -60 && !player.jumpCutDone && !(pushCount > 0 && pushSumY < -0.1)) {
       player.vy *= PHYS.jumpCutFactor;
       player.jumpCutDone = true;
     }
@@ -3750,6 +3785,66 @@ export function stepPhysics(dt) {
         ? baseGrav * 0.20
         : baseGrav * apexMult;
       player.vy = Math.min(PHYS.maxFall * Math.max(1, Math.sqrt(gScale)), player.vy + grav * dt);
+    }
+  }
+
+  // Strong constant PUSHING wind gust force (applied after input & gravity; impossible to move opposite to the gust!)
+  if (pushCount > 0) {
+    const pLen = Math.hypot(pushSumX, pushSumY) || 1;
+    const wx = pushSumX / pLen;
+    const wy = pushSumY / pLen;
+    player.sitting = false;
+    player.laying = false;
+    player.climbing = false;
+
+    if (Math.abs(wx) > 0.15) {
+      const dirX = Math.sign(wx);
+      const targetSpdX = (moveDir === dirX ? 285 : (moveDir === -dirX ? 195 : 250)) * wx;
+      if (player.vx * dirX < 0) {
+        player.vx = dirX * 155;
+      }
+      const stepX = 2100 * dt;
+      if (dirX > 0) {
+        player.vx = Math.max(player.vx, Math.min(targetSpdX, player.vx + stepX));
+        if (player.vx > targetSpdX) player.vx = Math.max(targetSpdX, player.vx - 420 * dt);
+      } else {
+        player.vx = Math.min(player.vx, Math.max(targetSpdX, player.vx - stepX));
+        if (player.vx < targetSpdX) player.vx = Math.min(targetSpdX, player.vx + 420 * dt);
+      }
+    }
+
+    if (Math.abs(wy) > 0.15) {
+      const dirY = Math.sign(wy);
+      const stepY = 2200 * dt;
+      if (dirY < 0) {
+        player.grounded = false;
+        player.coyoteTimer = 0;
+        player.fallTimer = 0;
+        const targetSpdY = (keys.up ? -265 : (keys.down ? -195 : -240)) * Math.abs(wy);
+        if (player.vy > 0) player.vy = -135;
+        player.vy = Math.min(player.vy, Math.max(targetSpdY, player.vy - stepY));
+        if (player.vy < targetSpdY) player.vy = Math.min(targetSpdY, player.vy + 420 * dt);
+      } else {
+        player.jumpBufTimer = 0;
+        player.coyoteTimer = 0;
+        const targetSpdY = 275 * Math.abs(wy);
+        if (player.vy < 0) player.vy = 125;
+        player.vy = Math.max(player.vy, Math.min(targetSpdY, player.vy + stepY));
+      }
+    }
+
+    if (Math.random() < dt * 22) {
+      spawnParticle(
+        player.x + Math.random() * player.w,
+        player.y + Math.random() * player.h,
+        wx * (135 + Math.random() * 55) + (Math.random() - 0.5) * 18,
+        wy * (135 + Math.random() * 55) + (Math.random() - 0.5) * 18,
+        0.22 + Math.random() * 0.14,
+        pushColor,
+        1.5,
+        0,
+        { noDrag: true }
+      );
     }
   }
 
@@ -3817,6 +3912,13 @@ export function stepPhysics(dt) {
         }
         break;
       }
+      const rPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, rTx, ty)) : null;
+      if (rPushVec && rPushVec.x < -0.35 && prevRight <= rTx * TILE + 5) {
+        player.x = rTx * TILE - (player.w - padX);
+        player.vx = Math.min(-175, rPushVec.x * 210);
+        spawnParticle(rTx * TILE, player.y + player.h * 0.5, -140, (Math.random() - 0.5) * 36, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+        break;
+      }
     }
   } else if (player.vx < 0) {
     const lTx = Math.floor((player.x + padX) / TILE);
@@ -3840,6 +3942,13 @@ export function stepPhysics(dt) {
             if (applyHarmfulContact(hitInfo, lTx * TILE + TILE * 0.5)) return;
           }
         }
+        break;
+      }
+      const lPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, lTx, ty)) : null;
+      if (lPushVec && lPushVec.x > 0.35 && prevLeft >= (lTx + 1) * TILE - 5) {
+        player.x = (lTx + 1) * TILE - padX;
+        player.vx = Math.max(175, lPushVec.x * 210);
+        spawnParticle((lTx + 1) * TILE, player.y + player.h * 0.5, 140, (Math.random() - 0.5) * 36, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
         break;
       }
     }
@@ -3902,6 +4011,16 @@ export function stepPhysics(dt) {
         if (solid && tileInfo && tileInfo.type === 'HARMFUL') {
           if (applyHarmfulContact(tileInfo, tx * TILE + TILE * 0.5)) return;
         }
+      } else if (player.vy > 0) {
+        const dPushVec = getActivePushWindVec(getMainTileInfo(world, tx, footTy));
+        if (dPushVec && dPushVec.y < -0.35 && prevBottom <= footTy * TILE + 6) {
+          player.y = footTy * TILE - player.h;
+          player.vy = Math.min(-185, dPushVec.y * 220);
+          player.grounded = false;
+          player.fallTimer = 0;
+          spawnParticle(player.x + player.w * 0.5, footTy * TILE, (Math.random() - 0.5) * 40, -140, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+          break;
+        }
       }
     }
     if (player.grounded) {
@@ -3910,11 +4029,13 @@ export function stepPhysics(dt) {
       if (bouncyHit) {
         triggerBouncyContact(bouncyHit.info, bouncyHit.tx, footTy, 'top');
       } else if (conveyorHit) {
-        const cWired = Array.isArray(world.wires) && world.wires.some(w => w.to === conveyorHit.key);
+        const cWired = runtime.wiredTargets.has(conveyorHit.key);
         if (!cWired || runtime.poweredTargets.has(conveyorHit.key)) {
           const cv = transformOrientVec(1, 0, conveyorHit.orient || 0);
-          player.vx += cv.x * 320 * dt;
-          player.vx = clamp(player.vx, -PHYS.walkMax * 1.45, PHYS.walkMax * 1.45);
+          const beltVx = cv.x * 145;
+          player.x += beltVx * dt;
+          if (player.vx * cv.x < 0) player.vx *= 0.45;
+          player.vx = clamp(player.vx + cv.x * 460 * dt, -PHYS.walkMax * 1.65, PHYS.walkMax * 1.65);
         }
       }
     }
@@ -4031,6 +4152,13 @@ export function stepPhysics(dt) {
             if (applyHarmfulContact(hitInfo, tx * TILE + TILE * 0.5)) return;
           }
         }
+        break;
+      }
+      const uPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, tx, headTy)) : null;
+      if (uPushVec && uPushVec.y > 0.35 && prevTop >= (headTy + 1) * TILE - 6) {
+        player.y = (headTy + 1) * TILE - padTop;
+        player.vy = Math.max(150, uPushVec.y * 210);
+        spawnParticle(player.x + player.w * 0.5, (headTy + 1) * TILE, (Math.random() - 0.5) * 40, 140, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
         break;
       }
     }

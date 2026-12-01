@@ -1,9 +1,11 @@
 import { SFX } from '../audio.js';
 import {
   pixoAvatarBtn,
+  pixoBackBtn,
   pixoBubbleTipsBtn,
   pixoBuddy,
   pixoDots,
+  pixoHintLine,
   pixoIdeaBtn,
   pixoMenuBtn,
   pixoNextBtn,
@@ -20,47 +22,94 @@ import {
 } from '../dom.js';
 import { state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
-import { closeTopbarPopovers } from './topbar.js';
+import { closeTopbarPopovers, positionTopbarPopover } from './topbar.js';
 import { hideUiTooltip } from './tooltips.js';
 
 const PIXO_IDLE_SRC = 'assets/pixo_idle.png';
 const PIXO_TALK_SRC = 'assets/pixo_talk.png';
 
 /* =========================================================================
-   PIXO LIGHTWEIGHT WELCOME & OPTIONAL CREATIVE TIP DECK
-   Respects player agency: short 3-step open invitation (never pushy or
-   blocking), any-order discovery, instant free-roam dismiss, and an updated
-   optional tip deck covering SPRITELAB's newest features.
+   PIXO INTERACTIVE GUIDED TOUR & CREATIVE TIP DECK
+   Informative 7-step hands-on walkthrough covering movement, viewport tools,
+   BUILD mode, Create Studio, stamping/quick-edit, PLAY testing, and Worlds /
+   individual export-import. Non-blocking with BACK/NEXT, clickable dots, and
+   comfortable post-typing pacing so players never feel rushed.
    ========================================================================= */
 const TOUR_STEPS = [
   {
-    id: 'explore',
-    text: "HI, I'M PIXO! ROAM FREE WITH A/D/W, SCROLL TO ZOOM, OR HIT TAB FOR FULL SCREEN. EXPLORE AT YOUR OWN PACE!",
+    id: 'move_act',
+    title: 'MOVE & ACT',
+    text: "HI, I'M PIXO! WALK WITH A/D AND JUMP WITH W TO EXPLORE. PRESS SPACE NEAR SIGNS, SWITCHES, DOORS, OR SEATS TO INTERACT, AND PRESS ENTER TO TALK IN A SPEECH BUBBLE!",
+    hint: 'A/D MOVE · W JUMP · SPACE INTERACT · ENTER CHAT',
     tasks: [
-      { id: 'move', label: 'MOVE OR JUMP (A/D/W)' }
+      { id: 'walk', label: 'WALK (A/D)' },
+      { id: 'jump', label: 'JUMP (W)' }
     ]
   },
   {
-    id: 'create_build',
-    text: 'OPEN + CREATE TO DRAW BLOCKS, BODIES, FARBACKS, OR REACTIVE PROPS. HIT B TO BUILD, OR DOUBLE-CLICK ANY BLOCK TO PICK IT UP!',
+    id: 'view_controls',
+    title: 'CAMERA & VIEW',
+    text: 'SCROLL THE MOUSE WHEEL (OR CLICK THE ZOOM BUTTON UP TOP) TO ZOOM 1X-5X! HIT TAB ANYTIME TO HIDE ALL MENUS FOR FULL SCREEN, AND MIDDLE-DRAG IN BUILD MODE TO PAN.',
+    hint: 'SCROLL ZOOM · TAB FULL SCREEN · MIDDLE-DRAG PAN',
     tasks: [
-      { id: 'createOrBuild', label: 'TRY + CREATE OR BUILD (B)' }
+      { id: 'view', label: 'ZOOM OR PRESS TAB' }
     ]
   },
   {
-    id: 'free_sandbox',
-    text: "YOU'RE FREE TO MAKE WHATEVER YOU WANT! CLICK ? UP TOP ANYTIME FOR TIPS OR TO TOGGLE HOVER HINTS.",
+    id: 'build_mode',
+    title: 'BUILD MODE',
+    text: 'PRESS B (OR CLICK BUILD UP TOP) TO PAUSE PHYSICS AND OPEN BUILD TOOLS: STAMP, BOX, LINE, ERASE, PLUS MORE FOR SPAWN, BLUEPRINT WIRES (6), AND PHYSICS ROPES (7)!',
+    hint: 'B BUILD · 1-4 DRAW · 6 WIRES · 7 ROPES · CTRL+Z UNDO',
+    tasks: [
+      { id: 'build', label: 'ENTER BUILD MODE (B)' }
+    ]
+  },
+  {
+    id: 'create_sprite',
+    title: 'CREATE STUDIO',
+    text: 'CLICK + CREATE ON THE RIGHT TO DRAW YOUR OWN PIXEL ART! PICK FROM 30+ TYPES - SOLIDS, WATER, LIGHTS, WEATHER, FARBACKS, CAMERAS, SIGNS, SWITCHES, OR BODIES - THEN HIT SAVE!',
+    hint: 'B PENCIL · E ERASER · G FILL · I PICK · CTRL+C/V PASTE',
+    tasks: [
+      { id: 'editorOpen', label: 'OPEN + CREATE' },
+      { id: 'editorSave', label: 'SAVE A CREATION' }
+    ]
+  },
+  {
+    id: 'stamp_edit',
+    title: 'STAMP & EDIT',
+    text: 'CLICK THE WORLD TO STAMP YOUR CREATION! RIGHT-CLICK ROTATES OR FLIPS IT, CTRL+CLICK ERASES INSTANTLY, Q PUTS IT AWAY, AND DOUBLE-CLICK ANY PLACED BLOCK TO PICK IT UP!',
+    hint: 'LMB STAMP · RMB ROTATE/FLIP · CTRL+LMB ERASE · DBL-CLICK PICK',
+    tasks: [
+      { id: 'placeTile', label: 'STAMP A BLOCK' }
+    ]
+  },
+  {
+    id: 'play_test',
+    title: 'TEST IN PLAY',
+    text: 'PRESS B TO JUMP BACK INTO PLAY MODE AND BRING PHYSICS, WATER, LIGHTS, CAMERAS, AND MACHINES TO LIFE! HOLD S WHILE IDLE FOR MOTIONS, OR OPEN THE TOP-RIGHT MENU FOR GRAVITY & SLOW-MO.',
+    hint: 'B PLAY · S MOTIONS · SPACE ACT · MENU FOR WORLD RULES',
+    tasks: [
+      { id: 'play', label: 'RETURN TO PLAY (B)' }
+    ]
+  },
+  {
+    id: 'worlds_wrap',
+    title: 'WORLDS & EXTRAS',
+    text: 'CLICK WORLD 1 UP TOP TO CREATE, SWITCH, OR EXPORT & IMPORT INDIVIDUAL WORLDS! HOVER ANY BUTTON AND I WILL EXPLAIN IT - OR CLICK ? UP TOP ANYTIME FOR TIPS AND TO REPLAY THIS TOUR!',
+    hint: 'WORLD MENU -> EXP / IMPORT WORLD · ? -> TIPS & GUIDE',
     tasks: []
   }
 ];
 
 const PIXO_TIPS = [
+  'FRAME CINEMATIC SHOTS WITH THE CAMERA TYPE! GAME CAMERA LOCKS & ZOOMS WHEN NEARBY, MOVIE CAMERA ADDS CINEMA BARS, AND YOU CAN WIRE EITHER TO SWITCHES OR SENSORS!',
+  'SHARE SINGLE WORLDS! OPEN THE WORLD MENU UP TOP AND CLICK EXP ON ANY WORLD CARD TO EXPORT JUST THAT WORLD + ITS SPRITES, OR IMPORT WORLD TO ADD ONE SAFELY!',
   'DOUBLE-CLICK ANY BLOCK IN PLAY OR BUILD MODE TO PICK IT UP! PRESS Q TO PUT IT AWAY.',
   'MAKE ALIVE PROPS WITH THING SUBTYPES: FURRY BENDS & SHEDS PARTICLES ON LAND, DRIFTY FLOATS & GETS PUSHED AROUND, AND CLOTHY BILLOWS!',
   'CHANGING THING MAKES 2-CELL PROPS: LOOP, TRIGGER WITH SOUND ON TOUCH, LIVELY, CAMERA-GLIMMERING SPARKLING, OR AN ITEM THROWER!',
   'PAINT CUSTOM PARALLAX WORLDS WITH FARBACK! ZOOM THE CANVAS, HOLD ALT TO FILL, SHIFT TO PICK, CTRL TO MOVE, OR STAMP SAVED SPRITES.',
   'WEATHER OBJECTS LIKE RAIN, WIND, SNOW, AND STARS RENDER IN FRONT OF FARBACKS AND PLAY LIVE AMBIENT SOUNDS NEARBY!',
-  'WIRE SWITCHES TO DOORS OR PISTONS! IN BUILD MODE, OPEN MORE -> WIRES (6) AND DRAG FROM SWITCH TO DOOR.',
+  'WIRE SWITCHES TO DOORS, PISTONS, OR CAMERAS! IN BUILD MODE, OPEN MORE -> WIRES (6) AND DRAG FROM SWITCH TO TARGET.',
   'TURN ANY BLOCK OR PROP INTO A CHAIR OR BED! PICK SIT OR LAY UNDER SEAT IN THE DRAWING EDITOR.',
   'MAKE YOUR OWN CHARACTER WITH THE BODY TYPE, THEN DRAW FUN POSES (MOTIONS) AND PRESS S TO USE THEM!',
   'TOSS CRATES, BOUNCY BALLS, AND BOMBS! USE PHYSICS PROP, AND TIE THEM TOGETHER WITH ROPES (7).',
@@ -157,6 +206,16 @@ export function triggerPixoCheer(withSound = true) {
   }, 560);
 }
 
+function scheduleClearedAdvance() {
+  clearTimeout(pixoState.autoAdvanceTimer);
+  pixoState.autoAdvanceTimer = setTimeout(() => {
+    pixoState.autoAdvanceTimer = null;
+    if (pixoState.open && pixoState.mode === 'tour' && pixoState.stepCleared) {
+      goToStep(pixoState.stepIdx + 1);
+    }
+  }, 2200);
+}
+
 function finishTypingNow() {
   clearTimeout(pixoState.typeTimer);
   pixoState.typeTimer = null;
@@ -166,6 +225,9 @@ function finishTypingNow() {
   if (pixoText) pixoText.textContent = pixoState.fullText;
   setAvatarSprite(false);
   if (!pixoState.cheerTimer) setAvatarPose('idle');
+  if (pixoState.open && pixoState.mode === 'tour' && pixoState.stepCleared && !pixoState.autoAdvanceTimer) {
+    scheduleClearedAdvance();
+  }
 }
 
 function startTypewriter(text) {
@@ -217,18 +279,26 @@ function renderTipChrome() {
   if (pixoStepBadge) {
     pixoStepBadge.textContent = `TIP ${pixoState.tipIdx + 1}/${PIXO_TIPS.length}`;
   }
+  if (pixoHintLine) pixoHintLine.textContent = '';
   if (pixoTasks) pixoTasks.innerHTML = '';
   if (pixoDots) {
     pixoDots.innerHTML = '';
-    const dotCount = Math.min(6, PIXO_TIPS.length);
+    const dotCount = Math.min(7, PIXO_TIPS.length);
     const activeDot = pixoState.tipIdx % dotCount;
     for (let i = 0; i < dotCount; i++) {
-      const dot = document.createElement('span');
+      const dot = document.createElement('button');
+      dot.type = 'button';
       dot.className = 'pixo-dot' + (i === activeDot ? ' active' : '');
+      dot.setAttribute('aria-label', `Tip ${i + 1}`);
+      dot.addEventListener('click', () => showPixoTipAt(i));
       pixoDots.appendChild(dot);
     }
   }
   if (pixoSkipBtn) pixoSkipBtn.textContent = 'CLOSE';
+  if (pixoBackBtn) {
+    pixoBackBtn.style.display = 'inline-flex';
+    pixoBackBtn.textContent = 'PREV';
+  }
   if (pixoNextBtn) pixoNextBtn.textContent = 'NEXT TIP';
 }
 
@@ -239,7 +309,10 @@ function renderStepChrome() {
   }
   const step = TOUR_STEPS[pixoState.stepIdx] || TOUR_STEPS[0];
   if (pixoStepBadge) {
-    pixoStepBadge.textContent = `${pixoState.stepIdx + 1}/${TOUR_STEPS.length}`;
+    pixoStepBadge.textContent = `${pixoState.stepIdx + 1}/${TOUR_STEPS.length} · ${step.title || ''}`.trim();
+  }
+  if (pixoHintLine) {
+    pixoHintLine.textContent = step.hint || '';
   }
 
   if (pixoTasks) {
@@ -262,16 +335,24 @@ function renderStepChrome() {
   if (pixoDots) {
     pixoDots.innerHTML = '';
     for (let i = 0; i < TOUR_STEPS.length; i++) {
-      const dot = document.createElement('span');
+      const dot = document.createElement('button');
+      dot.type = 'button';
       dot.className = 'pixo-dot' + (i < pixoState.stepIdx ? ' done' : (i === pixoState.stepIdx ? ' active' : ''));
+      dot.title = `${i + 1}/${TOUR_STEPS.length} ${TOUR_STEPS[i].title || ''}`.trim();
+      dot.setAttribute('aria-label', `Step ${i + 1}: ${TOUR_STEPS[i].title || ''}`);
+      dot.addEventListener('click', () => goToStep(i));
       pixoDots.appendChild(dot);
     }
   }
 
-  if (pixoSkipBtn) pixoSkipBtn.textContent = "I'M GOOD";
+  if (pixoSkipBtn) pixoSkipBtn.textContent = 'SKIP';
+  if (pixoBackBtn) {
+    pixoBackBtn.style.display = pixoState.stepIdx > 0 ? 'inline-flex' : 'none';
+    pixoBackBtn.textContent = 'BACK';
+  }
   if (pixoNextBtn) {
     const isLast = pixoState.stepIdx >= TOUR_STEPS.length - 1;
-    pixoNextBtn.textContent = isLast ? 'PLAY FREE!' : 'NEXT';
+    pixoNextBtn.textContent = isLast ? "LET'S BUILD!" : 'NEXT';
   }
 }
 
@@ -290,9 +371,11 @@ function goToStep(idx) {
   renderStepChrome();
   startTypewriter(step.text);
 
-  // If the player is already exploring BUILD mode when arriving at step 2, acknowledge cleanly without forcing a detour
-  if (step.id === 'create_build' && state.mode === 'BUILD') {
-    markStepTaskDone('createOrBuild');
+  // Cleanly acknowledge if the player is already in the target mode without skipping the explanation
+  if (step.id === 'build_mode' && state.mode === 'BUILD') {
+    markStepTaskDone('build');
+  } else if (step.id === 'play_test' && state.mode === 'PLAY') {
+    markStepTaskDone('play');
   }
 }
 
@@ -332,15 +415,10 @@ function markStepTaskDone(taskId) {
   const allDone = step.tasks.every(t => pixoState.completedTasks.has(t.id));
   if (allDone) {
     pixoState.stepCleared = true;
-    finishTypingNow();
     triggerPixoCheer(true);
-    clearTimeout(pixoState.autoAdvanceTimer);
-    pixoState.autoAdvanceTimer = setTimeout(() => {
-      pixoState.autoAdvanceTimer = null;
-      if (pixoState.open && pixoState.mode === 'tour' && pixoState.stepCleared) {
-        goToStep(pixoState.stepIdx + 1);
-      }
-    }, 1050);
+    if (!pixoState.typing) {
+      scheduleClearedAdvance();
+    }
   }
 }
 
@@ -362,7 +440,7 @@ export function updatePixoUI() {
     if (pixoState.open && pixoState.mode === 'tour') {
       pixoReplayBtn.textContent = 'HIDE PIXO';
     } else {
-      pixoReplayBtn.textContent = 'QUICK TOUR';
+      pixoReplayBtn.textContent = 'GUIDED TOUR';
     }
   }
   if (pixoIdeaBtn) {
@@ -435,17 +513,23 @@ export function notifyPixoEvent(eventName) {
   const step = TOUR_STEPS[pixoState.stepIdx];
   if (!step) return;
 
-  if (step.id === 'explore') {
-    if (eventName === 'walk' || eventName === 'jump' || eventName === 'zoom' || eventName === 'tab') {
-      markStepTaskDone('move');
-    } else if (eventName === 'build' || eventName === 'editorOpen' || eventName === 'editorSave' || eventName === 'placeTile') {
-      // Respect player agency: if they jump straight into creating or building, skip ahead smoothly to the free-roam wrap-up!
-      goToStep(TOUR_STEPS.length - 1);
+  if (step.id === 'move_act') {
+    if (eventName === 'walk') markStepTaskDone('walk');
+    else if (eventName === 'jump') markStepTaskDone('jump');
+  } else if (step.id === 'view_controls') {
+    if (eventName === 'zoom' || eventName === 'tab') markStepTaskDone('view');
+  } else if (step.id === 'build_mode') {
+    if (eventName === 'build') markStepTaskDone('build');
+  } else if (step.id === 'create_sprite') {
+    if (eventName === 'editorOpen') markStepTaskDone('editorOpen');
+    else if (eventName === 'editorSave') {
+      pixoState.completedTasks.add('editorOpen');
+      markStepTaskDone('editorSave');
     }
-  } else if (step.id === 'create_build') {
-    if (eventName === 'build' || eventName === 'editorOpen' || eventName === 'editorSave' || eventName === 'placeTile') {
-      markStepTaskDone('createOrBuild');
-    }
+  } else if (step.id === 'stamp_edit') {
+    if (eventName === 'placeTile') markStepTaskDone('placeTile');
+  } else if (step.id === 'play_test') {
+    if (eventName === 'play') markStepTaskDone('play');
   }
 }
 
@@ -461,6 +545,7 @@ export function initPixoUI(ownsSession = true) {
       const wasOpen = pixoPopover.classList.contains('open');
       closeTopbarPopovers();
       if (!wasOpen) {
+        positionTopbarPopover(pixoPopover, pixoMenuBtn, 'right');
         pixoPopover.classList.add('open');
         updatePixoUI();
       }
@@ -512,6 +597,16 @@ export function initPixoUI(ownsSession = true) {
   if (pixoSkipBtn) {
     pixoSkipBtn.addEventListener('click', () => {
       closePixoTour(pixoState.mode === 'tour', pixoState.mode === 'tour');
+    });
+  }
+
+  if (pixoBackBtn) {
+    pixoBackBtn.addEventListener('click', () => {
+      if (pixoState.mode === 'tip') {
+        showPixoTipAt(pixoState.tipIdx - 1);
+      } else if (pixoState.stepIdx > 0) {
+        goToStep(pixoState.stepIdx - 1);
+      }
     });
   }
 

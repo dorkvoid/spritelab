@@ -2032,7 +2032,7 @@ export const SFX = (() => {
      Continuous warm stereo beds (RAIN, WIND air, STEAM, RISING HEAT, MIST)
      paired with organic periodic sound events (swelling WIND gusts, rain
      patter & distant heavy-rain thunder, snowy crystal flurries, ember
-     crackles, steam puffs, meadow dust rustles, cloud swells, star glints).
+     crackles, steam puffs, meadow dust rustles, cloud swells).
      Routes through sfxGain & sfxReverb; automatically ducks in BUILD/modals.
      ===================================================================== */
   const envAudio = {
@@ -2049,8 +2049,7 @@ export const SFX = (() => {
       heatCrackle: 0.55,
       mist: 3.4,
       dust: 2.8,
-      cloud: 3.6,
-      star: 2.4
+      cloud: 3.6
     },
     lastTargets: { rain: 0, wind: 0, steam: 0, heat: 0, mist: 0, scale: 0 },
     eventCounts: {
@@ -2319,20 +2318,6 @@ export const SFX = (() => {
     envAudio.eventCounts.cloud++;
   }
 
-  // Delicate starlight night-sky twinkle glint
-  function playEnvStarTwinkle(starLevel, scale) {
-    const t = ctx.currentTime;
-    const pan = rand(-0.74, 0.74);
-    const starNotes = [1479.98, 1760.0, 1975.53, 2349.32, 2637.02, 2959.96, 3520.0];
-    const f = starNotes[Math.floor(Math.random() * starNotes.length)];
-    const vol = clamp((0.012 + Math.min(1.4, starLevel) * 0.010) * scale, 0.003, 0.026);
-    playCrystalBell(f, t, vol, rand(0.55, 1.05), 0.68, pan);
-    if (Math.random() < 0.32) {
-      playCrystalBell(f * 1.25, t + rand(0.09, 0.19), vol * 0.65, rand(0.45, 0.85), 0.72, clamp(pan + rand(-0.2, 0.2), -0.85, 0.85));
-    }
-    envAudio.eventCounts.star++;
-  }
-
   function updateEnvironmentAudio(levels, windX = 0, dt = 0.016, activeScale = 1) {
     if (!levels || dt <= 0) return;
     const effScale = (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ctx || ctx.state !== 'running')
@@ -2346,12 +2331,11 @@ export const SFX = (() => {
     const mistLvl = clamp(Number(levels.MIST) || 0, 0, 1.6);
     const steamLvl = clamp(Number(levels.STEAM) || 0, 0, 1.6);
     const cloudLvl = clamp(Number(levels.CLOUDS) || 0, 0, 1.6);
-    const starLvl = clamp(Number(levels.STARS) || 0, 0, 1.6);
     const windLvl = clamp(Number(levels.WIND) || 0, 0, 1.6);
     const windMag = clamp(Math.abs(Number(windX) || 0) / 105, 0, 1.4);
     const effWind = Math.max(windLvl * 0.55, windMag);
 
-    const anyActive = (rainLvl + snowLvl + dustLvl + heatLvl + mistLvl + steamLvl + cloudLvl + starLvl + effWind) > 0.01;
+    const anyActive = (rainLvl + snowLvl + dustLvl + heatLvl + mistLvl + steamLvl + cloudLvl + effWind) > 0.01;
     envAudio.lastTargets.scale = effScale;
 
     if (effScale <= 0.005 || !anyActive) {
@@ -2484,16 +2468,6 @@ export const SFX = (() => {
     } else {
       tm.cloud = Math.min(tm.cloud, 2.4);
     }
-
-    if (starLvl > 0.04) {
-      tm.star -= dt;
-      if (tm.star <= 0) {
-        playEnvStarTwinkle(starLvl, effScale);
-        tm.star = rand(3.2, 6.8);
-      }
-    } else {
-      tm.star = Math.min(tm.star, 1.8);
-    }
   }
 
   function playEnvPreview(subType) {
@@ -2520,8 +2494,6 @@ export const SFX = (() => {
       playEnvDustRustle(1.0, 1.0);
     } else if (sub === 'CLOUDS') {
       playEnvCloudDrift(1.0, 1.0);
-    } else if (sub === 'STARS') {
-      playEnvStarTwinkle(1.0, 1.0);
     }
   }
 

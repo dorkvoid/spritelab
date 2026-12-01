@@ -1,5 +1,6 @@
 import { SFX } from './audio.js';
 import {
+  defaultCamOpts,
   getBigThingIntervalSec,
   getBigThingTileMult,
   getPhysicsSpec,
@@ -789,6 +790,7 @@ export function findNearbySeat(world) {
 
 /* Sync runtime pools (MOVING, LIVING, DYNAMIC, SPARKLING) cleanly with placed world tiles */
 export function resetRuntimeWorld(world) {
+  state.simTime = 0;
   runtime.crumbling.clear();
   runtime.moving.clear();
   runtime.deadlyMoving.clear();
@@ -804,6 +806,12 @@ export function resetRuntimeWorld(world) {
   runtime.timerOn.clear();
   runtime.poweredTargets.clear();
   runtime.prevPoweredTargets.clear();
+  runtime.cameraTimers.clear();
+  camera.activeCamKey = null;
+  camera.activeCamSubType = null;
+  camera.activeCamName = '';
+  camera.returningFromCam = false;
+  camera.letterboxAlpha = 0;
   runtime.exploded.clear();
   runtime.explosiveFuses.clear();
   runtime.grabbedDyn = null;
@@ -839,13 +847,20 @@ export function resetRuntimeWorld(world) {
   runtime.gateOutputs.clear();
   runtime.relayTimers.clear();
   runtime.poweredWires.clear();
+  runtime.wiredTargets.clear();
   runtime.transforming.clear();
   runtime.activeMotion = null;
   runtime.companionDyn = null;
   runtime.dynamicTriggers.clear();
   runtime.speechBubbles.length = 0;
   runtime.motionFxProjectiles.length = 0;
+  worldFX.tileTriggers.clear();
+  worldFX.bounceTimers.clear();
+  worldFX.particles.length = 0;
+  worldFX.waterRipples.length = 0;
+  worldFX.interactRings.length = 0;
   hideDialogue();
+  closeViewable();
   syncRuntimeEntities(world, true);
 }
 
@@ -880,6 +895,13 @@ export function syncRuntimeEntities(world, resetExisting = false) {
   runtime.actPistons.length = 0;
   runtime.actProxTargets.length = 0;
   runtime.machineOverlays.length = 0;
+  runtime.cameras.length = 0;
+  runtime.wiredTargets.clear();
+  if (world && Array.isArray(world.wires)) {
+    for (let wi = 0; wi < world.wires.length; wi++) {
+      if (world.wires[wi] && world.wires[wi].to) runtime.wiredTargets.add(world.wires[wi].to);
+    }
+  }
   let maxMainTy = (world && world.spawn && Number.isFinite(world.spawn.y)) ? world.spawn.y : 0;
 
   for (const key in world.layers.main) {
@@ -896,8 +918,8 @@ export function syncRuntimeEntities(world, resetExisting = false) {
 
     const orient = getTileOrient(world, 'main', key);
 
-    if (sp.type === 'PUSHING' && sp.subType === 'CONVEYOR') {
-      runtime.machineOverlays.push({ key, tx, ty, id, type: 'PUSHING', subType: 'CONVEYOR', orient });
+    if (sp.type === 'PUSHING') {
+      runtime.machineOverlays.push({ key, tx, ty, id, type: 'PUSHING', subType: sp.subType || 'UP', orient });
     } else if (sp.type === 'ACTIVATOR') {
       const sub = sp.subType || 'SWITCH';
       if (sub === 'SWITCH' || sub === 'PRESSURE PLATE' || sub === 'TIMER' || sub === 'PROXIMITY') {
@@ -913,6 +935,8 @@ export function syncRuntimeEntities(world, resetExisting = false) {
       } else if (sub === 'DOOR' || sub === 'CHANGE') {
         runtime.actProxTargets.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub });
       }
+    } else if (sp.type === 'CAMERA') {
+      runtime.cameras.push({ key, tx, ty, id, subType: sp.subType || 'GAME CAMERA' });
     }
 
     if (sp.type === 'CHANGING' && sp.subType === 'SPARKLING') {
@@ -1016,6 +1040,7 @@ export function syncRuntimeEntities(world, resetExisting = false) {
     if (!world.layers[lyr] || !world.layers[lyr][tk]) runtime.thingMotion.delete(mk);
   }
   for (const k of runtime.pistons.keys()) if (!world.layers.main[k]) runtime.pistons.delete(k);
+  for (const k of runtime.cameraTimers.keys()) if (!world.layers.main[k]) runtime.cameraTimers.delete(k);
 
   // Cache BIG_THING sparkle emitters, dynamic THING presence/DRIFTY emitters & prune stale Transforming timers across bg/fg
   const seenTr = new Set();
@@ -1072,31 +1097,66 @@ export function syncRuntimeEntities(world, resetExisting = false) {
   }
 }
 
-/* Soft-reset all live physics bodies, TNT, pistons, and crumbling blocks back to their placed blueprint */
+/* Full world runtime & rules reset: restores all objects, switches, doors, pistons, collectibles, timers, FX, player status & World Rules back to default */
 export function resetPhysicsRuntime(world = getActiveWorld()) {
   if (!world) return;
-  runtime.crumbling.clear();
-  runtime.flexOffsets.clear();
-  runtime.thingMotion.clear();
-  runtime.thingParticles.length = 0;
-  runtime.driftyTiles.length = 0;
-  runtime.hasDynamicThings = false;
-  runtime.pistons.clear();
-  runtime.proxActive.clear();
-  runtime.switchTimers.clear();
-  runtime.gateOutputs.clear();
-  runtime.relayTimers.clear();
-  runtime.poweredWires.clear();
-  runtime.exploded.clear();
-  runtime.explosiveFuses.clear();
-  runtime.projectiles.length = 0;
-  runtime.shockwaves.length = 0;
-  runtime.grabbedDyn = null;
-  runtime.hoverDynKey = null;
-  runtime.screenShake = 0;
-  syncRuntimeEntities(world, true);
+  state.timeScale = 1.0;
+  state.gravityScale = 1.0;
+  resetRuntimeWorld(world);
+
+  // Restore clean player physics & health/breath defaults (and revive cleanly to spawn if dead)
+  player.vx = 0;
+  player.vy = 0;
+  player.sitting = false;
+  player.laying = false;
+  player.sleepZTimer = 0;
+  player.climbing = false;
+  player.bounceBoostTimer = 0;
+  player.bounceBoostVecY = 0;
+  player.fallTimer = 0;
+  player.hurtAngle = 0;
+  player.hurtAngVel = 0;
+  player.damageFlashTimer = 0;
+  player.health = player.maxHealth;
+  player.healthTrail = player.maxHealth;
+  player.healthHudAlpha = 0;
+  player.healthRegenDelay = 0;
+  player.breath = player.maxBreath;
+  player.breathHudAlpha = 0;
+  player.breathFullDelay = 0;
+  player.breathPopFx.length = 0;
+  player.drownTickTimer = 0;
+  if (player.dead) {
+    player.dead = false;
+    player.deathTimer = 0;
+    player.deathCause = null;
+    player.deathAngle = 0;
+    player.deathAngVel = 0;
+    player.deathFallRagdoll = false;
+    const sx = (world.spawn && Number.isFinite(world.spawn.x) ? world.spawn.x : 0) * TILE;
+    const sy = (world.spawn && Number.isFinite(world.spawn.y) ? world.spawn.y : 0) * TILE;
+    player.x = sx;
+    player.y = sy;
+    player.prevX = sx;
+    player.prevY = sy;
+  }
+
+  // If the player is currently standing on top of a SWITCH tile when resetting, mark overlap so it doesn't immediately re-toggle ON next frame
+  const pLeft = Math.floor((player.x + 3) / TILE);
+  const pRight = Math.floor((player.x + player.w - 3.001) / TILE);
+  const pTop = Math.floor((player.y + 2.5) / TILE);
+  const pBot = Math.floor((player.y + player.h - 1.5) / TILE);
+  for (let ty = pTop; ty <= pBot; ty++) {
+    for (let tx = pLeft; tx <= pRight; tx++) {
+      const swInfo = getMainTileInfo(world, tx, ty);
+      if (swInfo && swInfo.type === 'ACTIVATOR' && swInfo.subType === 'SWITCH') {
+        runtime.switchOverlap.add(swInfo.key);
+      }
+    }
+  }
+
   SFX.playRespawn();
-  showToast('OBJECTS RESET');
+  showToast('WORLD RESET');
 }
 
 /* Shared Blueprint wire endpoint & quadratic Bezier curve geometry */
@@ -1174,6 +1234,15 @@ export function findWireNearWorldPos(world, wx, wy, maxDist = 6) {
 }
 
 /* Wire & Physics Joint Management (persisted in world.wires & world.joints) */
+function syncWiredTargets(world) {
+  runtime.wiredTargets.clear();
+  if (world && Array.isArray(world.wires)) {
+    for (let i = 0; i < world.wires.length; i++) {
+      if (world.wires[i] && world.wires[i].to) runtime.wiredTargets.add(world.wires[i].to);
+    }
+  }
+}
+
 export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wireInvertMode)) {
   if (!world || !fromKey || !toKey || fromKey === toKey) return false;
   if (!Array.isArray(world.wires)) world.wires = [];
@@ -1202,6 +1271,7 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
   const idx = world.wires.findIndex(w => w.from === src && w.to === dst);
   if (idx >= 0) {
     world.wires.splice(idx, 1);
+    syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
     showToast('WIRE REMOVED');
@@ -1210,6 +1280,7 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
   const entry = { from: src, to: dst };
   if (invert) entry.invert = true;
   world.wires.push(entry);
+  syncWiredTargets(world);
   SFX.playWire(true);
   scheduleWorldAutoSave();
   showToast(invert ? 'WIRED (INVERTED !)' : 'WIRED CONNECTION');
@@ -1230,6 +1301,7 @@ export function toggleWireInvert(world, idx) {
 export function removeWireAt(world, idx) {
   if (!world || !Array.isArray(world.wires) || idx < 0 || idx >= world.wires.length) return false;
   world.wires.splice(idx, 1);
+  syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
   showToast('WIRE CUT');
@@ -1240,6 +1312,7 @@ export function clearAllWorldWires(world) {
   if (!world || !Array.isArray(world.wires) || world.wires.length === 0) return 0;
   const count = world.wires.length;
   world.wires = [];
+  syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
   showToast(`CLEARED ${count} WIRE${count === 1 ? '' : 'S'}`);
@@ -1252,6 +1325,7 @@ export function clearTileWires(world, key) {
   world.wires = world.wires.filter(w => w.from !== key && w.to !== key);
   const removed = before - world.wires.length;
   if (removed > 0) {
+    syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
     showToast(`CLEARED ${removed} WIRE${removed === 1 ? '' : 'S'}`);
@@ -1312,16 +1386,84 @@ export function clearTileJoints(world, key) {
   return removed;
 }
 
+let _lastDlgLeft = null;
+let _lastDlgTop = null;
+let _lastDlgMaxW = null;
+let _lastDlgTailX = null;
+let _lastDlgHasTail = null;
+
+export function updateDialoguePosition(force = false) {
+  if (!runtime.dialogueSource) return;
+  if (!force && !dialogueBox.classList.contains('show')) return;
+
+  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const padX = 12;
+  const minX = padX;
+  const availW = Math.max(200, viewport.width - sideW - padX * 2);
+  const maxW = Math.min(440, availW);
+  if (maxW !== _lastDlgMaxW) {
+    _lastDlgMaxW = maxW;
+    dialogueBox.style.maxWidth = `${maxW}px`;
+  }
+
+  const boxW = dialogueBox.offsetWidth || 200;
+  const boxH = dialogueBox.offsetHeight || 64;
+
+  const hasTile = Number.isFinite(runtime.dialogueSource.tx) && Number.isFinite(runtime.dialogueSource.ty);
+  const wx = hasTile ? (runtime.dialogueSource.tx + 0.5) * TILE : (player.x + player.w * 0.5);
+  const wy = hasTile ? (runtime.dialogueSource.ty * TILE) : player.y;
+  const scr = worldToScreen(wx, wy);
+
+  const minY = state.menusHidden ? 10 : 52;
+  const maxX = Math.max(minX, viewport.width - sideW - padX - boxW);
+  const maxY = Math.max(minY, viewport.height - boxH - 12);
+
+  const tailGap = 11;
+  const bx = Math.round(clamp(scr.sx - boxW * 0.5, minX, maxX));
+  const by = Math.round(clamp(scr.sy - boxH - tailGap, minY, maxY));
+
+  const hasTail = (by + boxH) <= (scr.sy - 4);
+  const tailX = Math.round(clamp(scr.sx - bx, 14, Math.max(14, boxW - 14)));
+
+  if (bx !== _lastDlgLeft) {
+    _lastDlgLeft = bx;
+    dialogueBox.style.left = `${bx}px`;
+  }
+  if (by !== _lastDlgTop) {
+    _lastDlgTop = by;
+    dialogueBox.style.top = `${by}px`;
+  }
+  if (tailX !== _lastDlgTailX) {
+    _lastDlgTailX = tailX;
+    dialogueBox.style.setProperty('--dialogue-tail-x', `${tailX}px`);
+  }
+  if (hasTail !== _lastDlgHasTail) {
+    _lastDlgHasTail = hasTail;
+    dialogueBox.classList.toggle('has-tail', hasTail);
+  }
+}
+
 export function showDialogue(title, text, srcTx, srcTy) {
   dialogueTitle.textContent = (title || 'TEXT').toUpperCase();
   dialogueText.textContent = text || '(EMPTY)';
-  dialogueBox.classList.add('show');
   runtime.dialogueSource = { tx: srcTx, ty: srcTy };
+  _lastDlgLeft = null;
+  _lastDlgTop = null;
+  _lastDlgMaxW = null;
+  _lastDlgTailX = null;
+  _lastDlgHasTail = null;
+  updateDialoguePosition(true);
+  dialogueBox.classList.add('show');
 }
 
 export function hideDialogue() {
   dialogueBox.classList.remove('show');
   runtime.dialogueSource = null;
+  _lastDlgLeft = null;
+  _lastDlgTop = null;
+  _lastDlgMaxW = null;
+  _lastDlgTailX = null;
+  _lastDlgHasTail = null;
 }
 
 export function openViewable(sp) {
@@ -1415,13 +1557,87 @@ export function worldToScreen(wx, wy) {
   };
 }
 
-export function updateCamera(dt) {
-  const zoomK = 1 - Math.exp(-12 * dt);
-  camera.zoom += (camera.targetZoom - camera.zoom) * zoomK;
-  if (Math.abs(camera.targetZoom - camera.zoom) < 0.001) {
-    camera.zoom = camera.targetZoom;
+function camSpeedToRate(speed) {
+  if (speed === 'INSTANT') return Infinity;
+  if (speed === 'FAST') return 11.5;
+  if (speed === 'SLOW') return 2.2;
+  return 5.0; // 'SMOOTH' (classic LBP swoop)
+}
+
+function evaluateActiveWorldCamera() {
+  const cams = runtime.cameras;
+  if (!cams || cams.length === 0) return null;
+
+  const px = player.x + player.w * 0.5;
+  const py = player.y + player.h * 0.5;
+  const simRunning = state.mode === 'PLAY' && !isAnyModalOpen();
+
+  let best = null;
+  let bestTier = -1;
+  let bestDist = Infinity;
+
+  for (let i = 0; i < cams.length; i++) {
+    const cam = cams[i];
+    const sp = getSpriteById(cam.id);
+    if (!sp || sp.type !== 'CAMERA') continue;
+    const opts = sp.camOpts || defaultCamOpts(sp.subType);
+    const isMovie = sp.subType === 'MOVIE CAMERA';
+    const isWired = runtime.wiredTargets.has(cam.key);
+    const cx = (cam.tx + 0.5) * TILE;
+    const cy = (cam.ty + 0.5) * TILE;
+    const dx = px - cx;
+    const dy = py - cy;
+    const dist = Math.hypot(dx, dy);
+
+    let triggered = false;
+    if (isWired) {
+      triggered = runtime.poweredTargets.has(cam.key);
+    } else {
+      const baseRng = Math.max(2, Number(opts.range) || 8) * TILE;
+      const hyst = camera.activeCamKey === cam.key ? TILE * 0.38 : 0;
+      const effRng = baseRng + hyst;
+      if (opts.zoneShape === 'BOX') {
+        triggered = Math.abs(dx) <= effRng && Math.abs(dy) <= effRng;
+      } else {
+        triggered = dist <= effRng;
+      }
+    }
+
+    let active = triggered;
+    const holdSec = isMovie ? Math.max(0, Number(opts.holdSec) || 0) : 0;
+    if (holdSec > 0) {
+      const tState = runtime.cameraTimers.get(cam.key);
+      if (tState && tState.state === 'holding') {
+        active = tState.rem > 0;
+      } else if (tState && tState.state === 'cooldown') {
+        if (!triggered) runtime.cameraTimers.delete(cam.key);
+        active = false;
+      } else if (triggered) {
+        if (simRunning) {
+          runtime.cameraTimers.set(cam.key, { state: 'holding', rem: holdSec });
+        }
+        active = true;
+      } else {
+        active = false;
+      }
+    }
+
+    if (!active) continue;
+
+    // Priority: Wired cameras > Movie Cameras > Game Cameras; closest wins ties with slight hysteresis
+    const tier = (isWired ? 1000 : 0) + (isMovie ? 200 : 0);
+    const effDist = camera.activeCamKey === cam.key ? Math.max(0, dist - TILE * 0.35) : dist;
+    if (tier > bestTier || (tier === bestTier && effDist < bestDist)) {
+      bestTier = tier;
+      bestDist = effDist;
+      best = { cam, sp, opts, isMovie, isWired };
+    }
   }
 
+  return best;
+}
+
+export function updateCamera(dt) {
   const sideW = window.innerWidth <= 760 ? 224 : 312;
   const targetOffX = state.menusHidden ? 0 : sideW * 0.5;
   const targetOffY = state.menusHidden ? 0 : 20;
@@ -1447,10 +1663,95 @@ export function updateCamera(dt) {
     camera.panVy = 0;
     const desiredLook = clamp(player.vx * 0.16, -24, 24);
     camera.lookAheadX += (desiredLook - camera.lookAheadX) * (1 - Math.exp(-4.5 * dt));
-    const followK = 1 - Math.exp(-7.5 * dt);
-    camera.x += (targetPlayerX + camera.lookAheadX - camera.x) * followK;
-    camera.y += (targetPlayerY - camera.y) * followK;
+
+    const activeCam = evaluateActiveWorldCamera();
+    if (activeCam) {
+      const { cam, sp, opts } = activeCam;
+      const justSwitched = camera.activeCamKey !== cam.key;
+      camera.activeCamKey = cam.key;
+      camera.activeCamSubType = sp.subType || 'GAME CAMERA';
+      camera.activeCamName = sp.name || 'CAMERA';
+      camera.releaseSpeed = opts.transOut || 'SMOOTH';
+      camera.returningFromCam = false;
+
+      const focalX = (cam.tx + 0.5 + (Number(opts.offsetX) || 0)) * TILE;
+      const focalY = (cam.ty + 0.5 + (Number(opts.offsetY) || 0)) * TILE;
+      const pull = opts.trackMode === 'FOLLOW' ? 0.48 : (opts.trackMode === 'SOFT' ? 0.22 : 0);
+      const goalX = focalX + (targetPlayerX - focalX) * pull;
+      const goalY = focalY + (targetPlayerY - focalY) * pull;
+      const goalZoom = clamp(Number(opts.zoom) || 2.2, 1.0, 5.0);
+      const rate = camSpeedToRate(opts.transIn || 'SMOOTH');
+
+      if (!Number.isFinite(rate)) {
+        camera.x = goalX;
+        camera.y = goalY;
+        camera.zoom = goalZoom;
+        if (justSwitched) camera.letterboxAlpha = opts.letterbox ? 1 : 0;
+      } else {
+        const camK = 1 - Math.exp(-rate * dt);
+        camera.x += (goalX - camera.x) * camK;
+        camera.y += (goalY - camera.y) * camK;
+        camera.zoom += (goalZoom - camera.zoom) * camK;
+      }
+
+      const wantLetter = opts.letterbox ? 1 : 0;
+      if (!Number.isFinite(rate)) {
+        camera.letterboxAlpha = wantLetter;
+      } else {
+        camera.letterboxAlpha += (wantLetter - camera.letterboxAlpha) * (1 - Math.exp(-8.5 * dt));
+      }
+    } else {
+      if (camera.activeCamKey !== null) {
+        camera.activeCamKey = null;
+        camera.activeCamSubType = null;
+        camera.activeCamName = '';
+        camera.returningFromCam = true;
+      }
+
+      const goalX = targetPlayerX + camera.lookAheadX;
+      const goalY = targetPlayerY;
+      const goalZoom = camera.targetZoom;
+
+      if (camera.returningFromCam) {
+        const retRate = camSpeedToRate(camera.releaseSpeed || 'SMOOTH');
+        if (!Number.isFinite(retRate)) {
+          camera.x = goalX;
+          camera.y = goalY;
+          camera.zoom = goalZoom;
+          camera.letterboxAlpha = 0;
+          camera.returningFromCam = false;
+        } else {
+          const retK = 1 - Math.exp(-retRate * dt);
+          camera.x += (goalX - camera.x) * retK;
+          camera.y += (goalY - camera.y) * retK;
+          camera.zoom += (goalZoom - camera.zoom) * retK;
+          if (Math.hypot(goalX - camera.x, goalY - camera.y) < 1.5 && Math.abs(goalZoom - camera.zoom) < 0.015) {
+            camera.returningFromCam = false;
+          }
+        }
+      } else {
+        const followK = 1 - Math.exp(-7.5 * dt);
+        camera.x += (goalX - camera.x) * followK;
+        camera.y += (goalY - camera.y) * followK;
+        const zoomK = 1 - Math.exp(-12 * dt);
+        camera.zoom += (goalZoom - camera.zoom) * zoomK;
+        if (Math.abs(goalZoom - camera.zoom) < 0.001) camera.zoom = goalZoom;
+      }
+
+      camera.letterboxAlpha += (0 - camera.letterboxAlpha) * (1 - Math.exp(-8.5 * dt));
+    }
   } else {
+    camera.activeCamKey = null;
+    camera.activeCamSubType = null;
+    camera.activeCamName = '';
+    camera.returningFromCam = false;
+    camera.letterboxAlpha += (0 - camera.letterboxAlpha) * (1 - Math.exp(-10 * dt));
+
+    const zoomK = 1 - Math.exp(-12 * dt);
+    camera.zoom += (camera.targetZoom - camera.zoom) * zoomK;
+    if (Math.abs(camera.targetZoom - camera.zoom) < 0.001) {
+      camera.zoom = camera.targetZoom;
+    }
     let moveX = 0;
     let moveY = 0;
     if (!isAnyModalOpen() && pointer.action !== 'pan') {
@@ -1505,6 +1806,8 @@ export function updateCamera(dt) {
       }
     }
   }
+  if (camera.letterboxAlpha < 0.004) camera.letterboxAlpha = 0;
+  else if (camera.letterboxAlpha > 0.996) camera.letterboxAlpha = 1;
 }
 
 export function updateCoordReadout() {
@@ -1721,7 +2024,7 @@ export function pickupTileAt(tx, ty, worldPos = null) {
             const mult = getBigThingTileMult(candSp);
             bw = TILE * mult;
             bh = TILE * mult;
-          } else if (candSp.type === 'DYNAMIC' && (candSp.size || TILE) > TILE) {
+          } else if ((candSp.type === 'DYNAMIC' || candSp.type === 'PLACES') && (candSp.size || TILE) > TILE) {
             bw = candSp.size;
             bh = candSp.size;
           }

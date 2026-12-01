@@ -7,6 +7,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
   defaultEnvOpts,
@@ -65,6 +66,19 @@ import {
   bigStartPointSelect,
   bigTransformWrap,
   bodyStateTabsWrap,
+  camAttrNote,
+  camHidePlayCheck,
+  camHoldRow,
+  camHoldSelect,
+  camLetterboxCheck,
+  camOffXInput,
+  camOffYInput,
+  camRangeSelect,
+  camTrackSelect,
+  camTransInSelect,
+  camTransOutSelect,
+  camZoneSelect,
+  camZoomSelect,
   celsStrip,
   changingAttrNote,
   changingThrowIntervalSelect,
@@ -79,6 +93,7 @@ import {
   editorActOptsWrap,
   editorBackOptsWrap,
   editorBigOptsWrap,
+  editorCamOptsWrap,
   editorCanvas,
   editorChangingOptsWrap,
   editorCustomTextInput,
@@ -217,7 +232,7 @@ import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComp
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
 import { getActiveWorld, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
-import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas, stripHexAlpha } from '../utils.js';
+import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas, stripHexAlpha } from '../utils.js';
 
 export function updateLightOptionsUI() {
   const isLight = editor.type === 'LIGHT';
@@ -605,6 +620,56 @@ export function updateActOptionsUI() {
   }
 }
 
+export function updateCamOptionsUI() {
+  const isCam = editor.type === 'CAMERA';
+  if (editorCamOptsWrap) editorCamOptsWrap.classList.toggle('visible', isCam);
+  if (!isCam) return;
+
+  const isMovie = editor.subType === 'MOVIE CAMERA';
+  const opts = editor.camOpts || defaultCamOpts(editor.subType);
+  if (camAttrNote) {
+    camAttrNote.textContent = isMovie
+      ? 'Cinematic cutscene shot with letterbox bars & optional timed hold (proximity or Blueprint wire!).'
+      : 'Locks & zooms camera when player enters zone (or wire a Switch/Sensor in Blueprint mode!).';
+  }
+  if (camHoldRow) camHoldRow.style.display = isMovie ? 'flex' : 'none';
+  if (camZoomSelect) {
+    const zVal = String(Number(opts.zoom) || 2.2);
+    camZoomSelect.value = Array.from(camZoomSelect.options).some(o => o.value === zVal) ? zVal : '2.2';
+    syncCustomSelect(camZoomSelect);
+  }
+  if (camRangeSelect) {
+    const rVal = String(Math.round(Number(opts.range) || 8));
+    camRangeSelect.value = Array.from(camRangeSelect.options).some(o => o.value === rVal) ? rVal : '8';
+    syncCustomSelect(camRangeSelect);
+  }
+  if (camZoneSelect) {
+    camZoneSelect.value = opts.zoneShape || 'CIRCLE';
+    syncCustomSelect(camZoneSelect);
+  }
+  if (camOffXInput) camOffXInput.value = String(Math.round(Number(opts.offsetX) || 0));
+  if (camOffYInput) camOffYInput.value = String(Math.round(Number(opts.offsetY) || 0));
+  if (camTransInSelect) {
+    camTransInSelect.value = opts.transIn || 'SMOOTH';
+    syncCustomSelect(camTransInSelect);
+  }
+  if (camTransOutSelect) {
+    camTransOutSelect.value = opts.transOut || 'SMOOTH';
+    syncCustomSelect(camTransOutSelect);
+  }
+  if (camTrackSelect) {
+    camTrackSelect.value = opts.trackMode || 'LOCKED';
+    syncCustomSelect(camTrackSelect);
+  }
+  if (camHoldSelect) {
+    const hVal = String(Number(opts.holdSec) || 0);
+    camHoldSelect.value = Array.from(camHoldSelect.options).some(o => o.value === hVal) ? hVal : '0';
+    syncCustomSelect(camHoldSelect);
+  }
+  if (camLetterboxCheck) camLetterboxCheck.checked = Boolean(opts.letterbox);
+  if (camHidePlayCheck) camHidePlayCheck.checked = opts.hideInPlay !== false;
+}
+
 export function updateMotionOptionsUI() {
   const isMotion = editor.type === 'BODY' && editor.subType === 'MOTION';
   if (editorMotionOptsWrap) editorMotionOptsWrap.classList.toggle('visible', isMotion);
@@ -753,6 +818,9 @@ export function updatePreviewHeaderUI() {
     } else {
       previewStateLabel.textContent = editor.subType;
     }
+  } else if (editor.type === 'CAMERA') {
+    const co = editor.camOpts || defaultCamOpts(editor.subType);
+    previewStateLabel.textContent = `${(Number(co.zoom) || 2.2).toFixed(1)}X | R:${co.range || 8}${co.letterbox ? ' | BARS' : ''}`;
   } else if (editor.type === 'LIGHT' || editor.type === 'ENVIRONMENT') {
     previewStateLabel.textContent = editor.subType;
   } else if (editor.type === 'THING' && isDynamicThingSubType(editor.subType)) {
@@ -1015,6 +1083,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   updateLiquidOptionsUI();
   updateHarmOptionsUI();
   updateActOptionsUI();
+  updateCamOptionsUI();
   updateBackOptionsUI();
   updateThingOptionsUI();
   updateChangingOptionsUI();
@@ -1461,6 +1530,94 @@ export function drawPixelsToPreview(pixels, size, dx, dy, scale, flipX = false) 
 }
 
 export function renderEditorPreview() {
+  // Dedicated live viewfinder preview for LittleBigPlanet-style CAMERA objects
+  if (editor.type === 'CAMERA') {
+    const outDim = 114;
+    if (previewCanvas.width !== outDim || previewCanvas.height !== outDim) {
+      previewCanvas.width = outDim;
+      previewCanvas.height = outDim;
+    }
+    pCtx.imageSmoothingEnabled = false;
+    pCtx.clearRect(0, 0, outDim, outDim);
+    pCtx.fillStyle = '#0d0e11';
+    pCtx.fillRect(0, 0, outDim, outDim);
+
+    const opts = editor.camOpts || defaultCamOpts(editor.subType);
+    const isMovie = editor.subType === 'MOVIE CAMERA';
+    const accent = isMovie ? '#f28c38' : '#58d4ff';
+    const cx = Math.floor(outDim * 0.5);
+    const cy = Math.floor(outDim * 0.5);
+
+    // Subtle dark grid
+    pCtx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    for (let g = 14; g < outDim; g += 14) {
+      pCtx.fillRect(g, 0, 1, outDim);
+      pCtx.fillRect(0, g, outDim, 1);
+    }
+
+    // Trigger zone ring / box
+    const rngPx = clamp(Math.round((Number(opts.range) || 8) * 2.2), 14, 46);
+    pCtx.save();
+    pCtx.strokeStyle = accent;
+    pCtx.globalAlpha = 0.55;
+    pCtx.lineWidth = 1;
+    pCtx.setLineDash([3, 3]);
+    if (opts.zoneShape === 'BOX') {
+      pCtx.strokeRect(cx - rngPx + 0.5, cy - rngPx + 0.5, rngPx * 2 - 1, rngPx * 2 - 1);
+    } else {
+      pCtx.beginPath();
+      pCtx.arc(cx, cy, rngPx, 0, Math.PI * 2);
+      pCtx.stroke();
+    }
+    pCtx.setLineDash([]);
+
+    // Viewfinder framing box (smaller box = closer zoom, larger box = wider vista)
+    const z = clamp(Number(opts.zoom) || 2.2, 1.0, 5.0);
+    const fw = clamp(Math.round(112 / z), 24, 96);
+    const fh = clamp(Math.round(fw * 0.64), 16, 66);
+    const fx = clamp(cx + Math.round((Number(opts.offsetX) || 0) * 2), Math.floor(fw * 0.5) + 4, outDim - Math.floor(fw * 0.5) - 4);
+    const fy = clamp(cy + Math.round((Number(opts.offsetY) || 0) * 2), Math.floor(fh * 0.5) + 4, outDim - Math.floor(fh * 0.5) - 4);
+    const fl = Math.round(fx - fw * 0.5);
+    const ft = Math.round(fy - fh * 0.5);
+
+    if (fx !== cx || fy !== cy) {
+      pCtx.globalAlpha = 0.7;
+      pCtx.strokeStyle = '#ffd28a';
+      pCtx.setLineDash([2, 2]);
+      pCtx.beginPath();
+      pCtx.moveTo(cx, cy);
+      pCtx.lineTo(fx, fy);
+      pCtx.stroke();
+      pCtx.setLineDash([]);
+    }
+
+    pCtx.globalAlpha = 0.9;
+    pCtx.strokeStyle = accent;
+    pCtx.strokeRect(fl + 0.5, ft + 0.5, fw - 1, fh - 1);
+    if (opts.letterbox) {
+      const lb = Math.max(3, Math.round(fh * 0.14));
+      pCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      pCtx.fillRect(fl + 1, ft + 1, fw - 2, lb);
+      pCtx.fillRect(fl + 1, ft + fh - lb - 1, fw - 2, lb);
+    }
+    // Reticle crosshair
+    pCtx.fillStyle = '#ffffff';
+    pCtx.fillRect(fx - 3, fy, 7, 1);
+    pCtx.fillRect(fx, fy - 3, 1, 7);
+    pCtx.restore();
+
+    // Gadget icon or custom pixels centered at camera tile
+    const compPx = getCompositeFramePixels();
+    if (hasAnyPixel(compPx)) {
+      const scale = Math.max(1, Math.floor(24 / editor.size));
+      const d = editor.size * scale;
+      drawPixelsToPreview(compPx, editor.size, cx - Math.floor(d * 0.5), cy - Math.floor(d * 0.5), scale, false);
+    } else {
+      pCtx.drawImage(getCameraGadgetCanvas(isMovie), cx - 10, cy - 10, 19, 19);
+    }
+    return;
+  }
+
   // Dedicated live preview for all 5 Manyland LIGHT subtypes
   if (editor.type === 'LIGHT') {
     syncLightGlowBuffers(false);

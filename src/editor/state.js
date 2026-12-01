@@ -5,6 +5,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
   defaultEnvOpts,
@@ -59,6 +60,7 @@ export const editor = {
   liquidOpts: defaultLiquidOpts(),
   harmOpts: defaultHarmOpts(),
   actOpts: defaultActOpts(),
+  camOpts: defaultCamOpts(),
   backOpts: defaultBackOpts(),
   thingOpts: defaultThingOpts(),
   changingOpts: defaultChangingOpts(),
@@ -254,6 +256,7 @@ export function updateEditorSaveControls() {
 export function defaultSizeForType(type, subType) {
   if (type === 'BODY') return 29;
   if (type === 'DYNAMIC') return DYNAMIC_DEFAULT_SIZE;
+  if (type === 'PLACES') return 32;
   if (type === 'BIG_THING') {
     return isVeryBigThingSubType(subType) ? VERY_BIG_THING_SIZE : BIG_THING_SIZE;
   }

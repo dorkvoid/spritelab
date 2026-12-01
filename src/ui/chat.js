@@ -19,14 +19,30 @@ export function pushSpeechBubble(opts) {
   const target = opts.target === 'world' ? 'world' : 'player';
   const key = opts.key || (target === 'player' ? '__player__' : null);
   const style = opts.style === 'thought' ? 'thought' : 'speech';
-  const duration = Number.isFinite(opts.duration)
-    ? clamp(opts.duration, 1.2, 10)
-    : clamp(2.8 + text.length * 0.042, 3.0, 6.0);
+  const driftDur = 1.65;
+  const holdDur = Number.isFinite(opts.duration)
+    ? clamp(opts.duration - driftDur, 1.0, 8.2)
+    : clamp(2.2 + text.length * 0.04, 2.4, 4.4);
+  const duration = holdDur + driftDur;
 
-  // Replace any active bubble from the same speaker so text never piles up awkwardly
+  // Gently detach any currently anchored bubble from the same speaker so it drifts away & fades
+  // cleanly instead of vanishing abruptly when speaking multiple lines in a row
   if (key) {
+    let driftingCount = 0;
     for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
-      if (runtime.speechBubbles[i].key === key && runtime.speechBubbles[i].style === style) {
+      const prev = runtime.speechBubbles[i];
+      if (prev.key !== key || prev.style !== style) continue;
+      const prevAge = Math.max(0, state.uiTime - prev.createdAt);
+      if (!prev.drifting && prevAge < (prev.holdDur || 0)) {
+        prev.drifting = true;
+        prev.target = 'world';
+        if (Number.isFinite(prev.anchorWx)) prev.wx = prev.anchorWx;
+        if (Number.isFinite(prev.anchorWy)) prev.wy = prev.anchorWy;
+        prev.holdDur = prevAge;
+        prev.duration = prevAge + (prev.driftDur || driftDur);
+      }
+      driftingCount++;
+      if (driftingCount > 3) {
         runtime.speechBubbles.splice(i, 1);
       }
     }
@@ -35,16 +51,30 @@ export function pushSpeechBubble(opts) {
     runtime.speechBubbles.shift();
   }
 
+  const initWx = Number.isFinite(opts.wx) ? opts.wx : (player.x + player.w * 0.5);
+  const initWy = Number.isFinite(opts.wy) ? opts.wy : player.y;
+  const seq = bubbleSeq++;
+  const driftDir = target === 'player'
+    ? (-(player.facing || 1) * 0.72 + ((seq & 1) === 0 ? 0.34 : -0.34))
+    : ((seq & 1) === 0 ? 0.85 : -0.85);
+
   const bubble = {
-    id: bubbleSeq++,
+    id: seq,
     target,
     key,
-    wx: Number.isFinite(opts.wx) ? opts.wx : (player.x + player.w * 0.5),
-    wy: Number.isFinite(opts.wy) ? opts.wy : player.y,
+    wx: initWx,
+    wy: initWy,
+    anchorWx: initWx,
+    anchorWy: initWy,
     text,
     style,
     createdAt: state.uiTime,
-    duration
+    holdDur,
+    driftDur,
+    duration,
+    driftDir,
+    seed: seq * 1.73,
+    drifting: false
   };
   runtime.speechBubbles.push(bubble);
   return bubble;
@@ -74,8 +104,10 @@ export function openChatBar(initialText = '') {
   keys.left = keys.right = keys.up = keys.down = keys.space = false;
   chatBar.classList.add('open');
   chatInput.value = initialText;
+  chatInput.focus();
+  chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
   requestAnimationFrame(() => {
-    if (state.chatOpen && chatInput) {
+    if (state.chatOpen && chatInput && document.activeElement !== chatInput) {
       chatInput.focus();
       chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
     }
@@ -90,7 +122,10 @@ export function closeChatBar(clearInput = true) {
   chatBar.classList.remove('open');
   if (chatInput) {
     if (clearInput) chatInput.value = '';
-    if (document.activeElement === chatInput) chatInput.blur();
+    chatInput.blur();
+  }
+  if (document.activeElement && chatBar.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
   }
   return wasOpen;
 }

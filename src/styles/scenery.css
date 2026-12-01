@@ -256,17 +256,19 @@
 }
 
 .sc-slider-row .fx-slider {
-  flex: 1;
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
 }
 
 .sc-sl-val {
-  min-width: 50px;
+  min-width: 56px;
   text-align: right;
   font-size: 16px;
   line-height: 1;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
@@ -315,14 +317,16 @@
   font-size: 16px;
 }
 
-.sc-tool-seg .sc-tool-icon-btn {
+.sc-tool-seg .sc-tool-icon-btn,
+.sc-shape-seg .sc-tool-icon-btn {
   width: 28px;
   min-width: 28px;
   height: 26px;
   padding: 0;
 }
 
-.sc-tool-seg .sc-tool-icon-btn svg.px-ico {
+.sc-tool-seg .sc-tool-icon-btn svg.px-ico,
+.sc-shape-seg .sc-tool-icon-btn svg.px-ico {
   width: 15px;
   height: 15px;
 }

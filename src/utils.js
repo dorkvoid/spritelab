@@ -355,6 +355,72 @@ export const starterTileCanvas = (() => {
   return c;
 })();
 
+function makeCameraGadgetCanvas(isMovie) {
+  const c = document.createElement('canvas');
+  c.width = TILE;
+  c.height = TILE;
+  const ctx = c.getContext('2d');
+  const accent = isMovie ? '#f28c38' : '#58d4ff';
+  const accentLit = isMovie ? '#ffd28a' : '#b2ecff';
+  // Gadget backing badge
+  ctx.fillStyle = 'rgba(13, 17, 25, 0.90)';
+  ctx.fillRect(1, 1, TILE - 2, TILE - 2);
+  ctx.fillStyle = accent;
+  ctx.fillRect(1, 1, 3, 1); ctx.fillRect(1, 1, 1, 3);
+  ctx.fillRect(TILE - 4, 1, 3, 1); ctx.fillRect(TILE - 2, 1, 1, 3);
+  ctx.fillRect(1, TILE - 2, 3, 1); ctx.fillRect(1, TILE - 4, 1, 3);
+  ctx.fillRect(TILE - 4, TILE - 2, 3, 1); ctx.fillRect(TILE - 2, TILE - 4, 1, 3);
+  // Twin film reels
+  ctx.fillStyle = '#8b99b2';
+  ctx.fillRect(3, 3, 4, 4);
+  ctx.fillRect(8, 3, 4, 4);
+  ctx.fillStyle = '#d8e3f2';
+  ctx.fillRect(4, 3, 2, 1);
+  ctx.fillRect(9, 3, 2, 1);
+  ctx.fillStyle = '#141821';
+  ctx.fillRect(4, 4, 2, 2);
+  ctx.fillRect(9, 4, 2, 2);
+  // Camera body
+  ctx.fillStyle = '#cad6e8';
+  ctx.fillRect(3, 8, 9, 7);
+  ctx.fillStyle = '#7c8ba4';
+  ctx.fillRect(3, 13, 9, 2);
+  ctx.fillStyle = '#1b2230';
+  ctx.fillRect(5, 10, 4, 3);
+  ctx.fillStyle = accentLit;
+  ctx.fillRect(6, 11, 2, 1);
+  // REC status pip
+  ctx.fillStyle = isMovie ? '#ff5c6c' : '#66f2a8';
+  ctx.fillRect(10, 9, 1, 1);
+  // Lens hood
+  ctx.fillStyle = accent;
+  ctx.fillRect(12, 9, 2, 5);
+  ctx.fillRect(14, 8, 2, 7);
+  ctx.fillStyle = accentLit;
+  ctx.fillRect(15, 9, 1, 2);
+  return c;
+}
+
+const _gameCamCanvas = makeCameraGadgetCanvas(false);
+const _movieCamCanvas = makeCameraGadgetCanvas(true);
+
+export function getCameraGadgetCanvas(isMovie = false) {
+  return isMovie ? _movieCamCanvas : _gameCamCanvas;
+}
+
+export function spriteHasCustomPixels(sp) {
+  if (!sp || !Array.isArray(sp.frames) || sp.frames.length === 0) return false;
+  for (let i = 0; i < sp.frames.length; i++) {
+    const f = sp.frames[i];
+    if (Array.isArray(f)) {
+      if (f.some(Boolean)) return true;
+    } else if (f && Array.isArray(f.p) && f.p.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* =========================================================================
    DOMINANT BLOCK COLOR ANALYSIS FOR WORLD FX (SPLASHES, DELETION, DEBRIS, DUST)
    Quantizes pixel RGB into 16-step buckets so shaded art beats thin outlines.
@@ -500,4 +566,83 @@ export function evalLivelyFrameIndex(frameCount, tSec, fps = 6, seed = 0) {
   const wave = 0.5 + 0.5 * Math.sin(t * 1.15 + s * 1.3 + Math.cos(t * 0.41 + s * 0.7) * 1.6);
   const active = (h * 0.62 + wave * 0.38) > 0.54;
   return active ? 1 : 0;
+}
+
+/* =========================================================================
+   CONTINUOUS PROXIMITY LIGHT BLENDING (ZERO FLICKER / ZERO HARD SNAPS)
+   ========================================================================= */
+export function evalLightProximityWeights(tx, ty, refX, refY, coreR, maxR, fade = 1) {
+  if (fade <= 0.002) return null;
+  const wx = tx * TILE + TILE * 0.5;
+  const wy = ty * TILE + TILE * 0.5;
+  const dist = Math.hypot(wx - refX, wy - refY);
+  if (dist >= maxR) return null;
+  let prox = 1;
+  if (dist > coreR) {
+    const t = 1 - (dist - coreR) / Math.max(1, maxR - coreR);
+    prox = t * t * (3 - 2 * t);
+  }
+  const w = prox * fade;
+  if (w <= 0.002) return null;
+  // C-infinity smooth distance-focused color weight:
+  // - Reaches 0 continuously at dist == maxR so entering/exiting a light's radius never snaps or flickers
+  // - Keeps each light's color clean inside its own zone while smoothly crossfading between neighbor colors
+  const radial = clamp(1 - dist / maxR, 0, 1);
+  const cw = w * (0.04 + Math.pow(radial, 2.5));
+  return { dist, prox, w, cw };
+}
+
+export function createLightBlendBucket() {
+  return {
+    wSum: 0,
+    sources: new Map()
+  };
+}
+
+/* Accumulates a light into a blend bucket:
+   - Sums coverage `wSum` (clamped 0..1 on resolve) so repeating the same light up to
+     coreR + maxR tiles apart keeps 100% seamless brightness with zero dip or flicker.
+   - Deduplicates color weight `cw` per unique sprite ID (max(cw)) so a cluster of copies in one
+     zone never overpowers a single neighbor light of another color, keeping transitions centered. */
+export function addLightBlendSample(bucket, sourceId, rgb, w, cw, extraA = 0, extraB = 0) {
+  bucket.wSum += w;
+  const key = sourceId || `${rgb.r},${rgb.g},${rgb.b}`;
+  const prev = bucket.sources.get(key);
+  if (!prev) {
+    bucket.sources.set(key, { r: rgb.r, g: rgb.g, b: rgb.b, cw, extraA, extraB });
+  } else if (cw > prev.cw) {
+    prev.cw = cw;
+    prev.r = rgb.r;
+    prev.g = rgb.g;
+    prev.b = rgb.b;
+    prev.extraA = extraA;
+    prev.extraB = extraB;
+  }
+}
+
+export function resolveLightBlendBucket(bucket) {
+  if (!bucket || bucket.wSum <= 0.002 || bucket.sources.size === 0) return null;
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  let extraASum = 0;
+  let extraBSum = 0;
+  let cwSum = 0;
+  for (const s of bucket.sources.values()) {
+    rSum += s.r * s.cw;
+    gSum += s.g * s.cw;
+    bSum += s.b * s.cw;
+    extraASum += s.extraA * s.cw;
+    extraBSum += s.extraB * s.cw;
+    cwSum += s.cw;
+  }
+  if (cwSum <= 1e-6) return null;
+  return {
+    r: Math.round(rSum / cwSum),
+    g: Math.round(gSum / cwSum),
+    b: Math.round(bSum / cwSum),
+    strength: clamp(bucket.wSum, 0, 1),
+    extraA: extraASum / cwSum,
+    extraB: extraBSum / cwSum
+  };
 }

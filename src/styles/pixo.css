@@ -39,7 +39,10 @@
   position: fixed;
   top: calc(var(--topbar-h) + 6px);
   right: 44px;
-  width: 324px;
+  width: min(326px, calc(100vw - 16px));
+  max-height: calc(100vh - var(--topbar-h) - 14px);
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
@@ -350,8 +353,8 @@ body:has(#editorModal.open) .pixo-buddy.open {
 /* Dark-Studio Speech Bubble */
 .pixo-bubble {
   position: relative;
-  width: 372px;
-  max-width: calc(100vw - 112px);
+  width: 416px;
+  max-width: calc(100vw - 108px);
   background: rgba(19, 21, 26, 0.97);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float), inset 0 1px 0 var(--border-highlight);
@@ -476,6 +479,20 @@ body:has(#editorModal.open) .pixo-buddy.open {
   word-break: break-word;
 }
 
+.pixo-hint-line {
+  font-size: 16px;
+  line-height: 19px;
+  padding: 5px 8px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  color: var(--accent-light);
+  letter-spacing: 0;
+}
+
+.pixo-hint-line:empty {
+  display: none;
+}
+
 .pixo-tasks {
   display: flex;
   flex-wrap: wrap;
@@ -532,13 +549,22 @@ body:has(#editorModal.open) .pixo-buddy.open {
 }
 
 .pixo-skip-btn,
+.pixo-back-btn,
 .pixo-next-btn {
   height: 28px;
-  padding: 0 11px;
+  padding: 0 10px;
   font-size: 16px;
 }
 
-.pixo-skip-btn {
+.pixo-nav-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.pixo-skip-btn,
+.pixo-back-btn {
   color: var(--text-muted);
 }
 
@@ -549,9 +575,18 @@ body:has(#editorModal.open) .pixo-buddy.open {
 }
 
 .pixo-dot {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   background: var(--border-strong);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.12s ease;
+}
+
+.pixo-dot:hover {
+  transform: scale(1.25);
+  background: var(--accent-light);
 }
 
 .pixo-dot.done {

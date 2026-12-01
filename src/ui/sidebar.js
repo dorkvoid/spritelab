@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { farbackHasArt, getTypeDef, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isMotionBarEligible, isSingleCelType } from '../constants.js';
+import { farbackHasArt, getTypeDef, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isMotionBarEligible, isSingleCelType, TILE } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
   emptyState,
@@ -29,7 +29,7 @@ import {
 } from '../state.js';
 import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow } from '../storage.js';
 import { setBuildTool, syncWorldToolCursorClass, updateTopUI } from './topbar.js';
-import { evalLivelyFrameIndex, evalSparklingFadeAlpha, generateUniqueName } from '../utils.js';
+import { evalLivelyFrameIndex, evalSparklingFadeAlpha, generateUniqueName, getCameraGadgetCanvas, spriteHasCustomPixels } from '../utils.js';
 import {
   cleanupRuntimeSpriteRefs,
   deselectHeldBlock,
@@ -290,6 +290,10 @@ export function renderSidebar() {
       thumbCanvas.width = 48;
       thumbCanvas.height = 24;
       renderFarbackPreviewToCanvas(tCtx, 48, 24, sp.farbackOpts.layers, getActiveWorld());
+    } else if (sp.type === 'CAMERA' && !spriteHasCustomPixels(sp)) {
+      thumbCanvas.width = TILE;
+      thumbCanvas.height = TILE;
+      tCtx.drawImage(getCameraGadgetCanvas(sp.subType === 'MOVIE CAMERA'), 0, 0);
     } else if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
       for (let ci = 0; ci < sp._canvases.length; ci++) {
         if (sp._canvases[ci]) tCtx.drawImage(sp._canvases[ci], 0, 0);

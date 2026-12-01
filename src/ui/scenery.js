@@ -22,6 +22,9 @@ import {
   scAtmoNote,
   scAutoScaleCheck,
   scBottomFadeCheck,
+  scBrushCircleBtn,
+  scBrushShapeGroup,
+  scBrushSquareBtn,
   scCanvas,
   scCanvasFrame,
   scClearBtn,
@@ -125,6 +128,8 @@ const sc = {
   tool: 'brush', // 'marquee' | 'lassoSel' | 'wand' | 'move' | 'brush' | 'eraser' | 'fill' | 'pick' | 'line' | 'rect' | 'circle' | 'poly' | 'lassoFill' | 'stamp'
   activeStrokeTool: null,
   brushSize: 4,
+  brushShape: 'circle', // 'circle' | 'square'
+  brushPreviewUntil: 0,
   shapeFilled: true,
   showGrid: true,
   modShift: false,
@@ -1058,19 +1063,36 @@ function setPixel(pixels, x, y, hex, tileX) {
   return true;
 }
 
-function paintBrushDab(pixels, cx, cy, size, hex, tileX) {
-  const half = Math.floor(size * 0.5);
-  const r2 = (size * 0.5) * (size * 0.5);
-  let changed = false;
-  for (let dy = -half; dy < size - half; dy++) {
-    for (let dx = -half; dx < size - half; dx++) {
-      if (size >= 4) {
-        const rx = dx + (size % 2 === 0 ? 0.5 : 0);
-        const ry = dy + (size % 2 === 0 ? 0.5 : 0);
-        if (rx * rx + ry * ry > r2 + 0.35) continue;
+function getScBrushOffsets(size, shape = sc.brushShape) {
+  const n = clamp(Math.round(size), 1, 24);
+  const min = -Math.floor((n - 1) / 2);
+  const max = min + n - 1;
+  const offsets = [];
+  if (shape === 'circle' && n >= 3) {
+    const center = (min + max) * 0.5;
+    const r = n * 0.5 - 0.26;
+    const rSq = r * r;
+    for (let dy = min; dy <= max; dy++) {
+      for (let dx = min; dx <= max; dx++) {
+        const distSq = (dx - center) * (dx - center) + (dy - center) * (dy - center);
+        if (distSq <= rSq) offsets.push([dx, dy]);
       }
-      if (setPixel(pixels, cx + dx, cy + dy, hex, tileX)) changed = true;
     }
+    return offsets;
+  }
+  for (let dy = min; dy <= max; dy++) {
+    for (let dx = min; dx <= max; dx++) {
+      offsets.push([dx, dy]);
+    }
+  }
+  return offsets;
+}
+
+function paintBrushDab(pixels, cx, cy, size, hex, tileX) {
+  const offsets = getScBrushOffsets(size, sc.brushShape);
+  let changed = false;
+  for (let i = 0; i < offsets.length; i++) {
+    if (setPixel(pixels, cx + offsets[i][0], cy + offsets[i][1], hex, tileX)) changed = true;
   }
   return changed;
 }
@@ -1790,8 +1812,14 @@ function updateShapeFillUI() {
   scShapeFillBtn.textContent = sc.shapeFilled ? 'FILL' : 'OUT';
 }
 
+function updateScBrushShapeUI() {
+  if (scBrushCircleBtn) scBrushCircleBtn.classList.toggle('active', sc.brushShape === 'circle');
+  if (scBrushSquareBtn) scBrushSquareBtn.classList.toggle('active', sc.brushShape === 'square');
+}
+
 function syncScModifierUI() {
   const eff = getEffectiveScTool();
+  const shapeTag = sc.brushShape === 'circle' ? 'CIR' : 'SQ';
   if (scCanvasFrame) {
     scCanvasFrame.classList.toggle('move-cursor', !sc.preview && eff === 'move');
     scCanvasFrame.classList.toggle('eyedrop-cursor', !sc.preview && eff === 'pick');
@@ -1805,8 +1833,10 @@ function syncScModifierUI() {
   }
   if (scToolStatus) {
     let label = eff.toUpperCase();
-    if (eff === 'brush' || eff === 'eraser' || eff === 'line') {
-      label = `${eff.toUpperCase()} ${sc.brushSize}PX`;
+    if (sc.brushPreviewUntil > state.uiTime) {
+      label = `BRUSH ${sc.brushSize}PX ${shapeTag}`;
+    } else if (eff === 'brush' || eff === 'eraser' || eff === 'line') {
+      label = `${eff.toUpperCase()} ${sc.brushSize}PX ${shapeTag}`;
     } else if (eff === 'rect' || eff === 'circle') {
       label = `${eff.toUpperCase()} ${sc.shapeFilled ? 'FILL' : 'OUT'}`;
     } else if (eff === 'marquee') {
@@ -1864,7 +1894,7 @@ function updateContextBarUI() {
     } else if (sc.tool === 'pick') {
       scCtxHint.textContent = 'Click or drag on canvas to sample color.';
     } else {
-      scCtxHint.textContent = 'Alt: Fill | Shift: Pick | Ctrl: Move | RMB: Erase';
+      scCtxHint.textContent = 'Ctrl+Scroll: Size | Alt: Fill | Shift: Pick | Ctrl: Move | RMB: Erase';
     }
   }
   syncScModifierUI();
@@ -1884,8 +1914,9 @@ function setScTool(nextTool) {
   renderSceneryStudioCanvas();
 }
 
-function setScBrushSize(sz) {
+function setScBrushSize(sz, showPreview = false) {
   sc.brushSize = clamp(Math.round(Number(sz) || 4), 1, 24);
+  if (showPreview) sc.brushPreviewUntil = state.uiTime + 0.85;
   if (scSizeGroup) {
     scSizeGroup.querySelectorAll('button[data-scsize]').forEach(btn => {
       btn.classList.toggle('active', parseInt(btn.dataset.scsize, 10) === sc.brushSize);
@@ -1895,17 +1926,19 @@ function setScBrushSize(sz) {
   renderSceneryStudioCanvas();
 }
 
+function setScBrushShape(shape, showPreview = false) {
+  sc.brushShape = shape === 'square' ? 'square' : 'circle';
+  if (showPreview) sc.brushPreviewUntil = state.uiTime + 0.85;
+  updateScBrushShapeUI();
+  syncScModifierUI();
+  renderSceneryStudioCanvas();
+  setStatus(`BRUSH: ${sc.brushSize}PX ${sc.brushShape === 'circle' ? 'CIRCLE' : 'SQUARE'}`);
+}
+
 function stepScBrushSize(delta) {
-  let idx = BRUSH_SIZES.indexOf(sc.brushSize);
-  if (idx < 0) {
-    idx = 0;
-    for (let i = 0; i < BRUSH_SIZES.length; i++) {
-      if (BRUSH_SIZES[i] <= sc.brushSize) idx = i;
-    }
-  }
-  const next = BRUSH_SIZES[clamp(idx + (delta > 0 ? 1 : -1), 0, BRUSH_SIZES.length - 1)];
-  setScBrushSize(next);
-  setStatus(`BRUSH SIZE ${next}PX`);
+  const next = clamp(sc.brushSize + (delta > 0 ? 1 : -1), 1, 24);
+  setScBrushSize(next, true);
+  setStatus(`BRUSH SIZE ${next}PX ${sc.brushShape === 'circle' ? 'CIRCLE' : 'SQUARE'}`);
 }
 
 function setScPreviewMode(on) {
@@ -1975,7 +2008,8 @@ export function renderSceneryStudioCanvas() {
       cy: ch * 0.5,
       timeSec: state.uiTime,
       skyRgb: sky.tint,
-      baseUnit: 1.9
+      baseUnit: 1.9,
+      interleaveClouds: true
     });
     const badgeTxt = 'PARALLAX PREVIEW';
     scCtx.font = '16px "Pixellari", monospace';
@@ -2191,20 +2225,53 @@ export function renderSceneryStudioCanvas() {
       }
     }
 
-    // Crisp Brush / Eraser cursor outline
-    if ((effTool === 'brush' || effTool === 'eraser') && sc.hoverX >= 0 && !sc.spacePan && !sc.panning) {
-      const half = Math.floor(sc.brushSize * 0.5);
-      const bx = Math.round(toScrX(sc.hoverX - half));
-      const by = Math.round(toScrY(sc.hoverY - half));
-      const bs = Math.round(sc.brushSize * pxScale);
-      scCtx.save();
-      scCtx.strokeStyle = '#0d0e11';
-      scCtx.lineWidth = 2;
-      scCtx.strokeRect(bx + 0.5, by + 0.5, bs - 1, bs - 1);
-      scCtx.strokeStyle = effTool === 'eraser' ? '#f06464' : '#ffffff';
-      scCtx.lineWidth = 1;
-      scCtx.strokeRect(bx + 0.5, by + 0.5, bs - 1, bs - 1);
-      scCtx.restore();
+    // Crisp exact pixel-footprint Brush / Eraser cursor outline (Circle & Square + live Ctrl+Scroll preview)
+    const showBrushResize = sc.brushPreviewUntil > state.uiTime;
+    const usesBrush = effTool === 'brush' || effTool === 'eraser' || effTool === 'line';
+    const hasHover = sc.hoverX >= 0 && sc.hoverX < W && sc.hoverY >= 0 && sc.hoverY < H;
+    if (!sc.spacePan && !sc.panning && ((usesBrush && hasHover) || showBrushResize)) {
+      const cx = hasHover ? sc.hoverX : Math.floor(W * 0.5);
+      const cy = hasHover ? sc.hoverY : Math.floor(H * 0.5);
+      const offsets = getScBrushOffsets(sc.brushSize, sc.brushShape);
+      const cellSet = new Set();
+      const cells = [];
+      for (let i = 0; i < offsets.length; i++) {
+        const px = cx + offsets[i][0];
+        const py = cy + offsets[i][1];
+        if (px >= 0 && px < W && py >= 0 && py < H) {
+          cellSet.add(`${px},${py}`);
+          cells.push([px, py]);
+        }
+      }
+      if (cells.length > 0) {
+        scCtx.save();
+        if (showBrushResize) {
+          scCtx.fillStyle = effTool === 'eraser' ? 'rgba(240, 100, 100, 0.22)' : 'rgba(242, 140, 56, 0.22)';
+          for (let i = 0; i < cells.length; i++) {
+            scCtx.fillRect(toScrX(cells[i][0]), toScrY(cells[i][1]), pxScale, pxScale);
+          }
+        }
+        scCtx.beginPath();
+        for (let i = 0; i < cells.length; i++) {
+          const px = cells[i][0];
+          const py = cells[i][1];
+          const x0 = toScrX(px) + 0.5;
+          const y0 = toScrY(py) + 0.5;
+          const x1 = toScrX(px + 1) - 0.5;
+          const y1 = toScrY(py + 1) - 0.5;
+          if (!cellSet.has(`${px},${py - 1}`)) { scCtx.moveTo(x0, y0); scCtx.lineTo(x1, y0); }
+          if (!cellSet.has(`${px},${py + 1}`)) { scCtx.moveTo(x0, y1); scCtx.lineTo(x1, y1); }
+          if (!cellSet.has(`${px - 1},${py}`)) { scCtx.moveTo(x0, y0); scCtx.lineTo(x0, y1); }
+          if (!cellSet.has(`${px + 1},${py}`)) { scCtx.moveTo(x1, y0); scCtx.lineTo(x1, y1); }
+        }
+        scCtx.strokeStyle = '#0d0e11';
+        scCtx.lineWidth = 2.5;
+        scCtx.stroke();
+        scCtx.strokeStyle = effTool === 'eraser' ? '#f06464' : (showBrushResize ? '#f28c38' : '#ffffff');
+        scCtx.lineWidth = 1.25;
+        scCtx.stroke();
+        scCtx.restore();
+      }
     }
   }
 }
@@ -2217,6 +2284,11 @@ export function tickSceneryStudioPreview(dt) {
     }
     renderSceneryStudioCanvas();
     return;
+  }
+  if (sc.brushPreviewUntil > 0 && state.uiTime >= sc.brushPreviewUntil) {
+    sc.brushPreviewUntil = 0;
+    syncScModifierUI();
+    renderSceneryStudioCanvas();
   }
   if (sc.selection) {
     sc.antsTickAccum += dt;
@@ -2902,6 +2974,7 @@ export function openSceneryModal() {
   sc.modShift = false;
   sc.modAlt = false;
   sc.modCtrl = false;
+  sc.brushPreviewUntil = 0;
   sc.preview = false;
   sc.previewCamX = 0;
   sc.previewCamY = 0;
@@ -2919,6 +2992,7 @@ export function openSceneryModal() {
   renderScPaletteGrid();
   updateScColorUI();
   updateShapeFillUI();
+  updateScBrushShapeUI();
   renderLayerList();
   syncLayerPropsUI();
   updateUndoRedoButtons();
@@ -2932,7 +3006,7 @@ export function openSceneryModal() {
       fitSceneryZoom();
     }
   });
-  setStatus('Scroll to zoom canvas, Middle/Space+drag to pan | Alt: Fill | Shift: Pick | Ctrl: Move');
+  setStatus('Scroll: Zoom | Ctrl+Scroll: Brush Size | Middle/Space+Drag: Pan | Alt: Fill | Shift: Pick');
 }
 
 export function closeSceneryModal(silent = false) {
@@ -3279,7 +3353,13 @@ export function initSceneryUI() {
   if (scSizeGroup) {
     scSizeGroup.addEventListener('click', e => {
       const btn = e.target.closest('button[data-scsize]');
-      if (btn) setScBrushSize(btn.dataset.scsize);
+      if (btn) setScBrushSize(btn.dataset.scsize, true);
+    });
+  }
+  if (scBrushShapeGroup) {
+    scBrushShapeGroup.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-scshape]');
+      if (btn) setScBrushShape(btn.dataset.scshape, true);
     });
   }
 
@@ -3340,12 +3420,26 @@ export function initSceneryUI() {
     });
   }
 
+  // Ctrl + Scroll anywhere inside Farback Studio changes brush size (and blocks browser zoom)
+  if (sceneryModal) {
+    sceneryModal.addEventListener('wheel', e => {
+      if (e.ctrlKey || e.metaKey || sc.modCtrl) {
+        e.preventDefault();
+        if (sc.preview) return;
+        const next = clamp(sc.brushSize + (e.deltaY < 0 ? 1 : -1), 1, 24);
+        setScBrushSize(next, true);
+        setStatus(`BRUSH SIZE ${next}PX ${sc.brushShape === 'circle' ? 'CIRCLE' : 'SQUARE'}`);
+      }
+    }, { passive: false });
+  }
+
   // Stage-level wheel zoom & middle-drag / Space-drag pan (works on margins AND canvas just like Create Editor!)
   if (scStageWrap) {
     scStageWrap.addEventListener('contextmenu', e => e.preventDefault());
     scStageWrap.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
     scStageWrap.addEventListener('wheel', e => {
       if (sc.preview) return;
+      if (e.ctrlKey || e.metaKey || sc.modCtrl) return;
       e.preventDefault();
       stepScZoom(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY);
     }, { passive: false });

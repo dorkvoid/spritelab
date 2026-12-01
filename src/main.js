@@ -39,7 +39,7 @@ import {
 import { initWorldsUI } from './ui/worlds.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
-import { updateCamera, updateViewableAnimation } from './world.js';
+import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
 
 let lastFrameTime = performance.now();
 let accumulator = 0;
@@ -101,6 +101,7 @@ function mainLoop(now) {
     renderWorld(state.mode === 'PLAY' ? clamp(accumulator / FIXED_DT, 0, 1) : 1);
     worldBackdropDirty = false;
   }
+  updateDialoguePosition();
   updateViewableAnimation();
   if (!studioModalOpen) {
     updateDockThumbAnimations();

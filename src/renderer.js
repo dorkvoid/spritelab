@@ -1,5 +1,6 @@
 import { SFX } from './audio.js';
 import {
+  defaultCamOpts,
   defaultDynamicOpts,
   defaultLightOpts,
   defaultMotionOpts,
@@ -16,6 +17,7 @@ import {
   isWireSourceInfo,
   isWireTargetInfo,
   LIGHT_CORE_RADIUS,
+  LIGHT_FILL_MODES,
   LIGHT_GLOW_SIZE,
   LIGHT_PROXIMITY_RADIUS,
   STARTER_TILE_ID,
@@ -42,7 +44,7 @@ import {
   viewport,
   worldFX
 } from './state.js';
-import { clamp, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, parseTileKey, seedFromTileKey, starterTileCanvas, transformOrientVec } from './utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, parseTileKey, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
 import {
   findNearbySeat,
   getMainTileInfo,
@@ -310,74 +312,78 @@ export function drawBackgroundLights(world) {
   if (entries.length === 0 && !hasFadeOuts) return;
 
   const ref = getLightRefPoint();
-  let bestFill = null;
 
-  // Proximity-weighted color blending accumulators (prevents harsh snaps & muddy saturation stacking)
-  let stdR = 0, stdG = 0, stdB = 0, stdW = 0, stdMaxAlpha = 0, stdScrX = 0, stdScrY = 0;
-  let topR = 0, topG = 0, topB = 0, topW = 0, topMaxW = 0;
+  // Continuous proximity-weighted blending buckets (zero winner-take-all snaps, zero flicker,
+  // seamless continuation up to coreR + maxR tiles apart, smooth color crossfades)
+  const stdBucket = createLightBlendBucket();
+  const topBucket = createLightBlendBucket();
+  const fillBuckets = new Map();
+  let stdBaseASum = 0;
+  let stdScrX = 0;
+  let stdScrY = 0;
+  let stdInstCW = 0;
 
-  const consider = (sp, tx, ty, fade, order) => {
+  const consider = (sp, tx, ty, fade) => {
     if (!sp || sp.type !== 'LIGHT' || fade <= 0.002) return;
     const sub = sp.subType;
     if (sub === 'LIGHT GLOW' || sub === 'SURROUND LIGHT') return;
-    const prox = getAtmosphereProximity(tx, ty, ref.x, ref.y, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS);
-    if (prox <= 0.002) return;
+    const wt = evalLightProximityWeights(tx, ty, ref.x, ref.y, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS, fade);
+    if (!wt) return;
 
-    const w = prox * fade;
+    const { w, cw } = wt;
     const rgb = hexToRgb(sp.lightColor || (sp.palette && sp.palette[0]) || '#f28c38');
     const opts = sp.lightOpts || defaultLightOpts();
+    const srcId = sp.id || `${rgb.r},${rgb.g},${rgb.b}`;
 
     if (sub === 'TOP LIGHT') {
-      topR += rgb.r * w;
-      topG += rgb.g * w;
-      topB += rgb.b * w;
-      topW += w;
-      if (w > topMaxW) topMaxW = w;
+      addLightBlendSample(topBucket, srcId, rgb, w, cw);
     } else if (sub === 'FILL LIGHT') {
-      if (!bestFill || order > bestFill.order || (order === bestFill.order && w > bestFill.w)) {
-        bestFill = { rgb, w, fillMode: opts.fillMode || 'FULL SCREEN', order };
+      const mode = opts.fillMode || 'FULL SCREEN';
+      let fb = fillBuckets.get(mode);
+      if (!fb) {
+        fb = createLightBlendBucket();
+        fillBuckets.set(mode, fb);
       }
+      addLightBlendSample(fb, srcId, rgb, w, cw);
     } else {
       const seed = tx * 0.7 + ty * 1.1;
-      const pulse = opts.pulsating ? (0.60 + 0.40 * (0.5 + 0.5 * Math.sin(state.uiTime * 2.1 + seed))) : 1;
-      const effW = w * pulse;
+      const pulse = opts.pulsating ? (0.64 + 0.36 * (0.5 + 0.5 * Math.sin(state.uiTime * 2.1 + seed))) : 1;
       const baseA = opts.thick ? 0.56 : 0.30;
-      const contribA = baseA * effW;
-      stdR += rgb.r * effW;
-      stdG += rgb.g * effW;
-      stdB += rgb.b * effW;
-      stdW += effW;
-      if (contribA > stdMaxAlpha) stdMaxAlpha = contribA;
+      addLightBlendSample(stdBucket, srcId, rgb, w, cw);
+      // Smoothly average brightness & centroid with pure spatial cw so pulsating lights never clash or whip colors
+      stdBaseASum += (baseA * pulse) * cw;
       const scr = worldToScreen(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5);
-      stdScrX += clamp(scr.sx, -viewport.width * 0.25, viewport.width * 1.25) * effW;
-      stdScrY += clamp(scr.sy, -viewport.height * 0.25, viewport.height * 1.25) * effW;
+      stdScrX += clamp(scr.sx, -viewport.width * 0.25, viewport.width * 1.25) * cw;
+      stdScrY += clamp(scr.sy, -viewport.height * 0.25, viewport.height * 1.25) * cw;
+      stdInstCW += cw;
     }
   };
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
-    consider(e.sp, e.tx, e.ty, getBgEffectFadeIn(e.key), e.order);
+    consider(e.sp, e.tx, e.ty, getBgEffectFadeIn(e.key));
   }
   for (let i = 0; i < worldFX.bgFadeOuts.length; i++) {
     const e = worldFX.bgFadeOuts[i];
-    consider(e.sp, e.tx, e.ty, getBgEffectFadeOut(e), e.order);
+    consider(e.sp, e.tx, e.ty, getBgEffectFadeOut(e));
   }
 
-  if (stdW <= 0.002 && topW <= 0.002 && !bestFill) return;
+  const stdRes = stdInstCW > 1e-6 ? resolveLightBlendBucket(stdBucket) : null;
+  const topRes = resolveLightBlendBucket(topBucket);
+  if (!stdRes && !topRes && fillBuckets.size === 0) return;
 
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
 
   // 1. Standard LIGHT blended atmospheric glow (radiates smoothly from light centroid + soft room wash)
-  if (stdW > 0.002) {
-    const r = Math.round(stdR / stdW);
-    const g = Math.round(stdG / stdW);
-    const b = Math.round(stdB / stdW);
-    const cx = clamp(stdScrX / stdW, 0, viewport.width);
-    const cy = clamp(stdScrY / stdW, 0, viewport.height);
+  if (stdRes) {
+    const { r, g, b, strength } = stdRes;
+    const effAlpha = (stdBaseASum / stdInstCW) * strength;
+    const cx = clamp(stdScrX / stdInstCW, 0, viewport.width);
+    const cy = clamp(stdScrY / stdInstCW, 0, viewport.height);
     const maxR = Math.hypot(viewport.width, viewport.height) * 0.78;
-    const peakA = clamp(stdMaxAlpha * 1.12, 0, 0.78);
-    const ambA = clamp(stdMaxAlpha * 0.62, 0, 0.52);
+    const peakA = clamp(effAlpha * 1.12, 0, 0.78);
+    const ambA = clamp(effAlpha * 0.62, 0, 0.52);
 
     const grad = wCtx.createRadialGradient(cx, cy, 8, cx, cy, maxR);
     grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${peakA})`);
@@ -387,61 +393,64 @@ export function drawBackgroundLights(world) {
     wCtx.fillRect(0, 0, viewport.width, viewport.height);
   }
 
-  // 2. FILL LIGHT (most recently placed wins overlap; smooth feathered horizon/band transitions)
-  if (bestFill) {
-    const { r, g, b } = bestFill.rgb;
-    const fillA = clamp(bestFill.w * 0.80, 0, 0.88);
-    const m = bestFill.fillMode;
+  // 2. FILL LIGHT (smooth per-mode blending in deterministic order — zero order-snapping or radius fighting)
+  if (fillBuckets.size > 0) {
     const vw = viewport.width;
     const vh = viewport.height;
-    if (m === 'TOP HALF') {
-      const grad = wCtx.createLinearGradient(0, 0, 0, vh * 0.62);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(0, 0, vw, Math.ceil(vh * 0.64));
-    } else if (m === 'BOTTOM HALF') {
-      const grad = wCtx.createLinearGradient(0, vh * 0.38, 0, vh);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(0, Math.floor(vh * 0.38), vw, Math.ceil(vh * 0.64));
-    } else if (m === 'LEFT HALF') {
-      const grad = wCtx.createLinearGradient(0, 0, vw * 0.62, 0);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(0, 0, Math.ceil(vw * 0.64), vh);
-    } else if (m === 'RIGHT HALF') {
-      const grad = wCtx.createLinearGradient(vw * 0.38, 0, vw, 0);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(Math.floor(vw * 0.38), 0, Math.ceil(vw * 0.64), vh);
-    } else if (m === 'CENTER BAND') {
-      const grad = wCtx.createLinearGradient(0, vh * 0.16, 0, vh * 0.84);
-      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
-      grad.addColorStop(0.18, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(0.82, `rgba(${r}, ${g}, ${b}, ${fillA})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(0, Math.floor(vh * 0.16), vw, Math.ceil(vh * 0.68));
-    } else {
-      wCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillA})`;
-      wCtx.fillRect(0, 0, vw, vh);
+    for (let mi = 0; mi < LIGHT_FILL_MODES.length; mi++) {
+      const m = LIGHT_FILL_MODES[mi];
+      const fb = fillBuckets.get(m);
+      if (!fb) continue;
+      const res = resolveLightBlendBucket(fb);
+      if (!res) continue;
+      const { r, g, b, strength } = res;
+      const fillA = clamp(strength * 0.80, 0, 0.88);
+      if (m === 'TOP HALF') {
+        const grad = wCtx.createLinearGradient(0, 0, 0, vh * 0.62);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(0, 0, vw, Math.ceil(vh * 0.64));
+      } else if (m === 'BOTTOM HALF') {
+        const grad = wCtx.createLinearGradient(0, vh * 0.38, 0, vh);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(0, Math.floor(vh * 0.38), vw, Math.ceil(vh * 0.64));
+      } else if (m === 'LEFT HALF') {
+        const grad = wCtx.createLinearGradient(0, 0, vw * 0.62, 0);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.76, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(0, 0, Math.ceil(vw * 0.64), vh);
+      } else if (m === 'RIGHT HALF') {
+        const grad = wCtx.createLinearGradient(vw * 0.38, 0, vw, 0);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${fillA * 0.92})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(Math.floor(vw * 0.38), 0, Math.ceil(vw * 0.64), vh);
+      } else if (m === 'CENTER BAND') {
+        const grad = wCtx.createLinearGradient(0, vh * 0.16, 0, vh * 0.84);
+        grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0)`);
+        grad.addColorStop(0.18, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(0.82, `rgba(${r}, ${g}, ${b}, ${fillA})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        wCtx.fillStyle = grad;
+        wCtx.fillRect(0, Math.floor(vh * 0.16), vw, Math.ceil(vh * 0.68));
+      } else {
+        wCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillA})`;
+        wCtx.fillRect(0, 0, vw, vh);
+      }
     }
   }
 
-  // 3. TOP LIGHT blended atmospheric sky dome (smooth color crossfade, capped intensity)
-  if (topW > 0.002) {
-    const r = Math.round(topR / topW);
-    const g = Math.round(topG / topW);
-    const b = Math.round(topB / topW);
-    const w = clamp(topMaxW, 0, 1);
+  // 3. TOP LIGHT blended atmospheric sky dome (smooth color crossfade, seamless continuation)
+  if (topRes) {
+    const { r, g, b, strength: w } = topRes;
     const mixLight = c => Math.min(255, Math.round(c + (255 - c) * 0.22));
     const grad = wCtx.createLinearGradient(0, 0, 0, viewport.height * 0.80);
     grad.addColorStop(0, `rgba(${mixLight(r)}, ${mixLight(g)}, ${mixLight(b)}, ${clamp(w * 0.78, 0, 0.86)})`);
@@ -462,25 +471,17 @@ export function drawSurroundLights(world) {
   if (entries.length === 0 && !hasFadeOuts) return;
 
   const ref = getLightRefPoint();
-  let sumR = 0, sumG = 0, sumB = 0, sumW = 0, maxW = 0;
-  let innerSum = 0, edgeSum = 0;
+  const surBucket = createLightBlendBucket();
 
   const consider = (sp, tx, ty, fade) => {
     if (!sp || sp.type !== 'LIGHT' || sp.subType !== 'SURROUND LIGHT' || fade <= 0.002) return;
-    const prox = getAtmosphereProximity(tx, ty, ref.x, ref.y, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS);
-    if (prox <= 0.002) return;
-    const w = prox * fade;
+    const wt = evalLightProximityWeights(tx, ty, ref.x, ref.y, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS, fade);
+    if (!wt) return;
     const rgb = hexToRgb(sp.lightColor || (sp.palette && sp.palette[0]) || '#f28c38');
     const thick = (sp.lightOpts && sp.lightOpts.surroundThick) || 'NORMAL';
     const inner = thick === 'VERY THICK' ? 0.18 : (thick === 'THICK' ? 0.34 : 0.50);
     const edge = thick === 'VERY THICK' ? 0.84 : (thick === 'THICK' ? 0.68 : 0.54);
-    sumR += rgb.r * w;
-    sumG += rgb.g * w;
-    sumB += rgb.b * w;
-    innerSum += inner * w;
-    edgeSum += edge * w;
-    sumW += w;
-    if (w > maxW) maxW = w;
+    addLightBlendSample(surBucket, sp.id || `${rgb.r},${rgb.g},${rgb.b}`, rgb, wt.w, wt.cw, inner, edge);
   };
 
   for (let i = 0; i < entries.length; i++) {
@@ -491,14 +492,12 @@ export function drawSurroundLights(world) {
     const e = worldFX.bgFadeOuts[i];
     consider(e.sp, e.tx, e.ty, getBgEffectFadeOut(e));
   }
-  if (sumW <= 0.002) return;
+  const res = resolveLightBlendBucket(surBucket);
+  if (!res) return;
 
-  const r = Math.round(sumR / sumW);
-  const g = Math.round(sumG / sumW);
-  const b = Math.round(sumB / sumW);
-  const innerFrac = innerSum / sumW;
+  const { r, g, b, strength, extraA: innerFrac, extraB: baseEdge } = res;
   const breath = 0.97 + 0.03 * Math.sin(state.uiTime * 1.4);
-  const edgeA = clamp((edgeSum / sumW) * maxW * breath, 0, 0.9);
+  const edgeA = clamp(baseEdge * strength * breath, 0, 0.9);
   const cx = viewport.width * 0.5;
   const cy = viewport.height * 0.5;
   const rx = Math.max(1, cx * 1.18);
@@ -921,7 +920,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
   for (let i = 0; i < bgLights.length; i++) {
     const e = bgLights[i];
     if (!e.sp || e.sp.subType !== 'LIGHT') continue;
-    if (e.tx < minTx - 5 || e.tx > maxTx + 5 || e.ty < minTy - 5 || e.ty > maxTy + 5) continue;
+    if (e.tx < minTx - 7 || e.tx > maxTx + 7 || e.ty < minTy - 7 || e.ty > maxTy + 7) continue;
     const fade = getBgEffectFadeIn(e.key);
     if (fade <= 0.002) continue;
     const opts = e.sp.lightOpts || defaultLightOpts();
@@ -1030,9 +1029,11 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
         const arrow = pv.y < 0 ? '^ ' : (pv.y > 0 ? 'v ' : (pv.x < 0 ? '< ' : '> '));
         displayText = pv.x > 0 ? `${text} >` : `${arrow}${text}`;
       }
+      const pSz = e.sp.size || TILE;
+      const topY = (e.ty + 1) * TILE - pSz;
       const wx = e.tx * TILE + TILE * 0.5;
-      const wy = e.ty * TILE;
-      const dist = Math.hypot(wx - px, wy - py);
+      const wy = topY;
+      const dist = Math.hypot(wx - px, (topY + pSz * 0.5) - py);
       const alpha = state.mode === 'BUILD' ? 0.85 : clamp(1 - (dist - TILE * 3) / (TILE * 4), 0, 1);
       if (alpha <= 0.02) continue;
 
@@ -2088,6 +2089,18 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     if (layer === 'main' && sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) {
       continue;
     }
+    if (layer === 'main' && sp.type === 'CAMERA') {
+      const cOpts = sp.camOpts || defaultCamOpts(sp.subType);
+      if (state.mode === 'PLAY' && cOpts.hideInPlay !== false) {
+        continue;
+      }
+      const isMovie = sp.subType === 'MOVIE CAMERA';
+      const camImg = spriteHasCustomPixels(sp) ? resolveTileFrameCanvas(sp, layer, key) : getCameraGadgetCanvas(isMovie);
+      if (camImg) {
+        drawSnappedOrientedWorldImage(wCtx, camImg, tx * TILE, ty * TILE, TILE, TILE, orient, originX, originY, scale);
+      }
+      continue;
+    }
 
     // Rhythmic DEADLY EMERGING traps (single-frame clipped slide or multi-frame retracted/emerged cels)
     if (layer === 'main' && sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType) && !worldFX.buildPops.has(`${layer}:${key}`)) {
@@ -2238,6 +2251,13 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         wCtx.fillStyle = grad;
         wCtx.fillRect(cxScr - radScr, cyScr - radScr, radScr * 2, radScr * 2);
       }
+    } else if (sp.type === 'PLACES') {
+      const pSz = sp.size || TILE;
+      dw = pSz;
+      dh = pSz;
+      dx = tx * TILE - (dw - TILE) * 0.5;
+      dy = ty * TILE - (dh - TILE);
+      alpha = getBgEffectFadeIn(key);
     } else if (sp.type === 'BACK' && sp.subType === 'FAR BACK') {
       alpha = 0.58;
     } else if (layer === 'bg' && isBgEffectType(sp.type)) {
@@ -2627,13 +2647,44 @@ export function drawMachinesAndLinks(world, alpha, minTx, maxTx, minTy, maxTy) {
       const orient = m.orient || 0;
 
       if (m.type === 'PUSHING' && m.subType === 'CONVEYOR') {
+        const isBeltActive = !runtime.wiredTargets.has(key) || runtime.poweredTargets.has(key);
         const cv = transformOrientVec(1, 0, orient);
-        const scroll = ((tAnim * 24) % 6 + 6) % 6;
-        wCtx.fillStyle = 'rgba(242, 140, 56, 0.72)';
+        const scroll = isBeltActive ? (((tAnim * 28) % 6 + 6) % 6) : 0;
+        wCtx.fillStyle = isBeltActive ? 'rgba(242, 140, 56, 0.78)' : 'rgba(130, 140, 160, 0.36)';
         const dir = cv.x >= 0 ? 1 : -1;
         for (let k = 0; k < 3; k++) {
           const px = tx * TILE + ((k * 6 + (dir > 0 ? scroll : (6 - scroll))) % (TILE - 3)) + 1;
           wCtx.fillRect(px, ty * TILE + 1, 2, 1.5);
+        }
+      } else if (m.type === 'PUSHING') {
+        const isWindActive = !runtime.wiredTargets.has(key) || runtime.poweredTargets.has(key);
+        if (isWindActive) {
+          let bx = 0;
+          let by = -1;
+          if (m.subType === 'RIGHT') { bx = 1; by = 0; }
+          else if (m.subType === 'LEFT') { bx = -1; by = 0; }
+          else if (m.subType === 'DOWN') { bx = 0; by = 1; }
+          const pv = transformOrientVec(bx, by, orient);
+          const horiz = Math.abs(pv.x) >= Math.abs(pv.y);
+          const dir = horiz ? (pv.x >= 0 ? 1 : -1) : (pv.y >= 0 ? 1 : -1);
+          const speed = 34;
+          const baseX = tx * TILE;
+          const baseY = ty * TILE;
+          for (let k = 0; k < 3; k++) {
+            const lane = 3 + k * 6;
+            const raw = ((tAnim * speed + k * 7.3 + (tx * 3 + ty * 5)) % TILE + TILE) % TILE;
+            const prog = dir > 0 ? raw : (TILE - raw);
+            const alphaS = Math.sin((raw / TILE) * Math.PI) * 0.58;
+            if (alphaS <= 0.04) continue;
+            wCtx.fillStyle = `rgba(214, 240, 255, ${alphaS.toFixed(2)})`;
+            if (horiz) {
+              const sx = clamp(baseX + prog - (dir > 0 ? 4 : 0), baseX + 1, baseX + TILE - 4);
+              wCtx.fillRect(sx, baseY + lane, 4, 1);
+            } else {
+              const sy = clamp(baseY + prog - (dir > 0 ? 4 : 0), baseY + 1, baseY + TILE - 4);
+              wCtx.fillRect(baseX + lane, sy, 1, 4);
+            }
+          }
         }
       } else if (m.type === 'ACTIVATOR') {
         if (m.subType === 'PISTON') {
@@ -5152,6 +5203,8 @@ export function drawBrushPreview() {
       wCtx.fillRect(tx * TILE + 5, ty * TILE + 9, 5, 3);
       wCtx.fillRect(tx * TILE + 10, ty * TILE + 7, 5, 5);
       wCtx.restore();
+    } else if (meta.type === 'CAMERA' && meta.sprite) {
+      drawSingleCameraGizmo(tx, ty, meta.sprite, false, 0.92);
     }
     // Scale-pop cursor preview right after pickup or rotate/flip
     let sc = 1;
@@ -5168,10 +5221,13 @@ export function drawBrushPreview() {
     const scaleY = 1 + flipMid * 0.10;
     const isBigBrush = meta.type === 'BIG_THING';
     const isDynBrush = meta.type === 'DYNAMIC' && meta.sprite && !isDynamicCompanion(meta.sprite);
+    const isPlacesBrush = meta.type === 'PLACES' && meta.sprite;
     const bigMult = isBigBrush ? getBigThingTileMult(meta) : 1;
-    const baseSz = isDynBrush ? (meta.sprite.size || 29) : (TILE * bigMult);
+    const baseSz = isDynBrush
+      ? (meta.sprite.size || 29)
+      : (isPlacesBrush ? (meta.sprite.size || TILE) : (TILE * bigMult));
     const sz = baseSz * sc;
-    const isOversize = isBigBrush || isDynBrush;
+    const isOversize = isBigBrush || isDynBrush || (isPlacesBrush && baseSz !== TILE);
     const baseDx = isOversize ? (tx * TILE - (baseSz - TILE) * 0.5) : (tx * TILE);
     const baseDy = isOversize ? (ty * TILE - (baseSz - TILE)) : (ty * TILE);
     const cx = baseDx + baseSz * 0.5;
@@ -5188,7 +5244,10 @@ export function drawBrushPreview() {
         }
       }
     } else {
-      drawAnimatedBrushSprite(wCtx, meta.canvas, cx, cy, sz, drawAngle, anim.scaleX, scaleY);
+      const brushCanvas = (meta.type === 'CAMERA' && meta.sprite && !spriteHasCustomPixels(meta.sprite))
+        ? getCameraGadgetCanvas(meta.subType === 'MOVIE CAMERA')
+        : meta.canvas;
+      drawAnimatedBrushSprite(wCtx, brushCanvas, cx, cy, sz, drawAngle, anim.scaleX, scaleY);
       if (isBigBrush && meta.subType === 'BACK + FRONT' && meta.sprite && meta.sprite._canvases && meta.sprite._canvases[1]) {
         drawAnimatedBrushSprite(wCtx, meta.sprite._canvases[1], cx, cy, sz, drawAngle, anim.scaleX, scaleY);
       }
@@ -5298,76 +5357,116 @@ function drawSpeechBubbles(alpha) {
   const py = player.prevY + (player.y - player.prevY) * alpha;
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   const playerTopOff = bodySp ? Math.max(TILE, bodySp.size) : TILE;
+  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const playW = Math.max(180, viewport.width - sideW);
+  const maxWrapW = Math.min(360, Math.max(140, playW - 56));
 
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
-  wCtx.font = '16px "Pixellari", monospace';
+  wCtx.font = '24px "Pixellari", monospace';
   wCtx.textBaseline = 'top';
   wCtx.textAlign = 'left';
 
   for (let i = 0; i < runtime.speechBubbles.length; i++) {
     const b = runtime.speechBubbles[i];
-    const age = now - b.createdAt;
-    const rem = b.duration - age;
-    const fadeIn = clamp(age / 0.12, 0, 1);
-    const fadeOut = clamp(rem / 0.42, 0, 1);
+    const age = Math.max(0, now - b.createdAt);
+    const holdDur = Number.isFinite(b.holdDur) ? b.holdDur : Math.max(1.2, b.duration - 1.65);
+    const driftDur = Number.isFinite(b.driftDur) ? b.driftDur : 1.65;
+    const fadeIn = clamp(age / 0.14, 0, 1);
+    const driftT = age > holdDur ? clamp((age - holdDur) / Math.max(0.2, driftDur), 0, 1) : 0;
+    const fadeOut = Math.pow(1 - driftT, 1.35);
     const visAlpha = Math.min(fadeIn, fadeOut);
     if (visAlpha <= 0.01) continue;
 
-    const wx = b.target === 'player' ? (px + player.w * 0.5) : b.wx;
-    const wy = b.target === 'player' ? (py + player.h - playerTopOff - 5) : (b.wy - 5);
+    // Track speaker cleanly during hold phase, then detach & freeze world origin as it drifts away
+    let wx;
+    let wy;
+    if (b.target === 'player' && driftT === 0 && !b.drifting) {
+      wx = px + player.w * 0.5;
+      wy = py + player.h - playerTopOff - 8;
+      b.anchorWx = wx;
+      b.anchorWy = wy;
+    } else {
+      if (!b.drifting) {
+        b.drifting = true;
+        if (b.target === 'player') {
+          if (!Number.isFinite(b.anchorWx)) b.anchorWx = px + player.w * 0.5;
+          if (!Number.isFinite(b.anchorWy)) b.anchorWy = py + player.h - playerTopOff - 8;
+        } else {
+          b.anchorWx = b.wx;
+          b.anchorWy = b.wy - 8;
+        }
+      }
+      wx = Number.isFinite(b.anchorWx) ? b.anchorWx : b.wx;
+      wy = Number.isFinite(b.anchorWy) ? b.anchorWy : (b.wy - 8);
+    }
     const scr = worldToScreen(wx, wy);
 
-    const lines = wrapSpeechText(wCtx, b.text, 236);
+    const lines = wrapSpeechText(wCtx, b.text, maxWrapW);
     let maxLineW = 0;
     for (let l = 0; l < lines.length; l++) {
       if (lines[l].width > maxLineW) maxLineW = lines[l].width;
     }
 
-    const padX = 10;
-    const padY = 6;
-    const lineH = 18;
-    const bw = Math.ceil(maxLineW) + padX * 2;
-    const bh = lines.length * lineH + padY * 2 - 2;
-    const popLift = Math.round((1 - fadeIn) * 6);
+    const padX = 16;
+    const padY = 10;
+    const lineH = 28;
+    const bw = Math.max(56, Math.ceil(maxLineW) + padX * 2);
+    const bh = lines.length * lineH + padY * 2 - 4;
+
+    const popEase = 1 - Math.pow(1 - fadeIn, 3);
+    const popLift = Math.round((1 - popEase) * 8);
+    const driftEase = Math.pow(driftT, 1.3);
+    const driftY = -driftEase * 78;
+    const driftX = driftEase * (b.driftDir || 0.7) * 34 + Math.sin(driftT * Math.PI * 1.5 + (b.seed || 0)) * 7 * driftT;
+
     const minX = 10;
-    const maxX = Math.max(minX, viewport.width - (state.menusHidden ? 10 : 322) - bw);
-    const bx = Math.round(clamp(scr.sx - bw * 0.5, minX, maxX));
-    const by = Math.round(clamp(scr.sy - bh - 10 + popLift, 50, viewport.height - bh - 20));
-    const tailX = Math.round(clamp(scr.sx, bx + 8, bx + bw - 8));
+    const maxX = Math.max(minX, viewport.width - sideW - 10 - bw);
+    const baseBx = clamp(scr.sx - bw * 0.5, minX, maxX);
+    const baseBy = clamp(scr.sy - bh - 14 + popLift, 52, viewport.height - bh - 20);
+    const bx = Math.round(clamp(baseBx + driftX, minX, maxX));
+    const by = Math.round(baseBy + driftY);
+    const tailX = Math.round(clamp(scr.sx, bx + 14, bx + bw - 14));
+    const tailAlpha = clamp(1 - driftT * 2.6, 0, 1);
     const isThought = b.style === 'thought';
 
     wCtx.save();
     wCtx.globalAlpha = visAlpha;
 
     // Crisp pixel drop shadow
-    wCtx.fillStyle = 'rgba(0, 0, 0, 0.52)';
-    wCtx.fillRect(bx + 2, by + 2, bw, bh);
+    wCtx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    wCtx.fillRect(bx + 3, by + 3, bw, bh);
 
-    // Bubble fill & crisp 1px pixel frame
-    wCtx.fillStyle = isThought ? 'rgba(20, 26, 38, 0.94)' : 'rgba(18, 20, 26, 0.95)';
+    // Bubble fill & crisp 2px pixel frame
+    wCtx.fillStyle = isThought ? 'rgba(20, 26, 38, 0.95)' : 'rgba(18, 20, 26, 0.96)';
     wCtx.fillRect(bx, by, bw, bh);
     wCtx.strokeStyle = isThought ? '#8ec8f6' : '#e8dfd4';
-    wCtx.lineWidth = 1;
-    wCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    wCtx.lineWidth = 2;
+    wCtx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
 
-    // Crisp pixel speech tail or thought dots
-    if (isThought) {
-      wCtx.fillStyle = '#8ec8f6';
-      wCtx.fillRect(tailX - 2, by + bh + 2, 4, 3);
-      wCtx.fillRect(tailX - 1, by + bh + 7, 2, 2);
-    } else {
-      wCtx.fillStyle = '#e8dfd4';
-      wCtx.fillRect(tailX - 4, by + bh, 8, 2);
-      wCtx.fillRect(tailX - 2, by + bh + 2, 4, 2);
-      wCtx.fillRect(tailX - 1, by + bh + 4, 2, 2);
-      wCtx.fillStyle = 'rgba(18, 20, 26, 0.95)';
-      wCtx.fillRect(tailX - 3, by + bh - 1, 6, 2);
-      wCtx.fillRect(tailX - 1, by + bh + 1, 2, 2);
+    // Crisp scaled pixel speech tail or thought dots (gently fades away as the bubble detaches)
+    if (tailAlpha > 0.02) {
+      wCtx.save();
+      wCtx.globalAlpha = visAlpha * tailAlpha;
+      if (isThought) {
+        wCtx.fillStyle = '#8ec8f6';
+        wCtx.fillRect(tailX - 3, by + bh + 3, 6, 4);
+        wCtx.fillRect(tailX - 2, by + bh + 10, 4, 3);
+      } else {
+        wCtx.fillStyle = '#e8dfd4';
+        wCtx.fillRect(tailX - 6, by + bh, 12, 2);
+        wCtx.fillRect(tailX - 4, by + bh + 2, 8, 2);
+        wCtx.fillRect(tailX - 2, by + bh + 4, 4, 2);
+        wCtx.fillRect(tailX - 1, by + bh + 6, 2, 2);
+        wCtx.fillStyle = 'rgba(18, 20, 26, 0.96)';
+        wCtx.fillRect(tailX - 4, by + bh - 2, 8, 4);
+        wCtx.fillRect(tailX - 2, by + bh + 2, 4, 2);
+      }
+      wCtx.restore();
     }
 
-    // Crisp 16px Pixellari text lines
+    // Crisp 24px Pixellari text lines
     for (let l = 0; l < lines.length; l++) {
       const line = lines[l];
       let tx = Math.round(bx + (bw - line.width) * 0.5);
@@ -5386,6 +5485,193 @@ function drawSpeechBubbles(alpha) {
   wCtx.restore();
 }
 
+function drawSingleCameraGizmo(tx, ty, sp, isWired, emphasis = 0.5) {
+  if (!sp || sp.type !== 'CAMERA') return;
+  const opts = sp.camOpts || defaultCamOpts(sp.subType);
+  const isMovie = sp.subType === 'MOVIE CAMERA';
+  const accent = isMovie ? '#f28c38' : '#58d4ff';
+  const invZ = 1 / Math.max(0.5, camera.zoom);
+
+  const gx = (tx + 0.5) * TILE;
+  const gy = (ty + 0.5) * TILE;
+  const offX = Number(opts.offsetX) || 0;
+  const offY = Number(opts.offsetY) || 0;
+  const fx = (tx + 0.5 + offX) * TILE;
+  const fy = (ty + 0.5 + offY) * TILE;
+
+  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const playW = Math.max(160, viewport.width - sideW);
+  const playH = Math.max(120, viewport.height - (state.menusHidden ? 0 : 42));
+  const camZoom = clamp(Number(opts.zoom) || 2.2, 1.0, 5.0);
+  const frameW = playW / camZoom;
+  const frameH = playH / camZoom;
+  const left = fx - frameW * 0.5;
+  const top = fy - frameH * 0.5;
+
+  wCtx.save();
+
+  // 1. Proximity trigger zone (hidden when controlled by Blueprint Wire)
+  if (!isWired) {
+    const rng = Math.max(2, Number(opts.range) || 8) * TILE;
+    wCtx.globalAlpha = emphasis * 0.58;
+    wCtx.strokeStyle = accent;
+    wCtx.lineWidth = 1.15 * invZ;
+    wCtx.setLineDash([5 * invZ, 4 * invZ]);
+    if (opts.zoneShape === 'BOX') {
+      wCtx.strokeRect(gx - rng, gy - rng, rng * 2, rng * 2);
+      if (emphasis > 0.7) {
+        wCtx.globalAlpha = 0.055;
+        wCtx.fillStyle = accent;
+        wCtx.fillRect(gx - rng, gy - rng, rng * 2, rng * 2);
+      }
+    } else {
+      wCtx.beginPath();
+      wCtx.arc(gx, gy, rng, 0, Math.PI * 2);
+      wCtx.stroke();
+      if (emphasis > 0.7) {
+        wCtx.globalAlpha = 0.055;
+        wCtx.fillStyle = accent;
+        wCtx.fill();
+      }
+    }
+    wCtx.setLineDash([]);
+  }
+
+  // 2. Aim vector line if framing center is offset from gadget tile
+  if (offX !== 0 || offY !== 0) {
+    wCtx.globalAlpha = emphasis * 0.85;
+    wCtx.strokeStyle = '#ffd28a';
+    wCtx.lineWidth = 1.1 * invZ;
+    wCtx.setLineDash([3 * invZ, 3 * invZ]);
+    wCtx.beginPath();
+    wCtx.moveTo(gx, gy);
+    wCtx.lineTo(fx, fy);
+    wCtx.stroke();
+    wCtx.setLineDash([]);
+  }
+
+  // 3. LBP Viewfinder Framing Rectangle (exact live viewport preview at target zoom)
+  wCtx.globalAlpha = emphasis * 0.45;
+  wCtx.strokeStyle = accent;
+  wCtx.lineWidth = 1 * invZ;
+  wCtx.setLineDash([4 * invZ, 4 * invZ]);
+  wCtx.strokeRect(left, top, frameW, frameH);
+  wCtx.setLineDash([]);
+
+  // Optional cinema letterbox preview strips inside viewfinder
+  if (opts.letterbox) {
+    const lbH = frameH * 0.115;
+    wCtx.globalAlpha = emphasis * 0.24;
+    wCtx.fillStyle = '#08090c';
+    wCtx.fillRect(left, top, frameW, lbH);
+    wCtx.fillRect(left, top + frameH - lbH, frameW, lbH);
+  }
+
+  // Crisp viewfinder corner L-brackets
+  const corner = Math.min(frameW * 0.16, frameH * 0.2, 20 * invZ);
+  wCtx.globalAlpha = clamp(emphasis * 1.1, 0, 0.96);
+  wCtx.strokeStyle = emphasis > 0.75 ? '#ffffff' : accent;
+  wCtx.lineWidth = 1.8 * invZ;
+  wCtx.beginPath();
+  wCtx.moveTo(left, top + corner); wCtx.lineTo(left, top); wCtx.lineTo(left + corner, top);
+  wCtx.moveTo(left + frameW - corner, top); wCtx.lineTo(left + frameW, top); wCtx.lineTo(left + frameW, top + corner);
+  wCtx.moveTo(left, top + frameH - corner); wCtx.lineTo(left, top + frameH); wCtx.lineTo(left + corner, top + frameH);
+  wCtx.moveTo(left + frameW - corner, top + frameH); wCtx.lineTo(left + frameW, top + frameH); wCtx.lineTo(left + frameW, top + frameH - corner);
+  wCtx.stroke();
+
+  // Center framing reticle crosshair
+  const ret = 5 * invZ;
+  wCtx.globalAlpha = emphasis * 0.85;
+  wCtx.strokeStyle = accent;
+  wCtx.lineWidth = 1.1 * invZ;
+  wCtx.beginPath();
+  wCtx.moveTo(fx - ret, fy); wCtx.lineTo(fx + ret, fy);
+  wCtx.moveTo(fx, fy - ret); wCtx.lineTo(fx, fy + ret);
+  wCtx.stroke();
+
+  wCtx.restore();
+
+  // Crisp screen-space label chip anchored directly above the camera gadget tile (always visible even for wide vistas)
+  if (emphasis >= 0.45) {
+    const pos = worldToScreen(gx, ty * TILE - 4);
+    const kindTag = isMovie ? 'MOVIE' : 'CAM';
+    const trigTag = isWired ? 'WIRED' : `R:${opts.range || 8}`;
+    const label = `${kindTag} ${camZoom.toFixed(1)}X · ${trigTag}`;
+    wCtx.save();
+    wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+    wCtx.globalAlpha = clamp(emphasis * 1.05, 0, 0.96);
+    wCtx.font = '16px "Pixellari", monospace';
+    const tw = Math.ceil(wCtx.measureText(label).width);
+    const bw = tw + 10;
+    const bh = 20;
+    const minBx = 8;
+    const maxBx = Math.max(minBx, playW - bw - 8);
+    const minBy = state.menusHidden ? 8 : 48;
+    const maxBy = Math.max(minBy, viewport.height - bh - 8);
+    const bx = Math.round(clamp(pos.sx - bw * 0.5, minBx, maxBx));
+    const by = Math.round(clamp(pos.sy - bh, minBy, maxBy));
+    wCtx.fillStyle = 'rgba(13, 15, 20, 0.92)';
+    wCtx.fillRect(bx, by, bw, bh);
+    wCtx.strokeStyle = accent;
+    wCtx.lineWidth = 1;
+    wCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    wCtx.fillStyle = '#f4eee6';
+    wCtx.textBaseline = 'middle';
+    wCtx.fillText(label, bx + 5, Math.round(by + bh * 0.5));
+    wCtx.restore();
+  }
+}
+
+function drawCameraGizmos(world) {
+  if (state.mode !== 'BUILD' && camera.gridAlpha < 0.08) return;
+  const cams = runtime.cameras;
+  if (!cams || cams.length === 0) return;
+
+  for (let i = 0; i < cams.length; i++) {
+    const cam = cams[i];
+    const sp = getSpriteById(cam.id);
+    if (!sp || sp.type !== 'CAMERA') continue;
+    const isHovered = pointer.inWorld && pointer.tileX === cam.tx && pointer.tileY === cam.ty;
+    const isSelected = state.selectedSpriteId === cam.id;
+    const isWired = runtime.wiredTargets.has(cam.key);
+    const emphasis = isHovered ? 0.95 : (isSelected ? 0.68 : (cams.length <= 3 ? 0.46 : 0.28));
+    drawSingleCameraGizmo(cam.tx, cam.ty, sp, isWired, emphasis);
+  }
+}
+
+function drawCameraLetterbox() {
+  const a = camera.letterboxAlpha || 0;
+  if (a <= 0.004) return;
+  const ease = 1 - Math.pow(1 - clamp(a, 0, 1), 3);
+  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const topY = state.menusHidden ? 0 : 42;
+  const viewW = Math.max(160, viewport.width - sideW);
+  const viewH = Math.max(120, viewport.height - topY);
+  const barH = Math.round(clamp(viewH * 0.115, 24, 84) * ease);
+  if (barH <= 0) return;
+
+  wCtx.save();
+  wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+  wCtx.fillStyle = '#08090c';
+  wCtx.fillRect(0, topY, viewW, barH);
+  wCtx.fillRect(0, viewport.height - barH, viewW, barH);
+  wCtx.fillStyle = 'rgba(242, 140, 56, 0.28)';
+  wCtx.fillRect(0, topY + barH - 1, viewW, 1);
+  wCtx.fillRect(0, viewport.height - barH, viewW, 1);
+
+  if (barH >= 20 && camera.activeCamSubType === 'MOVIE CAMERA' && ease > 0.45) {
+    const pulse = 0.55 + 0.45 * Math.sin(state.uiTime * 4.2);
+    wCtx.globalAlpha = ease * 0.82;
+    wCtx.fillStyle = `rgba(255, 92, 108, ${pulse.toFixed(2)})`;
+    wCtx.fillRect(14, topY + Math.round(barH * 0.5) - 3, 6, 6);
+    wCtx.font = '16px "Pixellari", monospace';
+    wCtx.fillStyle = '#d8dee9';
+    wCtx.textBaseline = 'middle';
+    wCtx.fillText(camera.activeCamName || 'MOVIE CAMERA', 26, topY + Math.round(barH * 0.5));
+  }
+  wCtx.restore();
+}
+
 export function renderWorld(alpha) {
   const world = getActiveWorld();
   pruneBgEffectFades();
@@ -5400,11 +5686,11 @@ export function renderWorld(alpha) {
   // Manyland Background Lighting Pass (LIGHT, FILL LIGHT, TOP LIGHT)
   drawBackgroundLights(world);
 
-  // Multi-Depth Parallax Far Backs (Sculpted Landscapes & Deep Parallax Landmarks)
-  renderFarBacks(world);
+  // Multi-Depth Parallax Far Backs (Sculpted Landscapes & Deep Parallax Landmarks; interleaves CLOUDS per layer)
+  const cloudsInterleaved = renderFarBacks(world);
 
-  // Deep Sky Environmentals Backdrop (STARS, CLOUDS, VILLAGE DUST sunbeams - always in front of Far Backs)
-  envSys.drawBackdrop();
+  // Deep Sky Environmentals Backdrop (STARS, VILLAGE DUST sunbeams, plus 3-layer CLOUDS when no Farback is active)
+  envSys.drawBackdrop(Boolean(cloudsInterleaved));
 
   const cx = viewport.width * 0.5 - camera.offsetX;
   const cy = viewport.height * 0.5 + camera.offsetY;
@@ -5456,6 +5742,7 @@ export function renderWorld(alpha) {
   envSys.drawWorldParticles();
   drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy);
   drawSpawnMarker(world);
+  drawCameraGizmos(world);
   drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy);
   drawLocalizedBuildGrid();
   drawBrushPreview();
@@ -5467,6 +5754,7 @@ export function renderWorld(alpha) {
   envSys.drawMistOverlay();
   drawSurroundLights(world);
   drawBlueprintScreenFrame();
+  drawCameraLetterbox();
   drawSpeechBubbles(alpha);
   drawBreathBar(alpha);
 

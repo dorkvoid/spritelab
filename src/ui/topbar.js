@@ -33,6 +33,7 @@ import {
   physResetBtn,
   physTimeGroup,
   physWiresToggleBtn,
+  pixoMenuBtn,
   pixoPopover,
   sfxMuteBtn,
   sfxVolSlider,
@@ -65,7 +66,7 @@ import { savePrefsNow } from '../storage.js';
 import { closeChatBar } from './chat.js';
 import { closeMotionBar } from './motionBar.js';
 import { notifyPixoEvent, updatePixoUI } from './pixo.js';
-import { clearAllWorldWires, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, syncRuntimeEntities } from '../world.js';
+import { clearAllWorldWires, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld, syncRuntimeEntities } from '../world.js';
 
 /* =========================================================================
    TOPBAR, MODE SWITCHING, TRANSPORT EMBLEM, BUILD BRUSHES & TAB HIDE UI
@@ -155,11 +156,14 @@ export function setMode(nextMode, persist = true) {
     hideDialogue();
     closeChatBar(true);
     closeMotionBar(true);
-    syncRuntimeEntities(getActiveWorld(), true);
+    resetRuntimeWorld(getActiveWorld());
     notifyPixoEvent('build');
-  } else if (state.selectedSpriteId) {
-    // Cleanly put away any held brush when entering PLAY mode
-    deselectHeldBlock(pointer.inWorld);
+  } else {
+    if (state.selectedSpriteId) {
+      // Cleanly put away any held brush when entering PLAY mode
+      deselectHeldBlock(pointer.inWorld);
+    }
+    notifyPixoEvent('play');
   }
 
   if (persist) savePrefsNow();
@@ -234,6 +238,39 @@ export function setBuildTool(tool) {
   }
 }
 
+export function positionTopbarPopover(popoverEl, anchorEl, align = 'right') {
+  if (!popoverEl) return;
+  const margin = 8;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+  const rect = anchorEl ? anchorEl.getBoundingClientRect() : null;
+  const popW = Math.min(popoverEl.offsetWidth || 320, Math.max(180, vw - margin * 2));
+  const rawLeft = rect
+    ? (align === 'left' ? rect.left : rect.right - popW)
+    : (vw - popW - margin);
+  const clampedLeft = Math.max(margin, Math.min(vw - popW - margin, Math.round(rawLeft)));
+  const top = rect && rect.bottom > 0 ? Math.round(rect.bottom + 6) : 48;
+  popoverEl.style.left = `${clampedLeft}px`;
+  popoverEl.style.right = 'auto';
+  popoverEl.style.top = `${top}px`;
+  popoverEl.style.maxHeight = `${Math.max(140, vh - top - margin)}px`;
+}
+
+function repositionOpenTopbarPopovers() {
+  if (audioPopover && audioPopover.classList.contains('open')) {
+    positionTopbarPopover(audioPopover, audioMenuBtn, 'right');
+  }
+  if (physPopover && physPopover.classList.contains('open')) {
+    positionTopbarPopover(physPopover, physMenuBtn, 'right');
+  }
+  if (buildMorePopover && buildMorePopover.classList.contains('open')) {
+    positionTopbarPopover(buildMorePopover, buildMoreBtn, 'left');
+  }
+  if (pixoPopover && pixoPopover.classList.contains('open')) {
+    positionTopbarPopover(pixoPopover, pixoMenuBtn, 'right');
+  }
+}
+
 export function closeTopbarPopovers() {
   const anyOpen =
     audioPopover.classList.contains('open') ||
@@ -301,6 +338,7 @@ export function initAudioUI() {
     const wasOpen = audioPopover.classList.contains('open');
     closeTopbarPopovers();
     if (!wasOpen) {
+      positionTopbarPopover(audioPopover, audioMenuBtn, 'right');
       audioPopover.classList.add('open');
       updateAudioUI();
     }
@@ -484,6 +522,7 @@ export function initTopbarUI() {
       const wasOpen = physPopover.classList.contains('open');
       closeTopbarPopovers();
       if (!wasOpen) {
+        positionTopbarPopover(physPopover, physMenuBtn, 'right');
         physPopover.classList.add('open');
         updatePhysUI();
       }
@@ -496,13 +535,13 @@ export function initTopbarUI() {
       const wasOpen = buildMorePopover.classList.contains('open');
       closeTopbarPopovers();
       if (!wasOpen) {
-        const rect = buildMoreBtn.getBoundingClientRect();
-        const maxLeft = Math.max(8, window.innerWidth - 236);
-        buildMorePopover.style.left = `${Math.min(maxLeft, Math.max(8, Math.round(rect.left)))}px`;
+        positionTopbarPopover(buildMorePopover, buildMoreBtn, 'left');
         buildMorePopover.classList.add('open');
       }
     });
   }
+
+  window.addEventListener('resize', repositionOpenTopbarPopovers);
 
   if (zoomOutTopBtn) {
     zoomOutTopBtn.addEventListener('click', () => {

@@ -5,6 +5,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
   defaultEnvOpts,
@@ -21,6 +22,7 @@ import {
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
   sanitizeEnvOpts,
@@ -463,6 +465,7 @@ export function openEditor(spriteId = null) {
     editor.liquidOpts = sanitizeLiquidOpts(existing.liquidOpts);
     editor.harmOpts = sanitizeHarmOpts(existing.harmOpts);
     editor.actOpts = sanitizeActOpts(existing.actOpts);
+    editor.camOpts = sanitizeCamOpts(existing.camOpts, existing.subType);
     editor.backOpts = sanitizeBackOpts(existing.backOpts);
     editor.thingOpts = sanitizeThingOpts(existing.thingOpts);
     editor.changingOpts = sanitizeChangingOpts(existing.changingOpts);
@@ -523,6 +526,7 @@ export function openEditor(spriteId = null) {
     editor.liquidOpts = defaultLiquidOpts();
     editor.harmOpts = defaultHarmOpts();
     editor.actOpts = defaultActOpts();
+    editor.camOpts = defaultCamOpts();
     editor.backOpts = defaultBackOpts();
     editor.thingOpts = defaultThingOpts();
     editor.changingOpts = defaultChangingOpts();
@@ -791,6 +795,7 @@ export function saveCurrentSprite(asCopy = false) {
       target.liquidOpts = editor.type === 'LIQUID' ? sanitizeLiquidOpts(editor.liquidOpts) : undefined;
       target.harmOpts = editor.type === 'HARMFUL' ? sanitizeHarmOpts(editor.harmOpts) : undefined;
       target.actOpts = editor.type === 'ACTIVATOR' ? sanitizeActOpts(editor.actOpts) : undefined;
+      target.camOpts = editor.type === 'CAMERA' ? sanitizeCamOpts(editor.camOpts, editor.subType) : undefined;
       target.backOpts = editor.type === 'BACK' ? sanitizeBackOpts(editor.backOpts) : undefined;
       target.thingOpts = editor.type === 'THING' ? sanitizeThingOpts(editor.thingOpts) : undefined;
       target.changingOpts = editor.type === 'CHANGING' ? sanitizeChangingOpts(editor.changingOpts) : undefined;
@@ -882,6 +887,7 @@ export function saveCurrentSprite(asCopy = false) {
       liquidOpts: editor.type === 'LIQUID' ? sanitizeLiquidOpts(editor.liquidOpts) : undefined,
       harmOpts: editor.type === 'HARMFUL' ? sanitizeHarmOpts(editor.harmOpts) : undefined,
       actOpts: editor.type === 'ACTIVATOR' ? sanitizeActOpts(editor.actOpts) : undefined,
+      camOpts: editor.type === 'CAMERA' ? sanitizeCamOpts(editor.camOpts, editor.subType) : undefined,
       backOpts: editor.type === 'BACK' ? sanitizeBackOpts(editor.backOpts) : undefined,
       thingOpts: editor.type === 'THING' ? sanitizeThingOpts(editor.thingOpts) : undefined,
       changingOpts: editor.type === 'CHANGING' ? sanitizeChangingOpts(editor.changingOpts) : undefined,

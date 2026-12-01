@@ -9,6 +9,7 @@ import {
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
   sanitizeEnvOpts,
@@ -81,6 +82,7 @@ export function editorHasDraftableContent() {
     return true;
   }
   if (editor.type === 'FARBACK' && farbackHasArt(editor.farbackOpts)) return true;
+  if (editor.type === 'CAMERA') return true;
   // Also preserve drafts when editing an existing sprite or typing custom sign/place text
   if (editor.editingId) return true;
   if ((editorCustomTextInput.value || '').trim().length > 0) return true;
@@ -136,6 +138,7 @@ export function buildEditorDraftPayload() {
     liquidOpts: editor.type === 'LIQUID' ? sanitizeLiquidOpts(editor.liquidOpts) : undefined,
     harmOpts: editor.type === 'HARMFUL' ? sanitizeHarmOpts(editor.harmOpts) : undefined,
     actOpts: editor.type === 'ACTIVATOR' ? sanitizeActOpts(editor.actOpts) : undefined,
+    camOpts: editor.type === 'CAMERA' ? sanitizeCamOpts(editor.camOpts, editor.subType) : undefined,
     backOpts: editor.type === 'BACK' ? sanitizeBackOpts(editor.backOpts) : undefined,
     thingOpts: editor.type === 'THING' ? sanitizeThingOpts(editor.thingOpts) : undefined,
     changingOpts: editor.type === 'CHANGING' ? sanitizeChangingOpts(editor.changingOpts) : undefined,
@@ -291,6 +294,7 @@ export function openEditorFromDraft() {
   editor.liquidOpts = sanitizeLiquidOpts(draft.liquidOpts);
   editor.harmOpts = sanitizeHarmOpts(draft.harmOpts);
   editor.actOpts = sanitizeActOpts(draft.actOpts);
+  editor.camOpts = sanitizeCamOpts(draft.camOpts, editor.subType);
   editor.backOpts = sanitizeBackOpts(draft.backOpts);
   editor.thingOpts = sanitizeThingOpts(draft.thingOpts);
   editor.changingOpts = sanitizeChangingOpts(draft.changingOpts);

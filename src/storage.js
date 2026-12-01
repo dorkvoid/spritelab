@@ -16,6 +16,7 @@ import {
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
   sanitizeEnvOpts,
@@ -831,6 +832,7 @@ export function sanitizeSprite(raw) {
   const liquidOpts = type === 'LIQUID' ? sanitizeLiquidOpts(raw.liquidOpts) : undefined;
   const harmOpts = type === 'HARMFUL' ? sanitizeHarmOpts(raw.harmOpts) : undefined;
   const actOpts = type === 'ACTIVATOR' ? sanitizeActOpts(raw.actOpts) : undefined;
+  const camOpts = type === 'CAMERA' ? sanitizeCamOpts(raw.camOpts, subType) : undefined;
   const backOpts = type === 'BACK' ? sanitizeBackOpts(raw.backOpts) : undefined;
   const thingOpts = type === 'THING' ? sanitizeThingOpts(raw.thingOpts) : undefined;
   const changingOpts = type === 'CHANGING' ? sanitizeChangingOpts(raw.changingOpts) : undefined;
@@ -901,6 +903,7 @@ export function sanitizeSprite(raw) {
     liquidOpts,
     harmOpts,
     actOpts,
+    camOpts,
     backOpts,
     thingOpts,
     changingOpts,
@@ -1021,8 +1024,8 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
   };
 }
 
-export function serializeSprites() {
-  return state.sprites.map(sp => ({
+export function serializeSprite(sp) {
+  return {
     id: sp.id,
     createdAt: sp.createdAt,
     name: sp.name,
@@ -1043,6 +1046,7 @@ export function serializeSprites() {
     liquidOpts: sp.type === 'LIQUID' ? sp.liquidOpts : undefined,
     harmOpts: sp.type === 'HARMFUL' ? sp.harmOpts : undefined,
     actOpts: sp.type === 'ACTIVATOR' ? sp.actOpts : undefined,
+    camOpts: sp.type === 'CAMERA' ? sp.camOpts : undefined,
     backOpts: sp.type === 'BACK' ? sp.backOpts : undefined,
     thingOpts: sp.type === 'THING' ? sp.thingOpts : undefined,
     changingOpts: sp.type === 'CHANGING' ? sp.changingOpts : undefined,
@@ -1052,7 +1056,11 @@ export function serializeSprites() {
     dynamicOpts: sp.type === 'DYNAMIC' ? sp.dynamicOpts : undefined,
     surfaceSound: (supportsSurfaceSound(sp.type) && sp.surfaceSound && sp.surfaceSound !== 'DEFAULT') ? sp.surfaceSound : undefined,
     poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined
-  }));
+  };
+}
+
+export function serializeSprites() {
+  return state.sprites.map(serializeSprite);
 }
 
 export function saveSpritesNow() {

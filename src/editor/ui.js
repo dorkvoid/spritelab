@@ -34,6 +34,17 @@ import {
   bodyStateTabs,
   brushShapeBtn,
   brushSizeBtn,
+  camHidePlayCheck,
+  camHoldSelect,
+  camLetterboxCheck,
+  camOffXInput,
+  camOffYInput,
+  camRangeSelect,
+  camTrackSelect,
+  camTransInSelect,
+  camTransOutSelect,
+  camZoneSelect,
+  camZoomSelect,
   cancelSpriteBtn,
   changingThrowIntervalSelect,
   changingThrowItemSelect,
@@ -200,6 +211,7 @@ import {
   updateActOptionsUI,
   updateBackOptionsUI,
   updateBigOptionsUI,
+  updateCamOptionsUI,
   updateChangingOptionsUI,
   updateEnvOptionsUI,
   updateFarbackOptionsUI,
@@ -285,6 +297,7 @@ const TYPE_CATEGORY_MAP = {
   LIGHT: 'ATMOS',
   ENVIRONMENT: 'ATMOS',
   FARBACK: 'ATMOS',
+  CAMERA: 'ATMOS',
   BACK: 'PROPS',
   THING: 'PROPS',
   BIG_THING: 'PROPS',
@@ -539,6 +552,15 @@ export function initEditorStaticUI() {
       updateHarmOptionsUI();
     } else if (editor.type === 'ACTIVATOR') {
       updateActOptionsUI();
+    } else if (editor.type === 'CAMERA') {
+      if (nextSub === 'MOVIE CAMERA') {
+        editor.camOpts.letterbox = true;
+        if (!editor.camOpts.holdSec) editor.camOpts.holdSec = 3;
+      } else {
+        editor.camOpts.letterbox = false;
+        editor.camOpts.holdSec = 0;
+      }
+      updateCamOptionsUI();
     } else if (editor.type === 'BACK') {
       updateBackOptionsUI();
     } else if (editor.type === 'THING') {
@@ -760,6 +782,39 @@ export function initEditorStaticUI() {
   if (actRangeSelect) actRangeSelect.addEventListener('change', onActOptChange);
   if (actDelaySelect) actDelaySelect.addEventListener('change', onActOptChange);
   if (actChangeSolidSelect) actChangeSolidSelect.addEventListener('change', onActOptChange);
+
+  // LittleBigPlanet-Style Game / Movie Camera Options
+  const onCamOptChange = () => {
+    if (!editor.camOpts) editor.camOpts = {};
+    editor.camOpts.zoom = camZoomSelect ? (Number(camZoomSelect.value) || 2.2) : 2.2;
+    editor.camOpts.range = camRangeSelect ? (parseInt(camRangeSelect.value, 10) || 8) : 8;
+    editor.camOpts.zoneShape = camZoneSelect ? camZoneSelect.value : 'CIRCLE';
+    const rawOx = camOffXInput ? Math.round(Number(camOffXInput.value)) : 0;
+    const rawOy = camOffYInput ? Math.round(Number(camOffYInput.value)) : 0;
+    editor.camOpts.offsetX = Number.isFinite(rawOx) ? clamp(rawOx, -16, 16) : 0;
+    editor.camOpts.offsetY = Number.isFinite(rawOy) ? clamp(rawOy, -12, 12) : 0;
+    editor.camOpts.transIn = camTransInSelect ? camTransInSelect.value : 'SMOOTH';
+    editor.camOpts.transOut = camTransOutSelect ? camTransOutSelect.value : 'SMOOTH';
+    editor.camOpts.trackMode = camTrackSelect ? camTrackSelect.value : 'LOCKED';
+    editor.camOpts.holdSec = camHoldSelect ? (Number(camHoldSelect.value) || 0) : 0;
+    editor.camOpts.letterbox = camLetterboxCheck ? camLetterboxCheck.checked : false;
+    editor.camOpts.hideInPlay = camHidePlayCheck ? camHidePlayCheck.checked : true;
+    updateCamOptionsUI();
+    updatePreviewHeaderUI();
+    renderEditorPreview();
+    markEditorDirty();
+  };
+  if (camZoomSelect) camZoomSelect.addEventListener('change', onCamOptChange);
+  if (camRangeSelect) camRangeSelect.addEventListener('change', onCamOptChange);
+  if (camZoneSelect) camZoneSelect.addEventListener('change', onCamOptChange);
+  if (camOffXInput) camOffXInput.addEventListener('change', onCamOptChange);
+  if (camOffYInput) camOffYInput.addEventListener('change', onCamOptChange);
+  if (camTransInSelect) camTransInSelect.addEventListener('change', onCamOptChange);
+  if (camTransOutSelect) camTransOutSelect.addEventListener('change', onCamOptChange);
+  if (camTrackSelect) camTrackSelect.addEventListener('change', onCamOptChange);
+  if (camHoldSelect) camHoldSelect.addEventListener('change', onCamOptChange);
+  if (camLetterboxCheck) camLetterboxCheck.addEventListener('change', onCamOptChange);
+  if (camHidePlayCheck) camHidePlayCheck.addEventListener('change', onCamOptChange);
 
   // Body Motion Emote & Playback Options
   const onMotionOptChange = () => {

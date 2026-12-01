@@ -85,8 +85,11 @@ export const runtime = {
   gateOutputs: new Map(),     // 'tx,ty' -> boolean live output of NOT / AND / OR gates
   relayTimers: new Map(),     // 'tx,ty' -> { target: boolean, timer: number, out: boolean } for delayed OR/RELAY
   poweredWires: new Set(),    // wire index -> true when wire carries live signal (post-invert)
+  wiredTargets: new Set(),    // 'tx,ty' -> true when tile has >=1 incoming Blueprint wire
   poweredTargets: new Set(),  // 'tx,ty' -> machine targets powered this physics step
   prevPoweredTargets: new Set(), // Previous step's powered set (for rising-edge triggers)
+  cameras: [],                // [{ key, tx, ty, id, subType }] cached LBP CAMERA gadgets (O(1) per frame)
+  cameraTimers: new Map(),    // 'tx,ty' -> { state: 'holding'|'cooldown', rem: number } for Movie Camera timed holds
   exploded: new Set(),        // 'tx,ty' -> detonated EXPLOSIVE dynamic tiles
   explosiveFuses: new Map(),  // 'tx,ty' -> chain-detonation countdown timer
   grabbedDyn: null,           // { key, offX, offY, wx, wy, vx, vy } | null (PLAY physics grab hand)
@@ -231,7 +234,13 @@ export const camera = {
   offsetY: 0,                 // Smoothly compensates for sliding topbar
   buildRecenter: false,       // Triggered by CENTER button in BUILD mode
   panVx: 0,                   // Keyboard pan velocity X in BUILD mode
-  panVy: 0                    // Keyboard pan velocity Y in BUILD mode
+  panVy: 0,                   // Keyboard pan velocity Y in BUILD mode
+  activeCamKey: null,         // 'tx,ty' of currently locked LBP CAMERA object in PLAY mode
+  activeCamSubType: null,     // 'GAME CAMERA' | 'MOVIE CAMERA' | null
+  activeCamName: '',          // Display label of active camera gadget
+  letterboxAlpha: 0,          // Smoothly animates 0..1 cinematic letterbox bars
+  releaseSpeed: 'SMOOTH',     // Ease-out speed inherited from departing CAMERA gadget
+  returningFromCam: false     // True while gliding smoothly back to player after camera release
 };
 
 /* Input state */

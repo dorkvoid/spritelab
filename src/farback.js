@@ -23,7 +23,7 @@ import {
   worldFX
 } from './state.js';
 import { decodeFrame } from './storage.js';
-import { clamp, hexToRgb } from './utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, hexToRgb, resolveLightBlendBucket } from './utils.js';
 
 /* =========================================================================
    WORLD SCENERY PARALLAX ENGINE (WIDE-CANVAS BACKDROPS & ATMOSPHERIC TINT)
@@ -57,7 +57,9 @@ function getOrCreateCache(layer) {
       pixelsRef: null,
       version: 0,
       tintSig: '',
-      hasArt: false
+      hasArt: false,
+      artMinY: 0,
+      artMaxY: -1
     };
     layerCacheMap.set(layer, entry);
   }
@@ -68,6 +70,8 @@ function writePixelsToCanvas(ctx, w, h, pixels) {
   const img = ctx.createImageData(w, h);
   const data = img.data;
   let hasArt = false;
+  let artMinY = h;
+  let artMaxY = -1;
   const total = Math.min(w * h, Array.isArray(pixels) ? pixels.length : 0);
   for (let i = 0; i < total; i++) {
     const hex = pixels[i];
@@ -81,9 +85,12 @@ function writePixelsToCanvas(ctx, w, h, pixels) {
     data[off + 2] = rgb.b;
     data[off + 3] = a255;
     hasArt = true;
+    const y = (i / w) | 0;
+    if (y < artMinY) artMinY = y;
+    if (y > artMaxY) artMaxY = y;
   }
   ctx.putImageData(img, 0, 0);
-  return hasArt;
+  return { hasArt, artMinY, artMaxY };
 }
 
 export function invalidateSceneryLayerCache(layer) {
@@ -108,7 +115,10 @@ export function syncSceneryLayerCanvasFromPixels(layer, pixels) {
     entry.tintedCanvas.width = w;
     entry.tintedCanvas.height = h;
   }
-  entry.hasArt = writePixelsToCanvas(entry.rawCtx, w, h, pixels);
+  const bounds = writePixelsToCanvas(entry.rawCtx, w, h, pixels);
+  entry.hasArt = bounds.hasArt;
+  entry.artMinY = bounds.artMinY;
+  entry.artMaxY = bounds.artMaxY;
   entry.pixelsRef = layer.pixels;
   entry.version++;
   entry.tintSig = '';
@@ -128,7 +138,10 @@ export function getSceneryLayerCache(layer) {
       entry.tintedCanvas.height = h;
     }
     const decoded = decodeFrame(layer.pixels, w, h);
-    entry.hasArt = writePixelsToCanvas(entry.rawCtx, w, h, decoded);
+    const bounds = writePixelsToCanvas(entry.rawCtx, w, h, decoded);
+    entry.hasArt = bounds.hasArt;
+    entry.artMinY = bounds.artMinY;
+    entry.artMaxY = bounds.artMaxY;
     entry.pixelsRef = layer.pixels;
     entry.version++;
     entry.tintSig = '';
@@ -167,7 +180,7 @@ export function getSceneryLayerRenderData(layer, skyRgb) {
   const g = useTint ? clamp(Math.round(skyRgb.g), 0, 255) : 0;
   const b = useTint ? clamp(Math.round(skyRgb.b), 0, 255) : 0;
   const sKey = useTint ? Math.round(strength * 100) : 0;
-  const sig = `${entry.version}|${r},${g},${b}|${sKey}|bf${bottomFade ? 1 : 0}`;
+  const sig = `${entry.version}|${r},${g},${b}|${sKey}|bf${bottomFade ? 1 : 0}|${entry.artMinY},${entry.artMaxY}`;
 
   if (entry.tintSig !== sig) {
     const w = entry.rawCanvas.width;
@@ -186,16 +199,24 @@ export function getSceneryLayerRenderData(layer, skyRgb) {
       tCtx.fillRect(0, 0, w, h);
     }
 
-    // Optional clean in-place alpha feather on the bottom 24% of the layer (zero vertical pixel smearing)
-    if (bottomFade && h > 4) {
-      const fadeStart = Math.floor(h * 0.76);
-      tCtx.globalCompositeOperation = 'destination-in';
-      const fadeGrad = tCtx.createLinearGradient(0, fadeStart, 0, h);
-      fadeGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      fadeGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.55)');
-      fadeGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      tCtx.fillStyle = fadeGrad;
-      tCtx.fillRect(0, fadeStart, w, h - fadeStart);
+    // Smooth non-destructive bottom fade using destination-out over the lower ~36% of painted art
+    // (leaves everything above fadeStart 100% opaque and works even when art sits above the canvas bottom)
+    if (bottomFade && h > 4 && entry.artMaxY >= entry.artMinY) {
+      const fadeEnd = Math.min(h, entry.artMaxY + 1);
+      const artSpan = Math.max(1, fadeEnd - entry.artMinY);
+      if (artSpan >= 3) {
+        const fadeH = Math.max(2, Math.min(artSpan - 1, clamp(Math.round(artSpan * 0.36), 3, Math.floor(h * 0.44))));
+        const fadeStart = Math.max(0, fadeEnd - fadeH);
+        tCtx.globalCompositeOperation = 'destination-out';
+        const fadeGrad = tCtx.createLinearGradient(0, fadeStart, 0, fadeEnd);
+        fadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        fadeGrad.addColorStop(0.28, 'rgba(0, 0, 0, 0.14)');
+        fadeGrad.addColorStop(0.58, 'rgba(0, 0, 0, 0.48)');
+        fadeGrad.addColorStop(0.84, 'rgba(0, 0, 0, 0.84)');
+        fadeGrad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+        tCtx.fillStyle = fadeGrad;
+        tCtx.fillRect(0, fadeStart, w, fadeH);
+      }
     }
 
     tCtx.globalCompositeOperation = 'source-over';
@@ -217,7 +238,8 @@ export function sampleWorldSkyColor(world) {
   const baseB = 36;
   const bgIdx = getBgEffectIndex(world);
   const lights = bgIdx ? bgIdx.bgLights : null;
-  if (!lights || lights.length === 0) {
+  const hasFadeOuts = worldFX.bgFadeOuts.length > 0;
+  if ((!lights || lights.length === 0) && !hasFadeOuts) {
     return {
       top: { r: 15, g: 20, b: 31 },
       horizon: { r: 29, g: 38, b: 56 },
@@ -228,49 +250,39 @@ export function sampleWorldSkyColor(world) {
   const refX = state.mode === 'PLAY' ? (player.x + player.w * 0.5) : camera.x;
   const refY = state.mode === 'PLAY' ? (player.y + player.h * 0.5) : camera.y;
 
-  let rSum = 0, gSum = 0, bSum = 0, wSum = 0;
-  let topR = 0, topG = 0, topB = 0, topW = 0;
-  let fillRgb = null;
-  let fillWeight = 0;
+  const stdBucket = createLightBlendBucket();
+  const topBucket = createLightBlendBucket();
+  const fillBucket = createLightBlendBucket();
 
-  for (let i = 0; i < lights.length; i++) {
-    const e = lights[i];
-    const sp = e.sp;
-    if (!sp || sp.type !== 'LIGHT') continue;
-    const fade = getBgEffectFadeIn(e.key);
-    if (fade <= 0.005) continue;
-
-    const wx = e.tx * TILE + TILE * 0.5;
-    const wy = e.ty * TILE + TILE * 0.5;
-    const dist = Math.hypot(wx - refX, wy - refY);
-    if (dist >= LIGHT_PROXIMITY_RADIUS) continue;
-    let prox = 1;
-    if (dist > LIGHT_CORE_RADIUS) {
-      const t = 1 - (dist - LIGHT_CORE_RADIUS) / Math.max(1, LIGHT_PROXIMITY_RADIUS - LIGHT_CORE_RADIUS);
-      prox = t * t * (3 - 2 * t);
-    }
-    const w = prox * fade;
-    if (w <= 0.005) continue;
-
+  const consider = (sp, tx, ty, fade) => {
+    if (!sp || sp.type !== 'LIGHT' || fade <= 0.002) return;
+    if (sp.subType === 'LIGHT GLOW' || sp.subType === 'SURROUND LIGHT') return;
+    const wt = evalLightProximityWeights(tx, ty, refX, refY, LIGHT_CORE_RADIUS, LIGHT_PROXIMITY_RADIUS, fade);
+    if (!wt) return;
     const rgb = hexToRgb(sp.lightColor || (sp.palette && sp.palette[0]) || '#f28c38');
     const opts = sp.lightOpts || defaultLightOpts();
+    const srcId = sp.id || `${rgb.r},${rgb.g},${rgb.b}`;
 
     if (sp.subType === 'TOP LIGHT') {
-      topR += rgb.r * w;
-      topG += rgb.g * w;
-      topB += rgb.b * w;
-      topW += w;
+      addLightBlendSample(topBucket, srcId, rgb, wt.w, wt.cw);
     } else if (sp.subType === 'FILL LIGHT') {
-      if (w >= fillWeight) {
-        fillWeight = w;
-        fillRgb = rgb;
-      }
+      addLightBlendSample(fillBucket, srcId, rgb, wt.w, wt.cw);
     } else {
       const mult = opts.thick ? 0.62 : 0.38;
-      rSum += rgb.r * w * mult;
-      gSum += rgb.g * w * mult;
-      bSum += rgb.b * w * mult;
-      wSum += w * mult;
+      addLightBlendSample(stdBucket, srcId, rgb, wt.w * mult, wt.cw);
+    }
+  };
+
+  if (lights) {
+    for (let i = 0; i < lights.length; i++) {
+      const e = lights[i];
+      consider(e.sp, e.tx, e.ty, getBgEffectFadeIn(e.key));
+    }
+  }
+  if (hasFadeOuts) {
+    for (let i = 0; i < worldFX.bgFadeOuts.length; i++) {
+      const e = worldFX.bgFadeOuts[i];
+      consider(e.sp, e.tx, e.ty, getBgEffectFadeOut(e));
     }
   }
 
@@ -278,26 +290,29 @@ export function sampleWorldSkyColor(world) {
   let skyG = baseG;
   let skyB = baseB;
 
-  if (wSum > 0.01) {
-    const blend = clamp(wSum, 0, 0.72);
-    skyR = Math.round(skyR * (1 - blend) + (rSum / wSum) * blend);
-    skyG = Math.round(skyG * (1 - blend) + (gSum / wSum) * blend);
-    skyB = Math.round(skyB * (1 - blend) + (bSum / wSum) * blend);
+  const stdRes = resolveLightBlendBucket(stdBucket);
+  if (stdRes) {
+    const blend = clamp(stdRes.strength, 0, 0.72);
+    skyR = Math.round(skyR * (1 - blend) + stdRes.r * blend);
+    skyG = Math.round(skyG * (1 - blend) + stdRes.g * blend);
+    skyB = Math.round(skyB * (1 - blend) + stdRes.b * blend);
   }
-  if (fillRgb && fillWeight > 0.01) {
-    const blend = clamp(fillWeight * 0.78, 0, 0.82);
-    skyR = Math.round(skyR * (1 - blend) + fillRgb.r * blend);
-    skyG = Math.round(skyG * (1 - blend) + fillRgb.g * blend);
-    skyB = Math.round(skyB * (1 - blend) + fillRgb.b * blend);
+  const fillRes = resolveLightBlendBucket(fillBucket);
+  if (fillRes) {
+    const blend = clamp(fillRes.strength * 0.78, 0, 0.82);
+    skyR = Math.round(skyR * (1 - blend) + fillRes.r * blend);
+    skyG = Math.round(skyG * (1 - blend) + fillRes.g * blend);
+    skyB = Math.round(skyB * (1 - blend) + fillRes.b * blend);
   }
 
   let topCol = { r: skyR, g: skyG, b: skyB };
-  if (topW > 0.01) {
-    const blend = clamp(topW * 0.78, 0, 0.85);
+  const topRes = resolveLightBlendBucket(topBucket);
+  if (topRes) {
+    const blend = clamp(topRes.strength * 0.78, 0, 0.85);
     topCol = {
-      r: Math.round(skyR * (1 - blend) + (topR / topW) * blend),
-      g: Math.round(skyG * (1 - blend) + (topG / topW) * blend),
-      b: Math.round(skyB * (1 - blend) + (topB / topW) * blend)
+      r: Math.round(skyR * (1 - blend) + topRes.r * blend),
+      g: Math.round(skyG * (1 - blend) + topRes.g * blend),
+      b: Math.round(skyB * (1 - blend) + topRes.b * blend)
     };
   }
 
@@ -338,25 +353,76 @@ function computeLayerDriftPx(layer, timeSec) {
   return 0;
 }
 
+function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
+  if (!renderData || !renderData.canvas) return;
+  const img = renderData.canvas;
+  const {
+    camX,
+    camY,
+    cx,
+    cy,
+    timeSec,
+    masterAlpha,
+    hasExplicitUnit,
+    refUnit,
+    zoomRatio
+  } = params;
+
+  const depth = clamp(Number(layer.depth) || 0.22, 0.05, 0.65);
+  const depthNorm = clamp((depth - 0.05) / 0.60, 0, 1);
+  const autoScaleMult = layer.autoScale !== false ? (0.72 + depthNorm * 0.74) : 1.0;
+  // Depth-damped optical zoom: horizon barely scales, near layers respond gently; zero drift at screen center
+  const zoomResponse = 0.22 + depth * 0.65;
+  const layerZoomMult = hasExplicitUnit ? 1.0 : Math.pow(zoomRatio, zoomResponse);
+  const pxScale = Math.max(0.5, refUnit * autoScaleMult * layerZoomMult);
+  const drawW = Math.max(8, Math.round(img.width * pxScale));
+  const drawH = Math.max(4, Math.round(img.height * pxScale));
+
+  // Express camera offset in zoom-invariant layer pixels anchored at screen center (cx, cy)
+  const driftPx = computeLayerDriftPx(layer, timeSec);
+  const scrollRateX = (depth * 0.50) / autoScaleMult;
+  const scrollRateY = (depth * 0.24) / autoScaleMult;
+  const layerCenterX = camX * scrollRateX + driftPx;
+  const layerCenterY = camY * scrollRateY - (Number(layer.yOffset) || 0) * 0.55;
+
+  const drawY = Math.round(cy - (img.height * 0.5 + layerCenterY) * pxScale);
+  const imgVisibleY = drawY + drawH > -16 && drawY < vpH + 16;
+  if (!imgVisibleY) return;
+
+  ctx.globalAlpha = clamp((layer.opacity ?? 95) / 100, 0.05, 1) * masterAlpha;
+
+  if (layer.tileX !== false) {
+    const anchorScrX = cx - (img.width * 0.5 + layerCenterX) * pxScale;
+    const startX = Math.round(((anchorScrX % drawW) + drawW) % drawW) - drawW;
+    for (let x = startX; x < vpW + drawW; x += drawW) {
+      if (x + drawW <= 0) continue;
+      ctx.drawImage(img, x, drawY, drawW, drawH);
+    }
+  } else {
+    const drawX = Math.round(cx - (img.width * 0.5 + layerCenterX) * pxScale);
+    if (drawX + drawW >= -16 && drawX <= vpW + 16) {
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    }
+  }
+}
+
+function computeCloudBandDepth(groups, slotIdx) {
+  const count = groups.length;
+  if (count <= 0) return 0.22;
+  if (slotIdx === 0) {
+    const d0 = groups[0].depth;
+    return clamp(d0 * 0.52, 0.03, Math.max(0.03, d0 - 0.03));
+  }
+  if (slotIdx < count) {
+    return (groups[slotIdx - 1].depth + groups[slotIdx].depth) * 0.5;
+  }
+  const dLast = groups[count - 1].depth;
+  return clamp(dLast + 0.14, Math.min(0.72, dLast + 0.04), 0.72);
+}
+
 /* Shared multi-depth parallax composite pass (used by live world, Studio preview & Worlds thumbnails) */
 export function renderSceneryComposite(ctx, vpW, vpH, layers, opts = {}) {
-  if (!Array.isArray(layers) || layers.length === 0) return;
-
-  const sorted = [];
-  for (let i = 0; i < layers.length; i++) {
-    const layer = layers[i];
-    if (!layer || layer.visible === false) continue;
-    sorted.push({ layer, idx: i });
-  }
-  if (sorted.length === 0) return;
-
-  // Back-to-front by parallax depth (0.05 horizon first -> 0.65 near last)
-  sorted.sort((a, b) => {
-    const da = Number(a.layer.depth) || 0.22;
-    const db = Number(b.layer.depth) || 0.22;
-    if (Math.abs(da - db) > 0.0001) return da - db;
-    return a.idx - b.idx;
-  });
+  if (!Array.isArray(layers) || layers.length === 0) return false;
 
   const camX = Number.isFinite(opts.camX) ? opts.camX : 0;
   const camY = Number.isFinite(opts.camY) ? opts.camY : 0;
@@ -366,59 +432,60 @@ export function renderSceneryComposite(ctx, vpW, vpH, layers, opts = {}) {
   const timeSec = Number.isFinite(opts.timeSec) ? opts.timeSec : 0;
   const skyRgb = opts.skyRgb || null;
   const masterAlpha = Number.isFinite(opts.masterAlpha) ? clamp(opts.masterAlpha, 0, 1) : 1;
-  if (masterAlpha <= 0.004) return;
+  if (masterAlpha <= 0.004) return false;
   const hasExplicitUnit = Number.isFinite(opts.baseUnit);
   const refUnit = hasExplicitUnit ? opts.baseUnit : clamp(vpH / 185, 2.2, 5.5);
   const zoomRatio = clamp(zoom / 3.0, 0.25, 2.5);
 
+  const sorted = [];
+  for (let i = 0; i < layers.length; i++) {
+    const layer = layers[i];
+    if (!layer || layer.visible === false) continue;
+    const renderData = getSceneryLayerRenderData(layer, skyRgb);
+    if (!renderData || !renderData.canvas) continue;
+    sorted.push({
+      layer,
+      renderData,
+      depth: clamp(Number(layer.depth) || 0.22, 0.05, 0.65),
+      idx: i
+    });
+  }
+  if (sorted.length === 0) return false;
+
+  // Back-to-front by parallax depth (0.05 horizon first -> 0.65 near last)
+  sorted.sort((a, b) => {
+    if (Math.abs(a.depth - b.depth) > 0.0001) return a.depth - b.depth;
+    return a.idx - b.idx;
+  });
+
+  const doClouds = Boolean(opts.interleaveClouds && envSys.levels && envSys.levels.CLOUDS > 0.002);
+  const drawParams = { camX, camY, cx, cy, timeSec, masterAlpha, hasExplicitUnit, refUnit, zoomRatio };
+  const cloudOpts = doClouds
+    ? { vpW, vpH, camX, camY, zoom, baseUnit: hasExplicitUnit ? opts.baseUnit : undefined }
+    : null;
+
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  for (let i = 0; i < sorted.length; i++) {
-    const layer = sorted[i].layer;
-    const renderData = getSceneryLayerRenderData(layer, skyRgb);
-    if (!renderData || !renderData.canvas) continue;
-    const img = renderData.canvas;
+  if (!doClouds) {
+    for (let i = 0; i < sorted.length; i++) {
+      drawSceneryLayer(ctx, vpW, vpH, sorted[i].layer, sorted[i].renderData, drawParams);
+    }
+    ctx.restore();
+    return false;
+  }
 
-    const depth = clamp(Number(layer.depth) || 0.22, 0.05, 0.65);
-    const depthNorm = clamp((depth - 0.05) / 0.60, 0, 1);
-    const autoScaleMult = layer.autoScale !== false ? (0.72 + depthNorm * 0.74) : 1.0;
-    // Depth-damped optical zoom: horizon barely scales, near layers respond gently; zero drift at screen center
-    const zoomResponse = 0.22 + depth * 0.65;
-    const layerZoomMult = hasExplicitUnit ? 1.0 : Math.pow(zoomRatio, zoomResponse);
-    const pxScale = Math.max(0.5, refUnit * autoScaleMult * layerZoomMult);
-    const drawW = Math.max(8, Math.round(img.width * pxScale));
-    const drawH = Math.max(4, Math.round(img.height * pxScale));
-
-    // Express camera offset in zoom-invariant layer pixels anchored at screen center (cx, cy)
-    const driftPx = computeLayerDriftPx(layer, timeSec);
-    const scrollRateX = (depth * 0.50) / autoScaleMult;
-    const scrollRateY = (depth * 0.24) / autoScaleMult;
-    const layerCenterX = camX * scrollRateX + driftPx;
-    const layerCenterY = camY * scrollRateY - (Number(layer.yOffset) || 0) * 0.55;
-
-    const drawY = Math.round(cy - (img.height * 0.5 + layerCenterY) * pxScale);
-    const imgVisibleY = drawY + drawH > -16 && drawY < vpH + 16;
-    if (!imgVisibleY) continue;
-
-    ctx.globalAlpha = clamp((layer.opacity ?? 95) / 100, 0.05, 1) * masterAlpha;
-
-    if (layer.tileX !== false) {
-      const anchorScrX = cx - (img.width * 0.5 + layerCenterX) * pxScale;
-      const startX = Math.round(((anchorScrX % drawW) + drawW) % drawW) - drawW;
-      for (let x = startX; x < vpW + drawW; x += drawW) {
-        if (x + drawW <= 0) continue;
-        ctx.drawImage(img, x, drawY, drawW, drawH);
-      }
-    } else {
-      const drawX = Math.round(cx - (img.width * 0.5 + layerCenterX) * pxScale);
-      if (drawX + drawW >= -16 && drawX <= vpW + 16) {
-        ctx.drawImage(img, drawX, drawY, drawW, drawH);
-      }
+  const totalCloudSlots = sorted.length + 1;
+  for (let i = 0; i <= sorted.length; i++) {
+    const bandDepth = computeCloudBandDepth(sorted, i);
+    envSys.drawCloudBand(ctx, i, totalCloudSlots, bandDepth, cloudOpts);
+    if (i < sorted.length) {
+      drawSceneryLayer(ctx, vpW, vpH, sorted[i].layer, sorted[i].renderData, drawParams);
     }
   }
 
   ctx.restore();
+  return true;
 }
 
 export function computeFarbackProximity(subType, tx, ty, refX, refY) {
@@ -547,13 +614,15 @@ export function collectActiveFarbacks(world, refX, refY, includeFades = true) {
   return out;
 }
 
-/* Main World Renderer Pass: renders proximity-blended placed FARBACK objects behind bg tiles */
+/* Main World Renderer Pass: renders proximity-blended placed FARBACK objects behind bg tiles.
+   When CLOUDS environmental is active, interleaves depth-matched cloud bands behind, between,
+   and in front of every background parallax layer and returns true so drawBackdrop skips flat clouds. */
 export function renderWorldScenery(world) {
-  if (!world) return;
+  if (!world) return false;
   const refX = state.mode === 'PLAY' ? (player.x + player.w * 0.5) : camera.x;
   const refY = state.mode === 'PLAY' ? (player.y + player.h * 0.5) : camera.y;
   const activeList = collectActiveFarbacks(world, refX, refY, true);
-  if (activeList.length === 0) return;
+  if (activeList.length === 0) return false;
 
   const vpW = viewport.width;
   const vpH = viewport.height;
@@ -562,25 +631,102 @@ export function renderWorldScenery(world) {
   const tNow = state.mode === 'PLAY' ? state.simTime : state.uiTime;
   const sky = sampleWorldSkyColor(world);
 
+  // Gather all visible layers that contain painted art across active farbacks
+  const items = [];
+  for (let fi = 0; fi < activeList.length; fi++) {
+    const fb = activeList[fi];
+    if (!fb || fb.alpha <= 0.004 || !Array.isArray(fb.layers)) continue;
+    for (let li = 0; li < fb.layers.length; li++) {
+      const layer = fb.layers[li];
+      if (!layer || layer.visible === false) continue;
+      const renderData = getSceneryLayerRenderData(layer, sky.tint);
+      if (!renderData || !renderData.canvas) continue;
+      items.push({
+        layer,
+        renderData,
+        depth: clamp(Number(layer.depth) || 0.22, 0.05, 0.65),
+        masterAlpha: fb.alpha,
+        fbIdx: fi,
+        layerIdx: li
+      });
+    }
+  }
+  if (items.length === 0) return false;
+
+  // Sort back-to-front by parallax depth across all active farbacks
+  items.sort((a, b) => {
+    if (Math.abs(a.depth - b.depth) > 0.0001) return a.depth - b.depth;
+    if (a.fbIdx !== b.fbIdx) return a.fbIdx - b.fbIdx;
+    return a.layerIdx - b.layerIdx;
+  });
+
+  const refUnit = clamp(vpH / 185, 2.2, 5.5);
+  const zoomRatio = clamp(camera.zoom / 3.0, 0.25, 2.5);
+  const doClouds = Boolean(envSys.levels && envSys.levels.CLOUDS > 0.002);
+
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
 
-  for (let i = 0; i < activeList.length; i++) {
-    const fb = activeList[i];
-    renderSceneryComposite(wCtx, vpW, vpH, fb.layers, {
-      camX: camera.x,
-      camY: camera.y,
-      zoom: camera.zoom,
-      cx,
-      cy,
-      timeSec: tNow,
-      skyRgb: sky.tint,
-      masterAlpha: fb.alpha
-    });
+  if (!doClouds) {
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      drawSceneryLayer(wCtx, vpW, vpH, it.layer, it.renderData, {
+        camX: camera.x,
+        camY: camera.y,
+        cx,
+        cy,
+        timeSec: tNow,
+        masterAlpha: it.masterAlpha,
+        hasExplicitUnit: false,
+        refUnit,
+        zoomRatio
+      });
+    }
+    wCtx.restore();
+    return false;
+  }
+
+  // Group cross-fading layers from different farbacks at matching depths while keeping each farback's own layers distinct
+  const groups = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const last = groups.length > 0 ? groups[groups.length - 1] : null;
+    if (last && Math.abs(it.depth - last.depth) < 0.01 && !last.fbSet.has(it.fbIdx)) {
+      last.items.push(it);
+      last.fbSet.add(it.fbIdx);
+    } else {
+      const fbSet = new Set();
+      fbSet.add(it.fbIdx);
+      groups.push({ depth: it.depth, items: [it], fbSet });
+    }
+  }
+
+  const totalCloudSlots = groups.length + 1;
+  for (let g = 0; g <= groups.length; g++) {
+    const bandDepth = computeCloudBandDepth(groups, g);
+    envSys.drawCloudBand(wCtx, g, totalCloudSlots, bandDepth);
+    if (g < groups.length) {
+      const grpItems = groups[g].items;
+      for (let k = 0; k < grpItems.length; k++) {
+        const it = grpItems[k];
+        drawSceneryLayer(wCtx, vpW, vpH, it.layer, it.renderData, {
+          camX: camera.x,
+          camY: camera.y,
+          cx,
+          cy,
+          timeSec: tNow,
+          masterAlpha: it.masterAlpha,
+          hasExplicitUnit: false,
+          refUnit,
+          zoomRatio
+        });
+      }
+    }
   }
 
   wCtx.restore();
+  return true;
 }
 
 export const renderFarBacks = renderWorldScenery;
