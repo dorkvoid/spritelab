@@ -5686,10 +5686,13 @@ export function renderWorld(alpha) {
   // Manyland Background Lighting Pass (LIGHT, FILL LIGHT, TOP LIGHT)
   drawBackgroundLights(world);
 
+  // Extreme Deep-Sky Celestial Pass (STARS: distant nebula, starfield & shooting stars — strictly behind all Farbacks & Clouds)
+  envSys.drawDeepSky();
+
   // Multi-Depth Parallax Far Backs (Sculpted Landscapes & Deep Parallax Landmarks; interleaves CLOUDS per layer)
   const cloudsInterleaved = renderFarBacks(world);
 
-  // Deep Sky Environmentals Backdrop (STARS, VILLAGE DUST sunbeams, plus 3-layer CLOUDS when no Farback is active)
+  // Mid-Sky Environmentals Backdrop (3-layer CLOUDS when no Farback is active + VILLAGE DUST sunbeams)
   envSys.drawBackdrop(Boolean(cloudsInterleaved));
 
   const cx = viewport.width * 0.5 - camera.offsetX;

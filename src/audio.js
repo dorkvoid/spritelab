@@ -5,13 +5,23 @@ import { clamp } from './utils.js';
 /* =========================================================================
    IMMERSIVE SOUND ENGINE (TACTILE ACOUSTIC/FOLEY WEB AUDIO + AMBIENT MUSIC)
    Dual-bus stereo studio & hall reverbs, warm tape echo, wooden-marimba &
-   felt-key synthesis, expressive foley SFX, and curated YouTube ambient
-   music with a lush voice-led "TOYBOX DRIFT" generative ambient soundtrack.
+   felt-key synthesis, expressive foley SFX, and local MP3 ambient music
+   alongside the built-in "TOYBOX DRIFT" generative ambient soundtrack.
    ========================================================================= */
 export const AMBIENT_TRACKS = {
-  synth: { id: 'synth', ytId: null, label: 'TOYBOX DRIFT' },
-  yt_astroneer: { id: 'yt_astroneer', ytId: 'JLQsLNOHcxw', label: 'ASTRONEER AMBIENT' }
+  synth: { id: 'synth', src: null, label: 'TOYBOX DRIFT' },
+  astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'STARLIGHT ORBIT' }
 };
+
+const LEGACY_TRACK_IDS = {
+  yt_astroneer: 'astroneer'
+};
+
+function resolveTrackId(trackId) {
+  if (!trackId) return null;
+  const mapped = LEGACY_TRACK_IDS[trackId] || trackId;
+  return AMBIENT_TRACKS[mapped] ? mapped : null;
+}
 
 export const SFX = (() => {
   let ctx = null;
@@ -76,16 +86,16 @@ export const SFX = (() => {
     padLfoGain: null
   };
 
-  // Curated YouTube IFrame Ambient Music controller with automatic fallback
-  const ytState = {
-    apiLoading: false,
-    apiReady: false,
-    player: null,
-    ready: false,
+  // Local MP3 / HTML5 Audio ambient track controller with automatic synth fallback
+  const fileState = {
+    audio: null,
+    currentSrc: null,
     playing: false,
+    loading: false,
     failed: false,
-    fallbackTimer: null,
-    currentVideoId: null
+    pendingGesture: false,
+    playRequestId: 0,
+    fadeTimer: null
   };
 
   function notifyUI() {
@@ -373,7 +383,44 @@ export const SFX = (() => {
     o2.stop(startT + Math.min(0.16, dur * 0.45) + 0.02);
   }
 
-  function syncGains() {
+  function cancelFileFade() {
+    if (fileState.fadeTimer !== null) {
+      clearInterval(fileState.fadeTimer);
+      fileState.fadeTimer = null;
+    }
+  }
+
+  function syncFileVolume(immediate = false) {
+    const audio = fileState.audio;
+    if (!audio) return;
+    cancelFileFade();
+    const muted = Boolean(cfg.musicMuted || !cfg.musicEnabled);
+    const target = muted ? 0 : clamp(cfg.musicVol, 0, 1);
+    audio.muted = muted;
+    if (immediate || !fileState.playing || muted) {
+      audio.volume = target;
+      return;
+    }
+    const startVol = Number.isFinite(audio.volume) ? audio.volume : 0;
+    const diff = target - startVol;
+    if (Math.abs(diff) < 0.005) {
+      audio.volume = target;
+      return;
+    }
+    const steps = 8;
+    let step = 0;
+    fileState.fadeTimer = setInterval(() => {
+      step++;
+      const t = step / steps;
+      audio.volume = clamp(startVol + diff * t, 0, 1);
+      if (step >= steps) {
+        audio.volume = target;
+        cancelFileFade();
+      }
+    }, 18);
+  }
+
+  function syncGains(immediateFile = false) {
     const now = ctx ? ctx.currentTime : 0;
     if (sfxGain && ctx) {
       sfxGain.gain.setTargetAtTime(cfg.sfxMuted ? 0 : cfg.sfxVol, now, 0.02);
@@ -382,16 +429,7 @@ export const SFX = (() => {
       const mTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol;
       musicGain.gain.setTargetAtTime(mTarget, now, 0.08);
     }
-    if (ytState.player && ytState.ready) {
-      try {
-        if (cfg.musicMuted || !cfg.musicEnabled) {
-          ytState.player.mute();
-        } else {
-          ytState.player.unMute();
-          ytState.player.setVolume(Math.round(cfg.musicVol * 100));
-        }
-      } catch (_) {}
-    }
+    syncFileVolume(immediateFile);
   }
 
   /* =====================================================================
@@ -962,147 +1000,149 @@ export const SFX = (() => {
   }
 
   /* ---------------------------------------------------------------------
-     SOFT YOUTUBE AMBIENT MUSIC PLAYER (WITH AUTOMATIC SYNTH FALLBACK)
+     LOCAL MP3 AMBIENT MUSIC PLAYER (WITH AUTOMATIC SYNTH FALLBACK)
      --------------------------------------------------------------------- */
-  function loadYouTubeAPI() {
-    if (ytState.apiReady || ytState.apiLoading) return;
-    if (window.YT && window.YT.Player) {
-      ytState.apiReady = true;
-      initYouTubePlayer();
-      return;
-    }
-    ytState.apiLoading = true;
-    const prevCb = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      if (typeof prevCb === 'function') prevCb();
-      ytState.apiReady = true;
-      ytState.apiLoading = false;
-      initYouTubePlayer();
-    };
-    const tag = document.createElement('script');
-    tag.src = 'https://www.youtube.com/iframe_api';
-    tag.async = true;
-    tag.onerror = () => {
-      ytState.apiLoading = false;
-      ytState.failed = true;
-      if (cfg.musicEnabled) startAmbientSynth();
-      notifyUI();
-    };
-    document.head.appendChild(tag);
-  }
+  function ensureFileAudio() {
+    if (fileState.audio) return fileState.audio;
+    const audio = new Audio();
+    audio.loop = true;
+    audio.preload = 'metadata';
+    audio.volume = 0;
 
-  function initYouTubePlayer() {
-    if (ytState.player || !window.YT || !window.YT.Player) return;
-    const track = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.yt_astroneer;
-    const vid = track.ytId || AMBIENT_TRACKS.yt_astroneer.ytId;
-    ytState.currentVideoId = vid;
-    try {
-      ytState.player = new window.YT.Player('ytMusicPlayer', {
-        width: '200',
-        height: '200',
-        videoId: vid,
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          disablekb: 1,
-          fs: 0,
-          loop: 1,
-          playlist: vid,
-          modestbranding: 1,
-          playsinline: 1,
-          rel: 0
-        },
-        events: {
-          onReady: () => {
-            ytState.ready = true;
-            ytState.failed = false;
-            syncGains();
-            if (unlocked && cfg.musicEnabled && cfg.trackId !== 'synth') {
-              playCurrentYouTubeTrack();
-            }
-            notifyUI();
-          },
-          onStateChange: e => {
-            const YT = window.YT;
-            if (!YT) return;
-            if (e.data === YT.PlayerState.PLAYING) {
-              ytState.playing = true;
-              ytState.failed = false;
-              clearTimeout(ytState.fallbackTimer);
-              stopAmbientSynth();
-              syncGains();
-              notifyUI();
-            } else if (e.data === YT.PlayerState.ENDED) {
-              try { ytState.player.playVideo(); } catch (_) {}
-            } else if (e.data === YT.PlayerState.PAUSED) {
-              ytState.playing = false;
-              notifyUI();
-            }
-          },
-          onError: () => {
-            ytState.playing = false;
-            ytState.failed = true;
-            if (cfg.musicEnabled) startAmbientSynth();
-            notifyUI();
-          }
-        }
-      });
-    } catch (_) {
-      ytState.failed = true;
-      if (cfg.musicEnabled) startAmbientSynth();
-      notifyUI();
-    }
-  }
-
-  function playCurrentYouTubeTrack() {
-    const track = AMBIENT_TRACKS[cfg.trackId];
-    if (!track || !track.ytId) return;
-    clearTimeout(ytState.fallbackTimer);
-
-    // Graceful fallback to built-in ambient synth if YouTube is blocked or offline
-    if (unlocked) {
-      ytState.fallbackTimer = setTimeout(() => {
-        if (cfg.musicEnabled && cfg.trackId !== 'synth' && !ytState.playing) {
-          startAmbientSynth();
-          notifyUI();
-        }
-      }, 2600);
-    }
-
-    if (!ytState.apiReady) {
-      loadYouTubeAPI();
-      return;
-    }
-    if (!ytState.player) {
-      initYouTubePlayer();
-      return;
-    }
-    if (!ytState.ready) return;
-    try {
-      if (ytState.currentVideoId !== track.ytId) {
-        ytState.currentVideoId = track.ytId;
-        ytState.player.loadVideoById({ videoId: track.ytId });
-      } else {
-        ytState.player.playVideo();
+    audio.addEventListener('loadstart', () => {
+      if (cfg.musicEnabled && cfg.trackId !== 'synth' && !fileState.playing) {
+        fileState.loading = true;
+        notifyUI();
       }
-      syncGains();
+    });
+
+    audio.addEventListener('waiting', () => {
+      if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+        fileState.loading = true;
+        notifyUI();
+      }
+    });
+
+    audio.addEventListener('playing', () => {
+      if (!cfg.musicEnabled || cfg.trackId === 'synth') {
+        try { audio.pause(); } catch (_) {}
+        return;
+      }
+      fileState.playing = true;
+      fileState.loading = false;
+      fileState.failed = false;
+      fileState.pendingGesture = false;
+      stopAmbientSynth();
+      syncFileVolume(false);
+      notifyUI();
+    });
+
+    audio.addEventListener('pause', () => {
+      fileState.playing = false;
+      fileState.loading = false;
+      notifyUI();
+    });
+
+    audio.addEventListener('error', () => {
+      if (!fileState.currentSrc || cfg.trackId === 'synth') return;
+      fileState.playing = false;
+      fileState.loading = false;
+      fileState.failed = true;
+      fileState.pendingGesture = false;
+      if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+        startAmbientSynth();
+      }
+      notifyUI();
+    });
+
+    fileState.audio = audio;
+    return audio;
+  }
+
+  function playCurrentFileTrack() {
+    const track = AMBIENT_TRACKS[cfg.trackId];
+    if (!track || !track.src) return;
+    const audio = ensureFileAudio();
+    const reqId = ++fileState.playRequestId;
+    fileState.failed = false;
+
+    if (fileState.currentSrc !== track.src) {
+      fileState.currentSrc = track.src;
+      audio.src = track.src;
+      audio.load();
+    }
+
+    audio.muted = Boolean(cfg.musicMuted || !cfg.musicEnabled);
+    if (audio.paused && !audio.muted) {
+      audio.volume = 0.005;
+    }
+    if (audio.readyState < 2) {
+      fileState.loading = true;
+      notifyUI();
+    }
+
+    try {
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          if (reqId !== fileState.playRequestId || !cfg.musicEnabled || cfg.trackId !== track.id) {
+            try { audio.pause(); } catch (_) {}
+            return;
+          }
+          fileState.playing = true;
+          fileState.loading = false;
+          fileState.failed = false;
+          fileState.pendingGesture = false;
+          stopAmbientSynth();
+          syncFileVolume(false);
+          notifyUI();
+        }).catch(err => {
+          if (reqId !== fileState.playRequestId) return;
+          fileState.playing = false;
+          fileState.loading = false;
+          if (err && err.name === 'NotAllowedError') {
+            fileState.pendingGesture = true;
+            attachAutoUnlockListeners();
+            notifyUI();
+            return;
+          }
+          if (err && err.name === 'AbortError') return;
+          fileState.failed = true;
+          if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+            startAmbientSynth();
+          }
+          notifyUI();
+        });
+      }
     } catch (_) {
-      ytState.failed = true;
-      startAmbientSynth();
+      fileState.playing = false;
+      fileState.loading = false;
+      fileState.failed = true;
+      if (cfg.musicEnabled && cfg.trackId !== 'synth') startAmbientSynth();
+      notifyUI();
     }
   }
 
-  function preloadYouTube() {
+  function preloadAmbientTrack() {
     if (cfg.musicEnabled && cfg.trackId !== 'synth') {
-      loadYouTubeAPI();
+      const track = AMBIENT_TRACKS[cfg.trackId];
+      if (!track || !track.src) return;
+      const audio = ensureFileAudio();
+      if (fileState.currentSrc !== track.src) {
+        fileState.currentSrc = track.src;
+        audio.src = track.src;
+      }
     }
   }
 
-  function stopYouTube() {
-    clearTimeout(ytState.fallbackTimer);
-    ytState.playing = false;
-    if (ytState.player && ytState.ready) {
-      try { ytState.player.pauseVideo(); } catch (_) {}
+  function stopFileMusic() {
+    fileState.playRequestId++;
+    cancelFileFade();
+    fileState.playing = false;
+    fileState.loading = false;
+    fileState.pendingGesture = false;
+    if (fileState.audio) {
+      try { fileState.audio.pause(); } catch (_) {}
     }
   }
 
@@ -1111,10 +1151,11 @@ export const SFX = (() => {
     ensureContext();
     musicBooted = true;
     if (cfg.trackId === 'synth') {
-      stopYouTube();
+      stopFileMusic();
       startAmbientSynth();
     } else {
-      playCurrentYouTubeTrack();
+      stopAmbientSynth();
+      playCurrentFileTrack();
     }
     notifyUI();
   }
@@ -1122,7 +1163,7 @@ export const SFX = (() => {
   function startGameMusic() {
     musicAllowed = true;
     unlock();
-    if (cfg.musicEnabled && !cfg.musicMuted) {
+    if (cfg.musicEnabled && !cfg.musicMuted && !synthState.active && !fileState.playing && !fileState.loading) {
       startMusic();
     }
     notifyUI();
@@ -1180,7 +1221,7 @@ export const SFX = (() => {
     } catch (_) {}
   }
 
-  function unlock() {
+  function unlock(allowAutoStart = true) {
     if (typeof sessionGuard !== 'undefined' && sessionGuard.isLocked()) return;
     const c = ensureContext();
     if (c && c.state === 'suspended') {
@@ -1188,26 +1229,31 @@ export const SFX = (() => {
     }
     const alreadyRunning = Boolean(c && c.state === 'running');
     if (unlocked && alreadyRunning) {
-      if (musicAllowed && cfg.musicEnabled && !musicBooted) startMusic();
+      if (allowAutoStart && musicAllowed && cfg.musicEnabled) {
+        if (!musicBooted) {
+          startMusic();
+        } else if (cfg.trackId !== 'synth' && fileState.pendingGesture && !fileState.playing) {
+          playCurrentFileTrack();
+        }
+      }
+      if (!fileState.pendingGesture) detachAutoUnlockListeners();
       return;
     }
     unlocked = true;
-    if (alreadyRunning) detachAutoUnlockListeners();
+    if (alreadyRunning && !fileState.pendingGesture) detachAutoUnlockListeners();
     syncGains();
-    if (musicAllowed && cfg.musicEnabled) {
+    if (allowAutoStart && musicAllowed && cfg.musicEnabled) {
       if (!musicBooted) {
         startMusic();
-      } else if (cfg.trackId !== 'synth' && ytState.ready && !ytState.playing) {
-        // Trigger YouTube playback directly inside the user gesture stack
-        try { ytState.player.playVideo(); } catch (_) {}
-        playCurrentYouTubeTrack();
+      } else if (cfg.trackId !== 'synth' && (!fileState.playing || fileState.pendingGesture)) {
+        playCurrentFileTrack();
       }
     }
     notifyUI();
   }
 
   function suspendForLock() {
-    stopYouTube();
+    stopFileMusic();
     stopAmbientSynth();
     stopEnvironmentAudio();
     notifyUI();
@@ -2839,22 +2885,24 @@ export const SFX = (() => {
     unlock,
     tryAutoStart,
     startGameMusic,
-    preloadYouTube,
+    preloadAmbientTrack,
     suspendForLock,
     resumeFromLock,
     getStatus() {
       const active = unlocked || Boolean(ctx && ctx.state === 'running');
       if (!musicAllowed) return { playing: false, text: 'STARTS ON PLAY' };
-      if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
       if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'AMBIENT PAUSED' };
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
       if (cfg.trackId === 'synth') {
+        if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
         const mov = synthState.sectionName ? `TOYBOX: ${synthState.sectionName}` : 'PLAYING: TOYBOX DRIFT';
         return { playing: synthState.active, text: synthState.active ? mov : 'PLAYING: TOYBOX DRIFT' };
       }
-      if (ytState.playing) return { playing: true, text: 'YT: ' + tr.label };
-      if (synthState.active) return { playing: true, text: 'SYNTH FALLBACK ACTIVE' };
-      return { playing: false, text: 'LOADING YT AMBIENT...' };
+      if (fileState.playing) return { playing: true, text: 'MP3: ' + tr.label };
+      if (fileState.pendingGesture || !active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
+      if (fileState.failed && synthState.active) return { playing: true, text: 'SYNTH FALLBACK ACTIVE' };
+      if (fileState.loading) return { playing: false, text: 'LOADING MP3...' };
+      return { playing: false, text: 'MP3: ' + tr.label };
     },
     setSfxVol(v) {
       cfg.sfxVol = clamp(v, 0, 1);
@@ -2865,7 +2913,10 @@ export const SFX = (() => {
     setMusicVol(v) {
       cfg.musicVol = clamp(v, 0, 1);
       if (cfg.musicVol > 0) cfg.musicMuted = false;
-      syncGains();
+      syncGains(true);
+      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !synthState.active && !fileState.playing && !fileState.loading) {
+        startMusic();
+      }
       notifyUI();
     },
     toggleSfxMute() {
@@ -2876,36 +2927,42 @@ export const SFX = (() => {
     toggleMusicMute() {
       cfg.musicMuted = !cfg.musicMuted;
       syncGains();
+      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !synthState.active && !fileState.playing && !fileState.loading) {
+        startMusic();
+      }
       notifyUI();
     },
     toggleMusicEnabled() {
       musicAllowed = true;
-      unlock();
       cfg.musicEnabled = !cfg.musicEnabled;
+      musicBooted = true;
+      unlock(false);
       if (cfg.musicEnabled) {
         cfg.musicMuted = false;
         startMusic();
       } else {
-        stopYouTube();
+        stopFileMusic();
         stopAmbientSynth();
       }
       syncGains();
       notifyUI();
     },
     setTrack(trackId) {
-      if (!AMBIENT_TRACKS[trackId]) return;
+      const resolved = resolveTrackId(trackId);
+      if (!resolved) return;
       musicAllowed = true;
-      unlock();
-      cfg.trackId = trackId;
+      cfg.trackId = resolved;
       cfg.userPickedTrack = true;
       cfg.musicEnabled = true;
       cfg.musicMuted = false;
-      if (trackId === 'synth') {
-        stopYouTube();
+      musicBooted = true;
+      unlock(false);
+      if (resolved === 'synth') {
+        stopFileMusic();
         startAmbientSynth();
       } else {
         stopAmbientSynth();
-        playCurrentYouTubeTrack();
+        playCurrentFileTrack();
       }
       syncGains();
       notifyUI();
@@ -2917,8 +2974,9 @@ export const SFX = (() => {
       if (typeof p.sfxMuted === 'boolean') cfg.sfxMuted = p.sfxMuted;
       if (typeof p.musicMuted === 'boolean') cfg.musicMuted = p.musicMuted;
       if (typeof p.musicEnabled === 'boolean') cfg.musicEnabled = p.musicEnabled;
-      if (p.userPickedTrack && p.musicTrack && AMBIENT_TRACKS[p.musicTrack]) {
-        cfg.trackId = p.musicTrack;
+      const savedTrack = p.userPickedTrack ? resolveTrackId(p.musicTrack) : null;
+      if (savedTrack) {
+        cfg.trackId = savedTrack;
         cfg.userPickedTrack = true;
       } else {
         // Default gently to quiet Toybox Drift unless user explicitly chose a track

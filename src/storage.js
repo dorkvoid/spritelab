@@ -423,7 +423,7 @@ export const sessionGuard = (() => {
       reloadLatestFromStorage();
       showToast('SESSION ACTIVE - SYNCED LATEST DATA');
     }
-    SFX.preloadYouTube();
+    SFX.preloadAmbientTrack();
     SFX.resumeFromLock();
   }
 

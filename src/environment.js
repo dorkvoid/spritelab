@@ -1030,104 +1030,112 @@ export const envSys = (() => {
     return true;
   }
 
-  /* Screen-space deep sky backdrop: STARS, CLOUDS & warm VILLAGE DUST sunbeams (behind tiles) */
-  function drawBackdrop(skipClouds = false) {
+  /* Extreme farthest-back celestial dome: STARS (nebula, starfield & shooting stars) strictly behind all Farbacks & Clouds */
+  function drawDeepSky() {
     const starA = clamp(levels.STARS, 0, 1);
-    const cloudA = clamp(levels.CLOUDS, 0, 1);
-    const dustA = clamp(levels['VILLAGE DUST'], 0, 1);
-    if (starA <= 0.002 && (skipClouds || cloudA <= 0.002) && dustA <= 0.002) return;
+    if (starA <= 0.002) return;
 
     wCtx.save();
     wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
     wCtx.imageSmoothingEnabled = false;
 
-    // 1. STARS — subtle pixel nebula bands + 3-tier twinkling parallax starfield + pixel shooting stars
-    if (starA > 0.002) {
-      // Soft Bayer-dithered distant nebula clouds
-      const nebSpan = Math.max(viewport.width + 420, 1500);
-      for (let i = 0; i < 4; i++) {
-        const sp = nebulaSprites[i % nebulaSprites.length];
-        const drawW = sp.width * 4;
-        const drawH = sp.height * 4;
-        const rawX = i * 370 - camera.x * 0.05;
-        const nx = Math.round((((rawX % nebSpan) + nebSpan) % nebSpan) - drawW);
-        const ny = Math.round(viewport.height * (0.08 + (i % 2) * 0.19) - camera.y * 0.03);
-        wCtx.globalAlpha = clamp(starA * 0.72, 0, 0.75);
-        wCtx.drawImage(sp, nx, ny, drawW, drawH);
-      }
-      wCtx.globalAlpha = 1;
+    // Soft Bayer-dithered distant nebula clouds (ultra-slow cosmic parallax)
+    const nebSpan = Math.max(viewport.width + 420, 1500);
+    for (let i = 0; i < 4; i++) {
+      const sp = nebulaSprites[i % nebulaSprites.length];
+      const drawW = sp.width * 4;
+      const drawH = sp.height * 4;
+      const rawX = i * 370 - camera.x * 0.006;
+      const nx = Math.round((((rawX % nebSpan) + nebSpan) % nebSpan) - drawW);
+      const ny = Math.round(viewport.height * (0.08 + (i % 2) * 0.19) - camera.y * 0.004);
+      wCtx.globalAlpha = clamp(starA * 0.72, 0, 0.75);
+      wCtx.drawImage(sp, nx, ny, drawW, drawH);
+    }
+    wCtx.globalAlpha = 1;
 
-      const cell = 60;
-      const parX = camera.x * 0.12;
-      const parY = camera.y * 0.08;
-      const startCx = Math.floor((parX - cell) / cell);
-      const endCx = Math.ceil((parX + viewport.width + cell) / cell);
-      const startCy = Math.floor((parY - cell) / cell);
-      const endCy = Math.ceil((parY + viewport.height * 0.85 + cell) / cell);
+    // Ultra-deep parallax starfield (far slower than the farthest Farback layer and farthest Cloud band)
+    const cell = 60;
+    const parX = camera.x * 0.012;
+    const parY = camera.y * 0.008;
+    const startCx = Math.floor((parX - cell) / cell);
+    const endCx = Math.ceil((parX + viewport.width + cell) / cell);
+    const startCy = Math.floor((parY - cell) / cell);
+    const endCy = Math.ceil((parY + viewport.height + cell) / cell);
 
-      for (let cy = startCy; cy <= endCy; cy++) {
-        for (let cx = startCx; cx <= endCx; cx++) {
-          const h1 = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453;
-          const f1 = h1 - Math.floor(h1);
-          if (f1 < 0.30) continue;
-          const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453;
-          const f2 = h2 - Math.floor(h2);
-          const h3 = Math.sin(cx * 419.2 + cy * 73.1) * 43758.5453;
-          const f3 = h3 - Math.floor(h3);
+    for (let cy = startCy; cy <= endCy; cy++) {
+      for (let cx = startCx; cx <= endCx; cx++) {
+        const h1 = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453;
+        const f1 = h1 - Math.floor(h1);
+        if (f1 < 0.30) continue;
+        const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453;
+        const f2 = h2 - Math.floor(h2);
+        const h3 = Math.sin(cx * 419.2 + cy * 73.1) * 43758.5453;
+        const f3 = h3 - Math.floor(h3);
 
-          const sx = Math.round(cx * cell + f1 * cell - parX);
-          const sy = Math.round(cy * cell + f2 * cell - parY);
-          if (sx < -6 || sx > viewport.width + 6 || sy < -6 || sy > viewport.height * 0.86) continue;
+        const sx = Math.round(cx * cell + f1 * cell - parX);
+        const sy = Math.round(cy * cell + f2 * cell - parY);
+        if (sx < -6 || sx > viewport.width + 6 || sy < -6 || sy > viewport.height + 6) continue;
 
-          const twinkle = 0.42 + 0.58 * Math.sin(envTime * (1.3 + f3 * 2.8) + f1 * 20);
-          const alpha = clamp(starA * (0.36 + f2 * 0.64) * twinkle, 0, 1);
-          const isHero = f3 > 0.86;
-          const sz = isHero ? 2 : 1;
-          const tint = f3 > 0.72
-            ? [255, 232, 188]
-            : (f3 < 0.28 ? [174, 212, 255] : [238, 243, 255]);
-          wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha.toFixed(3)})`;
-          wCtx.fillRect(sx, sy, sz, sz);
-          // Hero 4-point pixel diamond twinkle flare
-          if (isHero && twinkle > 0.68) {
-            const flare = clamp((twinkle - 0.68) / 0.32, 0, 1);
-            const arm = flare > 0.6 ? 3 : 2;
-            wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${(alpha * 0.46 * flare).toFixed(3)})`;
-            wCtx.fillRect(sx - arm, sy, sz + arm * 2, 1);
-            wCtx.fillRect(sx, sy - arm, 1, sz + arm * 2);
-            wCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.85).toFixed(3)})`;
-            wCtx.fillRect(sx, sy, 2, 2);
-          }
+        const twinkle = 0.42 + 0.58 * Math.sin(envTime * (1.3 + f3 * 2.8) + f1 * 20);
+        const alpha = clamp(starA * (0.36 + f2 * 0.64) * twinkle, 0, 1);
+        const isHero = f3 > 0.86;
+        const sz = isHero ? 2 : 1;
+        const tint = f3 > 0.72
+          ? [255, 232, 188]
+          : (f3 < 0.28 ? [174, 212, 255] : [238, 243, 255]);
+        wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha.toFixed(3)})`;
+        wCtx.fillRect(sx, sy, sz, sz);
+        // Hero 4-point pixel diamond twinkle flare
+        if (isHero && twinkle > 0.68) {
+          const flare = clamp((twinkle - 0.68) / 0.32, 0, 1);
+          const arm = flare > 0.6 ? 3 : 2;
+          wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${(alpha * 0.46 * flare).toFixed(3)})`;
+          wCtx.fillRect(sx - arm, sy, sz + arm * 2, 1);
+          wCtx.fillRect(sx, sy - arm, 1, sz + arm * 2);
+          wCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.85).toFixed(3)})`;
+          wCtx.fillRect(sx, sy, 2, 2);
         }
       }
-
-      // Crisp pixel-stepped shooting stars with stardust tail
-      for (let i = 0; i < shootingStars.length; i++) {
-        const ss = shootingStars[i];
-        const p = clamp(ss.life / ss.maxLife, 0, 1);
-        const a = Math.sin(p * Math.PI) * starA * 0.95;
-        const tailX = ss.x - ss.vx * 0.11;
-        const tailY = ss.y - ss.vy * 0.11;
-        for (let seg = 0; seg < 10; seg++) {
-          const frac = seg / 10;
-          const px = Math.round(ss.x + (tailX - ss.x) * frac);
-          const py = Math.round(ss.y + (tailY - ss.y) * frac);
-          const segA = a * (1 - frac) * (1 - frac);
-          wCtx.globalAlpha = segA;
-          wCtx.fillStyle = seg < 2 ? '#ffffff' : ss.tint;
-          const sSz = seg < 2 ? 2 : 1;
-          wCtx.fillRect(px, py, sSz, sSz);
-        }
-        // Subtle 4-point spark on shooting star head
-        wCtx.globalAlpha = a;
-        wCtx.fillStyle = '#ffffff';
-        wCtx.fillRect(Math.round(ss.x) - 1, Math.round(ss.y), 4, 2);
-        wCtx.fillRect(Math.round(ss.x), Math.round(ss.y) - 1, 2, 4);
-      }
-      wCtx.globalAlpha = 1;
     }
 
-    // 2. CLOUDS — 3-layer pre-baked sculpted pixel-art cumulus & cirrus clouds with wind parallax
+    // Crisp pixel-stepped shooting stars with stardust tail (streaking behind Farbacks & Clouds)
+    for (let i = 0; i < shootingStars.length; i++) {
+      const ss = shootingStars[i];
+      const p = clamp(ss.life / ss.maxLife, 0, 1);
+      const a = Math.sin(p * Math.PI) * starA * 0.95;
+      const tailX = ss.x - ss.vx * 0.11;
+      const tailY = ss.y - ss.vy * 0.11;
+      for (let seg = 0; seg < 10; seg++) {
+        const frac = seg / 10;
+        const px = Math.round(ss.x + (tailX - ss.x) * frac);
+        const py = Math.round(ss.y + (tailY - ss.y) * frac);
+        const segA = a * (1 - frac) * (1 - frac);
+        wCtx.globalAlpha = segA;
+        wCtx.fillStyle = seg < 2 ? '#ffffff' : ss.tint;
+        const sSz = seg < 2 ? 2 : 1;
+        wCtx.fillRect(px, py, sSz, sSz);
+      }
+      // Subtle 4-point spark on shooting star head
+      wCtx.globalAlpha = a;
+      wCtx.fillStyle = '#ffffff';
+      wCtx.fillRect(Math.round(ss.x) - 1, Math.round(ss.y), 4, 2);
+      wCtx.fillRect(Math.round(ss.x), Math.round(ss.y) - 1, 2, 4);
+    }
+
+    wCtx.restore();
+  }
+
+  /* Screen-space mid-sky backdrop: fallback 3-layer CLOUDS & warm VILLAGE DUST sunbeams (behind tiles, in front of STARS) */
+  function drawBackdrop(skipClouds = false) {
+    const cloudA = clamp(levels.CLOUDS, 0, 1);
+    const dustA = clamp(levels['VILLAGE DUST'], 0, 1);
+    if ((skipClouds || cloudA <= 0.002) && dustA <= 0.002) return;
+
+    wCtx.save();
+    wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+    wCtx.imageSmoothingEnabled = false;
+
+    // 1. CLOUDS — 3-layer pre-baked sculpted pixel-art cumulus & cirrus clouds with wind parallax
     // (Skipped here when renderFarBacks already interleaved clouds across every Farback depth plane)
     if (!skipClouds && cloudA > 0.002) {
       const spanW = Math.max(viewport.width + 380, 1480);
@@ -1658,6 +1666,7 @@ export const envSys = (() => {
   return {
     reset,
     update,
+    drawDeepSky,
     drawBackdrop,
     drawCloudBand,
     drawMistOverlay,

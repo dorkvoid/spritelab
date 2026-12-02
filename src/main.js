@@ -273,7 +273,7 @@ async function init() {
     initGlobalInputEvents();
     initAudioUI();
     if (ownsSession) {
-      SFX.preloadYouTube();
+      SFX.preloadAmbientTrack();
       SFX.tryAutoStart();
     }
     initEditorStaticUI();

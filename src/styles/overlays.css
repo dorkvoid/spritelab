@@ -588,18 +588,6 @@
   padding-top: 7px;
 }
 
-.yt-music-host {
-  position: fixed;
-  left: -9999px;
-  top: -9999px;
-  width: 200px;
-  height: 200px;
-  opacity: 0.001;
-  pointer-events: none;
-  z-index: -1;
-  overflow: hidden;
-}
-
 /* =========================================================================
    SINGLE-SESSION LOCK / MULTI-TAB OVERWRITE GUARD OVERLAY
    ========================================================================= */
