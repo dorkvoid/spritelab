@@ -4565,27 +4565,21 @@ export function drawWorldFX() {
     wCtx.restore();
   }
 
-  // 3. Spacebar interact radial pulse (crisp expanding pixel corner brackets + cardinal glints)
+  // 3. Spacebar interact pulse (simple, subtle expanding ring)
   if (worldFX.interactRings.length > 0) {
     wCtx.save();
-    wCtx.lineWidth = 1.25 * invZ;
+    wCtx.strokeStyle = '#ffffff';
+    wCtx.lineWidth = 1 * invZ;
     for (let i = 0; i < worldFX.interactRings.length; i++) {
       const r = worldFX.interactRings[i];
       const p = clamp(r.timer / r.maxTimer, 0, 1);
-      const ease = 1 - Math.pow(1 - p, 3);
+      const ease = 1 - Math.pow(1 - p, 2);
       const fade = (1 - p) * (1 - p);
-      const half = 6 + ease * 17;
-      wCtx.strokeStyle = '#f28c38';
-      wCtx.globalAlpha = fade * 0.9;
-      drawPixelBrackets(wCtx, r.x - half, r.y - half, half * 2, half * 2, 4.5 + ease * 2);
-      // 4 crisp cardinal pixel glints
-      wCtx.fillStyle = '#ffdcb0';
-      wCtx.globalAlpha = fade * 0.85;
-      const gr = half + 1.5;
-      wCtx.fillRect(r.x - 0.75, r.y - gr - 0.75, 1.5, 1.5);
-      wCtx.fillRect(r.x - 0.75, r.y + gr - 0.75, 1.5, 1.5);
-      wCtx.fillRect(r.x - gr - 0.75, r.y - 0.75, 1.5, 1.5);
-      wCtx.fillRect(r.x + gr - 0.75, r.y - 0.75, 1.5, 1.5);
+      const rad = 5 + ease * 9;
+      wCtx.globalAlpha = fade * 0.52;
+      wCtx.beginPath();
+      wCtx.arc(r.x, r.y, rad, 0, Math.PI * 2);
+      wCtx.stroke();
     }
     wCtx.restore();
   }

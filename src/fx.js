@@ -548,8 +548,8 @@ export function interactNearby() {
   const cx = player.x + player.w * 0.5;
   const cy = player.y + player.h * 0.5;
   const emitInteractPulse = () => {
-    player.actTimer = 0.26;
-    worldFX.interactRings.push({ x: cx, y: cy, timer: 0, maxTimer: 0.28 });
+    player.actTimer = 0.22;
+    worldFX.interactRings.push({ x: cx, y: cy, timer: 0, maxTimer: 0.22 });
   };
 
   // Stand up cleanly if currently sitting or laying on furniture
