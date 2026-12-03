@@ -2177,20 +2177,18 @@ export function updateRuntimeObjects(world, dt) {
         }
       }
 
-      // PUSHING directional wind gusts (strong constant force; prevents moving opposite to the gust)
+      // PUSHING directional wind gusts (smooth, steady breeze force)
       const dMidInfo = getMainTileInfo(world, Math.floor((dyn.x + TILE * 0.5) / TILE), Math.floor((dyn.y + TILE * 0.5) / TILE));
       const dpv = getActivePushWindVec(dMidInfo);
       if (dpv) {
         const massInv = 1 / Math.max(0.45, spec.mass);
         if (Math.abs(dpv.x) > 0.1) {
-          if (dyn.vx * dpv.x < 0) dyn.vx *= 0.15;
-          const tgtX = dpv.x * 235;
-          dyn.vx += (tgtX - dyn.vx) * Math.min(1, 11 * massInv * dt);
+          const tgtX = dpv.x * 115;
+          dyn.vx += (tgtX - dyn.vx) * Math.min(1, 6 * massInv * dt);
         }
         if (Math.abs(dpv.y) > 0.1) {
-          if (dyn.vy * dpv.y < 0) dyn.vy *= 0.15;
-          const tgtY = dpv.y < 0 ? -230 : 260;
-          dyn.vy += (tgtY - dyn.vy) * Math.min(1, 12 * massInv * dt);
+          const tgtY = dpv.y < 0 ? -125 : 145;
+          dyn.vy += (tgtY - dyn.vy) * Math.min(1, 7 * massInv * dt);
         }
       }
 
@@ -2350,7 +2348,7 @@ export function updateRuntimeObjects(world, dt) {
             const cWired = wiredTargets.has(dFloorInfo.key);
             if (!cWired || runtime.poweredTargets.has(dFloorInfo.key)) {
               const cv = transformOrientVec(1, 0, dFloorInfo.orient || 0);
-              dyn.vx += (cv.x * 112 - dyn.vx) * (1 - Math.exp(-10 * dt));
+              dyn.vx += (cv.x * 68 - dyn.vx) * (1 - Math.exp(-8 * dt));
             }
           }
         }
@@ -3788,7 +3786,7 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Strong constant PUSHING wind gust force (applied after input & gravity; impossible to move opposite to the gust!)
+  // Smooth, steady PUSHING wind current (firm enough to carry/resist without flinging the character)
   if (pushCount > 0) {
     const pLen = Math.hypot(pushSumX, pushSumY) || 1;
     const wx = pushSumX / pLen;
@@ -3799,46 +3797,43 @@ export function stepPhysics(dt) {
 
     if (Math.abs(wx) > 0.15) {
       const dirX = Math.sign(wx);
-      const targetSpdX = (moveDir === dirX ? 285 : (moveDir === -dirX ? 195 : 250)) * wx;
-      if (player.vx * dirX < 0) {
-        player.vx = dirX * 155;
-      }
-      const stepX = 2100 * dt;
+      const targetSpdX = (moveDir === dirX ? 145 : (moveDir === -dirX ? 40 : 95)) * wx;
+      const stepX = 620 * dt;
       if (dirX > 0) {
-        player.vx = Math.max(player.vx, Math.min(targetSpdX, player.vx + stepX));
-        if (player.vx > targetSpdX) player.vx = Math.max(targetSpdX, player.vx - 420 * dt);
+        if (player.vx < targetSpdX) player.vx = Math.min(targetSpdX, player.vx + stepX);
+        else player.vx = Math.max(targetSpdX, player.vx - 320 * dt);
       } else {
-        player.vx = Math.min(player.vx, Math.max(targetSpdX, player.vx - stepX));
-        if (player.vx < targetSpdX) player.vx = Math.min(targetSpdX, player.vx + 420 * dt);
+        if (player.vx > targetSpdX) player.vx = Math.max(targetSpdX, player.vx - stepX);
+        else player.vx = Math.min(targetSpdX, player.vx + 320 * dt);
       }
     }
 
     if (Math.abs(wy) > 0.15) {
       const dirY = Math.sign(wy);
-      const stepY = 2200 * dt;
       if (dirY < 0) {
         player.grounded = false;
         player.coyoteTimer = 0;
         player.fallTimer = 0;
-        const targetSpdY = (keys.up ? -265 : (keys.down ? -195 : -240)) * Math.abs(wy);
-        if (player.vy > 0) player.vy = -135;
-        player.vy = Math.min(player.vy, Math.max(targetSpdY, player.vy - stepY));
-        if (player.vy < targetSpdY) player.vy = Math.min(targetSpdY, player.vy + 420 * dt);
+        const targetSpdY = (keys.up ? -138 : (keys.down ? -55 : -112)) * Math.abs(wy);
+        const stepY = 980 * dt;
+        if (player.vy > targetSpdY) player.vy = Math.max(targetSpdY, player.vy - stepY);
+        else player.vy = Math.min(targetSpdY, player.vy + 320 * dt);
       } else {
         player.jumpBufTimer = 0;
         player.coyoteTimer = 0;
-        const targetSpdY = 275 * Math.abs(wy);
-        if (player.vy < 0) player.vy = 125;
-        player.vy = Math.max(player.vy, Math.min(targetSpdY, player.vy + stepY));
+        const targetSpdY = (keys.up ? 105 : 145) * Math.abs(wy);
+        const stepY = 720 * dt;
+        if (player.vy < targetSpdY) player.vy = Math.min(targetSpdY, player.vy + stepY);
+        else player.vy = Math.max(targetSpdY, player.vy - 320 * dt);
       }
     }
 
-    if (Math.random() < dt * 22) {
+    if (Math.random() < dt * 14) {
       spawnParticle(
         player.x + Math.random() * player.w,
         player.y + Math.random() * player.h,
-        wx * (135 + Math.random() * 55) + (Math.random() - 0.5) * 18,
-        wy * (135 + Math.random() * 55) + (Math.random() - 0.5) * 18,
+        wx * (75 + Math.random() * 35) + (Math.random() - 0.5) * 14,
+        wy * (75 + Math.random() * 35) + (Math.random() - 0.5) * 14,
         0.22 + Math.random() * 0.14,
         pushColor,
         1.5,
@@ -3915,8 +3910,8 @@ export function stepPhysics(dt) {
       const rPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, rTx, ty)) : null;
       if (rPushVec && rPushVec.x < -0.35 && prevRight <= rTx * TILE + 5) {
         player.x = rTx * TILE - (player.w - padX);
-        player.vx = Math.min(-175, rPushVec.x * 210);
-        spawnParticle(rTx * TILE, player.y + player.h * 0.5, -140, (Math.random() - 0.5) * 36, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+        player.vx = Math.min(player.vx, rPushVec.x * 40);
+        spawnParticle(rTx * TILE, player.y + player.h * 0.5, -72, (Math.random() - 0.5) * 26, 0.2, '#e2f4ff', 1.4, 0, { noDrag: true });
         break;
       }
     }
@@ -3947,8 +3942,8 @@ export function stepPhysics(dt) {
       const lPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, lTx, ty)) : null;
       if (lPushVec && lPushVec.x > 0.35 && prevLeft >= (lTx + 1) * TILE - 5) {
         player.x = (lTx + 1) * TILE - padX;
-        player.vx = Math.max(175, lPushVec.x * 210);
-        spawnParticle((lTx + 1) * TILE, player.y + player.h * 0.5, 140, (Math.random() - 0.5) * 36, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+        player.vx = Math.max(player.vx, lPushVec.x * 40);
+        spawnParticle((lTx + 1) * TILE, player.y + player.h * 0.5, 72, (Math.random() - 0.5) * 26, 0.2, '#e2f4ff', 1.4, 0, { noDrag: true });
         break;
       }
     }
@@ -4015,10 +4010,10 @@ export function stepPhysics(dt) {
         const dPushVec = getActivePushWindVec(getMainTileInfo(world, tx, footTy));
         if (dPushVec && dPushVec.y < -0.35 && prevBottom <= footTy * TILE + 6) {
           player.y = footTy * TILE - player.h;
-          player.vy = Math.min(-185, dPushVec.y * 220);
+          player.vy = Math.min(player.vy, dPushVec.y * 92);
           player.grounded = false;
           player.fallTimer = 0;
-          spawnParticle(player.x + player.w * 0.5, footTy * TILE, (Math.random() - 0.5) * 40, -140, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+          spawnParticle(player.x + player.w * 0.5, footTy * TILE, (Math.random() - 0.5) * 26, -72, 0.2, '#e2f4ff', 1.4, 0, { noDrag: true });
           break;
         }
       }
@@ -4032,10 +4027,20 @@ export function stepPhysics(dt) {
         const cWired = runtime.wiredTargets.has(conveyorHit.key);
         if (!cWired || runtime.poweredTargets.has(conveyorHit.key)) {
           const cv = transformOrientVec(1, 0, conveyorHit.orient || 0);
-          const beltVx = cv.x * 145;
-          player.x += beltVx * dt;
-          if (player.vx * cv.x < 0) player.vx *= 0.45;
-          player.vx = clamp(player.vx + cv.x * 460 * dt, -PHYS.walkMax * 1.65, PHYS.walkMax * 1.65);
+          const beltVx = cv.x * 68;
+          const nextBeltX = player.x + beltVx * dt;
+          const probeX = cv.x > 0 ? (nextBeltX + player.w - padX - 0.001) : (nextBeltX + padX);
+          const probeTx = Math.floor(probeX / TILE);
+          const bTop = Math.floor((player.y + padTop + 1) / TILE);
+          const bBot = Math.floor((player.y + player.h - 0.05) / TILE);
+          let beltBlocked = false;
+          for (let bty = bTop; bty <= bBot; bty++) {
+            if (isFullSolidAt(world, probeTx, bty)) {
+              beltBlocked = true;
+              break;
+            }
+          }
+          if (!beltBlocked) player.x = nextBeltX;
         }
       }
     }
@@ -4157,8 +4162,8 @@ export function stepPhysics(dt) {
       const uPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, tx, headTy)) : null;
       if (uPushVec && uPushVec.y > 0.35 && prevTop >= (headTy + 1) * TILE - 6) {
         player.y = (headTy + 1) * TILE - padTop;
-        player.vy = Math.max(150, uPushVec.y * 210);
-        spawnParticle(player.x + player.w * 0.5, (headTy + 1) * TILE, (Math.random() - 0.5) * 40, 140, 0.22, '#e2f4ff', 1.6, 0, { noDrag: true });
+        player.vy = Math.max(player.vy, uPushVec.y * 55);
+        spawnParticle(player.x + player.w * 0.5, (headTy + 1) * TILE, (Math.random() - 0.5) * 26, 72, 0.2, '#e2f4ff', 1.4, 0, { noDrag: true });
         break;
       }
     }
