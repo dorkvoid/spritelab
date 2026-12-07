@@ -1821,6 +1821,7 @@ function syncScModifierUI() {
   const eff = getEffectiveScTool();
   const shapeTag = sc.brushShape === 'circle' ? 'CIR' : 'SQ';
   if (scCanvasFrame) {
+    scCanvasFrame.dataset.cursorTool = sc.preview ? '' : eff;
     scCanvasFrame.classList.toggle('move-cursor', !sc.preview && eff === 'move');
     scCanvasFrame.classList.toggle('eyedrop-cursor', !sc.preview && eff === 'pick');
     scCanvasFrame.classList.toggle('fill-cursor', !sc.preview && eff === 'fill');

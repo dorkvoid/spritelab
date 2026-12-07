@@ -1,68 +1,68 @@
 /* =========================================================================
-   SPRITELAB BESPOKE 24x24 PIXEL-ART CURSOR SYSTEM
-   Crisp dark-outlined pixel cursors for global UI, BUILD/PLAY viewport,
-   and every Create Editor tool + live modifier states (Alt/Shift/Ctrl/Space).
+   SPRITELAB CARTOON STUDIO 28x28 CURSOR SYSTEM
+   Chunky comic-inked, high-contrast cartoon cursors for global UI,
+   BUILD/PLAY viewport, Create Editor, and Farback Studio tool/modifier states.
    ========================================================================= */
 :root {
-  /* Global Studio Arrow (hotspot 2 2) */
-  --cur-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M2 1h2v2h2v2h2v2h2v2h2v2h2v2h2v2h-5v2h1v3h-2v2h-3v-2h-1v-3H7v1H5v2H2V1z'/%3E%3Cpath fill='%23f5f7fb' d='M3 3h1v14h1v-1h2v-2h2v4h1v2h2v-2h-1v-4h4v-1h-2v-2h-2V9H9V7H7V5H5V3H3z'/%3E%3Cpath fill='%239aa4b8' d='M4 15h1v1H4zm5-1h5v1H9zm1 4h2v2h-2z'/%3E%3Crect x='4' y='13' width='2' height='2' fill='%23f28c38'/%3E%3C/svg%3E") 2 2, default;
+  /* Cartoon Pointer Arrow (hotspot 4 3) */
+  --cur-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M4 3 L20.6 14.6 Q21.8 15.5 20.4 16.2 L14.4 17.2 L17.6 23.4 Q18.1 24.5 16.9 25 L14.8 25.8 Q13.7 26.2 13.1 25.1 L10.0 18.8 L5.8 22.1 Q4.2 23.2 4 21.4 Z' fill='%23ffffff'/%3E%3Cpath d='M5.0 20.4 L10.0 16.4 L14.1 24.7 L16.6 23.7 L12.9 16.3 L19.4 15.3 L14.0 14.9 L9.8 15.0 L5.0 18.8 Z' fill='%23d2deee'/%3E%3Cpath d='M11.2 19.6 L14.9 18.0 L16.6 21.3 L12.8 23.0 Z' fill='%23ff963c'/%3E%3Cpath d='M4 3 L20.6 14.6 Q21.8 15.5 20.4 16.2 L14.4 17.2 L17.6 23.4 Q18.1 24.5 16.9 25 L14.8 25.8 Q13.7 26.2 13.1 25.1 L10.0 18.8 L5.8 22.1 Q4.2 23.2 4 21.4 Z' fill='none' stroke='%230d0f15' stroke-width='2.3' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, default;
 
-  /* Global UI Pointing Hand Glove (hotspot 7 2) */
-  --cur-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M6 1h4v6h3v1h3v1h3v2h1v7h-1v3h-2v2H7v-2H5v-2H3v-2H2v-4h1v-2h3V1z'/%3E%3Cpath fill='%23f5f7fb' d='M7 2h2v9h1V8h2v3h1V9h2v2h1v-1h2v7h-1v2H7v-2H5v-2H3v-3h2v1h2V2z'/%3E%3Crect x='7' y='19' width='10' height='2' fill='%23f28c38'/%3E%3C/svg%3E") 7 2, pointer;
+  /* Cartoon White Glove Pointing Hand (hotspot 9 3) */
+  --cur-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M7.4 13.6 V4.2 A2.2 2.2 0 0 1 11.8 4.2 V10.6 A2.0 2.0 0 0 1 15.5 11.0 A2.0 2.0 0 0 1 19.2 12.0 A2.0 2.0 0 0 1 22.6 13.6 V17.2 C22.6 20.1 21.1 21.6 19.2 22.0 H9.6 C7.6 21.6 5.6 19.4 3.8 16.8 A1.9 1.9 0 0 1 6.7 14.3 L7.4 15.0 Z' fill='%23ffffff'/%3E%3Cpath d='M9.2 19.8 H20.2 C21.2 19.4 21.8 18.4 22.0 17.2 V19.6 C22.0 21.0 20.6 21.8 19.0 21.8 H9.8 Z' fill='%23d2deee'/%3E%3Cpath d='M7.4 13.6 V4.2 A2.2 2.2 0 0 1 11.8 4.2 V10.6 A2.0 2.0 0 0 1 15.5 11.0 A2.0 2.0 0 0 1 19.2 12.0 A2.0 2.0 0 0 1 22.6 13.6 V17.2 C22.6 20.1 21.1 21.6 19.2 22.0 H9.6 C7.6 21.6 5.6 19.4 3.8 16.8 A1.9 1.9 0 0 1 6.7 14.3 L7.4 15.0 Z' fill='none' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M11.9 11.0 V14.6 M15.6 11.8 V15.0 M19.1 13.0 V15.6' stroke='%230d0f15' stroke-width='1.6' stroke-linecap='round'/%3E%3Crect x='8.2' y='21.5' width='12.4' height='4.2' rx='1.8' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.1'/%3E%3Ccircle cx='11.4' cy='23.6' r='1.0' fill='%23fff2de'/%3E%3C/svg%3E") 9 3, pointer;
 
-  /* Pixel Text I-Beam (hotspot 10 11) */
-  --cur-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M6 2h9v4h-2v11h2v4H6v-4h2V6H6V2z'/%3E%3Cpath fill='%23f5f7fb' d='M7 3h7v2h-2v13h2v2H7v-2h2V5H7V3z'/%3E%3Crect x='10' y='10' width='1' height='3' fill='%23f28c38'/%3E%3C/svg%3E") 10 11, text;
+  /* Cartoon Serif I-Beam (hotspot 14 14) */
+  --cur-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M8.5 3.5 H19.5 V6.8 H15.8 V21.2 H19.5 V24.5 H8.5 V21.2 H12.2 V6.8 H8.5 Z' fill='%23ffffff' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Crect x='10.8' y='12.5' width='6.4' height='3.0' rx='1.2' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.4'/%3E%3C/svg%3E") 14 14, text;
 
-  /* Pixel Horizontal Slider Arrows (hotspot 11 11) */
-  --cur-ew: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M6 6h2v3h7V6h2v1h1v1h1v1h1v1h1v3h-1v1h-1v1h-1v1h-1v1h-2v-3H8v3H6v-1H5v-1H4v-1H3v-1H2v-3h1V9h1V8h1V7h1V6z'/%3E%3Cpath fill='%23f5f7fb' d='M7 8v2h9V8h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v-2H7v2H6v-1H5v-1H4v-1H3v-1h1v-1h1V9h1V8h1z'/%3E%3Crect x='10' y='11' width='3' height='1' fill='%23f28c38'/%3E%3C/svg%3E") 11 11, ew-resize;
+  /* Cartoon Horizontal Resize Arrows (hotspot 14 14) */
+  --cur-ew: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M2.4 14 L9.6 7.8 V11.4 H18.4 V7.8 L25.6 14 L18.4 20.2 V16.6 H9.6 V20.2 Z' fill='%23ffffff' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Crect x='11.0' y='12.5' width='6.0' height='3.0' rx='1.2' fill='%23ff963c'/%3E%3C/svg%3E") 14 14, ew-resize;
 
-  /* Open Pixel Hand - Pan Ready (hotspot 11 11) */
-  --cur-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M8 2h3v1h1V2h3v2h1V3h3v3h1v10h-1v3h-2v2H8v-2H6v-2H4v-2H3v-4h2v-1h2V4h1V2z'/%3E%3Cpath fill='%23f5f7fb' d='M9 3h1v8h1V3h1v8h1V4h1v7h1V5h2v10h-1v2H8v-2H6v-2H4v-2h2v1h2V3h1z'/%3E%3Crect x='8' y='18' width='8' height='2' fill='%23f28c38'/%3E%3C/svg%3E") 11 11, grab;
+  /* Open 5-Finger Cartoon White Glove (hotspot 14 13) */
+  --cur-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M7.4 14.5 V6.6 A1.85 1.85 0 0 1 11.1 6.6 V11.0 V4.5 A1.9 1.9 0 0 1 14.9 4.5 V11.0 V5.6 A1.85 1.85 0 0 1 18.6 5.6 V11.6 V8.2 A1.8 1.8 0 0 1 22.2 8.2 V16.8 C22.2 19.9 20.7 21.5 18.6 21.8 H9.8 C7.7 21.4 5.7 19.2 3.8 16.2 A1.85 1.85 0 0 1 6.8 14.0 Z' fill='%23ffffff'/%3E%3Cpath d='M9.5 19.6 H19.4' stroke='%23d2deee' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M7.4 14.5 V6.6 A1.85 1.85 0 0 1 11.1 6.6 V11.0 V4.5 A1.9 1.9 0 0 1 14.9 4.5 V11.0 V5.6 A1.85 1.85 0 0 1 18.6 5.6 V11.6 V8.2 A1.8 1.8 0 0 1 22.2 8.2 V16.8 C22.2 19.9 20.7 21.5 18.6 21.8 H9.8 C7.7 21.4 5.7 19.2 3.8 16.2 A1.85 1.85 0 0 1 6.8 14.0 Z' fill='none' stroke='%230d0f15' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M11.1 10.6 V13.6 M14.9 10.4 V13.6 M18.6 11.2 V14.0' stroke='%230d0f15' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='8.2' y='21.5' width='12.4' height='4.2' rx='1.8' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.1'/%3E%3Ccircle cx='11.4' cy='23.6' r='1.0' fill='%23fff2de'/%3E%3C/svg%3E") 14 13, grab;
 
-  /* Closed Pixel Fist - Active Panning / Dragging (hotspot 11 11) */
-  --cur-grabbing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M6 6h12v2h2v9h-1v3h-2v2H7v-2H5v-2H4v-7h2V6z'/%3E%3Cpath fill='%23f5f7fb' d='M7 7h2v4h1V7h2v4h1V7h2v4h1V8h2v8h-1v2H7v-2H5v-5h2V7z'/%3E%3Crect x='7' y='19' width='10' height='2' fill='%23f28c38'/%3E%3C/svg%3E") 11 11, grabbing;
+  /* Clenched Cartoon White Glove Fist (hotspot 14 14) */
+  --cur-grabbing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M7.2 12.6 V10.2 A2.0 2.0 0 0 1 11.1 9.6 A2.0 2.0 0 0 1 15.0 9.4 A2.0 2.0 0 0 1 18.8 9.9 A2.0 2.0 0 0 1 22.4 11.4 V17.2 C22.4 20.0 20.8 21.5 18.6 21.8 H9.6 C7.3 21.5 5.4 19.6 5.0 16.8 V14.0 A2.0 2.0 0 0 1 7.2 12.6 Z' fill='%23ffffff'/%3E%3Cpath d='M9.4 19.8 H19.4' stroke='%23d2deee' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M7.2 12.6 V10.2 A2.0 2.0 0 0 1 11.1 9.6 A2.0 2.0 0 0 1 15.0 9.4 A2.0 2.0 0 0 1 18.8 9.9 A2.0 2.0 0 0 1 22.4 11.4 V17.2 C22.4 20.0 20.8 21.5 18.6 21.8 H9.6 C7.3 21.5 5.4 19.6 5.0 16.8 V14.0 A2.0 2.0 0 0 1 7.2 12.6 Z' fill='none' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M11.0 10.2 V14.2 M14.9 10.0 V14.2 M18.7 10.6 V14.4' stroke='%230d0f15' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M6.6 15.2 Q10.0 13.8 12.4 16.0' fill='none' stroke='%230d0f15' stroke-width='1.7' stroke-linecap='round'/%3E%3Crect x='8.2' y='21.5' width='12.4' height='4.2' rx='1.8' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.1'/%3E%3Ccircle cx='11.4' cy='23.6' r='1.0' fill='%23fff2de'/%3E%3C/svg%3E") 14 14, grabbing;
 
-  /* Precision Hollow Pixel Crosshair (hotspot 11 11) */
-  --cur-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M10 2h3v7h-3zm0 12h3v7h-3zM2 10h7v3H2zm12 0h7v3h-7z'/%3E%3Cpath fill='%23f5f7fb' d='M11 3h1v5h-1zm0 12h1v5h-1zM3 11h5v1H3zm12 0h5v1h-5z'/%3E%3Crect x='11' y='11' width='1' height='1' fill='%23f28c38'/%3E%3C/svg%3E") 11 11, crosshair;
+  /* Chunky Cartoon Precision Crosshair (hotspot 14 14) */
+  --cur-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.8 V9.2 M14 18.8 V25.2 M2.8 14 H9.2 M18.8 14 H25.2' fill='none' stroke='%230d0f15' stroke-width='4.4' stroke-linecap='round'/%3E%3Cpath d='M14 2.8 V9.2 M14 18.8 V25.2 M2.8 14 H9.2 M18.8 14 H25.2' fill='none' stroke='%23ffffff' stroke-width='2.0' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='2.1' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.5'/%3E%3C/svg%3E") 14 14, crosshair;
 
-  /* BUILD Hammer Cursor: Precision Crosshair + 45-Deg Pixel Hammer Badge (hotspot 6 6) */
-  --cur-stamp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M5 1h3v4H5zm0 7h3v4H5zM1 5h4v3H1zm7 0h4v3H8z'/%3E%3Cpath fill='%23f5f7fb' d='M6 2h1v3H6zm0 6h1v3H6zM2 6h3v1H2zm6 0h3v1H8z'/%3E%3Cpath fill='%230d0e11' d='M16 10h5v1h2v2h1v4h-1v1h-4v-1h-1v1h-1v1h-1v1h-1v1h-1v2h-4v-4h1v-1h1v-1h1v-1h1v-1h-1v-3h2v-1h1v-1z'/%3E%3Cpath fill='%23f5f7fb' d='M16 11h4v1h2v1h1v3h-1v1h-3v-1h-2v-1h-2v-1h-1v-1h1v-1h1v-1z'/%3E%3Crect x='16' y='11' width='4' height='1' fill='%23ffffff'/%3E%3Cpath fill='%23f28c38' d='M16 15h2v1h-1v1h-1v1h-1v1h-1v1h-1v2h-2v-2h1v-1h1v-1h1v-1h1v-1h1v-1z'/%3E%3Crect x='15' y='16' width='1' height='1' fill='%23ffd4a3'/%3E%3Crect x='13' y='18' width='1' height='1' fill='%23ffd4a3'/%3E%3C/svg%3E") 6 6, crosshair;
+  /* BUILD Hammer: Mini Crosshair + Chunky Cartoon Hammer (hotspot 6 6) */
+  --cur-stamp: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%230d0f15' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3Cg transform='rotate(42 18.5 17.5)'%3E%3Crect x='16.1' y='15.8' width='4.8' height='11.2' rx='2.0' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.2'/%3E%3Cpath d='M17.6 17.8 V25.0' stroke='%23ffd494' stroke-width='1.2' stroke-linecap='round'/%3E%3Cpath d='M10.2 10.6 H22.4 C24.6 10.6 26.2 12.1 26.6 14.5 C24.9 13.7 23.6 14.1 22.8 15.6 L21.8 17.0 H11.4 Q10.2 17.0 10.2 15.6 Z' fill='%23eef3fb'/%3E%3Cpath d='M11.0 14.8 H22.2 L21.4 16.6 H11.0 Z' fill='%23b9c7dd'/%3E%3Cpath d='M11.6 12.0 H21.6' stroke='%23ffffff' stroke-width='1.2' stroke-linecap='round'/%3E%3Cpath d='M10.2 10.6 H22.4 C24.6 10.6 26.2 12.1 26.6 14.5 C24.9 13.7 23.6 14.1 22.8 15.6 L21.8 17.0 H11.4 Q10.2 17.0 10.2 15.6 Z' fill='none' stroke='%230d0f15' stroke-width='2.1' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E") 6 6, crosshair;
 
-  /* Rect Brush / Shape: Crosshair + Hollow Rectangle Badge (hotspot 6 6) */
-  --cur-rect: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M5 1h3v4H5zm0 7h3v4H5zM1 5h4v3H1zm7 0h4v3H8z'/%3E%3Cpath fill='%23f5f7fb' d='M6 2h1v3H6zm0 6h1v3H6zM2 6h3v1H2zm6 0h3v1H8z'/%3E%3Cpath fill='%230d0e11' d='M11 12h12v10H11z'/%3E%3Cpath fill='%23f28c38' d='M12 13h10v2H12zm0 6h10v2H12zm0-4h2v4h-2zm8 0h2v4h-2z'/%3E%3Crect x='14' y='15' width='6' height='4' fill='%2316181d'/%3E%3C/svg%3E") 6 6, crosshair;
+  /* Rect Tool: Mini Crosshair + Chunky Cartoon Frame (hotspot 6 6) */
+  --cur-rect: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%230d0f15' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='12.5' y='13.5' width='12.6' height='10.2' rx='1.8' fill='none' stroke='%230d0f15' stroke-width='4.6'/%3E%3Crect x='12.5' y='13.5' width='12.6' height='10.2' rx='1.8' fill='none' stroke='%23ff963c' stroke-width='2.3'/%3E%3Cpath d='M13.5 13.5 H20.5' stroke='%23ffd69c' stroke-width='1.0' stroke-linecap='round'/%3E%3C/svg%3E") 6 6, crosshair;
 
-  /* Line Brush / Tool: Crosshair + Diagonal Pixel Line Badge (hotspot 6 6) */
-  --cur-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M5 1h3v4H5zm0 7h3v4H5zM1 5h4v3H1zm7 0h4v3H8z'/%3E%3Cpath fill='%23f5f7fb' d='M6 2h1v3H6zm0 6h1v3H6zM2 6h3v1H2zm6 0h3v1H8z'/%3E%3Cpath fill='%230d0e11' d='M18 11h4v4h-2v2h-2v2h-2v2h-4v-4h2v-2h2v-2h2v-2z'/%3E%3Cpath fill='%23f28c38' d='M19 12h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2z'/%3E%3C/svg%3E") 6 6, crosshair;
+  /* Line Tool: Mini Crosshair + Chunky Line with Nodes (hotspot 6 6) */
+  --cur-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%230d0f15' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath d='M13.2 23.8 L23.8 13.2' fill='none' stroke='%230d0f15' stroke-width='4.8' stroke-linecap='round'/%3E%3Cpath d='M13.2 23.8 L23.8 13.2' fill='none' stroke='%23ff963c' stroke-width='2.4' stroke-linecap='round'/%3E%3Ccircle cx='13.2' cy='23.8' r='2.3' fill='%23ffffff' stroke='%230d0f15' stroke-width='1.8'/%3E%3Ccircle cx='23.8' cy='13.2' r='2.3' fill='%23ffffff' stroke='%230d0f15' stroke-width='1.8'/%3E%3C/svg%3E") 6 6, crosshair;
 
-  /* Circle Shape Tool: Crosshair + Pixel Circle Badge (hotspot 6 6) */
-  --cur-circle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M5 1h3v4H5zm0 7h3v4H5zM1 5h4v3H1zm7 0h4v3H8z'/%3E%3Cpath fill='%23f5f7fb' d='M6 2h1v3H6zm0 6h1v3H6zM2 6h3v1H2zm6 0h3v1H8z'/%3E%3Cpath fill='%230d0e11' d='M14 11h6v1h2v2h1v6h-1v2h-2v1h-6v-1h-2v-2h-1v-6h1v-2h2v-1z'/%3E%3Cpath fill='%23f28c38' d='M14 12h6v2h-6zm0 8h6v2h-6zm-2-6h2v6h-2zm8 0h2v6h-2z'/%3E%3Crect x='14' y='14' width='6' height='6' fill='%2316181d'/%3E%3C/svg%3E") 6 6, crosshair;
+  /* Circle Tool: Mini Crosshair + Chunky Cartoon Ring (hotspot 6 6) */
+  --cur-circle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%230d0f15' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3Ccircle cx='18.8' cy='18.8' r='5.8' fill='none' stroke='%230d0f15' stroke-width='4.6'/%3E%3Ccircle cx='18.8' cy='18.8' r='5.8' fill='none' stroke='%23ff963c' stroke-width='2.3'/%3E%3C/svg%3E") 6 6, crosshair;
 
-  /* Spawn Reticle (hotspot 11 11) */
-  --cur-spawn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M10 1h3v5h-3zm0 17h3v5h-3zM1 10h5v3H1zm17 0h5v3h-5zM5 5h13v13H5z'/%3E%3Crect x='7' y='7' width='9' height='9' fill='%230d0e11'/%3E%3Cpath fill='%23f28c38' d='M11 2h1v4h-1zm0 16h1v4h-1zM2 11h4v1H2zm16 0h4v1h-4zM6 6h11v1H6zm0 10h11v1H6zm0-9h1v9H6zm10 0h1v9h-1z'/%3E%3Crect x='10' y='10' width='3' height='3' fill='%23fff2de'/%3E%3C/svg%3E") 11 11, crosshair;
+  /* Cartoon Spawn / Wire Target Reticle (hotspot 14 14) */
+  --cur-spawn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.4 V6.2 M14 21.8 V25.6 M2.4 14 H6.2 M21.8 14 H25.6' fill='none' stroke='%230d0f15' stroke-width='4.2' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='8.2' fill='none' stroke='%230d0f15' stroke-width='4.4'/%3E%3Ccircle cx='14' cy='14' r='8.2' fill='none' stroke='%23ffffff' stroke-width='2.0'/%3E%3Cpath d='M14 2.4 V6.2 M14 21.8 V25.6 M2.4 14 H6.2 M21.8 14 H25.6' fill='none' stroke='%23ff963c' stroke-width='2.0' stroke-linecap='round'/%3E%3Ccircle cx='14' cy='14' r='3.0' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.8'/%3E%3Ccircle cx='14' cy='14' r='1.1' fill='%23fff6e6'/%3E%3C/svg%3E") 14 14, crosshair;
 
-  /* Pixel Pencil (tip hotspot 2 21) */
-  --cur-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M14 2h5v1h2v2h1v5h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H2v-7h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1V9h1V8h1V7h1V6h1V5h1V4h1V2z'/%3E%3Cpath fill='%23e86f7c' d='M15 3h3v1h2v2h1v3h-1v1h-1V9h-1V8h-1V7h-1V6h-1V5h-1V4h1V3z'/%3E%3Cpath fill='%23f28c38' d='M12 6h2v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v-1h-1v-1H9v-1H8v-1H7v-1H6v-2h1v-1h1v-1h1V9h1V8h1V7h1V6z'/%3E%3Cpath fill='%23ffd8a8' d='M11 7h1v1h-1zm-1 1h1v1h-1zM9 9h1v1H9zm-1 1h1v1H8zm-1 1h1v1H7z'/%3E%3Cpath fill='%23f5e4c8' d='M5 14h1v1h1v1h1v1h1v1h1v1H8v1H4v-4h1v-2z'/%3E%3Cpath fill='%230d0e11' d='M3 19h2v2H3z'/%3E%3C/svg%3E") 2 21, crosshair;
+  /* Chunky Cartoon No.2 Pencil (tip hotspot 5 23) */
+  --cur-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(45 14 14)'%3E%3Cpath d='M10.4 4.2 A3.6 2.6 0 0 1 17.6 4.2 V20.4 L14 27.4 L10.4 20.4 Z' fill='%23ffca3a'/%3E%3Cpath d='M10.6 4.2 A3.4 2.4 0 0 1 17.4 4.2 V6.2 H10.6 Z' fill='%23ff7b93'/%3E%3Crect x='10.6' y='5.9' width='6.8' height='2.8' fill='%23dbe4f2'/%3E%3Crect x='10.6' y='8.7' width='2.3' height='11.6' fill='%23ffe680'/%3E%3Crect x='15.1' y='8.7' width='2.3' height='11.6' fill='%23eb9524'/%3E%3Cpath d='M10.6 20.2 H17.4 L14 27.0 Z' fill='%23fce0b2'/%3E%3Cpath d='M12.5 23.8 H15.5 L14 27.0 Z' fill='%23181c26'/%3E%3Cpath d='M10.6 5.9 H17.4 M10.6 8.6 H17.4 M10.6 20.2 H17.4' stroke='%230d0f15' stroke-width='1.4'/%3E%3Cpath d='M10.4 4.2 A3.6 2.6 0 0 1 17.6 4.2 V20.4 L14 27.4 L10.4 20.4 Z' fill='none' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/g%3E%3C/svg%3E") 5 23, crosshair;
 
-  /* Pixel Tilted Eraser (active corner hotspot 4 20) */
-  --cur-eraser: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M11 3h5v1h2v1h1v1h1v1h1v5h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H4v-1H3v-1H2v-5h1v-1h1v-1h1v-1h1v-1h1V9h1V8h1V7h1V6h1V5h1V3z'/%3E%3Cpath fill='%23e86f7c' d='M12 4h3v1h2v1h1v1h1v1h1v3h-1v1h-1v1h-1v1h-2v-1h-1v-1h-1v-1h-1v-1h-1V9h-1V7h1V6h1V5h1V4z'/%3E%3Cpath fill='%23ffb3bd' d='M12 5h3v1h-3zm2 1h3v1h-3z'/%3E%3Cpath fill='%23f5f7fb' d='M8 9h2v1h1v1h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1H5v-1H4v-1H3v-3h1v-1h1v-1h1v-1h1v-1h1V9z'/%3E%3Cpath fill='%23b8c2d4' d='M5 18h6v2H5z'/%3E%3C/svg%3E") 4 20, crosshair;
+  /* Chunky Cartoon Pink & White Eraser (hotspot 6 22) */
+  --cur-eraser: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(45 14 14)'%3E%3Crect x='8.8' y='3.2' width='10.4' height='21.6' rx='2.8' fill='%23ffffff'/%3E%3Cpath d='M8.8 6.0 A2.8 2.8 0 0 1 11.6 3.2 H16.4 A2.8 2.8 0 0 1 19.2 6.0 V14.3 H8.8 Z' fill='%23ff7b93'/%3E%3Crect x='10.2' y='4.6' width='2.3' height='8.6' rx='1.0' fill='%23ffc2ce'/%3E%3Crect x='16.0' y='14.6' width='2.6' height='9.4' rx='0.8' fill='%23d3deee'/%3E%3Cpath d='M9.0 14.3 H19.0' stroke='%230d0f15' stroke-width='1.8'/%3E%3Crect x='8.8' y='3.2' width='10.4' height='21.6' rx='2.8' fill='none' stroke='%230d0f15' stroke-width='2.3'/%3E%3C/g%3E%3C/svg%3E") 6 22, crosshair;
 
-  /* Pixel Paint Bucket Fill (pour spout hotspot 3 19) */
-  --cur-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M10 2h5v2h2v2h2v2h2v5h-1v1h-1v1h-1v1h-1v1h-1v1h-5v-1H9v-1H8v-1H7v-1H5v2h1v4H2v-4h1v-3h1v-2h1V9h1V8h1V7h1V6h1V4h1V2z'/%3E%3Cpath fill='%23cfd7e6' d='M11 5h3v1h2v1h1v1h1v1h1v3h-1v1h-1v1h-1v1h-1v1h-3v-1h-1v-1h-1v-1H9v-1H8v-1H7v-2h1V9h1V8h1V7h1V5z'/%3E%3Cpath fill='%238b96ab' d='M14 13h3v1h-3zm-2 1h4v1h-4z'/%3E%3Cpath fill='%23f28c38' d='M5 10h2v2H5v2H4v2H3v3h2v-3H4v-2h2v-2h1v-2z'/%3E%3Crect x='3' y='17' width='2' height='2' fill='%23ffd4a3'/%3E%3C/svg%3E") 3 19, cell;
+  /* Chunky Cartoon Tipped Paint Bucket Pouring Orange Paint (hotspot 6 24) */
+  --cur-fill: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M12.8 8.8 C13.2 2.4 19.6 2.0 20.6 8.2' fill='none' stroke='%230d0f15' stroke-width='4.0' stroke-linecap='round'/%3E%3Cpath d='M12.8 8.8 C13.2 2.4 19.6 2.0 20.6 8.2' fill='none' stroke='%23e6edf8' stroke-width='1.7' stroke-linecap='round'/%3E%3Cg transform='rotate(-38 17.2 13.8)'%3E%3Cpath d='M10.8 7.8 H23.6 L22.2 19.0 A2.2 2.2 0 0 1 20.0 21.0 H14.4 A2.2 2.2 0 0 1 12.2 19.0 Z' fill='%23eef3fb'/%3E%3Cpath d='M18.6 8.4 H22.8 L21.6 19.6 H18.2 Z' fill='%23c0cde2'/%3E%3Cpath d='M10.8 7.8 H23.6 L22.2 19.0 A2.2 2.2 0 0 1 20.0 21.0 H14.4 A2.2 2.2 0 0 1 12.2 19.0 Z' fill='none' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cellipse cx='17.2' cy='8.0' rx='6.3' ry='2.3' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.0'/%3E%3C/g%3E%3Cpath d='M11.0 12.0 C6.6 12.6 3.8 15.8 3.8 20.6 C3.8 23.3 5.2 24.8 6.8 24.8 C8.5 24.8 9.6 23.1 9.4 20.6 C9.1 18.0 9.8 15.8 12.0 14.4 Z' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cellipse cx='5.8' cy='20.2' rx='1.0' ry='2.2' fill='%23ffe2ad'/%3E%3C/svg%3E") 6 24, cell;
 
-  /* Pixel Eyedropper Pipette (tip hotspot 3 20) */
-  --cur-eyedrop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M15 2h4v1h2v2h1v4h-1v1h-1v1h1v2h-2v2h-2v-1h-1v1h-1v1h-1v1h-1v1h-1v1h-1v1H9v1H7v1H2v-5h1v-2h1v-1h1v-1h1v-1h1v-1h1v-1h1v-1h1V9h1V8h-1V6h2V4h2v1h1V4h1V2z'/%3E%3Cpath fill='%23f28c38' d='M16 3h2v1h2v2h1v2h-1v1h-1v1h-2V9h-1V8h-1V6h1V5h1V4h-1V3z'/%3E%3Cpath fill='%23f5f7fb' d='M12 6h2v1h1v1h1v1h1v1h1v2h-2v-1h-1v-1h-1V9h-1V8h-1V6z'/%3E%3Cpath fill='%2374d4ff' d='M11 10h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v1H9v1H8v-1H7v-1H6v-1h1v-1h1v-1h1v-1h1v-1h1v-1z'/%3E%3Cpath fill='%23e8f8ff' d='M5 16h2v1h1v1H6v1H4v-2h1v-1z'/%3E%3C/svg%3E") 3 20, copy;
+  /* Chunky Cartoon Color Eyedropper Pipette (hotspot 5 23) */
+  --cur-eyedrop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cg transform='rotate(45 14 14)'%3E%3Cpath d='M11.2 10.6 H16.8 V21.4 L14.9 26.8 A1.0 1.0 0 0 1 13.1 26.8 L11.2 21.4 Z' fill='%23eaf9ff'/%3E%3Cpath d='M11.4 15.4 H16.6 V21.2 L14.5 26.4 H13.5 L11.4 21.2 Z' fill='%2345d1ff'/%3E%3Cpath d='M12.6 11.8 V20.6' stroke='%23ffffff' stroke-width='1.2' stroke-linecap='round' opacity='0.9'/%3E%3Cpath d='M11.2 10.6 H16.8 V21.4 L14.9 26.8 A1.0 1.0 0 0 1 13.1 26.8 L11.2 21.4 Z' fill='none' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M10.4 5.6 A3.6 3.6 0 0 1 17.6 5.6 V9.2 H10.4 Z' fill='%23ff963c' stroke='%230d0f15' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M12.0 4.6 V7.6' stroke='%23ffd599' stroke-width='1.3' stroke-linecap='round'/%3E%3Crect x='8.8' y='8.2' width='10.4' height='3.0' rx='1.4' fill='%23ffffff' stroke='%230d0f15' stroke-width='2.0'/%3E%3C/g%3E%3C/svg%3E") 5 23, copy;
 
-  /* Marquee Select: Crosshair + Dashed Box Badge (hotspot 6 6) */
-  --cur-marquee: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M5 1h3v4H5zm0 7h3v4H5zM1 5h4v3H1zm7 0h4v3H8z'/%3E%3Cpath fill='%23f5f7fb' d='M6 2h1v3H6zm0 6h1v3H6zM2 6h3v1H2zm6 0h3v1H8z'/%3E%3Cpath fill='%230d0e11' d='M11 11h12v12H11z'/%3E%3Crect x='13' y='13' width='8' height='8' fill='%2316181d'/%3E%3Cpath fill='%23f5f7fb' d='M12 12h3v1h-3zm5 0h2v1h-2zm4 0h1v3h-1zm0 5h1v2h-1zm-2 4h3v1h-3zm-5 0h2v1h-2zm-2-4h1v3h-1zm0-4h1v2h-1z'/%3E%3C/svg%3E") 6 6, crosshair;
+  /* Marquee Select: Mini Crosshair + Cartoon Dashed Box (hotspot 6 6) */
+  --cur-marquee: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%230d0f15' stroke-width='3.4' stroke-linecap='round'/%3E%3Cpath d='M6 2v2M6 8v2M2 6h2M8 6h2' fill='none' stroke='%23ffffff' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='12.5' y='12.5' width='12.6' height='12.6' rx='1.2' fill='none' stroke='%230d0f15' stroke-width='4.4'/%3E%3Crect x='12.5' y='12.5' width='12.6' height='12.6' rx='1.2' fill='none' stroke='%23ffffff' stroke-width='2.0' stroke-dasharray='3.2 2.4'/%3E%3Ccircle cx='12.5' cy='12.5' r='1.5' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.1'/%3E%3Ccircle cx='25.1' cy='25.1' r='1.5' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.1'/%3E%3C/svg%3E") 6 6, crosshair;
 
-  /* Lasso Select (tip hotspot 4 20) */
-  --cur-lasso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M7 3h10v1h3v2h2v6h-2v2h-3v1h-5v2h-2v2H8v2H3v-4h2v-2h2v-1H5v-2H3V6h2V4h2V3z'/%3E%3Cpath fill='%23f5f7fb' d='M7 4h10v2H7zm0 8h10v2H7zM5 6h2v6H5zm12 0h2v6h-2z'/%3E%3Crect x='7' y='6' width='10' height='6' fill='none'/%3E%3Cpath fill='%23f28c38' d='M7 13h3v2H7zm-1 2h2v2H6zm-2 2h2v2H4z'/%3E%3C/svg%3E") 4 20, crosshair;
+  /* Chunky Cartoon Rope Lasso (hotspot 5 23) */
+  --cur-lasso: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M10.2 16.4 C7.8 18.2 7.6 21.8 4.8 23.4' fill='none' stroke='%230d0f15' stroke-width='5.0' stroke-linecap='round'/%3E%3Cpath d='M10.2 16.4 C7.8 18.2 7.6 21.8 4.8 23.4' fill='none' stroke='%23ffe09e' stroke-width='2.4' stroke-linecap='round'/%3E%3Cellipse cx='16.0' cy='11.2' rx='8.4' ry='5.8' transform='rotate(-14 16 11.2)' fill='none' stroke='%230d0f15' stroke-width='5.0'/%3E%3Cellipse cx='16.0' cy='11.2' rx='8.4' ry='5.8' transform='rotate(-14 16 11.2)' fill='none' stroke='%23ffe09e' stroke-width='2.5'/%3E%3Cellipse cx='16.0' cy='11.2' rx='8.4' ry='5.8' transform='rotate(-14 16 11.2)' fill='none' stroke='%23f28c38' stroke-width='2.1' stroke-dasharray='2.2 2.8'/%3E%3Ccircle cx='10.2' cy='16.2' r='2.5' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.8'/%3E%3C/svg%3E") 5 23, crosshair;
 
-  /* Magic Wand (sparkle star hotspot 5 5) */
-  --cur-wand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M4 0h3v3h3v3H8v2h2v2h2v2h2v2h2v2h2v2h2v3h-3v-1h-2v-2h-2v-2h-2v-2h-2v-2H9v-2H7V8H4V7H1V4h3V0z'/%3E%3Cpath fill='%23ffe48c' d='M5 1h1v3h3v1H6v3H5V5H2V4h3V1z'/%3E%3Crect x='5' y='4' width='1' height='1' fill='%23ffffff'/%3E%3Cpath fill='%23f28c38' d='M8 8h2v2H8zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z'/%3E%3C/svg%3E") 5 5, crosshair;
+  /* Chunky Cartoon Magic Star Wand (hotspot 8 8) */
+  --cur-wand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M10.4 10.4 L24.2 24.2' fill='none' stroke='%230d0f15' stroke-width='5.6' stroke-linecap='round'/%3E%3Cpath d='M10.4 10.4 L24.2 24.2' fill='none' stroke='%237c5cff' stroke-width='3.0' stroke-linecap='round'/%3E%3Cpath d='M10.4 10.4 L14.4 14.4' fill='none' stroke='%23ffffff' stroke-width='3.0' stroke-linecap='round'/%3E%3Cpath d='M7.8 1.6 L9.6 5.6 L14.0 6.2 L10.6 9.1 L11.6 13.4 L7.8 11.2 L4.0 13.4 L5.0 9.1 L1.6 6.2 L6.0 5.6 Z' fill='%23ffe156' stroke='%230d0f15' stroke-width='2.0' stroke-linejoin='round'/%3E%3Ccircle cx='7.8' cy='7.6' r='1.6' fill='%23ffffff'/%3E%3Ccircle cx='17.8' cy='5.2' r='1.7' fill='%23fff2a8' stroke='%230d0f15' stroke-width='1.2'/%3E%3Ccircle cx='5.4' cy='18.2' r='1.4' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.1'/%3E%3C/svg%3E") 8 8, crosshair;
 
-  /* 4-Way Pixel Move Arrows (hotspot 11 11) */
-  --cur-move: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cpath fill='%230d0e11' d='M10 1h3v2h2v2h2v3h-3v2h2V7h3v2h2v2h2v3h-2v2h-2v2h-3v-3h-2v2h3v3h-2v2h-2v2h-3v-2H8v-2H6v-3h3v-2H7v3H4v-2H2v-2H0v-3h2V9h2V7h3v3h2V8H6V5h2V3h2V1z'/%3E%3Cpath fill='%23f5f7fb' d='M11 2h1v2h2v2h-2v5h5V9h2v2h2v1h-2v2h-2v-2h-5v5h2v2h-2v2h-1v-2H9v-2h2v-5H6v2H4v-2H2v-1h2V9h2v2h5V6H9V4h2V2z'/%3E%3Crect x='11' y='11' width='1' height='1' fill='%23f28c38'/%3E%3C/svg%3E") 11 11, move;
+  /* Chunky Cartoon 4-Way Move Arrows (hotspot 14 14) */
+  --cur-move: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.2 L18.4 7.4 H15.8 V12.2 H20.6 V9.6 L25.8 14 L20.6 18.4 V15.8 H15.8 V20.6 H18.4 L14 25.8 L9.6 20.6 H12.2 V15.8 H7.4 V18.4 L2.2 14 L7.4 9.6 V12.2 H12.2 V7.4 H9.6 Z' fill='%23ffffff' stroke='%230d0f15' stroke-width='2.2' stroke-linejoin='round'/%3E%3Ccircle cx='14' cy='14' r='2.4' fill='%23ff963c' stroke='%230d0f15' stroke-width='1.4'/%3E%3C/svg%3E") 14 14, move;
 }
 
 /* Global Studio Base Cursors */
@@ -96,7 +96,10 @@ label,
 .worlds-search-clear,
 .pixo-avatar-stage,
 .pixo-mini-toggle,
-.session-lock-pixo {
+.session-lock-pixo,
+.farback-mini-wrap,
+.sc-layer-card,
+.sc-stamp-card {
   cursor: var(--cur-hand);
 }
 
@@ -172,6 +175,11 @@ input[type="range"] {
   cursor: var(--cur-arrow);
 }
 
+.ed-stage-scroll.pan-ready,
+.ed-stage-scroll.pan-ready .editor-canvas-frame {
+  cursor: var(--cur-grab) !important;
+}
+
 .ed-stage-scroll.panning,
 .ed-stage-scroll.panning .editor-canvas-frame {
   cursor: var(--cur-grabbing) !important;
@@ -231,12 +239,99 @@ input[type="range"] {
   cursor: var(--cur-grabbing);
 }
 
+/* Farback Studio Stage & Canvas Tool Cursors */
+.sc-stage-wrap {
+  cursor: var(--cur-arrow);
+}
+
+.sc-stage-wrap.pan-ready,
+.sc-stage-wrap.pan-ready .sc-canvas-frame,
+.sc-stage-wrap.pan-ready #scCanvas,
+.sc-canvas-frame.preview-mode #scCanvas,
+.sc-canvas-frame.pan-ready #scCanvas {
+  cursor: var(--cur-grab) !important;
+}
+
+.sc-stage-wrap.panning,
+.sc-stage-wrap.panning .sc-canvas-frame,
+.sc-stage-wrap.panning #scCanvas,
+.sc-canvas-frame.preview-mode.dragging #scCanvas,
+.sc-canvas-frame.panning #scCanvas {
+  cursor: var(--cur-grabbing) !important;
+}
+
+#scCanvas {
+  cursor: var(--cur-pencil);
+}
+
+.sc-canvas-frame[data-cursor-tool="brush"] #scCanvas,
+.sc-canvas-frame[data-cursor-tool="pencil"] #scCanvas {
+  cursor: var(--cur-pencil);
+}
+
+.sc-canvas-frame[data-cursor-tool="eraser"] #scCanvas {
+  cursor: var(--cur-eraser);
+}
+
+.sc-canvas-frame[data-cursor-tool="fill"] #scCanvas,
+.sc-canvas-frame.fill-cursor #scCanvas {
+  cursor: var(--cur-fill);
+}
+
+.sc-canvas-frame[data-cursor-tool="pick"] #scCanvas,
+.sc-canvas-frame.eyedrop-cursor #scCanvas {
+  cursor: var(--cur-eyedrop);
+}
+
+.sc-canvas-frame[data-cursor-tool="line"] #scCanvas {
+  cursor: var(--cur-line);
+}
+
+.sc-canvas-frame[data-cursor-tool="rect"] #scCanvas {
+  cursor: var(--cur-rect);
+}
+
+.sc-canvas-frame[data-cursor-tool="circle"] #scCanvas {
+  cursor: var(--cur-circle);
+}
+
+.sc-canvas-frame[data-cursor-tool="marquee"] #scCanvas {
+  cursor: var(--cur-marquee);
+}
+
+.sc-canvas-frame[data-cursor-tool="lassoSel"] #scCanvas,
+.sc-canvas-frame[data-cursor-tool="lassoFill"] #scCanvas,
+.sc-canvas-frame[data-cursor-tool="poly"] #scCanvas {
+  cursor: var(--cur-lasso);
+}
+
+.sc-canvas-frame[data-cursor-tool="wand"] #scCanvas {
+  cursor: var(--cur-wand);
+}
+
+.sc-canvas-frame[data-cursor-tool="stamp"] #scCanvas {
+  cursor: var(--cur-stamp);
+}
+
+.sc-canvas-frame[data-cursor-tool="move"] #scCanvas,
+.sc-canvas-frame.move-cursor #scCanvas {
+  cursor: var(--cur-move);
+}
+
+.sc-canvas-frame.move-cursor.dragging-move #scCanvas,
+.sc-canvas-frame.move-cursor:active #scCanvas {
+  cursor: var(--cur-grabbing);
+}
+
 /* Color Picker & Slider Cursors */
-.sv-picker-wrap {
+.sv-picker-wrap,
+.sc-sv-wrap {
   cursor: var(--cur-cross);
 }
 
 .hue-bar-wrap,
-.alpha-bar-wrap {
+.alpha-bar-wrap,
+.sc-hue-wrap,
+.sc-alpha-wrap {
   cursor: var(--cur-ew);
 }
