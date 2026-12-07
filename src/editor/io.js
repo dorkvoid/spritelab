@@ -944,6 +944,9 @@ export function closeEditor(fromSave = false) {
   closeSceneryModal(true);
   closeTypePicker();
   editor.playing = false;
+  editor.spacePan = false;
+  editor.panning = false;
+  editorStageScroll.classList.remove('panning', 'pan-ready');
   editor.pendingStripImg = null;
   stripBar.classList.remove('visible');
   uiTooltip.classList.remove('show');

@@ -11,6 +11,20 @@
 </head>
 <body>
 
+<!-- DESKTOP / LAPTOP ONLY GATE (MOBILE PHONES & TOUCH-ONLY TABLETS) -->
+<div class="mobile-gate-overlay" id="mobileGateOverlay" role="dialog" aria-modal="true" aria-labelledby="mobileGateTitle">
+  <div class="mobile-gate-card">
+    <img class="px-art mobile-gate-logo" id="mobileGateLogo" src="spritelab_logo.png" alt="SPRITELAB">
+    <div class="mobile-gate-pixo-row">
+      <img class="px-art mobile-gate-pixo" src="assets/pixo_idle.png" alt="Pixo" width="64" height="64">
+      <div class="mobile-gate-badge">DESKTOP &amp; LAPTOP ONLY</div>
+    </div>
+    <h1 class="mobile-gate-title" id="mobileGateTitle">SPRITELAB ISN'T ON MOBILE YET</h1>
+    <p class="mobile-gate-msg">SPRITELAB IS BUILT FOR A KEYBOARD WITH A MOUSE OR TRACKPAD. PLEASE OPEN IT ON A DESKTOP OR LAPTOP COMPUTER FOR THE FULL STUDIO EXPERIENCE.</p>
+    <div class="mobile-gate-foot">RECOMMENDED: DESKTOP OR LAPTOP BROWSER</div>
+  </div>
+</div>
+
 <!-- REAL PROGRESS-TRACKING LOADING SCREEN (INITIAL BOOT & WORLD SWITCHES) -->
 <div class="loading-screen open" id="loadingScreen" role="status" aria-live="polite" aria-label="Loading SpriteLab">
   <div class="loading-logo-row">
@@ -209,8 +223,9 @@
       <div class="pixo-pop-keys">
         <strong>A/D/W</strong> MOVE &amp; JUMP | <strong>B</strong> PLAY / BUILD<br>
         <strong>DBL-CLICK</strong> PICK BLOCK | <strong>Q</strong> PUT AWAY<br>
-        <strong>RMB</strong> TURN / FLIP | <strong>CTRL+CLICK</strong> ERASE<br>
-        <strong>ENTER</strong> CHAT | <strong>S</strong> POSES | <strong>TAB</strong> HIDE UI
+        <strong>R / X / RMB</strong> TURN | <strong>CTRL+CLICK</strong> ERASE<br>
+        <strong>SPACE+DRAG</strong> PAN | <strong>+/-</strong> ZOOM | <strong>TAB</strong> HIDE UI<br>
+        <strong>ENTER</strong> CHAT | <strong>S</strong> POSES
       </div>
     </div>
   </div>
@@ -328,16 +343,6 @@
       <div class="sprite-grid" id="spriteGrid" style="display:none;"></div>
     </div>
   </aside>
-
-  <!-- TOUCH CONTROLS (COARSE POINTER DEVICES ONLY) -->
-  <div class="touch-controls">
-    <div class="touch-pad">
-      <button class="touch-btn" data-key="left" aria-label="Move Left"><svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="3" y="4" width="1" height="4"/><rect x="4" y="3" width="1" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="6" y="5" width="5" height="2"/></svg></button>
-      <button class="touch-btn" data-key="right" aria-label="Move Right"><svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="5" height="2"/><rect x="6" y="2" width="1" height="8"/><rect x="7" y="3" width="1" height="6"/><rect x="8" y="4" width="1" height="4"/><rect x="9" y="5" width="2" height="2"/></svg></button>
-      <button class="touch-btn" data-key="up" aria-label="Jump"><svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="2"/><rect x="4" y="3" width="4" height="1"/><rect x="3" y="4" width="6" height="1"/><rect x="2" y="5" width="8" height="1"/><rect x="5" y="6" width="2" height="5"/></svg></button>
-      <button class="touch-btn" data-key="interact">ACT</button>
-    </div>
-  </div>
 
   <!-- BLUEPRINT WIRE & LOGIC MODE HUD BAR (SHOWN ONLY WHILE WIRE TOOL IS ACTIVE) -->
   <div class="blueprint-bar" id="blueprintBar" role="region" aria-label="Blueprint Wire Controls">

@@ -273,7 +273,7 @@ import {
 import { closeOpenCustomSelect, initCustomSelects, syncCustomSelect } from '../ui/selects.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { state } from '../state.js';
-import { clamp, createEmptyPixels, normalizeHex, pixelsToCanvas } from '../utils.js';
+import { clamp, createEmptyPixels, createWheelStepper, normalizeHex, normalizeWheelDelta, pixelsToCanvas } from '../utils.js';
 import { closeViewable, hideDialogue } from '../world.js';
 
 const TYPE_CATEGORY_MAP = {
@@ -982,7 +982,7 @@ export function initEditorStaticUI() {
   });
   edZoomFitBtn.addEventListener('click', fitEditorZoom);
 
-  // Middle-click pan on editor canvas stage
+  // Middle-click or Space+Drag pan on editor canvas stage (laptop-friendly!)
   const stopEditorPan = e => {
     if (!editor.panning) return;
     editor.panning = false;
@@ -992,7 +992,7 @@ export function initEditorStaticUI() {
     }
   };
   editorStageScroll.addEventListener('pointerdown', e => {
-    if (e.button !== 1) return;
+    if (e.button !== 1 && !(e.button === 0 && editor.spacePan)) return;
     e.preventDefault();
     editor.panning = true;
     editor.panStartX = e.clientX;
@@ -1011,19 +1011,43 @@ export function initEditorStaticUI() {
   editorStageScroll.addEventListener('pointerup', stopEditorPan);
   editorStageScroll.addEventListener('pointercancel', stopEditorPan);
 
-  // Ctrl + Scroll anywhere inside Create Editor changes brush size (and blocks browser zoom)
+  const stepEditorBrushWheel = createWheelStepper(44);
+  const stepEditorZoomWheel = createWheelStepper(40);
+  const stepEditorPinchZoom = createWheelStepper(24);
+
+  // Physical Ctrl + Scroll anywhere inside Create Editor changes brush size;
+  // Trackpad pinch-to-zoom (e.ctrlKey without physical Ctrl key held) zooms smoothly instead!
   editorModal.addEventListener('wheel', e => {
-    if (e.ctrlKey || e.metaKey) {
+    if (editor.modCtrl) {
       e.preventDefault();
-      setEditorBrushSize(editor.brushSize + (e.deltaY < 0 ? 1 : -1), true);
+      const dir = stepEditorBrushWheel(e);
+      if (dir !== 0) setEditorBrushSize(editor.brushSize + dir, true);
+    } else if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const dir = stepEditorPinchZoom(e);
+      if (dir !== 0) {
+        const step = editor.zoom >= 24 ? 2 : 1;
+        setEditorZoom(editor.zoom + dir * step, e.clientX, e.clientY);
+      }
     }
   }, { passive: false });
 
   editorStageScroll.addEventListener('wheel', e => {
     e.preventDefault();
-    if (e.ctrlKey || e.metaKey) return;
-    const step = editor.zoom >= 24 ? 2 : 1;
-    setEditorZoom(editor.zoom + (e.deltaY < 0 ? step : -step), e.clientX, e.clientY);
+    if (e.ctrlKey || e.metaKey || editor.modCtrl) return;
+    const { dx, dy } = normalizeWheelDelta(e);
+    // Shift + Scroll or horizontal two-finger trackpad swipe pans the zoomed canvas
+    if (e.shiftKey || (Math.abs(dx) > 0.5 && Math.abs(dx) >= Math.abs(dy) * 0.65)) {
+      editor.panX -= dx || dy;
+      editor.panY -= e.shiftKey ? 0 : dy;
+      applyEditorPanTransform();
+      return;
+    }
+    const dir = stepEditorZoomWheel(e);
+    if (dir !== 0) {
+      const step = editor.zoom >= 24 ? 2 : 1;
+      setEditorZoom(editor.zoom + dir * step, e.clientX, e.clientY);
+    }
   }, { passive: false });
 
   // Tool Rail

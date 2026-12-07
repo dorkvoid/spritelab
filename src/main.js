@@ -54,6 +54,11 @@ function resizeWorldCanvas() {
   viewport.width = Math.max(1, Math.floor(rect.width));
   viewport.height = Math.max(1, Math.floor(rect.height));
   viewport.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rootStyle = getComputedStyle(document.documentElement);
+  const sw = parseFloat(rootStyle.getPropertyValue('--sidebar-w'));
+  const th = parseFloat(rootStyle.getPropertyValue('--topbar-h'));
+  viewport.sidebarW = Number.isFinite(sw) && sw > 0 ? Math.round(sw) : 312;
+  viewport.topbarH = Number.isFinite(th) && th > 0 ? Math.round(th) : 42;
   worldCanvas.width = Math.floor(viewport.width * viewport.dpr);
   worldCanvas.height = Math.floor(viewport.height * viewport.dpr);
   worldBackdropDirty = true;
@@ -207,6 +212,28 @@ function initBrandAssets() {
   attachFallback(document.getElementById('topLogoImg'), fallbackLogoUrl);
   attachFallback(document.getElementById('loadingLogoImg'), fallbackLogoUrl);
   attachFallback(document.getElementById('welcomeHeroLogo'), fallbackLogoUrl);
+  attachFallback(document.getElementById('mobileGateLogo'), fallbackLogoUrl);
+}
+
+/* Detect phones and touch-only tablets while never blocking laptops (including touchscreen Windows laptops) */
+function isMobileDevice() {
+  const ua = navigator.userAgent || '';
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|Tablet/i.test(ua)) {
+    return true;
+  }
+  const hasFinePointer = Boolean(window.matchMedia && window.matchMedia('(any-pointer: fine)').matches);
+  const coarseOnly = Boolean(
+    window.matchMedia &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    window.matchMedia('(hover: none)').matches &&
+    !hasFinePointer
+  );
+  if (coarseOnly) return true;
+  // iPadOS Safari reporting as Macintosh desktop UA with multi-touch and no fine pointer
+  if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 && !hasFinePointer) {
+    return true;
+  }
+  return false;
 }
 
 async function waitForBootAssets() {
@@ -235,6 +262,15 @@ async function waitForBootAssets() {
 
 async function init() {
   try {
+    initBrandAssets();
+    if (isMobileDevice()) {
+      const gate = document.getElementById('mobileGateOverlay');
+      if (gate) gate.classList.add('open');
+      if (appRoot) appRoot.style.display = 'none';
+      hideLoadingScreen(true);
+      return;
+    }
+
     // Disable browser context menus, middle-click tab opening, and image dragging globally
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('auxclick', e => {
@@ -248,7 +284,6 @@ async function init() {
     });
 
     setLoadingProgress(4, 'CHECKING SESSION GUARD...');
-    initBrandAssets();
     const ownsSession = sessionGuard.init();
     if (!ownsSession) {
       hideLoadingScreen(true);
@@ -308,9 +343,8 @@ async function init() {
     window.addEventListener('resize', resizeWorldCanvas);
 
     // Initialize visual offsets immediately without initial jump
-    const sideW = window.innerWidth <= 760 ? 224 : 312;
-    camera.offsetX = state.menusHidden ? 0 : sideW * 0.5;
-    camera.offsetY = state.menusHidden ? 0 : 20;
+    camera.offsetX = state.menusHidden ? 0 : viewport.sidebarW * 0.5;
+    camera.offsetY = state.menusHidden ? 0 : Math.round(viewport.topbarH * 0.5);
     camera.gridAlpha = state.mode === 'BUILD' ? 1 : 0;
 
     if (ownsSession) setLoadingProgress(91, 'BUILDING SPRITE DOCK...');

@@ -111,6 +111,7 @@ export const editor = {
   zoom: 16,
   panX: 0,
   panY: 0,
+  spacePan: false,
   panning: false,
   panStartX: 0,
   panStartY: 0,

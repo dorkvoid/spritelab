@@ -267,13 +267,58 @@
   }
 }
 
-@media (max-width: 1120px) {
+/* Laptop-Optimized Viewport Proportions (1366x768, 1280x720 & 125%-150% DPI scaling) */
+@media (max-width: 1366px) {
+  :root {
+    --sidebar-w: 268px;
+  }
+  .sidebar-head {
+    padding: 8px;
+    gap: 6px;
+  }
+  .sprite-list-wrap {
+    padding: 8px;
+  }
+  .sprite-grid {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 1160px) {
+  :root {
+    --sidebar-w: 248px;
+  }
   .brand-logo {
     width: 96px;
     height: 16px;
   }
   .world-pill-btn .world-tag {
     max-width: 92px;
+  }
+}
+
+@media (max-height: 780px) {
+  :root {
+    --topbar-h: 38px;
+  }
+  .topbar .btn {
+    height: 26px;
+  }
+  .topbar .btn-icon {
+    width: 26px;
+  }
+  .coord-pill {
+    height: 26px;
+  }
+  .sidebar-head {
+    padding: 7px 8px;
+    gap: 5px;
+  }
+  .create-btn {
+    height: 28px;
+  }
+  .sprite-list-wrap {
+    padding: 7px;
   }
 }
 

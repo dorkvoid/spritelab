@@ -717,7 +717,7 @@ export function initEditorCanvasEvents() {
   });
 
   editorCanvas.addEventListener('pointerdown', e => {
-    if (e.button === 1) return; // Middle mouse handled by stage pan
+    if (e.button === 1 || (e.button === 0 && editor.spacePan)) return; // Middle mouse or Space+Drag handled by stage pan
     if (e.button !== 0 && e.button !== 2) return;
     e.preventDefault();
 

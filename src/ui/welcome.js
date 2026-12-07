@@ -12,6 +12,7 @@ import { state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
 import { startPixoTour } from './pixo.js';
 import { updateAudioUI, updateTopUI } from './topbar.js';
+import { clamp, normalizeWheelDelta } from '../utils.js';
 
 /* =========================================================================
    SPRITELAB MINIMAL START SCREEN + INTERACTIVE 3D FAVICON CUBE
@@ -729,16 +730,21 @@ function bindCubeToyInteractions() {
   welcomeCubeCanvas.addEventListener('pointerup', releaseCube);
   welcomeCubeCanvas.addEventListener('pointercancel', releaseCube);
 
+  let lastWheelSfxAt = 0;
   welcomeCubeCanvas.addEventListener('wheel', e => {
     if (!welcomeOverlay || !welcomeOverlay.classList.contains('open') || isLaunching) return;
     e.preventDefault();
     cube.arrivalT = 0;
-    const dir = e.deltaY >= 0 ? 1 : -1;
-    cube.angVelY += dir * 4.8;
-    cube.angVelX += (e.deltaX || 0) * 0.03;
-    cube.squashVel -= 1.2;
+    const { dx, dy } = normalizeWheelDelta(e);
+    cube.angVelY += clamp(dy * 0.045, -5.2, 5.2);
+    cube.angVelX += clamp(dx * 0.03, -4.0, 4.0);
+    cube.squashVel -= clamp(Math.abs(dy) * 0.012, 0.08, 1.1);
     SFX.unlock();
-    SFX.playCubePoke(1.02);
+    const now = performance.now();
+    if (now - lastWheelSfxAt > 95) {
+      lastWheelSfxAt = now;
+      SFX.playCubePoke(1.02);
+    }
   }, { passive: false });
 
   if (welcomeOverlay) {

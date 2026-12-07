@@ -7,6 +7,41 @@ export function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/* Normalize wheel deltas into consistent CSS pixels across mouse wheels & laptop trackpads */
+export function normalizeWheelDelta(e) {
+  const scale = e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? 400 : 1);
+  return {
+    dx: (Number(e.deltaX) || 0) * scale,
+    dy: (Number(e.deltaY) || 0) * scale
+  };
+}
+
+/* Smooth discrete wheel stepper: fires 1 crisp notch per mouse wheel click while
+   accumulating tiny laptop trackpad ticks cleanly so zoom & brush size never fly out of control. */
+export function createWheelStepper(thresholdPx = 44) {
+  let acc = 0;
+  let lastTs = 0;
+  return function stepFromEvent(e) {
+    const now = performance.now();
+    const { dy } = normalizeWheelDelta(e);
+    if (Math.abs(dy) < 0.01) return 0;
+    if (now - lastTs > 220 || (acc !== 0 && Math.sign(dy) !== Math.sign(acc))) {
+      acc = 0;
+    }
+    lastTs = now;
+    if (Math.abs(dy) >= 80 && Math.abs(acc) < 1) {
+      return dy < 0 ? 1 : -1;
+    }
+    acc += dy;
+    if (Math.abs(acc) >= thresholdPx) {
+      const steps = clamp(Math.trunc(acc / thresholdPx), -2, 2);
+      acc -= steps * thresholdPx;
+      return -steps;
+    }
+    return 0;
+  };
+}
+
 /* Fast cached parser for 'tx,ty' sparse-grid keys (eliminates per-frame slice + parseInt churn) */
 const _parsedTileKeyCache = new Map();
 export function parseTileKey(key) {

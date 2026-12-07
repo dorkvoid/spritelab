@@ -102,7 +102,7 @@ import {
 } from '../farback.js';
 import { getActiveWorld, getSpriteById, state } from '../state.js';
 import { decodeFrame, encodeFrame } from '../storage.js';
-import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbaToHex, rgbToHsv } from '../utils.js';
+import { clamp, createWheelStepper, hexToRgb, hsvToRgb, normalizeHex, normalizeWheelDelta, rgbaToHex, rgbToHsv } from '../utils.js';
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 
 /* =========================================================================
@@ -3420,20 +3420,33 @@ export function initSceneryUI() {
     });
   }
 
-  // Ctrl + Scroll anywhere inside Farback Studio changes brush size (and blocks browser zoom)
+  const stepScBrushWheel = createWheelStepper(44);
+  const stepScZoomWheel = createWheelStepper(42);
+  const stepScPinchZoom = createWheelStepper(24);
+
+  // Physical Ctrl + Scroll anywhere inside Farback Studio changes brush size;
+  // Trackpad pinch-to-zoom (e.ctrlKey without physical Ctrl key held) zooms the stage smoothly instead!
   if (sceneryModal) {
     sceneryModal.addEventListener('wheel', e => {
-      if (e.ctrlKey || e.metaKey || sc.modCtrl) {
+      if (sc.modCtrl) {
         e.preventDefault();
         if (sc.preview) return;
-        const next = clamp(sc.brushSize + (e.deltaY < 0 ? 1 : -1), 1, 24);
-        setScBrushSize(next, true);
-        setStatus(`BRUSH SIZE ${next}PX ${sc.brushShape === 'circle' ? 'CIRCLE' : 'SQUARE'}`);
+        const dir = stepScBrushWheel(e);
+        if (dir !== 0) {
+          const next = clamp(sc.brushSize + dir, 1, 24);
+          setScBrushSize(next, true);
+          setStatus(`BRUSH SIZE ${next}PX ${sc.brushShape === 'circle' ? 'CIRCLE' : 'SQUARE'}`);
+        }
+      } else if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        if (sc.preview) return;
+        const dir = stepScPinchZoom(e);
+        if (dir !== 0) stepScZoom(dir, e.clientX, e.clientY);
       }
     }, { passive: false });
   }
 
-  // Stage-level wheel zoom & middle-drag / Space-drag pan (works on margins AND canvas just like Create Editor!)
+  // Stage-level wheel zoom, two-finger pan & middle-drag / Space-drag pan
   if (scStageWrap) {
     scStageWrap.addEventListener('contextmenu', e => e.preventDefault());
     scStageWrap.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
@@ -3441,7 +3454,15 @@ export function initSceneryUI() {
       if (sc.preview) return;
       if (e.ctrlKey || e.metaKey || sc.modCtrl) return;
       e.preventDefault();
-      stepScZoom(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY);
+      const { dx, dy } = normalizeWheelDelta(e);
+      if (e.shiftKey || (Math.abs(dx) > 0.5 && Math.abs(dx) >= Math.abs(dy) * 0.65)) {
+        sc.panX -= (e.shiftKey && Math.abs(dx) < 0.5) ? dy : dx;
+        sc.panY -= (e.shiftKey && Math.abs(dx) < 0.5) ? 0 : dy;
+        applyScPanTransform();
+        return;
+      }
+      const dir = stepScZoomWheel(e);
+      if (dir !== 0) stepScZoom(dir, e.clientX, e.clientY);
     }, { passive: false });
     scStageWrap.addEventListener('pointerdown', e => {
       if (e.button === 1 || (e.button === 0 && sc.spacePan && !sc.preview)) {

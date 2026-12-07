@@ -754,7 +754,7 @@ export function drawBreathBar(alpha = 1) {
 
   const leftBound = 10;
   const rightBound = Math.max(leftBound + maxBoxW, viewport.width - (state.menusHidden ? 10 : Math.round(camera.offsetX * 2 + 10)));
-  const topBound = state.menusHidden ? 10 : 50;
+  const topBound = state.menusHidden ? 10 : (viewport.topbarH + 8);
   const bottomBound = viewport.height - 16;
 
   const anchorCx = Math.round(clamp(headScr.sx, leftBound + maxBoxW * 0.5, rightBound - maxBoxW * 0.5));
@@ -5002,8 +5002,8 @@ function drawBlueprintScreenFrame() {
   if (bp <= 0.004) return;
   const pad = 10;
   const len = 18;
-  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
-  const topH = state.menusHidden ? 0 : 40;
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
+  const topH = state.menusHidden ? 0 : viewport.topbarH;
   const x0 = pad;
   const y0 = topH + pad;
   const x1 = Math.max(x0 + 40, viewport.width - sideW - pad);
@@ -5351,7 +5351,7 @@ function drawSpeechBubbles(alpha) {
   const py = player.prevY + (player.y - player.prevY) * alpha;
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   const playerTopOff = bodySp ? Math.max(TILE, bodySp.size) : TILE;
-  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const playW = Math.max(180, viewport.width - sideW);
   const maxWrapW = Math.min(360, Math.max(140, playW - 56));
 
@@ -5418,7 +5418,8 @@ function drawSpeechBubbles(alpha) {
     const minX = 10;
     const maxX = Math.max(minX, viewport.width - sideW - 10 - bw);
     const baseBx = clamp(scr.sx - bw * 0.5, minX, maxX);
-    const baseBy = clamp(scr.sy - bh - 14 + popLift, 52, viewport.height - bh - 20);
+    const minTopY = state.menusHidden ? 10 : (viewport.topbarH + 10);
+    const baseBy = clamp(scr.sy - bh - 14 + popLift, minTopY, viewport.height - bh - 20);
     const bx = Math.round(clamp(baseBx + driftX, minX, maxX));
     const by = Math.round(baseBy + driftY);
     const tailX = Math.round(clamp(scr.sx, bx + 14, bx + bw - 14));
@@ -5493,9 +5494,9 @@ function drawSingleCameraGizmo(tx, ty, sp, isWired, emphasis = 0.5) {
   const fx = (tx + 0.5 + offX) * TILE;
   const fy = (ty + 0.5 + offY) * TILE;
 
-  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const playW = Math.max(160, viewport.width - sideW);
-  const playH = Math.max(120, viewport.height - (state.menusHidden ? 0 : 42));
+  const playH = Math.max(120, viewport.height - (state.menusHidden ? 0 : viewport.topbarH));
   const camZoom = clamp(Number(opts.zoom) || 2.2, 1.0, 5.0);
   const frameW = playW / camZoom;
   const frameH = playH / camZoom;
@@ -5600,7 +5601,7 @@ function drawSingleCameraGizmo(tx, ty, sp, isWired, emphasis = 0.5) {
     const bh = 20;
     const minBx = 8;
     const maxBx = Math.max(minBx, playW - bw - 8);
-    const minBy = state.menusHidden ? 8 : 48;
+    const minBy = state.menusHidden ? 8 : (viewport.topbarH + 6);
     const maxBy = Math.max(minBy, viewport.height - bh - 8);
     const bx = Math.round(clamp(pos.sx - bw * 0.5, minBx, maxBx));
     const by = Math.round(clamp(pos.sy - bh, minBy, maxBy));
@@ -5637,21 +5638,23 @@ function drawCameraLetterbox() {
   const a = camera.letterboxAlpha || 0;
   if (a <= 0.004) return;
   const ease = 1 - Math.pow(1 - clamp(a, 0, 1), 3);
-  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
-  const topY = state.menusHidden ? 0 : 42;
-  const viewW = Math.max(160, viewport.width - sideW);
+  const topY = state.menusHidden ? 0 : viewport.topbarH;
   const viewH = Math.max(120, viewport.height - topY);
   const barH = Math.round(clamp(viewH * 0.115, 24, 84) * ease);
   if (barH <= 0) return;
 
+  // Span full canvas width (and top from y=0 behind opaque topbar/sidebar) so bars never show a gap or clip at any screen/DPI size or TAB slide
+  const fullW = viewport.width;
+  const topBarBottom = topY + barH;
+
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.fillStyle = '#08090c';
-  wCtx.fillRect(0, topY, viewW, barH);
-  wCtx.fillRect(0, viewport.height - barH, viewW, barH);
+  wCtx.fillRect(0, 0, fullW, topBarBottom);
+  wCtx.fillRect(0, viewport.height - barH, fullW, barH);
   wCtx.fillStyle = 'rgba(242, 140, 56, 0.28)';
-  wCtx.fillRect(0, topY + barH - 1, viewW, 1);
-  wCtx.fillRect(0, viewport.height - barH, viewW, 1);
+  wCtx.fillRect(0, topBarBottom - 1, fullW, 1);
+  wCtx.fillRect(0, viewport.height - barH, fullW, 1);
 
   if (barH >= 20 && camera.activeCamSubType === 'MOVIE CAMERA' && ease > 0.45) {
     const pulse = 0.55 + 0.45 * Math.sin(state.uiTime * 4.2);

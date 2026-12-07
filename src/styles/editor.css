@@ -1167,6 +1167,11 @@
   transform: translateX(-50%) translateY(0);
 }
 
+.ed-stage-scroll.pan-ready,
+.ed-stage-scroll.pan-ready .editor-canvas-frame {
+  cursor: grab !important;
+}
+
 .ed-stage-scroll.panning,
 .ed-stage-scroll.panning .editor-canvas-frame {
   cursor: grabbing !important;
@@ -1978,6 +1983,97 @@
 .ui-tooltip.show {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Laptop-Optimized Create Editor Proportions (1366x768, 1280x720 & 125%-150% DPI scaling) */
+@media (max-width: 1366px), (max-height: 780px) {
+  .editor-modal {
+    width: calc(100vw - 12px);
+    height: calc(100vh - 12px);
+  }
+  .ed-topbar {
+    min-height: 38px;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .ed-top-left,
+  .ed-top-right {
+    gap: 5px;
+  }
+  .ed-name-input {
+    width: 146px;
+    height: 28px;
+  }
+  .ed-type-btn,
+  .px-select-top,
+  .ed-stepper {
+    height: 28px;
+  }
+  .px-select-top {
+    min-width: 126px;
+    max-width: 192px;
+  }
+  .ed-workspace {
+    grid-template-columns: 82px minmax(0, 1fr) 304px;
+  }
+  .ed-toolrail {
+    padding: 5px 4px;
+    gap: 4px;
+  }
+  .tool-grid {
+    grid-template-columns: repeat(2, 32px);
+    gap: 3px;
+  }
+  .tool-btn {
+    width: 32px;
+    height: 30px;
+  }
+  .tool-btn.span-2 {
+    height: 26px;
+  }
+  .ed-stage-bar {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .ed-insp-section {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  .palette-grid {
+    max-height: 74px;
+  }
+  .sv-picker-wrap {
+    height: 76px;
+  }
+  .preview-stage {
+    height: 92px;
+  }
+  .ed-timeline {
+    padding: 4px 8px;
+    gap: 8px;
+  }
+  .cel-item {
+    width: 62px;
+    min-width: 62px;
+  }
+  .editor-modal .modal-footer {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .ed-workspace {
+    grid-template-columns: 78px minmax(0, 1fr) 280px;
+  }
+  .ed-name-input {
+    width: 128px;
+  }
+  .px-select-top {
+    min-width: 112px;
+    max-width: 168px;
+  }
 }
 
 @media (max-width: 820px) {

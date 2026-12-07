@@ -35,8 +35,11 @@ import { editor, setEditorMsg } from '../editor/state.js';
 import {
   doRedo,
   doUndo,
+  fitEditorZoom,
   nudgeEditorFrame,
+  setEditorBrushSize,
   setEditorTool,
+  setEditorZoom,
   syncEditorModifierUI,
   toggleSymmetryEnabled
 } from '../editor/tools.js';
@@ -63,7 +66,7 @@ import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
 import { closeWorldsModal } from './worlds.js';
-import { clamp } from '../utils.js';
+import { clamp, normalizeWheelDelta } from '../utils.js';
 import {
   beginWorldBatch,
   clearTileJoints,
@@ -294,13 +297,36 @@ export function initWorldPointerEvents() {
   });
   worldCanvas.addEventListener('contextmenu', e => e.preventDefault());
 
+  let wheelZoomSaveTimer = null;
+  const scheduleZoomPrefsSave = () => {
+    clearTimeout(wheelZoomSaveTimer);
+    wheelZoomSaveTimer = setTimeout(() => {
+      wheelZoomSaveTimer = null;
+      savePrefsNow();
+    }, 250);
+  };
+
   worldCanvas.addEventListener('wheel', e => {
     if (isAnyModalOpen()) return;
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const { dx, dy } = normalizeWheelDelta(e);
+    // In BUILD mode, Shift+Scroll or horizontal two-finger trackpad swipe pans the camera smoothly
+    if (state.mode === 'BUILD' && !e.ctrlKey && !e.metaKey && (e.shiftKey || (Math.abs(dx) > 0.5 && Math.abs(dx) >= Math.abs(dy) * 0.65))) {
+      camera.buildRecenter = false;
+      const panX = e.shiftKey && Math.abs(dx) < 0.5 ? dy : dx;
+      const panY = e.shiftKey && Math.abs(dx) < 0.5 ? 0 : dy;
+      camera.x += panX / Math.max(0.5, camera.zoom);
+      camera.y += panY / Math.max(0.5, camera.zoom);
+      return;
+    }
+    // Smooth proportional zoom: responsive on mouse wheels AND silky on trackpad pinch/two-finger scroll
+    const clampedDy = clamp(dy, -180, 180);
+    if (Math.abs(clampedDy) < 0.01) return;
+    const sensitivity = (e.ctrlKey || e.metaKey) ? 0.0052 : 0.0014;
+    const factor = Math.exp(-clampedDy * sensitivity);
     camera.targetZoom = clamp(camera.targetZoom * factor, 1.0, 5.0);
     notifyPixoEvent('zoom');
-    savePrefsNow();
+    scheduleZoomPrefsSave();
   }, { passive: false });
 
   worldCanvas.addEventListener('pointerdown', e => {
@@ -863,7 +889,28 @@ export function initGlobalInputEvents() {
           return;
         }
         if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-          if (e.code === 'KeyS') setEditorTool('marquee');
+          if (e.code === 'Space') {
+            e.preventDefault();
+            if (!editor.spacePan) {
+              editor.spacePan = true;
+              editorStageScroll.classList.add('pan-ready');
+            }
+          } else if (e.key === '[') {
+            e.preventDefault();
+            setEditorBrushSize(editor.brushSize - 1, true);
+          } else if (e.key === ']') {
+            e.preventDefault();
+            setEditorBrushSize(editor.brushSize + 1, true);
+          } else if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+            e.preventDefault();
+            setEditorZoom(editor.zoom + (editor.zoom >= 24 ? 2 : 1));
+          } else if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+            e.preventDefault();
+            setEditorZoom(editor.zoom - (editor.zoom >= 24 ? 2 : 1));
+          } else if (e.key === '0' || e.code === 'Numpad0') {
+            e.preventDefault();
+            fitEditorZoom();
+          } else if (e.code === 'KeyS') setEditorTool('marquee');
           else if (e.code === 'KeyQ') setEditorTool('lasso');
           else if (e.code === 'KeyW') setEditorTool('wand');
           else if (e.code === 'KeyV') setEditorTool('move');
@@ -997,6 +1044,40 @@ export function initGlobalInputEvents() {
         respawnPlayer(true, true);
       }
       return;
+    }
+
+    // Laptop-friendly keyboard rotate/flip for held block (R in BUILD, or X in PLAY/BUILD — no RMB needed!)
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && state.selectedSpriteId) {
+      if ((e.code === 'KeyR' && state.mode === 'BUILD') || e.code === 'KeyX') {
+        e.preventDefault();
+        rotateHeldBrush();
+        return;
+      }
+    }
+
+    // Laptop-friendly keyboard camera zoom (+/- to zoom, 0 to reset to 3x)
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+        e.preventDefault();
+        camera.targetZoom = clamp(camera.targetZoom * 1.18, 1.0, 5.0);
+        notifyPixoEvent('zoom');
+        savePrefsNow();
+        return;
+      }
+      if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+        e.preventDefault();
+        camera.targetZoom = clamp(camera.targetZoom / 1.18, 1.0, 5.0);
+        notifyPixoEvent('zoom');
+        savePrefsNow();
+        return;
+      }
+      if (e.key === '0' || e.code === 'Numpad0') {
+        e.preventDefault();
+        camera.targetZoom = 3.0;
+        notifyPixoEvent('zoom');
+        savePrefsNow();
+        return;
+      }
     }
 
     // Quick BUILD brush shortcuts (1-7, active only in BUILD mode)
@@ -1140,6 +1221,10 @@ export function initGlobalInputEvents() {
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
     if (handleSceneryKeyup(e)) return;
     if (editorModal.classList.contains('open')) {
+      if (e.code === 'Space') {
+        editor.spacePan = false;
+        editorStageScroll.classList.remove('pan-ready');
+      }
       if (e.key === 'Shift' || e.key === 'Alt' || e.key === 'Control' || e.key === 'Meta') {
         editor.modShift = e.shiftKey;
         editor.modAlt = e.altKey;
@@ -1196,29 +1281,10 @@ export function initGlobalInputEvents() {
       editor.modShift = false;
       editor.modAlt = false;
       editor.modCtrl = false;
+      editor.spacePan = false;
       editor.panning = false;
-      editorStageScroll.classList.remove('panning');
+      editorStageScroll.classList.remove('panning', 'pan-ready');
       syncEditorModifierUI();
     }
-  });
-
-  // Touch controls for coarse pointer devices
-  document.querySelectorAll('.touch-btn').forEach(btn => {
-    const k = btn.dataset.key;
-    btn.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      if (k === 'interact') {
-        interactNearby();
-      } else {
-        if (k === 'up' && state.mode === 'PLAY') player.jumpBufTimer = PHYS.jumpBufMax;
-        keys[k] = true;
-      }
-    });
-    const release = () => {
-      if (k !== 'interact') keys[k] = false;
-    };
-    btn.addEventListener('pointerup', release);
-    btn.addEventListener('pointercancel', release);
-    btn.addEventListener('pointerleave', release);
   });
 }

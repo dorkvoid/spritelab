@@ -567,6 +567,27 @@
   flex-shrink: 0;
 }
 
+@media (max-width: 1366px), (max-height: 780px) {
+  .scenery-modal {
+    width: min(1260px, calc(100vw - 14px));
+    height: min(720px, calc(100vh - 14px));
+  }
+  .sc-topbar {
+    height: 38px;
+    min-height: 38px;
+    padding: 0 9px;
+    gap: 6px;
+  }
+  .sc-workspace {
+    grid-template-columns: 244px minmax(0, 1fr) 210px;
+  }
+  .sc-footer {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 9px;
+  }
+}
+
 @media (max-width: 1020px) {
   .sc-workspace {
     grid-template-columns: 248px minmax(0, 1fr);

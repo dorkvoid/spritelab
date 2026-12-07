@@ -6,7 +6,9 @@ import { tileKey } from './world.js';
 export const viewport = {
   width: window.innerWidth,
   height: window.innerHeight,
-  dpr: Math.min(window.devicePixelRatio || 1, 2)
+  dpr: Math.min(window.devicePixelRatio || 1, 2),
+  sidebarW: 312,
+  topbarH: 42
 };
 
 /* =========================================================================

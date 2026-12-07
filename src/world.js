@@ -1396,7 +1396,7 @@ export function updateDialoguePosition(force = false) {
   if (!runtime.dialogueSource) return;
   if (!force && !dialogueBox.classList.contains('show')) return;
 
-  const sideW = state.menusHidden ? 0 : (window.innerWidth <= 760 ? 224 : 312);
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const padX = 12;
   const minX = padX;
   const availW = Math.max(200, viewport.width - sideW - padX * 2);
@@ -1414,7 +1414,7 @@ export function updateDialoguePosition(force = false) {
   const wy = hasTile ? (runtime.dialogueSource.ty * TILE) : player.y;
   const scr = worldToScreen(wx, wy);
 
-  const minY = state.menusHidden ? 10 : 52;
+  const minY = state.menusHidden ? 10 : (viewport.topbarH + 10);
   const maxX = Math.max(minX, viewport.width - sideW - padX - boxW);
   const maxY = Math.max(minY, viewport.height - boxH - 12);
 
@@ -1638,9 +1638,8 @@ function evaluateActiveWorldCamera() {
 }
 
 export function updateCamera(dt) {
-  const sideW = window.innerWidth <= 760 ? 224 : 312;
-  const targetOffX = state.menusHidden ? 0 : sideW * 0.5;
-  const targetOffY = state.menusHidden ? 0 : 20;
+  const targetOffX = state.menusHidden ? 0 : viewport.sidebarW * 0.5;
+  const targetOffY = state.menusHidden ? 0 : Math.round(viewport.topbarH * 0.5);
   const uiK = 1 - Math.exp(-14 * dt);
   camera.offsetX += (targetOffX - camera.offsetX) * uiK;
   camera.offsetY += (targetOffY - camera.offsetY) * uiK;
