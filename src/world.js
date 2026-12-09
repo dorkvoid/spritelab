@@ -10,6 +10,7 @@ import {
   isDynamicThingSubType,
   isEmergingHarmSubType,
   isGearType,
+  isHoldableInstrument,
   isMovingHarmSubType,
   isWireSourceInfo,
   isWireTargetInfo,
@@ -197,10 +198,21 @@ export function pruneSpriteFromWorldHistory(spriteId) {
 export function cleanupRuntimeSpriteRefs(spriteId, spriteAfter = null) {
   const result = { dismounted: false, unseated: false };
   if (!spriteId) return result;
-  const isGear = Boolean(spriteAfter && (isGearType(spriteAfter.type) || isDynamicCompanion(spriteAfter)));
+  const isGear = Boolean(spriteAfter && (isGearType(spriteAfter.type) || isDynamicCompanion(spriteAfter) || isHoldableInstrument(spriteAfter)));
+  if (state.equippedHoldableId === spriteId && (!spriteAfter || (spriteAfter.type !== 'HOLDABLE' && !isHoldableInstrument(spriteAfter)))) {
+    state.equippedHoldableId = null;
+  }
   if (state.equippedDynamicId === spriteId && (!spriteAfter || !isDynamicCompanion(spriteAfter))) {
     state.equippedDynamicId = null;
     runtime.companionDyn = null;
+  }
+  if (SFX.isCustomMusicPlaying()) {
+    const curMusId = SFX.getCustomMusicId();
+    const matchMt = runtime.musicTiles && runtime.musicTiles.find(mt => mt.key === curMusId && mt.id === spriteId);
+    if (matchMt && (!spriteAfter || spriteAfter.type !== 'MUSIC')) {
+      SFX.stopCustomMusic();
+      if (runtime.activeWorldMusicKey === curMusId) runtime.activeWorldMusicKey = null;
+    }
   }
   runtime.dynamicTriggers.clear();
 

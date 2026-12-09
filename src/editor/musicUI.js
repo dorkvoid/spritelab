@@ -168,8 +168,13 @@ export function renderInteractivePiano(container, baseOctave, showLabels, onNote
       pointerDown = true;
       fireKey(btn, parseInt(btn.dataset.midi, 10));
     });
-    btn.addEventListener('pointerenter', () => {
-      if (pointerDown) fireKey(btn, parseInt(btn.dataset.midi, 10));
+    btn.addEventListener('pointerenter', e => {
+      if (!pointerDown) return;
+      if ((e.buttons & 1) === 0) {
+        pointerDown = false;
+        return;
+      }
+      fireKey(btn, parseInt(btn.dataset.midi, 10));
     });
     btn.addEventListener('contextmenu', e => {
       e.preventDefault();
@@ -181,6 +186,7 @@ export function renderInteractivePiano(container, baseOctave, showLabels, onNote
 
   const endDrag = () => { pointerDown = false; };
   container.addEventListener('pointerup', endDrag);
+  container.addEventListener('pointercancel', endDrag);
   container.addEventListener('pointerleave', endDrag);
 }
 
@@ -424,7 +430,9 @@ export function updateInstrumentOptionsUI() {
   const vMeta = INSTRUMENT_VOICES.find(v => v.id === o.voice) || INSTRUMENT_VOICES[0];
 
   if (instAttrNote) {
-    instAttrNote.textContent = 'Playable instrument! Place in the world & press Space to jam on your keyboard.';
+    instAttrNote.textContent = editor.subType === 'HOLDABLE'
+      ? 'Holdable instrument! Click in sidebar to hold in hand & press Space anywhere to jam!'
+      : 'Placeable instrument! Place in the world & press Space nearby to jam on your keyboard.';
   }
   if (instInspectorSummary) {
     instInspectorSummary.textContent = `${vMeta.label} | OCT ${o.octave}`;
@@ -540,6 +548,7 @@ function syncLiveMusicPlayback() {
 
 export function undoMusicStudio() {
   if (!editor.musicOpts) return false;
+  musicDrag = null;
   const prev = musHistory.undo(cloneMusicOpts(editor.musicOpts));
   if (!prev) { SFX.playError(); return false; }
   editor.musicOpts = sanitizeMusicOpts(prev);
@@ -555,6 +564,7 @@ export function undoMusicStudio() {
 
 export function redoMusicStudio() {
   if (!editor.musicOpts) return false;
+  musicDrag = null;
   const next = musHistory.redo(cloneMusicOpts(editor.musicOpts));
   if (!next) { SFX.playError(); return false; }
   editor.musicOpts = sanitizeMusicOpts(next);
@@ -609,6 +619,8 @@ export function toggleStudioMusicPreview() {
 export function openMusicStudio() {
   if (!musicStudioModal || editor.type !== 'MUSIC') return;
   closeOpenCustomSelect(false);
+  if (SFX.getCustomMusicId() === '__inspector_preview__') SFX.stopCustomMusic();
+  if (musicInspectorTestBtn) musicInspectorTestBtn.textContent = 'PLAY';
   if (!editor.musicOpts) editor.musicOpts = defaultMusicOpts();
   editor.musicOpts = sanitizeMusicOpts(editor.musicOpts);
   activeBarIdx = 0;
@@ -788,13 +800,11 @@ function renderMusicBarStrip(o) {
   if (musDelBarBtn) musDelBarBtn.disabled = barCount <= 1;
 }
 
-function renderMusicSequencerGrid() {
+function syncMusicGridClasses() {
   if (!musRollGrid || !musDrumGrid || !isMusicStudioOpen()) return;
   const o = sanitizeMusicOpts(editor.musicOpts);
   const barStart = activeBarIdx * 16;
   const barEnd = barStart + 16;
-  const rootMidi = activeMusicLayer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
-  const rows = getScaleRows(o.scale, rootMidi);
 
   const melMap = buildOccupiedMap(o.melody, barStart, barEnd);
   const harMap = buildOccupiedMap(o.harmony, barStart, barEnd);
@@ -809,6 +819,55 @@ function renderMusicSequencerGrid() {
   const activeOnClass = activeMusicLayer === 'bass'
     ? 'on-bass'
     : (activeMusicLayer === 'harmony' ? 'on-harmony' : 'on-melody');
+
+  const rollCells = musRollGrid.querySelectorAll('.mus-cell');
+  for (let i = 0; i < rollCells.length; i++) {
+    const cell = rollCells[i];
+    const local = parseInt(cell.dataset.local, 10);
+    const midi = parseInt(cell.dataset.val, 10);
+    const hit = activeMap.get(`${local}:${midi}`);
+    let ghostCls = '';
+    if (!hit) {
+      const checkGhost = (mMap, octShift) =>
+        mMap.has(`${local}:${midi}`) || mMap.has(`${local}:${midi + octShift}`);
+      if (activeMusicLayer !== 'melody' && checkGhost(melMap, 12)) ghostCls = ' ghost-melody';
+      else if (activeMusicLayer !== 'harmony' && checkGhost(harMap, 12)) ghostCls = ' ghost-harmony';
+      else if (activeMusicLayer !== 'bass' && checkGhost(basMap, -12)) ghostCls = ' ghost-bass';
+    }
+    const beatGroup = Math.floor(local / 4);
+    cell.className = 'mus-cell'
+      + (beatGroup % 2 === 1 ? ' beat-alt' : '')
+      + (local % 4 === 0 ? ' beat' : '')
+      + (hit
+        ? ` ${activeOnClass}`
+          + (hit.isStart ? ' note-start' : ' note-cont')
+          + (hit.isEnd ? ' note-end' : '')
+        : ghostCls);
+  }
+
+  const drumCells = musDrumGrid.querySelectorAll('.mus-cell');
+  for (let i = 0; i < drumCells.length; i++) {
+    const cell = drumCells[i];
+    const local = parseInt(cell.dataset.local, 10);
+    const dIdx = parseInt(cell.dataset.val, 10);
+    const isOn = drumSet.has(`${local}:${dIdx}`);
+    const beatGroup = Math.floor(local / 4);
+    cell.className = 'mus-cell'
+      + (beatGroup % 2 === 1 ? ' beat-alt' : '')
+      + (local % 4 === 0 ? ' beat' : '')
+      + (isOn ? ' on-drum note-start note-end' : '');
+  }
+
+  syncMusicPlayheadCells();
+}
+
+function renderMusicSequencerGrid() {
+  if (!musRollGrid || !musDrumGrid || !isMusicStudioOpen()) return;
+  const o = sanitizeMusicOpts(editor.musicOpts);
+  const barStart = activeBarIdx * 16;
+  const barEnd = barStart + 16;
+  const rootMidi = activeMusicLayer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
+  const rows = getScaleRows(o.scale, rootMidi);
 
   // Beat Ruler (1 . . . | 2 . . . | 3 . . . | 4 . . .)
   if (musBeatRuler) {
@@ -847,37 +906,26 @@ function renderMusicSequencerGrid() {
       cell.dataset.local = String(local);
       cell.dataset.step = String(absStep);
       cell.dataset.val = String(row.midi);
-
-      const hit = activeMap.get(`${local}:${row.midi}`);
-      let ghostCls = '';
-      if (!hit) {
-        // Show octave-aligned companion ghost notes tinted by channel color!
-        const checkGhost = (mMap, octShift) =>
-          mMap.has(`${local}:${row.midi}`) || mMap.has(`${local}:${row.midi + octShift}`);
-        if (activeMusicLayer !== 'melody' && checkGhost(melMap, 12)) ghostCls = ' ghost-melody';
-        else if (activeMusicLayer !== 'harmony' && checkGhost(harMap, 12)) ghostCls = ' ghost-harmony';
-        else if (activeMusicLayer !== 'bass' && checkGhost(basMap, -12)) ghostCls = ' ghost-bass';
-      }
-
-      const beatGroup = Math.floor(local / 4);
-      cell.className = 'mus-cell'
-        + (beatGroup % 2 === 1 ? ' beat-alt' : '')
-        + (local % 4 === 0 ? ' beat' : '')
-        + (hit
-          ? ` ${activeOnClass}`
-            + (hit.isStart ? ' note-start' : ' note-cont')
-            + (hit.isEnd ? ' note-end' : '')
-          : ghostCls);
+      cell.className = 'mus-cell';
 
       cell.addEventListener('contextmenu', e => e.preventDefault());
       cell.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.button !== 2) return;
         e.preventDefault();
+        const btnMask = e.button === 2 ? 2 : 1;
         if (e.button === 2) {
           // Right-click = FL Studio instant erase!
           pushMusUndo();
           eraseNoteAt(activeMusicLayer, absStep, row.midi);
-          musicDrag = { kind: 'roll', mode: 'erase', layer: activeMusicLayer };
-          renderMusicSequencerGrid();
+          musicDrag = {
+            kind: 'roll',
+            mode: 'erase',
+            layer: activeMusicLayer,
+            btnMask,
+            downX: e.clientX,
+            downY: e.clientY
+          };
+          syncMusicGridClasses();
           return;
         }
         const existingIdx = findNoteCovering(editor.musicOpts[activeMusicLayer], absStep, row.midi);
@@ -887,26 +935,41 @@ function renderMusicSequencerGrid() {
           editor.musicOpts.preset = 'CUSTOM';
           syncLiveMusicPlayback();
           markEditorDirty();
-          musicDrag = { kind: 'roll', mode: 'erase', layer: activeMusicLayer };
+          musicDrag = {
+            kind: 'roll',
+            mode: 'erase',
+            layer: activeMusicLayer,
+            btnMask,
+            downX: e.clientX,
+            downY: e.clientY
+          };
         } else {
           const noteRef = addOrReplaceNote(activeMusicLayer, absStep, row.midi, 1, true);
           musicDrag = {
             kind: 'roll',
             mode: 'stretch',
             layer: activeMusicLayer,
+            btnMask,
+            downX: e.clientX,
+            downY: e.clientY,
             startStep: absStep,
             midi: row.midi,
             noteRef
           };
         }
-        renderMusicSequencerGrid();
+        syncMusicGridClasses();
       });
 
-      cell.addEventListener('pointerenter', () => {
+      cell.addEventListener('pointerenter', e => {
         if (!musicDrag || musicDrag.kind !== 'roll' || musicDrag.layer !== activeMusicLayer) return;
+        // Trackpad safety: if the mouse/trackpad button is NO LONGER held, stop dragging immediately!
+        if ((e.buttons & (musicDrag.btnMask || 3)) === 0) {
+          musicDrag = null;
+          return;
+        }
         if (musicDrag.mode === 'erase') {
           if (eraseNoteAt(activeMusicLayer, absStep, row.midi)) {
-            renderMusicSequencerGrid();
+            syncMusicGridClasses();
           }
         } else if (musicDrag.mode === 'stretch') {
           if (row.midi === musicDrag.midi && absStep >= musicDrag.startStep) {
@@ -914,7 +977,6 @@ function renderMusicSequencerGrid() {
             const newLen = clamp(absStep - musicDrag.startStep + 1, 1, barEnd - musicDrag.startStep);
             const curLen = musicDrag.noteRef[2] || 1;
             if (newLen !== curLen) {
-              // Remove any later notes on the same row overlapped by stretching
               const arr = editor.musicOpts[activeMusicLayer];
               for (let i = arr.length - 1; i >= 0; i--) {
                 const n = arr[i];
@@ -928,18 +990,20 @@ function renderMusicSequencerGrid() {
               else musicDrag.noteRef.length = 2;
               syncLiveMusicPlayback();
               markEditorDirty();
-              renderMusicSequencerGrid();
+              syncMusicGridClasses();
             }
           } else if (row.midi !== musicDrag.midi) {
-            // Dragging vertically onto another pitch switches smoothly to playful paint-brush mode!
+            // Require deliberate drag travel (>= 10px) so a slight trackpad click wobble never drops stray neighbor notes
+            const moved = Math.hypot(e.clientX - musicDrag.downX, e.clientY - musicDrag.downY);
+            if (moved < 10) return;
             musicDrag.mode = 'paint';
             addOrReplaceNote(activeMusicLayer, absStep, row.midi, 1, true);
-            renderMusicSequencerGrid();
+            syncMusicGridClasses();
           }
         } else if (musicDrag.mode === 'paint') {
           if (findNoteCovering(editor.musicOpts[activeMusicLayer], absStep, row.midi) < 0) {
             addOrReplaceNote(activeMusicLayer, absStep, row.midi, 1, true);
-            renderMusicSequencerGrid();
+            syncMusicGridClasses();
           }
         }
       });
@@ -973,33 +1037,33 @@ function renderMusicSequencerGrid() {
       cell.dataset.local = String(local);
       cell.dataset.step = String(absStep);
       cell.dataset.val = String(dIdx);
-      const isOn = drumSet.has(`${local}:${dIdx}`);
-      const beatGroup = Math.floor(local / 4);
-      cell.className = 'mus-cell'
-        + (beatGroup % 2 === 1 ? ' beat-alt' : '')
-        + (local % 4 === 0 ? ' beat' : '')
-        + (isOn ? ' on-drum note-start note-end' : '');
+      cell.className = 'mus-cell';
 
       cell.addEventListener('contextmenu', e => e.preventDefault());
       cell.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.button !== 2) return;
         e.preventDefault();
+        const btnMask = e.button === 2 ? 2 : 1;
         pushMusUndo();
         const mode = e.button === 2 ? setDrumStep(absStep, dIdx, 'remove') : setDrumStep(absStep, dIdx);
-        musicDrag = { kind: 'drum', mode };
-        renderMusicSequencerGrid();
+        musicDrag = { kind: 'drum', mode, btnMask };
+        syncMusicGridClasses();
       });
-      cell.addEventListener('pointerenter', () => {
-        if (musicDrag && musicDrag.kind === 'drum') {
-          setDrumStep(absStep, dIdx, musicDrag.mode);
-          renderMusicSequencerGrid();
+      cell.addEventListener('pointerenter', e => {
+        if (!musicDrag || musicDrag.kind !== 'drum') return;
+        if ((e.buttons & (musicDrag.btnMask || 3)) === 0) {
+          musicDrag = null;
+          return;
         }
+        setDrumStep(absStep, dIdx, musicDrag.mode);
+        syncMusicGridClasses();
       });
       rEl.appendChild(cell);
     }
     musDrumGrid.appendChild(rEl);
   }
 
-  syncMusicPlayheadCells();
+  syncMusicGridClasses();
 }
 
 function populateVoiceSelect(selectEl, currentVal) {
@@ -1087,6 +1151,7 @@ function removeLastMusicBar() {
 
 function clearMusicScope(clearAll = false) {
   if (!editor.musicOpts) return;
+  musicDrag = null;
   pushMusUndo();
   if (clearAll) {
     editor.musicOpts.melody = [];
@@ -1209,6 +1274,10 @@ export function updateMusicOptionsUI() {
   }
   if (musicInspectorSummary) {
     musicInspectorSummary.textContent = `${o.preset} | ${o.bpm} BPM | ${barCount}B`;
+  }
+  if (musicInspectorTestBtn) {
+    const inspPlaying = SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === '__inspector_preview__';
+    musicInspectorTestBtn.textContent = inspPlaying ? 'STOP' : 'PLAY';
   }
   if (musicInspectorHideCheck) musicInspectorHideCheck.checked = Boolean(o.hideInPlay);
   if (musHidePlayCheck) musHidePlayCheck.checked = Boolean(o.hideInPlay);
@@ -1513,5 +1582,9 @@ export function initInstrumentAndMusicStudioUI() {
     });
   }
 
-  window.addEventListener('pointerup', () => { musicDrag = null; });
+  const clearMusicDrag = () => { musicDrag = null; };
+  window.addEventListener('pointerup', clearMusicDrag);
+  window.addEventListener('pointercancel', clearMusicDrag);
+  window.addEventListener('mouseup', clearMusicDrag);
+  window.addEventListener('blur', clearMusicDrag);
 }

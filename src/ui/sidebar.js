@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { farbackHasArt, getTypeDef, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isMotionBarEligible, isSingleCelType, TILE } from '../constants.js';
+import { farbackHasArt, getTypeDef, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
   emptyState,
@@ -12,6 +12,7 @@ import {
   wireframeResetBtn
 } from '../dom.js';
 import { openEditor } from '../editor/io.js';
+import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
 import { captureCurrentCharVisual, triggerBodyAnim } from '../renderer.js';
@@ -202,6 +203,7 @@ export function deleteSprite(spriteId) {
   }
   pruneSpriteFromWorldHistory(spriteId);
   cleanupRuntimeSpriteRefs(spriteId, null);
+  closeInstrumentDock(true);
   if (removedAny) invalidateBgEffectIndex();
   saveSpritesNow();
   saveWorldsNow(false);
@@ -220,7 +222,7 @@ export function renderSidebar() {
   const matched = [];
   for (let idx = 0; idx < state.sprites.length; idx++) {
     const sp = state.sprites[idx];
-    const isCharItem = isGearType(sp.type) || isDynamicCompanion(sp);
+    const isCharItem = isGearType(sp.type) || isDynamicCompanion(sp) || isHoldableInstrument(sp);
     if (state.sidebarFilter === 'TILES' && isCharItem) continue;
     if (state.sidebarFilter === 'BODIES' && !isCharItem) continue;
     if (tokens.length > 0) {
@@ -397,6 +399,9 @@ export function renderSidebar() {
     card.appendChild(acts);
 
     card.addEventListener('click', () => {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
       if (sp.type === 'BODY') {
         const prevVis = captureCurrentCharVisual();
         if (sp.subType === 'MOTION') {
@@ -435,14 +440,16 @@ export function renderSidebar() {
         return;
       }
 
-      if (sp.type === 'HOLDABLE') {
+      if (sp.type === 'HOLDABLE' || isHoldableInstrument(sp)) {
         const equipping = state.equippedHoldableId !== sp.id;
         state.equippedHoldableId = equipping ? sp.id : null;
         triggerBodyAnim(equipping ? 'equip' : 'unequip', null, 'hold');
         savePrefsNow();
         updateTopUI();
         renderSidebar();
-        showToast(state.equippedHoldableId ? 'HOLDING ' + sp.name : 'STOWED ' + sp.name);
+        showToast(state.equippedHoldableId
+          ? (isHoldableInstrument(sp) ? ('HOLDING ' + sp.name + ' (SPACE TO PLAY)') : ('HOLDING ' + sp.name))
+          : ('STOWED ' + sp.name));
         return;
       }
 

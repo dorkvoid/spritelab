@@ -2,6 +2,7 @@ import { SFX } from './audio.js';
 import {
   defaultInteractOpts,
   isDynamicCompanion,
+  isHoldableInstrument,
   TILE
 } from './constants.js';
 import { showToast } from './dom.js';
@@ -147,7 +148,7 @@ function grantReferencedSprite(sp, silent, originX, originY) {
   const fx = getTileFxColors(sp, '#f28c38');
   let changedPrefs = false;
 
-  if (sp.type === 'HOLDABLE') {
+  if (sp.type === 'HOLDABLE' || isHoldableInstrument(sp)) {
     state.equippedHoldableId = sp.id;
     changedPrefs = true;
   } else if (sp.type === 'WEARABLE') {

@@ -560,6 +560,9 @@ export function loadWorldPlayerPos(world) {
   camera.lookAheadX = 0;
   camera.initialized = true;
   camera.buildRecenter = false;
+  closeInstrumentDock(true);
+  closeChatBar(true);
+  closeMotionBar(true);
   worldFX.bgFadeIns.clear();
   worldFX.bgFadeOuts.length = 0;
   worldFX.waterRipples.length = 0;
@@ -2840,10 +2843,24 @@ export function updateRuntimeObjects(world, dt) {
     }
   }
 
-  // 10. Custom MUSIC objects (AUTO LOOP proximity jukeboxes & Blueprint WIRE control)
+  // 10. Custom MUSIC objects (erased-tile guard, closest AUTO LOOP zone, Blueprint WIRE control & floating note sparkles)
+  const activeMusId = SFX.isCustomMusicPlaying() ? SFX.getCustomMusicId() : null;
+  const isWorldMusicKey = Boolean(activeMusId && !activeMusId.startsWith('__') && !activeMusId.startsWith('int_'));
+  if (isWorldMusicKey) {
+    const stillExists = runtime.musicTiles && runtime.musicTiles.some(mt => mt.key === activeMusId);
+    if (!stillExists) {
+      SFX.stopCustomMusic();
+      if (runtime.activeWorldMusicKey === activeMusId) runtime.activeWorldMusicKey = null;
+    }
+  }
+
   if (runtime.musicTiles && runtime.musicTiles.length > 0) {
     const px = player.x + player.w * 0.5;
     const py = player.y + player.h * 0.5;
+    let bestAuto = null;
+    let bestAutoDist = Infinity;
+    let curAutoTile = null;
+
     for (let i = 0; i < runtime.musicTiles.length; i++) {
       const mt = runtime.musicTiles[i];
       const sp = getSpriteById(mt.id);
@@ -2864,14 +2881,43 @@ export function updateRuntimeObjects(world, dt) {
         const cy = (mt.ty + 0.5) * TILE;
         const distTiles = Math.hypot(px - cx, py - cy) / TILE;
         const rng = Math.max(2, Number(sp.musicOpts.range) || 10);
-        if (distTiles <= rng && !SFX.isCustomMusicPlaying()) {
-          SFX.startCustomMusic(sp.musicOpts, mt.key);
-          runtime.activeWorldMusicKey = mt.key;
-        } else if (distTiles > rng + 2 && SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mt.key) {
-          SFX.stopCustomMusic();
-          if (runtime.activeWorldMusicKey === mt.key) runtime.activeWorldMusicKey = null;
+        if (SFX.getCustomMusicId() === mt.key) curAutoTile = { mt, sp, distTiles, rng };
+        const effDist = SFX.getCustomMusicId() === mt.key ? Math.max(0, distTiles - 1.5) : distTiles;
+        if (distTiles <= rng && effDist < bestAutoDist) {
+          bestAutoDist = effDist;
+          bestAuto = { mt, sp };
         }
       }
+
+      // Subtle rising musical sparkle particles above visible playing MUSIC jukeboxes
+      if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mt.key && !sp.musicOpts.hideInPlay) {
+        if (Math.random() < dt * 2.2) {
+          const cols = ['#ffd48c', '#8ec8f6', '#f09dc6', '#8ee6a8'];
+          const col = cols[Math.floor(Math.random() * cols.length)];
+          spawnParticle(
+            (mt.tx + 0.25 + Math.random() * 0.5) * TILE,
+            mt.ty * TILE - 1,
+            (Math.random() - 0.5) * 14,
+            -22 - Math.random() * 14,
+            0.85,
+            col,
+            2,
+            -10,
+            { glimmer: true }
+          );
+        }
+      }
+    }
+
+    if (bestAuto) {
+      const curId = SFX.getCustomMusicId();
+      if (!SFX.isCustomMusicPlaying() || (curAutoTile && curId !== bestAuto.mt.key)) {
+        SFX.startCustomMusic(bestAuto.sp.musicOpts, bestAuto.mt.key);
+        runtime.activeWorldMusicKey = bestAuto.mt.key;
+      }
+    } else if (curAutoTile && curAutoTile.distTiles > curAutoTile.rng + 2) {
+      SFX.stopCustomMusic();
+      if (runtime.activeWorldMusicKey === curAutoTile.mt.key) runtime.activeWorldMusicKey = null;
     }
   }
 }

@@ -22,6 +22,7 @@ import {
   getTypeDef,
   isDynamicCompanion,
   isGearType,
+  isHoldableInstrument,
   LIGHT_GLOW_SIZE,
   sanitizeActOpts,
   sanitizeBackOpts,
@@ -118,6 +119,7 @@ import {
   saveWorldsNow
 } from '../storage.js';
 import { renderSidebar } from '../ui/sidebar.js';
+import { closeInstrumentDock } from '../ui/instrumentPlay.js';
 import { pruneMotionBars } from '../ui/motionBar.js';
 import { closeOpenCustomSelect } from '../ui/selects.js';
 import { notifyPixoEvent } from '../ui/pixo.js';
@@ -440,6 +442,8 @@ export async function readSystemClipboardIntoEditor(allowInternalFallback = true
 
 export function openEditor(spriteId = null) {
   cancelEditorFx(true);
+  closeInstrumentDock(true);
+  if (SFX.isCustomMusicPlaying()) SFX.stopCustomMusic();
   editor.hydrating = true;
   stripBar.classList.remove('visible');
   editor.pendingStripImg = null;
@@ -610,7 +614,7 @@ export function openEditor(spriteId = null) {
 
 export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubType, newBigOpts = null, prevVisual = null) {
   if (!spriteId) return 0;
-  const isNonPlaceableGear = isGearType(newType) || isDynamicCompanion({ type: newType, subType: newSubType });
+  const isNonPlaceableGear = isGearType(newType) || isDynamicCompanion({ type: newType, subType: newSubType }) || isHoldableInstrument({ type: newType, subType: newSubType });
   const targetLayer = isNonPlaceableGear ? null : layerForType(newType, newSubType, newBigOpts);
   const activeWorld = getActiveWorld();
   let migratedTotal = 0;
@@ -1045,8 +1049,8 @@ export function saveCurrentSprite(asCopy = false) {
     if (created) {
       state.sprites.push(created);
       rebuildSpriteIndex();
-      // Do NOT auto-equip BODY, WEARABLE, HOLDABLE, or Companion DYNAMIC; arm newly created placeable tiles right away
-      if (!isGearType(created.type) && !isDynamicCompanion(created)) {
+      // Do NOT auto-equip BODY, WEARABLE, HOLDABLE, Holdable INSTRUMENT, or Companion DYNAMIC; arm newly created placeable tiles right away
+      if (!isGearType(created.type) && !isDynamicCompanion(created) && !isHoldableInstrument(created)) {
         state.selectedSpriteId = created.id;
         syncWorldToolCursorClass();
       }
@@ -1084,6 +1088,7 @@ export function closeEditor(fromSave = false) {
   closeSoundStudio(true);
   closeInstrumentStudio(true);
   closeMusicStudio(true);
+  if (SFX.getCustomMusicId() === '__inspector_preview__') SFX.stopCustomMusic();
   closeTextStudio(true);
   closeSceneryModal(true);
   closeTypePicker();

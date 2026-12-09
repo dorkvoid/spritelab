@@ -49,8 +49,8 @@ export const BODY_STATE_COLORS = {
 };
 
 /* =========================================================================
-   MANYLAND-INSPIRED CREATION OBJECT TYPES (32 TYPES, 2-COLUMN GRID)
-   Excludes MIFT, AUTOMATION, INSTRUMENT, and MUSIC.
+   MANYLAND-INSPIRED CREATION OBJECT TYPES (35 TYPES, 2-COLUMN GRID)
+   Includes SOUND, INSTRUMENT, and MUSIC studios.
    ========================================================================= */
 export const PHYSICS_SUBTYPES = ['CRATE', 'BOUNCY BALL', 'HEAVY METAL', 'WHEEL', 'THRUSTER', 'EXPLOSIVE'];
 export const DYNAMIC_SUBTYPES = ['WORLD', 'ATTACHABLE', 'FOLLOWS', 'CLOSELY FOLLOWS'];
@@ -841,6 +841,10 @@ export function getTypeDef(typeId) {
 
 export function isGearType(typeId) {
   return typeId === 'BODY' || typeId === 'WEARABLE' || typeId === 'HOLDABLE';
+}
+
+export function isHoldableInstrument(sp) {
+  return Boolean(sp && sp.type === 'INSTRUMENT' && sp.subType === 'HOLDABLE');
 }
 
 export function migrateLegacyType(rawType, rawSubType) {

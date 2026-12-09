@@ -825,6 +825,10 @@ export function createMusicSequencer(getAudioNodes) {
     const { ctx, dryDest, reverbDest } = nodes;
     const now = ctx.currentTime;
     const lookahead = 0.11;
+    // Prevent deafening catch-up note bursts after tab backgrounding or laptop sleep!
+    if (now - nextStepTime > 0.35) {
+      nextStepTime = now + 0.02;
+    }
 
     while (nextStepTime < now + lookahead) {
       const { start, end } = getLoopBounds();

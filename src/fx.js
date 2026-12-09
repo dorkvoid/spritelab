@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
+import { isHoldableInstrument, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
 import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
 import { interactWithTile } from './interactingRuntime.js';
@@ -842,6 +842,13 @@ export function interactNearby() {
       emitWorldEvent('player:dynamic-action', { spriteId: dynSp.id, name: dynSp.name });
       return;
     }
+  }
+
+  // Equipped HOLDABLE INSTRUMENT: press Space anywhere to open the live playable keyboard dock!
+  if (holdSp && isHoldableInstrument(holdSp)) {
+    emitInteractPulse();
+    openInstrumentDock(holdSp, ptx, pty);
+    return;
   }
 
   // Passive equipped HOLDABLE (ITEM / LIGHT): gentle hand swing when used in open space
