@@ -198,6 +198,9 @@ import {
 } from '../dom.js';
 import { markEditorDirty } from './draft.js';
 import { updateDynamicOptionsUI } from './dynamicUI.js';
+import { updateInteractingOptionsUI } from './interactingUI.js';
+import { updateSoundOptionsUI } from './soundUI.js';
+import { updateInstrumentOptionsUI, updateMusicOptionsUI } from './musicUI.js';
 import { renderPaletteSwatches } from './palette.js';
 import { clearEditorSelection, getCompositeFramePixels } from './selection.js';
 import { compileDynamicProgram, evaluateDynamicFrame } from '../dynamicEngine.js';
@@ -1091,6 +1094,10 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   updateBigOptionsUI();
   updateMotionOptionsUI();
   updateDynamicOptionsUI();
+  updateInteractingOptionsUI();
+  updateSoundOptionsUI();
+  updateInstrumentOptionsUI();
+  updateMusicOptionsUI();
   updatePropOptionsUI();
   renderPaletteSwatches();
   updatePreviewHeaderUI();
@@ -2625,6 +2632,8 @@ export function renderCelsStrip() {
   }
   if (editor.type === 'DYNAMIC') {
     updateDynamicOptionsUI();
+  } else if (editor.type === 'INTERACTING') {
+    updateInteractingOptionsUI();
   }
 }
 

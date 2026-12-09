@@ -15,10 +15,14 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeInstrumentOpts,
+  sanitizeInteractOpts,
   sanitizeLightOpts,
   sanitizeLiquidOpts,
   sanitizeMotionOpts,
+  sanitizeMusicOpts,
   sanitizePoseAction,
+  sanitizeSoundOpts,
   sanitizeSurfaceSound,
   sanitizeThingOpts,
   TILE,
@@ -83,6 +87,8 @@ export function editorHasDraftableContent() {
   }
   if (editor.type === 'FARBACK' && farbackHasArt(editor.farbackOpts)) return true;
   if (editor.type === 'CAMERA') return true;
+  if (editor.type === 'INTERACTING' && editor.interactOpts && (editor.interactOpts.script || '').trim().length > 0) return true;
+  if (editor.type === 'SOUND' || editor.type === 'INSTRUMENT' || editor.type === 'MUSIC') return true;
   // Also preserve drafts when editing an existing sprite or typing custom sign/place text
   if (editor.editingId) return true;
   if ((editorCustomTextInput.value || '').trim().length > 0) return true;
@@ -146,6 +152,10 @@ export function buildEditorDraftPayload() {
     bigOpts: editor.type === 'BIG_THING' ? sanitizeBigOpts(editor.bigOpts) : undefined,
     motionOpts: (editor.type === 'BODY' && editor.subType === 'MOTION') ? sanitizeMotionOpts(editor.motionOpts) : undefined,
     dynamicOpts: editor.type === 'DYNAMIC' ? sanitizeDynamicOpts(editor.dynamicOpts, editor.subType) : undefined,
+    interactOpts: editor.type === 'INTERACTING' ? sanitizeInteractOpts(editor.interactOpts) : undefined,
+    soundOpts: editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined,
+    instrumentOpts: editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined,
+    musicOpts: editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined,
     surfaceSound: editor.surfaceSound && editor.surfaceSound !== 'DEFAULT' ? editor.surfaceSound : undefined,
     poseAction: editor.poseAction && editor.poseAction !== 'NONE' ? editor.poseAction : undefined,
     palette: editor.palette.slice(0, 64),
@@ -304,6 +314,11 @@ export function openEditorFromDraft() {
   editor.dynamicOpts = sanitizeDynamicOpts(draft.dynamicOpts, editor.subType);
   editor.dynPreviewMarker = 'DEFAULT';
   editor.dynPickingPivot = false;
+  editor.interactOpts = sanitizeInteractOpts(draft.interactOpts);
+  editor.interactStudioTab = 'builder';
+  editor.soundOpts = sanitizeSoundOpts(draft.soundOpts);
+  editor.instrumentOpts = sanitizeInstrumentOpts(draft.instrumentOpts);
+  editor.musicOpts = sanitizeMusicOpts(draft.musicOpts);
   if (draft.type === 'BIG_THING' && draft.subType === 'FRONT 2X2' && !draft.bigOpts) {
     editor.bigOpts.placement = 'IN FRONT';
   }

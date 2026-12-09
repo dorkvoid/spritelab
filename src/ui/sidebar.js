@@ -138,6 +138,10 @@ export function duplicateSprite(spriteId) {
     bigOpts: src.type === 'BIG_THING' && src.bigOpts ? { ...src.bigOpts } : undefined,
     motionOpts: (src.type === 'BODY' && src.subType === 'MOTION' && src.motionOpts) ? { ...src.motionOpts } : undefined,
     dynamicOpts: (src.type === 'DYNAMIC' && src.dynamicOpts) ? JSON.parse(JSON.stringify(src.dynamicOpts)) : undefined,
+    interactOpts: (src.type === 'INTERACTING' && src.interactOpts) ? JSON.parse(JSON.stringify(src.interactOpts)) : undefined,
+    soundOpts: (src.type === 'SOUND' && src.soundOpts) ? { ...src.soundOpts } : undefined,
+    instrumentOpts: (src.type === 'INSTRUMENT' && src.instrumentOpts) ? { ...src.instrumentOpts } : undefined,
+    musicOpts: (src.type === 'MUSIC' && src.musicOpts) ? JSON.parse(JSON.stringify(src.musicOpts)) : undefined,
     surfaceSound: src.surfaceSound || undefined,
     poseAction: src.poseAction || undefined
   });

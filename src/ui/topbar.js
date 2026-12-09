@@ -64,6 +64,7 @@ import {
 } from '../state.js';
 import { savePrefsNow } from '../storage.js';
 import { closeChatBar } from './chat.js';
+import { closeInstrumentDock } from './instrumentPlay.js';
 import { closeMotionBar } from './motionBar.js';
 import { notifyPixoEvent, updatePixoUI } from './pixo.js';
 import { clearAllWorldWires, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld, syncRuntimeEntities } from '../world.js';
@@ -155,6 +156,7 @@ export function setMode(nextMode, persist = true) {
   if (nextMode === 'BUILD') {
     hideDialogue();
     closeChatBar(true);
+    closeInstrumentDock(true);
     closeMotionBar(true);
     resetRuntimeWorld(getActiveWorld());
     notifyPixoEvent('build');

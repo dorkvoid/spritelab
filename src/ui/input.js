@@ -20,6 +20,18 @@ import {
 } from '../dom.js';
 import { flushEditorDraftNow, renderDraftBar } from '../editor/draft.js';
 import { closeDynamicStudio, closeTextStudio, isDynamicStudioOpen, isTextStudioOpen } from '../editor/dynamicUI.js';
+import { closeInteractingStudio, handleInteractingStudioKeydown, isInteractingStudioOpen } from '../editor/interactingUI.js';
+import { closeSoundStudio, handleSoundStudioKeydown, isSoundStudioOpen } from '../editor/soundUI.js';
+import {
+  clearInstrumentStudioShift,
+  closeInstrumentStudio,
+  closeMusicStudio,
+  handleInstrumentStudioKeydown,
+  handleInstrumentStudioKeyup,
+  handleMusicStudioKeydown,
+  isInstrumentStudioOpen,
+  isMusicStudioOpen
+} from '../editor/musicUI.js';
 import { applyEditorFx, cancelEditorFx, isEditorFxOpen, openEditorFx } from '../editor/fx.js';
 import { closeEditor, readSystemClipboardIntoEditor } from '../editor/io.js';
 import {
@@ -61,6 +73,13 @@ import {
 } from '../state.js';
 import { savePrefsNow, scheduleWorldAutoSave, sessionGuard } from '../storage.js';
 import { closeChatBar, openChatBar } from './chat.js';
+import {
+  clearInstrumentDockShift,
+  closeInstrumentDock,
+  handleInstrumentDockKeydown,
+  handleInstrumentDockKeyup,
+  isInstrumentDockOpen
+} from './instrumentPlay.js';
 import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
@@ -788,6 +807,54 @@ export function initGlobalInputEvents() {
       return;
     }
 
+    if (isInteractingStudioOpen()) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        closeInteractingStudio();
+        return;
+      }
+      handleInteractingStudioKeydown(e, inTextField);
+      return;
+    }
+
+    if (isSoundStudioOpen()) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        closeSoundStudio();
+        return;
+      }
+      if (!inTextField) handleSoundStudioKeydown(e);
+      return;
+    }
+
+    if (isInstrumentStudioOpen()) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        closeInstrumentStudio();
+        return;
+      }
+      if (!inTextField) handleInstrumentStudioKeydown(e);
+      return;
+    }
+
+    if (isMusicStudioOpen()) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        closeMusicStudio();
+        return;
+      }
+      if (!inTextField) handleMusicStudioKeydown(e);
+      return;
+    }
+
     if (isTextStudioOpen()) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -948,6 +1015,11 @@ export function initGlobalInputEvents() {
 
     if (inTextField) return;
 
+    // Live in-world playable Instrument Piano Dock takes priority in PLAY mode
+    if (state.mode === 'PLAY' && isInstrumentDockOpen()) {
+      if (handleInstrumentDockKeydown(e)) return;
+    }
+
     // Live Alt-eyedropper & Ctrl-erase cursor feedback in PLAY and BUILD viewports
     if (e.key === 'Alt' && !pointer.action) {
       e.preventDefault();
@@ -983,6 +1055,10 @@ export function initGlobalInputEvents() {
     if (e.key === 'Escape') {
       if (e.repeat) return;
       if (closeChatBar(true)) {
+        e.preventDefault();
+        return;
+      }
+      if (closeInstrumentDock(false)) {
         e.preventDefault();
         return;
       }
@@ -1220,6 +1296,8 @@ export function initGlobalInputEvents() {
     pointer.shiftKey = Boolean(e.shiftKey);
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
     if (handleSceneryKeyup(e)) return;
+    if (handleInstrumentStudioKeyup(e)) return;
+    if (handleInstrumentDockKeyup(e)) return;
     if (editorModal.classList.contains('open')) {
       if (e.code === 'Space') {
         editor.spacePan = false;
@@ -1275,6 +1353,8 @@ export function initGlobalInputEvents() {
     keys.left = keys.right = keys.up = keys.down = keys.space = false;
     pointer.shiftKey = false;
     pointer.ctrlKey = false;
+    clearInstrumentStudioShift();
+    clearInstrumentDockShift();
     worldStage.classList.remove('pan-ready', 'panning', 'eyedrop-ready', 'ctrl-erase-ready', 'erasing');
     pointer.action = null;
     if (editorModal.classList.contains('open')) {

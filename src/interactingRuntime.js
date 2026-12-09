@@ -1,0 +1,1042 @@
+import { SFX } from './audio.js';
+import {
+  defaultInteractOpts,
+  isDynamicCompanion,
+  TILE
+} from './constants.js';
+import { showToast } from './dom.js';
+import { onWorldEvent } from './events.js';
+import { spawnBurstParticles } from './fx.js';
+import {
+  compileInteractingProgram,
+  createInteractingMemory,
+  evaluateInteractingEvent,
+  resolveTextPlaceholders
+} from './interactingEngine.js';
+import { getActiveWorld, getSpriteById, player, runtime, state } from './state.js';
+import { savePrefsNow } from './storage.js';
+import { pushSpeechBubble } from './ui/chat.js';
+import { triggerPlayerMotion } from './ui/motionBar.js';
+import { renderSidebar } from './ui/sidebar.js';
+import { updateTopUI } from './ui/topbar.js';
+import { clamp, getTileFxColors, layerForType } from './utils.js';
+import { getTileOrient, openViewable, setTileOrient, showDialogue, tileKey } from './world.js';
+
+/* =========================================================================
+   LIVE WORLD INTERACTING RUNTIME ENGINE (MANYLAND & PICTORBIT)
+   Drives speech hearing, item giving/receiving, spatial triggers, states,
+   numbers, /places, /bumps, /heals, /harms, /activates, REPLACES Dynamics,
+   and @peer Interacting-to-Interacting communication.
+   ========================================================================= */
+
+let initialized = false;
+let peerDispatchDepth = 0;
+
+function getOrCreateMem(key) {
+  let mem = runtime.interactMem.get(key);
+  if (!mem) {
+    mem = createInteractingMemory();
+    runtime.interactMem.set(key, mem);
+  }
+  return mem;
+}
+
+function getProgram(sp) {
+  if (!sp || sp.type !== 'INTERACTING') return null;
+  if (sp._interactProgram) return sp._interactProgram;
+  const opts = sp.interactOpts || defaultInteractOpts();
+  sp._interactProgram = compileInteractingProgram(opts.script || '');
+  return sp._interactProgram;
+}
+
+function resolveRefSprite(sp, needle) {
+  const clean = String(needle || '').trim().toLowerCase();
+  if (!clean) return null;
+  const refs = (sp && sp.interactOpts && Array.isArray(sp.interactOpts.refs)) ? sp.interactOpts.refs : [];
+
+  // 1. Exact name match inside linked References
+  for (let i = 0; i < refs.length; i++) {
+    const rSp = getSpriteById(refs[i].id);
+    if (rSp && rSp.name.toLowerCase() === clean) return rSp;
+  }
+  // 2. Partial match inside linked References
+  for (let i = 0; i < refs.length; i++) {
+    const rSp = getSpriteById(refs[i].id);
+    if (rSp && rSp.name.toLowerCase().includes(clean)) return rSp;
+  }
+  // 3. Friendly fallback: exact match across all saved sprites
+  for (let i = 0; i < state.sprites.length; i++) {
+    const cand = state.sprites[i];
+    if (cand && cand.name.toLowerCase() === clean) return cand;
+  }
+  // 4. Partial fallback across all saved sprites
+  for (let i = 0; i < state.sprites.length; i++) {
+    const cand = state.sprites[i];
+    if (cand && cand.name.toLowerCase().includes(clean)) return cand;
+  }
+  return null;
+}
+
+function buildLiveWorldCtx(world) {
+  const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+  const wearSp = state.equippedWearableId ? getSpriteById(state.equippedWearableId) : null;
+  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+  const mountSp = runtime.mount ? getSpriteById(runtime.mount.id) : null;
+  const dynSp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+  return {
+    now: state.simTime,
+    playerName: 'Player',
+    areaName: (world && world.name) || 'WORLD',
+    playerStates: runtime.playerStates,
+    playerNumbers: runtime.playerNumbers,
+    possessions: runtime.playerPossessions,
+    holdName: holdSp ? holdSp.name : '',
+    wearName: wearSp ? wearSp.name : '',
+    mountName: mountSp ? mountSp.name : '',
+    bodyName: bodySp ? bodySp.name : '',
+    attachedName: dynSp ? dynSp.name : '',
+    sitting: Boolean(player.sitting),
+    lying: Boolean(player.laying),
+    playerVx: player.vx || 0,
+    playerVy: player.vy || 0,
+    musicPlaying: SFX.isCustomMusicPlaying()
+  };
+}
+
+function applyNumberLimits(scope, varName, bag, memory) {
+  const limMap = scope === 'player' ? runtime.playerNumberLimits : memory.limits;
+  const lim = limMap && limMap[varName];
+  if (!lim) return;
+  let val = Number(bag[varName] || 0);
+  if (val < lim.min) val = lim.min;
+  if (val > lim.max) val = lim.max;
+  bag[varName] = Math.round(val);
+  if (lim.autoDisappears && val <= 0 && scope === 'player') {
+    runtime.playerPossessions.delete(varName);
+  }
+}
+
+function broadcastPeerEvent(world, sourceKey, sourceTx, sourceTy, sourceName, ev) {
+  if (peerDispatchDepth >= 3) return;
+  const list = runtime.interactors;
+  if (!list || list.length <= 1) return;
+  const maxDistPx = 12 * TILE;
+  const sx = (sourceTx + 0.5) * TILE;
+  const sy = (sourceTy + 0.5) * TILE;
+
+  peerDispatchDepth++;
+  try {
+    let notified = 0;
+    for (let i = 0; i < list.length && notified < 10; i++) {
+      const it = list[i];
+      if (it.key === sourceKey) continue;
+      const dist = Math.hypot((it.tx + 0.5) * TILE - sx, (it.ty + 0.5) * TILE - sy);
+      if (dist > maxDistPx) continue;
+      const sp = getSpriteById(it.id);
+      if (!sp) continue;
+      const fired = dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, ev);
+      if (fired) notified++;
+    }
+  } finally {
+    peerDispatchDepth--;
+  }
+}
+
+function grantReferencedSprite(sp, silent, originX, originY) {
+  if (!sp) return;
+  const fx = getTileFxColors(sp, '#f28c38');
+  let changedPrefs = false;
+
+  if (sp.type === 'HOLDABLE') {
+    state.equippedHoldableId = sp.id;
+    changedPrefs = true;
+  } else if (sp.type === 'WEARABLE') {
+    state.equippedWearableId = sp.id;
+    changedPrefs = true;
+  } else if (sp.type === 'BODY' && sp.subType !== 'MOTION') {
+    state.equippedBodyId = sp.id;
+    changedPrefs = true;
+  } else if (sp.type === 'BODY' && sp.subType === 'MOTION') {
+    triggerPlayerMotion(sp.id);
+  } else if (sp.type === 'MOUNTABLE') {
+    runtime.mount = {
+      tx: Math.floor(player.x / TILE),
+      ty: Math.floor(player.y / TILE),
+      id: sp.id,
+      subType: sp.subType || 'GROUND'
+    };
+  } else if (isDynamicCompanion(sp)) {
+    state.equippedDynamicId = sp.id;
+    runtime.companionDyn = null;
+    changedPrefs = true;
+  } else {
+    runtime.playerPossessions.add(sp.name.toLowerCase());
+  }
+
+  if (changedPrefs) {
+    savePrefsNow();
+    renderSidebar();
+    updateTopUI();
+  }
+  spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.4, fx.main, 9, 55, fx.light);
+  if (!silent) SFX.playPickup();
+  showToast('RECEIVED ' + sp.name);
+}
+
+function applyTemporaryPlacements(world, tx, ty, sp, act) {
+  if (!world || !world.layers) return;
+  const expiresAt = state.simTime + act.duration;
+
+  for (let i = 0; i < act.specs.length; i++) {
+    const spec = act.specs[i];
+    const ptx = tx + spec.dx;
+    const pty = ty + spec.dy;
+    const pKey = tileKey(ptx, pty);
+    const isNothing = spec.item.toLowerCase() === 'nothing';
+
+    let targetSp = null;
+    let layer = 'main';
+    if (!isNothing) {
+      targetSp = resolveRefSprite(sp, spec.item);
+      if (!targetSp) continue;
+      layer = layerForType(targetSp.type, targetSp.subType, targetSp.bigOpts) || 'main';
+    }
+    const map = world.layers[layer];
+    if (!map) continue;
+
+    // Preserve original tile once (if another temp placement isn't already tracking this cell)
+    const existingTemp = runtime.interactTempTiles.find(t => t.layer === layer && t.key === pKey);
+    if (existingTemp) {
+      existingTemp.expiresAt = Math.max(existingTemp.expiresAt, expiresAt);
+    } else {
+      runtime.interactTempTiles.push({
+        layer,
+        key: pKey,
+        tx: ptx,
+        ty: pty,
+        prevId: map[pKey] || null,
+        prevOrient: getTileOrient(world, layer, pKey)
+      });
+      runtime.interactTempTiles[runtime.interactTempTiles.length - 1].expiresAt = expiresAt;
+    }
+
+    if (isNothing) {
+      delete map[pKey];
+      setTileOrient(world, layer, pKey, 0);
+    } else {
+      map[pKey] = targetSp.id;
+      setTileOrient(world, layer, pKey, 0);
+    }
+
+    if (!act.visualFree) {
+      const fx = getTileFxColors(targetSp, '#f28c38');
+      spawnBurstParticles((ptx + 0.5) * TILE, (pty + 0.5) * TILE, fx.main, 6, 44, fx.light);
+    }
+  }
+  if (!act.audioFree) SFX.playPlaceBlock();
+}
+
+export function restoreAllTempInteractTiles(world) {
+  if (!world || !world.layers || !runtime.interactTempTiles || runtime.interactTempTiles.length === 0) return;
+  for (let i = runtime.interactTempTiles.length - 1; i >= 0; i--) {
+    const t = runtime.interactTempTiles[i];
+    const map = world.layers[t.layer];
+    if (map) {
+      if (t.prevId) map[t.key] = t.prevId;
+      else delete map[t.key];
+      setTileOrient(world, t.layer, t.key, t.prevOrient || 0);
+    }
+  }
+  runtime.interactTempTiles.length = 0;
+}
+
+function executeLiveStep(world, key, tx, ty, sp, mem, step) {
+  const opts = sp.interactOpts || defaultInteractOpts();
+  const worldCtx = buildLiveWorldCtx(world);
+  const wx = (tx + 0.5) * TILE;
+  const wy = opts.affectsBelow ? (ty + 1) * TILE : ty * TILE;
+  const fx = getTileFxColors(sp, '#f28c38');
+  let fontOverride = null;
+
+  for (let i = 0; i < (step.actions || []).length; i++) {
+    const act = step.actions[i];
+    switch (act.type) {
+      case 'set-state': {
+        if (act.state === '*') {
+          if (!act.set) mem.states.clear();
+        } else if (act.set) {
+          mem.states.add(act.state);
+        } else {
+          mem.states.delete(act.state);
+        }
+        break;
+      }
+      case 'clear-has': {
+        if (act.item === '*') mem.has.clear();
+        else mem.has.delete(act.item);
+        break;
+      }
+      case 'they-are': {
+        if (act.state === '*') {
+          if (!act.set) runtime.playerStates.clear();
+        } else if (act.set) {
+          runtime.playerStates.add(act.state);
+        } else {
+          runtime.playerStates.delete(act.state);
+        }
+        break;
+      }
+      case 'they-possess': {
+        const nm = act.item.toLowerCase();
+        if (nm === '*') {
+          if (!act.set) runtime.playerPossessions.clear();
+        } else if (act.set) {
+          runtime.playerPossessions.add(nm);
+          showToast('POSSESSION: ' + act.item.toUpperCase());
+        } else {
+          runtime.playerPossessions.delete(nm);
+        }
+        break;
+      }
+      case 'math': {
+        const rhsVal = Number(resolveTextPlaceholders(act.rhs, mem, worldCtx));
+        if (Number.isFinite(rhsVal)) {
+          const bag = act.scope === 'player' ? runtime.playerNumbers : mem.numbers;
+          const cur = Number(bag[act.varName] || 0);
+          let next = cur;
+          if (act.op === '+') next = cur + rhsVal;
+          else if (act.op === '-') next = cur - rhsVal;
+          else if (act.op === '*') next = cur * rhsVal;
+          else if (act.op === '/') next = rhsVal !== 0 ? cur / rhsVal : cur;
+          else if (act.op === '=') next = rhsVal;
+          bag[act.varName] = Math.round(next);
+          if (act.scope === 'player' && bag[act.varName] > 0) {
+            runtime.playerPossessions.add(act.varName);
+          }
+          applyNumberLimits(act.scope, act.varName, bag, mem);
+          if (!act.effectsFree && act.scope === 'player') {
+            spawnBurstParticles(player.x + player.w * 0.5, player.y, '#ffd48c', 5, 38, '#f28c38');
+          }
+        }
+        break;
+      }
+      case 'limits': {
+        const limMap = act.scope === 'player' ? runtime.playerNumberLimits : mem.limits;
+        limMap[act.varName] = {
+          min: Math.min(act.min, act.max),
+          max: Math.max(act.min, act.max),
+          autoDisappears: act.autoDisappears
+        };
+        const bag = act.scope === 'player' ? runtime.playerNumbers : mem.numbers;
+        if (bag[act.varName] !== undefined) {
+          applyNumberLimits(act.scope, act.varName, bag, mem);
+        }
+        break;
+      }
+      case 'gives': {
+        const choice = act.items[Math.floor(Math.random() * act.items.length)] || '';
+        const targetSp = resolveRefSprite(sp, choice);
+        if (targetSp) {
+          grantReferencedSprite(targetSp, act.silent, wx, wy);
+        } else if (choice) {
+          runtime.playerPossessions.add(choice.toLowerCase());
+          if (!act.silent) SFX.playPickup();
+          showToast('RECEIVED ' + choice.toUpperCase());
+        }
+        break;
+      }
+      case 'removes': {
+        const tgt = act.target;
+        let changed = false;
+        if (tgt === 'holdable' || tgt === '*') { if (state.equippedHoldableId) { state.equippedHoldableId = null; changed = true; } }
+        if (tgt === 'wearable' || tgt === '*') { if (state.equippedWearableId) { state.equippedWearableId = null; changed = true; } }
+        if (tgt === 'mountable' || tgt === '*') { runtime.mount = null; }
+        if (tgt === 'dynamic' || tgt === '*') { if (state.equippedDynamicId) { state.equippedDynamicId = null; runtime.companionDyn = null; changed = true; } }
+        if (tgt === 'body' || tgt === '*') { if (state.equippedBodyId) { state.equippedBodyId = null; changed = true; } }
+        if (changed) {
+          savePrefsNow();
+          renderSidebar();
+          updateTopUI();
+        }
+        break;
+      }
+      case 'plays': {
+        const sndSp = resolveRefSprite(sp, act.sound);
+        if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
+          SFX.playCustomSound(sndSp.soundOpts);
+        } else if (sndSp && sndSp.type === 'MUSIC' && sndSp.musicOpts) {
+          SFX.startCustomMusic(sndSp.musicOpts, 'int_' + key);
+          runtime.activeWorldMusicKey = 'int_' + key;
+        } else {
+          SFX.playInteractSound(act.sound);
+        }
+        break;
+      }
+      case 'stops': {
+        SFX.stopCustomMusic();
+        runtime.activeWorldMusicKey = null;
+        break;
+      }
+      case 'activates': {
+        const nextOn = !runtime.interactWireActive.has(key);
+        if (nextOn) runtime.interactWireActive.add(key);
+        else runtime.interactWireActive.delete(key);
+        mem.activatedWire = nextOn;
+        SFX.playSwitch(nextOn);
+        spawnBurstParticles(wx, wy + TILE * 0.5, nextOn ? '#5ee6a0' : '#f28c38', 6, 42, '#ffffff');
+        broadcastPeerEvent(world, key, tx, ty, sp.name, {
+          type: 'peer-action',
+          peerName: sp.name,
+          action: 'activates'
+        });
+        break;
+      }
+      case 'frame': {
+        const count = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
+        runtime.interactFrames.set(key, act.index % count);
+        break;
+      }
+      case 'frame-next': {
+        const count = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
+        const cur = runtime.interactFrames.get(key) || 0;
+        runtime.interactFrames.set(key, (cur + 1) % count);
+        break;
+      }
+      case 'bumps': {
+        if (!player.dead) {
+          const rad = (act.deg * Math.PI) / 180;
+          const speed = (act.force / 100) * 420;
+          const bx = Math.cos(rad) * speed;
+          const by = Math.sin(rad) * speed;
+          if (act.absolute) {
+            player.vx = bx;
+            player.vy = by;
+          } else {
+            player.vx += bx;
+            player.vy += by;
+          }
+          if (by < -20) player.grounded = false;
+          SFX.playBounce(act.force >= 55);
+          spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fx.main, 7, 56, fx.light);
+        }
+        break;
+      }
+      case 'transports': {
+        if (!player.dead) {
+          if (act.here) {
+            player.x = tx * TILE;
+            player.y = ty * TILE;
+          } else {
+            const rad = (act.deg * Math.PI) / 180;
+            const distPx = (act.dist / 100) * (16 * TILE);
+            player.x += Math.cos(rad) * distPx;
+            player.y += Math.sin(rad) * distPx;
+          }
+          player.prevX = player.x;
+          player.prevY = player.y;
+          player.vx = 0;
+          player.vy = 0;
+          SFX.playPortal();
+          spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, '#8ec8f6', 10, 62, '#ffffff');
+        }
+        break;
+      }
+      case 'throws': {
+        for (let t = 0; t < act.entries.length; t++) {
+          const e = act.entries[t];
+          const rad = (e.deg * Math.PI) / 180;
+          const spd = (e.force / 100) * 280;
+          const itemSp = resolveRefSprite(sp, e.item);
+          const itemFx = getTileFxColors(itemSp, '#f28c38');
+          runtime.projectiles.push({
+            x: wx,
+            y: wy + TILE * 0.35,
+            vx: Math.cos(rad) * spd,
+            vy: Math.sin(rad) * spd,
+            life: 2.2,
+            color: itemFx.main,
+            bounces: 2,
+            itemName: itemSp ? itemSp.name : e.item
+          });
+        }
+        SFX.playEmit();
+        break;
+      }
+      case 'rumbles': {
+        runtime.screenShake = Math.max(runtime.screenShake || 0, clamp(act.seconds * 2.5, 2, 12));
+        SFX.playInteractSound('rumble');
+        break;
+      }
+      case 'harms': {
+        if (!player.dead) {
+          player.health = Math.max(0, player.health - act.amount);
+          runtime.hurtFlash = 0.28;
+          SFX.playHurt(clamp(act.amount / 60, 0.35, 1));
+          spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, '#ff6b6b', 8, 52, '#ffd48c');
+        }
+        break;
+      }
+      case 'heals': {
+        if (!player.dead) {
+          const prev = player.health;
+          player.health = Math.min(player.maxHealth, player.health + act.amount);
+          if (player.health > prev) player.healthFullDelay = 1.0;
+          SFX.playInteractSound('heal');
+          spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.4, '#7be098', 8, 48, '#ffffff');
+        }
+        break;
+      }
+      case 'shows': {
+        const refSp = resolveRefSprite(sp, act.target);
+        if (refSp && refSp.type === 'VIEWABLE') {
+          openViewable(refSp);
+        } else if (refSp && refSp.type === 'TEXTUAL') {
+          showDialogue(refSp.name, refSp.customText || refSp.name, tx, ty);
+        } else if (refSp) {
+          showDialogue(refSp.name, refSp.customText || refSp.name, tx, ty);
+        }
+        break;
+      }
+      case 'timer': {
+        mem.timerStart = state.simTime;
+        break;
+      }
+      case 'countdown': {
+        if (act.mode === '+') {
+          if (runtime.interactCountdown) runtime.interactCountdown.remaining += act.seconds;
+        } else if (act.mode === '-') {
+          if (runtime.interactCountdown) runtime.interactCountdown.remaining = Math.max(0, runtime.interactCountdown.remaining - act.seconds);
+        } else {
+          runtime.interactCountdown = {
+            remaining: act.seconds,
+            lastWhole: act.seconds,
+            invisible: act.invisible
+          };
+          if (!act.invisible) showToast(`COUNTDOWN: ${act.seconds}S`);
+        }
+        break;
+      }
+      case 'clear-countdown': {
+        runtime.interactCountdown = null;
+        break;
+      }
+      case 'places': {
+        applyTemporaryPlacements(world, tx, ty, sp, act);
+        break;
+      }
+      case 'font': {
+        if (act.once) fontOverride = act.font;
+        else mem.font = act.font;
+        break;
+      }
+      case 'set-spawnpoint': {
+        if (world && !player.dead) {
+          world.spawn = { x: Math.round(player.x / TILE), y: Math.round(player.y / TILE) };
+          showToast('CHECKPOINT SET');
+          SFX.playCreateSuccess();
+        }
+        break;
+      }
+      case 'auto-heal': {
+        runtime.playerAutoHeal = Boolean(act.enabled);
+        break;
+      }
+      case 'cant-drown': {
+        runtime.playerCantDrown = Boolean(act.enabled);
+        break;
+      }
+      case 'they-motion': {
+        const motSp = resolveRefSprite(sp, act.motion);
+        if (motSp && motSp.type === 'BODY' && motSp.subType === 'MOTION') {
+          triggerPlayerMotion(motSp.id);
+        }
+        break;
+      }
+      case 'trigger-motion': {
+        const refSp = resolveRefSprite(sp, act.name);
+        if (refSp && refSp.type === 'DYNAMIC') {
+          const dur = (refSp.dynamicOpts && Number(refSp.dynamicOpts.loopSec)) || 3;
+          mem.activeDynamic = {
+            id: refSp.id,
+            name: refSp.name,
+            startTime: state.simTime,
+            duration: dur,
+            replaces: Boolean(refSp.dynamicOpts && refSp.dynamicOpts.replaces)
+          };
+          spawnBurstParticles(wx, wy + TILE * 0.5, fx.main, 6, 42, fx.light);
+        }
+        // Broadcast `@<thisName> <motion>` to neighboring Interactings (King + Advisors, Smith + Anvil!)
+        broadcastPeerEvent(world, key, tx, ty, sp.name, {
+          type: 'peer-action',
+          peerName: sp.name,
+          action: act.name
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const spoken = resolveTextPlaceholders(step.text || '', mem, worldCtx).trim();
+  if (spoken) {
+    const fnt = fontOverride || mem.font || opts.font || 'BLACKWHITE';
+    if (step.thought) {
+      pushSpeechBubble({
+        target: 'player',
+        key: '__player_thought__',
+        text: spoken,
+        style: 'thought',
+        font: fnt
+      });
+    } else {
+      pushSpeechBubble({
+        target: 'world',
+        key: 'int_' + key,
+        wx,
+        wy,
+        text: spoken,
+        style: 'speech',
+        font: fnt
+      });
+      SFX.playPixoVoice((spoken.length + Math.floor(state.uiTime * 10)) % 12);
+      // Let neighboring Interactings hear `@"ThisName" <spoken>`!
+      broadcastPeerEvent(world, key, tx, ty, sp.name, {
+        type: 'hears',
+        peerName: sp.name,
+        text: spoken
+      });
+    }
+  }
+}
+
+export function dispatchInteractingEvent(world, key, tx, ty, sp, ev) {
+  const prog = getProgram(sp);
+  if (!prog || prog.ruleCount === 0) return false;
+  const mem = getOrCreateMem(key);
+
+  if (ev.type === 'hears' && !ev.peerName) mem.lastHeard = ev.text || '';
+  if (ev.type === 'gets' && ev.itemName) {
+    mem.lastReceived = ev.itemName;
+    mem.has.add(ev.itemName.toLowerCase());
+  }
+
+  const worldCtx = buildLiveWorldCtx(world);
+  const res = evaluateInteractingEvent(prog, mem, ev, worldCtx);
+  if (!res || res.segments.length === 0) return false;
+
+  mem.queue.length = 0;
+  executeLiveStep(world, key, tx, ty, sp, mem, res.segments[0]);
+  let acc = res.segments[0].delayAfter || 2.0;
+  for (let i = 1; i < res.segments.length; i++) {
+    mem.queue.push({
+      dueAt: state.simTime + acc,
+      step: res.segments[i]
+    });
+    acc += res.segments[i].delayAfter || 2.0;
+  }
+  return true;
+}
+
+/* Called from fx.js:interactNearby() when Space/Action is pressed near an INTERACTING tile */
+export function interactWithTile(world, tx, ty, info) {
+  const sp = info && info.sp;
+  if (!sp || sp.type !== 'INTERACTING') return false;
+  const key = info.key;
+  const prog = getProgram(sp);
+  const fx = getTileFxColors(sp, '#f28c38');
+
+  if (prog && prog.ruleCount > 0) {
+    const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+    if (holdSp) {
+      // Try `Gets <held item>` first (vending machine / trade NPC!), then `Touches <held item>`
+      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'gets', itemName: holdSp.name })) {
+        spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 6, 42, fx.light);
+        return true;
+      }
+      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'touches', itemName: holdSp.name })) {
+        spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
+        return true;
+      }
+    }
+    if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'act', itemName: holdSp ? holdSp.name : '' })) {
+      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
+      return true;
+    }
+  }
+
+  // Legacy TOGGLE / CYCLE frame step fallback (preserves 100% backward compatibility)
+  const count = Math.max(2, (sp._canvases && sp._canvases.length) || 1);
+  const cur = runtime.interactFrames.get(key) || 0;
+  const next = sp.subType === 'CYCLE' ? ((cur + 1) % count) : (cur === 0 ? 1 : 0);
+  runtime.interactFrames.set(key, next);
+  spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
+  return true;
+}
+
+/* Notify nearby Interactings when a projectile hits a solid Interacting tile */
+export function notifyInteractingHit(world, tx, ty, itemName) {
+  const key = tileKey(tx, ty);
+  const id = world && world.layers && world.layers.main ? world.layers.main[key] : null;
+  if (!id) return false;
+  const sp = getSpriteById(id);
+  if (!sp || sp.type !== 'INTERACTING') return false;
+  return dispatchInteractingEvent(world, key, tx, ty, sp, {
+    type: 'hits',
+    itemName: itemName || ''
+  });
+}
+
+/* Per-tick 60Hz update called from physics.js */
+export function stepInteractingTiles(world, dt) {
+  if (!world) return;
+
+  // 1. Restore expired temporary /places tiles
+  if (runtime.interactTempTiles && runtime.interactTempTiles.length > 0) {
+    for (let i = runtime.interactTempTiles.length - 1; i >= 0; i--) {
+      const t = runtime.interactTempTiles[i];
+      if (state.simTime >= t.expiresAt) {
+        const map = world.layers[t.layer];
+        if (map) {
+          if (t.prevId) map[t.key] = t.prevId;
+          else delete map[t.key];
+          setTileOrient(world, t.layer, t.key, t.prevOrient || 0);
+        }
+        runtime.interactTempTiles.splice(i, 1);
+      }
+    }
+  }
+
+  // 2. Step global /countdown timer
+  if (runtime.interactCountdown) {
+    const cd = runtime.interactCountdown;
+    cd.remaining -= dt;
+    const whole = Math.ceil(cd.remaining);
+    if (whole < cd.lastWhole && whole > 0) {
+      cd.lastWhole = whole;
+      if (!cd.invisible) showToast(`COUNTDOWN: ${whole}S`);
+      dispatchSomeoneEvent(world, 'at-countdown', String(whole), 24);
+    }
+    if (cd.remaining <= 0) {
+      runtime.interactCountdown = null;
+      dispatchSomeoneEvent(world, 'finishes-countdown', '', 24);
+    }
+  }
+
+  const list = runtime.interactors;
+  if (!list || list.length === 0) return;
+
+  const px = player.x + player.w * 0.5;
+  const py = player.y + player.h * 0.5;
+
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const sp = getSpriteById(it.id);
+    if (!sp || sp.type !== 'INTERACTING') continue;
+    const opts = sp.interactOpts || defaultInteractOpts();
+    const prog = getProgram(sp);
+    const mem = runtime.interactMem.get(it.key);
+
+    // Step queued double-space / waits steps
+    if (mem && mem.queue.length > 0 && state.simTime >= mem.queue[0].dueAt) {
+      const nextItem = mem.queue.shift();
+      executeLiveStep(world, it.key, it.tx, it.ty, sp, mem, nextItem.step);
+    }
+
+    // Expire active Dynamic & fire ENDS <name>
+    if (mem && mem.activeDynamic) {
+      if ((state.simTime - mem.activeDynamic.startTime) >= mem.activeDynamic.duration) {
+        const endedName = mem.activeDynamic.name;
+        mem.activeDynamic = null;
+        if (mem.queue.length === 0 && prog && prog.ruleCount > 0) {
+          dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'ends', name: endedName });
+        }
+      }
+    }
+
+    if (!prog || prog.ruleCount === 0) continue;
+
+    // Blueprint incoming wire rising edge -> `activated` + `sees @<src> activates`
+    if (runtime.poweredTargets.has(it.key) && !runtime.prevPoweredTargets.has(it.key)) {
+      let srcName = 'activator';
+      if (Array.isArray(world.wires)) {
+        const w = world.wires.find(wire => wire && wire.to === it.key);
+        if (w && world.layers && world.layers.main && world.layers.main[w.from]) {
+          const sSp = getSpriteById(world.layers.main[w.from]);
+          if (sSp) srcName = sSp.name;
+        }
+      }
+      if (!dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'activated' })) {
+        if (!dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'peer-action', peerName: srcName, action: 'activates' })) {
+          dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub: 'activates', value: srcName });
+        }
+      }
+    }
+
+    // Spatial triggers (only compute when player alive and program uses spatial rules)
+    if (player.dead || !prog.hasSpatialTriggers) continue;
+
+    const m = mem || getOrCreateMem(it.key);
+    const cx = (it.tx + 0.5) * TILE;
+    const cy = (it.ty + 0.5) * TILE;
+    const distTiles = Math.hypot(px - cx, py - cy) / TILE;
+    const nearR = clamp(Number(opts.range) || 4, 2, 10);
+    const approachR = Math.max(6, nearR + 2.5);
+    const arriveR = Math.max(10, approachR + 3);
+
+    const isArrived = distTiles <= arriveR;
+    const isApproach = distTiles <= approachR;
+    const isNear = distTiles <= nearR;
+    const isReach =
+      player.x + player.w > it.tx * TILE - 1 &&
+      player.x < (it.tx + 1) * TILE + 1 &&
+      player.y + player.h > it.ty * TILE - 1 &&
+      player.y < (it.ty + 1) * TILE + 1;
+
+    if (isArrived && !m.wasArrived) {
+      dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub: 'arrives', value: '' });
+    }
+    if (isApproach && !m.wasApproach) {
+      dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'approaches' });
+    }
+    if (isNear && !m.wasNear) {
+      dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'nears' });
+    }
+    if (isReach && !m.wasReach) {
+      dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'reaches' });
+    }
+    if (isReach && player.vy < -60 && !m.enteredCdUntil) {
+      if (dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'entered' })) {
+        m.enteredCdUntil = state.simTime + 0.6;
+      }
+    }
+    if (m.enteredCdUntil && state.simTime >= m.enteredCdUntil) {
+      m.enteredCdUntil = 0;
+    }
+
+    if (isReach && Math.abs(player.vx) < 6 && Math.abs(player.vy) < 6 && player.grounded) {
+      m.standStillTime += dt;
+      if (m.standStillTime >= 0.7 && !m.viewedFired) {
+        m.viewedFired = true;
+        dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'viewed' });
+      }
+    } else {
+      m.standStillTime = 0;
+      m.viewedFired = false;
+    }
+
+    m.wasArrived = isArrived;
+    m.wasApproach = isApproach;
+    m.wasNear = isNear;
+    m.wasReach = isReach;
+  }
+}
+
+function dispatchSomeoneEvent(world, sub, value = '', maxTiles = 14) {
+  const list = runtime.interactors;
+  if (!list || list.length === 0) return;
+  const px = player.x + player.w * 0.5;
+  const py = player.y + player.h * 0.5;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const distTiles = Math.hypot((it.tx + 0.5) * TILE - px, (it.ty + 0.5) * TILE - py) / TILE;
+    if (distTiles > maxTiles) continue;
+    const sp = getSpriteById(it.id);
+    if (!sp) continue;
+    dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub, value });
+  }
+}
+
+function handleBuiltInChatCommands(rawText) {
+  const trimmed = String(rawText || '').trim();
+  const low = trimmed.toLowerCase();
+
+  if (low === 'mystates!') {
+    const stList = Array.from(runtime.playerStates);
+    const numList = Object.entries(runtime.playerNumbers).map(([k, v]) => `${k}=${v}`);
+    const possList = Array.from(runtime.playerPossessions);
+    const parts = [];
+    parts.push(`STATES: ${stList.length ? stList.join(', ') : 'none'}`);
+    if (numList.length) parts.push(`NUMS: ${numList.join(', ')}`);
+    if (possList.length) parts.push(`ITEMS: ${possList.join(', ')}`);
+    pushSpeechBubble({
+      target: 'player',
+      key: '__player_thought__',
+      text: parts.join(' | '),
+      style: 'thought'
+    });
+    return true;
+  }
+
+  let m = trimmed.match(/^theyare\s+(.+?)!$/i);
+  if (m) {
+    const st = m[1].trim().toLowerCase();
+    if (st) {
+      runtime.playerStates.add(st);
+      showToast('STATE SET: ' + st.toUpperCase());
+      return true;
+    }
+  }
+  m = trimmed.match(/^theyarent\s+(.+?)!$/i);
+  if (m) {
+    const st = m[1].trim().toLowerCase();
+    if (st === '*') runtime.playerStates.clear();
+    else if (st) runtime.playerStates.delete(st);
+    showToast('STATE CLEARED: ' + st.toUpperCase());
+    return true;
+  }
+  m = trimmed.match(/^dontpossess\s+(.+?)!$/i);
+  if (m) {
+    const it = m[1].trim().toLowerCase();
+    if (it === '*') runtime.playerPossessions.clear();
+    else if (it) runtime.playerPossessions.delete(it);
+    showToast('REMOVED POSSESSION: ' + it.toUpperCase());
+    return true;
+  }
+  return false;
+}
+
+export function initInteractingRuntime() {
+  if (initialized) return;
+  initialized = true;
+
+  onWorldEvent('player:say', payload => {
+    if (!payload || !payload.text || state.mode !== 'PLAY') return;
+    const text = payload.text;
+    if (handleBuiltInChatCommands(text)) return;
+
+    const world = getActiveWorld();
+    const list = runtime.interactors;
+    if (!world || !list || list.length === 0) return;
+
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    const isShout = text.length >= 3 && text === text.toUpperCase() && /[A-Z]/.test(text);
+
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const sp = getSpriteById(it.id);
+      if (!sp) continue;
+      const opts = sp.interactOpts || defaultInteractOpts();
+      const rangeTiles = clamp(Number(opts.range) || 4, 2, 10);
+      const distTiles = Math.hypot((it.tx + 0.5) * TILE - px, (it.ty + 0.5) * TILE - py) / TILE;
+
+      let matched = false;
+      if (distTiles <= rangeTiles + 1.5) {
+        matched = dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+          type: 'hears',
+          text
+        });
+      }
+      if (!matched && distTiles <= 14) {
+        if (isShout) {
+          matched = dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+            type: 'someone',
+            sub: 'shouts',
+            value: text
+          });
+        }
+        if (!matched) {
+          dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+            type: 'someone',
+            sub: 'says',
+            value: text
+          });
+        }
+      }
+    }
+  });
+
+  onWorldEvent('player:motion', payload => {
+    if (!payload || state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    const name = payload.name || '';
+    const list = runtime.interactors;
+    if (!world || !list || list.length === 0) return;
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const sp = getSpriteById(it.id);
+      if (!sp) continue;
+      const rangeTiles = clamp(Number((sp.interactOpts && sp.interactOpts.range) || 4), 2, 10);
+      const distTiles = Math.hypot((it.tx + 0.5) * TILE - px, (it.ty + 0.5) * TILE - py) / TILE;
+      if (distTiles <= rangeTiles + 2) {
+        dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'sees', verb: name });
+      }
+      if (distTiles <= 14) {
+        dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub: 'does', value: name });
+      }
+    }
+  });
+
+  onWorldEvent('player:event', payload => {
+    if (!payload || !payload.sub || state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    if (!world) return;
+    dispatchSomeoneEvent(world, payload.sub, payload.value || '', 14);
+  });
+
+  onWorldEvent('player:jump', () => {
+    if (state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    if (world) dispatchSomeoneEvent(world, 'jumps', '', 14);
+  });
+
+  onWorldEvent('player:death', () => {
+    if (state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    if (world) dispatchSomeoneEvent(world, 'dies', '', 18);
+  });
+
+  onWorldEvent('dynamic:activate', payload => {
+    if (!payload || state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    if (world) dispatchSomeoneEvent(world, 'activates', payload.name || '', 14);
+  });
+
+  onWorldEvent('player:play-note', payload => {
+    if (!payload || state.mode !== 'PLAY') return;
+    const world = getActiveWorld();
+    const list = runtime.interactors;
+    if (!world || !list || list.length === 0) return;
+
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    const recentNotes = Array.isArray(payload.recentNotes) ? payload.recentNotes : [];
+    const instName = payload.instrumentName || '';
+
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      const sp = getSpriteById(it.id);
+      if (!sp) continue;
+      const opts = sp.interactOpts || defaultInteractOpts();
+      const rangeTiles = clamp(Number(opts.range) || 4, 2, 10);
+      const distTiles = Math.hypot((it.tx + 0.5) * TILE - px, (it.ty + 0.5) * TILE - py) / TILE;
+
+      let matched = false;
+      if (distTiles <= rangeTiles + 4) {
+        matched = dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+          type: 'hears-notes',
+          recentNotes,
+          instrumentName: instName
+        });
+      }
+      if (!matched && distTiles <= 14) {
+        matched = dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+          type: 'someone',
+          sub: 'plays-notes',
+          recentNotes,
+          value: recentNotes.map(n => n.note).join(' ')
+        });
+      }
+      if (!matched && distTiles <= 14) {
+        dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, {
+          type: 'someone',
+          sub: 'plays',
+          value: instName
+        });
+      }
+    }
+  });
+}

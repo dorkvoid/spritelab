@@ -3,6 +3,27 @@
    Infinite 2D sparse grid (19x19 logical pixels per tile).
    Calm, weighted Manyland-style movement.
    ========================================================================= */
+import {
+  defaultInstrumentOpts,
+  defaultMusicOpts,
+  INSTRUMENT_SUBTYPES,
+  MUSIC_SUBTYPES,
+  sanitizeInstrumentOpts,
+  sanitizeMusicOpts
+} from './musicSynth.js';
+import { defaultSoundOpts, sanitizeSoundOpts, SOUND_SUBTYPES } from './soundSynth.js';
+export {
+  defaultInstrumentOpts,
+  defaultMusicOpts,
+  defaultSoundOpts,
+  INSTRUMENT_SUBTYPES,
+  MUSIC_SUBTYPES,
+  sanitizeInstrumentOpts,
+  sanitizeMusicOpts,
+  sanitizeSoundOpts,
+  SOUND_SUBTYPES
+};
+
 export const TILE = 19;
 export const STARTER_TILE_ID = '__starter__';
 export const FIXED_DT = 1 / 60;
@@ -37,6 +58,27 @@ export const LEGACY_DYNAMIC_SUBTYPES = ['SPIN', 'FLOAT', 'PULSE', 'SWAY', 'FADE'
 export const DYNAMIC_MAX_CELS = 9;
 export const DYNAMIC_DEFAULT_SIZE = 29;
 export const DYNAMIC_MAX_SIZE = 57;
+export const INTERACT_SUBTYPES = ['INTERACTING', 'TOGGLE', 'CYCLE'];
+export const INTERACT_MAX_REFS = 16;
+export const INTERACT_FONTS = [
+  'BLACKWHITE',
+  'ACTION',
+  'WHITE',
+  'BLACK',
+  'CUTE',
+  'WILD',
+  'FAINT',
+  'INVERTED',
+  'WIDE',
+  'HIGH',
+  'LOW',
+  'ELEGANCE',
+  'CASUAL',
+  'BULKY',
+  'SMOOTH',
+  'STRICT',
+  'MELODIC'
+];
 export const FARBACK_SUBTYPES = ['LOCAL ZONE', 'WIDE ZONE', 'WORLD-WIDE'];
 export const THING_DYNAMIC_SUBTYPES = ['FURRY', 'DRIFTY', 'CLOTHY'];
 export const THING_FURRY_LAYOUTS = ['SINGLE', 'CLUSTER', 'SPARSE', 'ROUND'];
@@ -262,8 +304,8 @@ export const TYPE_DEFS = [
   },
   {
     id: 'INTERACTING', label: 'INTERACTING', layer: 'main',
-    subTypes: ['TOGGLE', 'CYCLE'],
-    desc: 'Interactive prop that changes frames on Space.',
+    subTypes: INTERACT_SUBTYPES.slice(),
+    desc: 'Smart living or prop that speaks, listens, trades items, tracks states & triggers Dynamics!',
     icon: '<rect x="6" y="1" width="2" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="6" y="4" width="2" height="6"/><rect x="8" y="7" width="2" height="3"/><rect x="10" y="8" width="2" height="3"/><rect x="4" y="9" width="2" height="2"/><rect x="5" y="10" width="7" height="4"/>'
   },
   {
@@ -313,6 +355,24 @@ export const TYPE_DEFS = [
     subTypes: ['GAME CAMERA', 'MOVIE CAMERA'],
     desc: 'LittleBigPlanet-style camera that locks & frames the shot when nearby or wired!',
     icon: '<rect x="2" y="2" width="4" height="4"/><rect x="3" y="3" width="2" height="2" opacity="0.35"/><rect x="7" y="2" width="4" height="4"/><rect x="8" y="3" width="2" height="2" opacity="0.35"/><rect x="2" y="6" width="9" height="7"/><rect x="4" y="8" width="4" height="3" opacity="0.35"/><rect x="11" y="7" width="2" height="5"/><rect x="13" y="6" width="2" height="7"/>'
+  },
+  {
+    id: 'SOUND', label: 'SOUND', layer: 'main',
+    subTypes: SOUND_SUBTYPES.slice(),
+    desc: 'Custom synthesized sound effect you can place, wire up, or trigger with /plays in Interactings!',
+    icon: '<rect x="2" y="6" width="3" height="4"/><rect x="5" y="4" width="2" height="8"/><rect x="7" y="2" width="2" height="12"/><rect x="10" y="5" width="1" height="6"/><rect x="11" y="4" width="1" height="2"/><rect x="11" y="10" width="1" height="2"/><rect x="13" y="3" width="1" height="10" opacity="0.7"/>'
+  },
+  {
+    id: 'INSTRUMENT', label: 'INSTRUMENT', layer: 'main',
+    subTypes: INSTRUMENT_SUBTYPES.slice(),
+    desc: 'Playable piano, guitar, harp, flute, synth, or drums you can jam on live with your keyboard!',
+    icon: '<rect x="1" y="3" width="14" height="10"/><rect x="2" y="4" width="2" height="8" opacity="0.25"/><rect x="5" y="4" width="2" height="8" opacity="0.25"/><rect x="8" y="4" width="2" height="8" opacity="0.25"/><rect x="11" y="4" width="3" height="8" opacity="0.25"/><rect x="3" y="4" width="2" height="5"/><rect x="7" y="4" width="2" height="5"/><rect x="10" y="4" width="2" height="5"/>'
+  },
+  {
+    id: 'MUSIC', label: 'MUSIC', layer: 'main',
+    subTypes: MUSIC_SUBTYPES.slice(),
+    desc: 'Compose your own loopable multi-track music song to play in the world, wire up, or trigger via /plays!',
+    icon: '<rect x="6" y="2" width="8" height="2"/><rect x="6" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="7"/><rect x="3" y="10" width="5" height="4"/><rect x="9" y="9" width="5" height="4"/>'
   }
 ];
 
@@ -733,6 +793,9 @@ export function getCelPolicy(type, subType) {
   else if (type === 'ACTIVATOR') reason = 'Uses 1 frame - pick Change style for animated powered art!';
   else if (type === 'LIGHT') reason = 'Uses 1 frame - pick Light Glow to draw a 2-frame glowing lamp!';
   else if (type === 'FARBACK') reason = 'Icon uses 1 frame - open Farback Studio to paint wide sky layers!';
+  else if (type === 'SOUND') reason = 'Icon uses 1 frame - open Sound Studio to craft dynamic SFX or record clips!';
+  else if (type === 'INSTRUMENT') reason = 'Icon uses 1 frame - open Instrument Studio to pick your playable voice!';
+  else if (type === 'MUSIC') reason = 'Icon uses 1 frame - open Music Studio to compose your loopable song!';
   return { mode: 'single', min: 1, max: 1, single: true, reason };
 }
 
@@ -999,6 +1062,52 @@ export function sanitizeDynamicOpts(raw, subType = 'WORLD') {
   };
 }
 
+export function defaultInteractOpts() {
+  return {
+    script: '',
+    refs: [],
+    solid: false,
+    affectsBelow: false,
+    font: 'BLACKWHITE',
+    range: 4
+  };
+}
+
+export function sanitizeInteractOpts(raw) {
+  const base = defaultInteractOpts();
+  if (!raw || typeof raw !== 'object') return base;
+  const script = typeof raw.script === 'string'
+    ? raw.script.replace(/\r\n/g, '\n').slice(0, 6000)
+    : base.script;
+  const refs = [];
+  const seen = new Set();
+  if (Array.isArray(raw.refs)) {
+    for (let i = 0; i < raw.refs.length && refs.length < INTERACT_MAX_REFS; i++) {
+      const r = raw.refs[i];
+      if (!r || typeof r !== 'object') continue;
+      const id = typeof r.id === 'string' ? r.id.trim() : '';
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const name = typeof r.name === 'string' && r.name.trim()
+        ? r.name.trim().toUpperCase().slice(0, 24)
+        : '';
+      refs.push({ id, name });
+    }
+  }
+  const fRaw = typeof raw.font === 'string' ? raw.font.trim().toUpperCase() : base.font;
+  const font = INTERACT_FONTS.includes(fRaw) ? fRaw : base.font;
+  const rNum = Math.round(Number(raw.range));
+  const range = Number.isFinite(rNum) ? Math.max(2, Math.min(10, rNum)) : base.range;
+  return {
+    script,
+    refs,
+    solid: Boolean(raw.solid),
+    affectsBelow: Boolean(raw.affectsBelow),
+    font,
+    range
+  };
+}
+
 export function defaultActOpts() {
   return {
     switchMode: 'TOGGLE',
@@ -1104,7 +1213,10 @@ export function isWireTargetInfo(info) {
     return info.subType === 'THRUSTER' || info.subType === 'WHEEL' || info.subType === 'EXPLOSIVE';
   }
   if (info.type === 'CAMERA') return true;
+  if (info.type === 'SOUND') return true;
+  if (info.type === 'MUSIC') return true;
   if (info.type === 'DYNAMIC') return true;
+  if (info.type === 'INTERACTING') return true;
   if (info.type === 'MOVING') return true;
   if (info.type === 'CHANGING' && info.subType === 'ITEM THROWER') return true;
   if (info.type === 'PUSHING') return true;
@@ -1253,6 +1365,10 @@ export function getWireNodeMeta(info) {
     tag = map[info.subType] || 'PHY';
   } else if (info.type === 'CAMERA') {
     tag = info.subType === 'MOVIE CAMERA' ? 'CIN' : 'CAM';
+  } else if (info.type === 'SOUND') {
+    tag = 'SFX';
+  } else if (info.type === 'MUSIC') {
+    tag = 'MUS';
   } else if (info.type === 'DYNAMIC') {
     tag = 'DYN';
   } else if (info.type === 'MOVING') {

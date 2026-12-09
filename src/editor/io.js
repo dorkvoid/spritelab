@@ -11,9 +11,13 @@ import {
   defaultEnvOpts,
   defaultFarbackOpts,
   defaultHarmOpts,
+  defaultInstrumentOpts,
+  defaultInteractOpts,
   defaultLightOpts,
   defaultLiquidOpts,
   defaultMotionOpts,
+  defaultMusicOpts,
+  defaultSoundOpts,
   defaultThingOpts,
   getTypeDef,
   isDynamicCompanion,
@@ -28,10 +32,14 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeInstrumentOpts,
+  sanitizeInteractOpts,
   sanitizeLightOpts,
   sanitizeLiquidOpts,
   sanitizeMotionOpts,
+  sanitizeMusicOpts,
   sanitizePoseAction,
+  sanitizeSoundOpts,
   sanitizeSurfaceSound,
   sanitizeThingOpts,
   supportsPoseAction,
@@ -61,6 +69,9 @@ import {
   renderDraftBar
 } from './draft.js';
 import { closeDynamicStudio, closeTextStudio } from './dynamicUI.js';
+import { closeInteractingStudio } from './interactingUI.js';
+import { closeSoundStudio } from './soundUI.js';
+import { closeInstrumentStudio, closeMusicStudio } from './musicUI.js';
 import { closeSceneryModal } from '../ui/scenery.js';
 import { applyEditorFx, cancelEditorFx, isEditorFxOpen } from './fx.js';
 import { rebuildPaletteFromEditorArt, renderPaletteSwatches, setEditorColor } from './palette.js';
@@ -476,6 +487,11 @@ export function openEditor(spriteId = null) {
     editor.dynStudioTab = 'visual';
     editor.dynPreviewMarker = 'DEFAULT';
     editor.dynPickingPivot = false;
+    editor.interactOpts = sanitizeInteractOpts(existing.interactOpts);
+    editor.interactStudioTab = 'builder';
+    editor.soundOpts = sanitizeSoundOpts(existing.soundOpts);
+    editor.instrumentOpts = sanitizeInstrumentOpts(existing.instrumentOpts);
+    editor.musicOpts = sanitizeMusicOpts(existing.musicOpts);
     editor.surfaceSound = sanitizeSurfaceSound(existing.surfaceSound);
     editor.poseAction = sanitizePoseAction(existing.poseAction);
     editor.soundTouched = true;
@@ -537,6 +553,11 @@ export function openEditor(spriteId = null) {
     editor.dynStudioTab = 'visual';
     editor.dynPreviewMarker = 'DEFAULT';
     editor.dynPickingPivot = false;
+    editor.interactOpts = defaultInteractOpts();
+    editor.interactStudioTab = 'builder';
+    editor.soundOpts = defaultSoundOpts();
+    editor.instrumentOpts = defaultInstrumentOpts();
+    editor.musicOpts = defaultMusicOpts();
     editor.surfaceSound = 'DEFAULT';
     editor.poseAction = 'NONE';
     editor.soundTouched = false;
@@ -703,6 +724,111 @@ export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubTyp
   return migratedTotal;
 }
 
+function buildDefaultSoundIconPixels(size = TILE) {
+  const s = Math.max(8, Math.round(Number(size) || TILE));
+  const px = createEmptyPixels(s);
+  const put = (x, y, hex) => {
+    if (x < 0 || y < 0 || x >= s || y >= s) return;
+    px[y * s + x] = hex;
+  };
+  const cx = Math.floor(s * 0.5);
+  const cy = Math.floor(s * 0.5);
+  // Crisp speaker cone + sound waves centered on any canvas size
+  for (let dy = -2; dy <= 2; dy++) {
+    put(cx - 5, cy + dy, '#d4cdc4');
+    put(cx - 4, cy + dy, '#f4eee6');
+    put(cx - 3, cy + dy, '#f4eee6');
+  }
+  for (let dy = -4; dy <= 4; dy++) {
+    put(cx - 2, cy + dy, Math.abs(dy) >= 3 ? '#d4cdc4' : '#f4eee6');
+  }
+  for (let dy = -5; dy <= 5; dy++) {
+    put(cx - 1, cy + dy, Math.abs(dy) >= 4 ? '#a8a098' : '#f4eee6');
+    put(cx, cy + dy, '#e8dfd4');
+  }
+  // Warm accent soundwave arcs
+  for (let dy = -2; dy <= 2; dy++) put(cx + 2, cy + dy, '#f28c38');
+  put(cx + 3, cy - 3, '#f28c38');
+  put(cx + 3, cy + 3, '#f28c38');
+  for (let dy = -4; dy <= 4; dy++) {
+    if (Math.abs(dy) <= 3) put(cx + 5, cy + dy, '#ffd48c');
+  }
+  put(cx + 4, cy - 4, '#ffd48c');
+  put(cx + 4, cy + 4, '#ffd48c');
+  return px;
+}
+
+function buildDefaultInstrumentIconPixels(size = TILE) {
+  const s = Math.max(8, Math.round(Number(size) || TILE));
+  const px = createEmptyPixels(s);
+  const put = (x, y, hex) => {
+    if (x < 0 || y < 0 || x >= s || y >= s) return;
+    px[y * s + x] = hex;
+  };
+  const cx = Math.floor(s * 0.5);
+  const cy = Math.floor(s * 0.5);
+  // Crisp pixel keyboard deck with white & black keys + warm wooden frame
+  for (let x = cx - 7; x <= cx + 7; x++) {
+    put(x, cy - 4, '#b86832');
+    put(x, cy + 5, '#7a4020');
+  }
+  for (let y = cy - 3; y <= cy + 4; y++) {
+    put(cx - 7, y, '#9c5228');
+    put(cx + 7, y, '#9c5228');
+    for (let x = cx - 6; x <= cx + 6; x++) {
+      put(x, y, y === cy + 4 ? '#d4cdc4' : '#f4eee6');
+    }
+  }
+  // Key dividers & black keys
+  for (const dx of [-3, 0, 3]) {
+    for (let y = cy - 3; y <= cy + 4; y++) put(cx + dx, y, '#bfb8ae');
+  }
+  for (const bx of [-4, -1, 2, 4]) {
+    for (let y = cy - 3; y <= cy + 1; y++) {
+      put(cx + bx, y, '#1b1f29');
+      if (bx !== 4) put(cx + bx + 1, y, '#292f3d');
+    }
+  }
+  return px;
+}
+
+function buildDefaultMusicIconPixels(size = TILE) {
+  const s = Math.max(8, Math.round(Number(size) || TILE));
+  const px = createEmptyPixels(s);
+  const put = (x, y, hex) => {
+    if (x < 0 || y < 0 || x >= s || y >= s) return;
+    px[y * s + x] = hex;
+  };
+  const cx = Math.floor(s * 0.5);
+  const cy = Math.floor(s * 0.5);
+  // Crisp beaming eighth-notes in warm amber & cream
+  for (let x = cx - 2; x <= cx + 5; x++) {
+    put(x, cy - 6, '#ffd48c');
+    put(x, cy - 5, '#f28c38');
+  }
+  for (let y = cy - 5; y <= cy + 3; y++) {
+    put(cx - 2, y, '#f28c38');
+    put(cx - 1, y, '#ffd48c');
+  }
+  for (let y = cy - 5; y <= cy + 2; y++) {
+    put(cx + 4, y, '#f28c38');
+    put(cx + 5, y, '#ffd48c');
+  }
+  for (let dy = 2; dy <= 5; dy++) {
+    for (let dx = -5; dx <= -1; dx++) {
+      if ((dx === -5 || dx === -1) && (dy === 2 || dy === 5)) continue;
+      put(cx + dx, cy + dy, dy <= 3 ? '#ffd48c' : '#f28c38');
+    }
+  }
+  for (let dy = 1; dy <= 4; dy++) {
+    for (let dx = 1; dx <= 5; dx++) {
+      if ((dx === 1 || dx === 5) && (dy === 1 || dy === 4)) continue;
+      put(cx + dx, cy + dy, dy <= 2 ? '#ffd48c' : '#f28c38');
+    }
+  }
+  return px;
+}
+
 export function saveCurrentSprite(asCopy = false) {
   if (isEditorFxOpen()) applyEditorFx();
   commitFloatingSelection(false);
@@ -756,8 +882,14 @@ export function saveCurrentSprite(asCopy = false) {
     const f1 = editor.frames[1] || createEmptyPixels(TILE);
     encodedFrames = [encodeFrame(f0), encodeFrame(f1)];
   } else {
+    let primaryFrame = editor.frames[0] || createEmptyPixels(editor.size);
+    if (!hasAnyPixel(primaryFrame)) {
+      if (editor.type === 'SOUND') primaryFrame = buildDefaultSoundIconPixels(editor.size);
+      else if (editor.type === 'INSTRUMENT') primaryFrame = buildDefaultInstrumentIconPixels(editor.size);
+      else if (editor.type === 'MUSIC') primaryFrame = buildDefaultMusicIconPixels(editor.size);
+    }
     encodedFrames = isEditorSingleCelMode()
-      ? [encodeFrame(editor.frames[0] || createEmptyPixels(editor.size))]
+      ? [encodeFrame(primaryFrame)]
       : editor.frames.map(encodeFrame);
     if (editor.type === 'LIGHT') {
       savedLightColor = getEditorLightColor();
@@ -804,6 +936,10 @@ export function saveCurrentSprite(asCopy = false) {
       target.bigOpts = editor.type === 'BIG_THING' ? sanitizeBigOpts(editor.bigOpts) : undefined;
       target.motionOpts = (editor.type === 'BODY' && editor.subType === 'MOTION') ? sanitizeMotionOpts(editor.motionOpts) : undefined;
       target.dynamicOpts = editor.type === 'DYNAMIC' ? sanitizeDynamicOpts(editor.dynamicOpts, editor.subType) : undefined;
+      target.interactOpts = editor.type === 'INTERACTING' ? sanitizeInteractOpts(editor.interactOpts) : undefined;
+      target.soundOpts = editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined;
+      target.instrumentOpts = editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined;
+      target.musicOpts = editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined;
       const savedSnd = supportsSurfaceSound(editor.type) ? sanitizeSurfaceSound(editor.surfaceSound) : 'DEFAULT';
       target.surfaceSound = savedSnd !== 'DEFAULT' ? savedSnd : undefined;
       const savedPose = supportsPoseAction(editor.type) ? sanitizePoseAction(editor.poseAction) : 'NONE';
@@ -895,6 +1031,10 @@ export function saveCurrentSprite(asCopy = false) {
       bigOpts: editor.type === 'BIG_THING' ? sanitizeBigOpts(editor.bigOpts) : undefined,
       motionOpts: (editor.type === 'BODY' && editor.subType === 'MOTION') ? sanitizeMotionOpts(editor.motionOpts) : undefined,
       dynamicOpts: editor.type === 'DYNAMIC' ? sanitizeDynamicOpts(editor.dynamicOpts, editor.subType) : undefined,
+      interactOpts: editor.type === 'INTERACTING' ? sanitizeInteractOpts(editor.interactOpts) : undefined,
+      soundOpts: editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined,
+      instrumentOpts: editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined,
+      musicOpts: editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined,
       surfaceSound: (supportsSurfaceSound(editor.type) && sanitizeSurfaceSound(editor.surfaceSound) !== 'DEFAULT')
         ? sanitizeSurfaceSound(editor.surfaceSound)
         : undefined,
@@ -940,6 +1080,10 @@ export function closeEditor(fromSave = false) {
   updateSelectionUI();
   closeOpenCustomSelect(false);
   closeDynamicStudio(true);
+  closeInteractingStudio(true);
+  closeSoundStudio(true);
+  closeInstrumentStudio(true);
+  closeMusicStudio(true);
   closeTextStudio(true);
   closeSceneryModal(true);
   closeTypePicker();

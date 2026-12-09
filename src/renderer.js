@@ -1725,6 +1725,12 @@ function isSolidMainTile(id, sp, key) {
   if (sp.type === 'HARMFUL' && !isMovingHarmSubType(sp.subType)) {
     return Boolean(sp.harmOpts && sp.harmOpts.solid);
   }
+  if (sp.type === 'INTERACTING') {
+    if (!(sp.interactOpts && sp.interactOpts.solid)) return false;
+    const iMem = runtime.interactMem && runtime.interactMem.get(key);
+    if (iMem && iMem.activeDynamic && iMem.activeDynamic.replaces) return false;
+    return true;
+  }
   return false;
 }
 
@@ -1914,7 +1920,18 @@ function drawFrontWorldDynamics(world, originX, originY, scale) {
   if (_frontWorldDynamics.length === 0) return;
   for (let i = 0; i < _frontWorldDynamics.length; i++) {
     const item = _frontWorldDynamics[i];
-    const evalRes = evaluateWorldDynamic(world, item.sp, item.key);
+    let evalRes;
+    if (Number.isFinite(item.customT)) {
+      const opts = item.sp.dynamicOpts || defaultDynamicOpts('WORLD');
+      const prog = item.sp._dynProgram || compileDynamicProgram(opts.script || '');
+      const celCount = Math.max(1, (item.sp._canvases && item.sp._canvases.length) || 1);
+      evalRes = evaluateDynamicFrame(prog, 'DEFAULT', item.customT, celCount, item.sp.size || 29, opts.pivots, {
+        name: 'Player',
+        area: (world && world.name) || 'WORLD'
+      });
+    } else {
+      evalRes = evaluateWorldDynamic(world, item.sp, item.key);
+    }
     drawLayeredDynamic(wCtx, item.sp, evalRes, item.tx * TILE + TILE * 0.5, (item.ty + 1) * TILE, {
       orient: item.orient,
       alpha: item.alpha,
@@ -2101,6 +2118,12 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       }
       continue;
     }
+    if (layer === 'main' && sp.type === 'SOUND' && state.mode === 'PLAY' && sp.soundOpts && sp.soundOpts.hideInPlay) {
+      continue;
+    }
+    if (layer === 'main' && sp.type === 'MUSIC' && state.mode === 'PLAY' && sp.musicOpts && sp.musicOpts.hideInPlay) {
+      continue;
+    }
 
     // Rhythmic DEADLY EMERGING traps (single-frame clipped slide or multi-frame retracted/emerged cels)
     if (layer === 'main' && sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType) && !worldFX.buildPops.has(`${layer}:${key}`)) {
@@ -2140,6 +2163,41 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         _frontWorldDynamics.push({ key, tx, ty, sp, orient, alpha: dAlpha, popScale: dPopScale });
       }
       continue;
+    }
+
+    // Active Dynamic triggered on an INTERACTING tile (REPLACES hides base tile while running!)
+    if (layer === 'main' && sp.type === 'INTERACTING') {
+      const iMem = runtime.interactMem && runtime.interactMem.get(key);
+      if (iMem && iMem.activeDynamic) {
+        const dynSp = getSpriteById(iMem.activeDynamic.id);
+        if (dynSp && dynSp.type === 'DYNAMIC') {
+          const customT = Math.max(0, state.simTime - iMem.activeDynamic.startTime);
+          const dynTy = (sp.interactOpts && sp.interactOpts.affectsBelow) ? (ty + 1) : ty;
+          if (dynSp.dynamicOpts && dynSp.dynamicOpts.behind) {
+            const dOpts = dynSp.dynamicOpts || defaultDynamicOpts('WORLD');
+            const prog = dynSp._dynProgram || compileDynamicProgram(dOpts.script || '');
+            const celCount = Math.max(1, (dynSp._canvases && dynSp._canvases.length) || 1);
+            const evalRes = evaluateDynamicFrame(prog, 'DEFAULT', customT, celCount, dynSp.size || 29, dOpts.pivots, {
+              name: 'Player',
+              area: (world && world.name) || 'WORLD'
+            });
+            drawLayeredDynamic(wCtx, dynSp, evalRes, tx * TILE + TILE * 0.5, (dynTy + 1) * TILE, {
+              orient,
+              alpha: 1,
+              popScale: 1,
+              useScreenTransform: true,
+              originX,
+              originY,
+              scale
+            });
+          } else {
+            _frontWorldDynamics.push({ key, tx, ty: dynTy, sp: dynSp, orient, alpha: 1, popScale: 1, customT });
+          }
+          if (iMem.activeDynamic.replaces) {
+            continue;
+          }
+        }
+      }
     }
 
     let canvas = resolveTileFrameCanvas(sp, layer, key);
@@ -5425,6 +5483,33 @@ function drawSpeechBubbles(alpha) {
     const tailX = Math.round(clamp(scr.sx, bx + 14, bx + bw - 14));
     const tailAlpha = clamp(1 - driftT * 2.6, 0, 1);
     const isThought = b.style === 'thought';
+    const bFont = String(b.font || 'BLACKWHITE').toUpperCase();
+    let bubbleBg = isThought ? 'rgba(20, 26, 38, 0.95)' : 'rgba(18, 20, 26, 0.96)';
+    let bubbleBorder = isThought ? '#8ec8f6' : '#e8dfd4';
+    let bubbleFg = isThought ? '#cde8ff' : '#f4eee6';
+    let bubbleEmph = '#ffd48c';
+    if (!isThought && bFont !== 'BLACKWHITE') {
+      if (bFont === 'ACTION' || bFont === 'WILD') {
+        bubbleBg = 'rgba(26, 16, 14, 0.96)';
+        bubbleBorder = '#f28c38';
+        bubbleFg = '#ffe7c4';
+        bubbleEmph = '#ffb25c';
+      } else if (bFont === 'BLACK' || bFont === 'INVERTED') {
+        bubbleBg = 'rgba(240, 234, 224, 0.96)';
+        bubbleBorder = '#1c2028';
+        bubbleFg = '#14171d';
+        bubbleEmph = '#b84c14';
+      } else if (bFont === 'CUTE' || bFont === 'MELODIC') {
+        bubbleBg = 'rgba(32, 20, 34, 0.95)';
+        bubbleBorder = '#f09dc6';
+        bubbleFg = '#ffe6f3';
+        bubbleEmph = '#ffc6e3';
+      } else if (bFont === 'FAINT') {
+        bubbleBg = 'rgba(18, 20, 26, 0.72)';
+        bubbleBorder = 'rgba(232, 223, 212, 0.52)';
+        bubbleFg = '#b8c0cc';
+      }
+    }
 
     wCtx.save();
     wCtx.globalAlpha = visAlpha;
@@ -5434,9 +5519,9 @@ function drawSpeechBubbles(alpha) {
     wCtx.fillRect(bx + 3, by + 3, bw, bh);
 
     // Bubble fill & crisp 2px pixel frame
-    wCtx.fillStyle = isThought ? 'rgba(20, 26, 38, 0.95)' : 'rgba(18, 20, 26, 0.96)';
+    wCtx.fillStyle = bubbleBg;
     wCtx.fillRect(bx, by, bw, bh);
-    wCtx.strokeStyle = isThought ? '#8ec8f6' : '#e8dfd4';
+    wCtx.strokeStyle = bubbleBorder;
     wCtx.lineWidth = 2;
     wCtx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
 
@@ -5445,16 +5530,16 @@ function drawSpeechBubbles(alpha) {
       wCtx.save();
       wCtx.globalAlpha = visAlpha * tailAlpha;
       if (isThought) {
-        wCtx.fillStyle = '#8ec8f6';
+        wCtx.fillStyle = bubbleBorder;
         wCtx.fillRect(tailX - 3, by + bh + 3, 6, 4);
         wCtx.fillRect(tailX - 2, by + bh + 10, 4, 3);
       } else {
-        wCtx.fillStyle = '#e8dfd4';
+        wCtx.fillStyle = bubbleBorder;
         wCtx.fillRect(tailX - 6, by + bh, 12, 2);
         wCtx.fillRect(tailX - 4, by + bh + 2, 8, 2);
         wCtx.fillRect(tailX - 2, by + bh + 4, 4, 2);
         wCtx.fillRect(tailX - 1, by + bh + 6, 2, 2);
-        wCtx.fillStyle = 'rgba(18, 20, 26, 0.96)';
+        wCtx.fillStyle = bubbleBg;
         wCtx.fillRect(tailX - 4, by + bh - 2, 8, 4);
         wCtx.fillRect(tailX - 2, by + bh + 2, 4, 2);
       }
@@ -5468,7 +5553,7 @@ function drawSpeechBubbles(alpha) {
       const ty = Math.round(by + padY + l * lineH);
       for (let r = 0; r < line.runs.length; r++) {
         const run = line.runs[r];
-        wCtx.fillStyle = run.emph ? '#ffd48c' : (isThought ? '#cde8ff' : '#f4eee6');
+        wCtx.fillStyle = run.emph ? bubbleEmph : bubbleFg;
         wCtx.fillText(run.text, tx, ty);
         tx += wCtx.measureText(run.text).width;
       }

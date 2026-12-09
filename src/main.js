@@ -12,11 +12,14 @@ import {
 } from './dom.js';
 import { editorHasDraftableContent, flushEditorDraftNow, loadEditorDraft, renderDraftBar } from './editor/draft.js';
 import { isDynamicStudioOpen, renderDynamicStudioPreview } from './editor/dynamicUI.js';
+import { isInteractingStudioOpen, renderInteractingStudioPreview } from './editor/interactingUI.js';
+import { isSoundStudioOpen, renderSoundStudioPreview } from './editor/soundUI.js';
 import { drawEditorCanvas, renderEditorPreview } from './editor/render.js';
 import { editorHasSelection } from './editor/selection.js';
 import { editor, getEditorActiveFps, isBodyRigMode, isLightGlowMode } from './editor/state.js';
 import { initEditorStaticUI } from './editor/ui.js';
 import { envSys } from './environment.js';
+import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
 import { renderWorld } from './renderer.js';
 import { camera, getActiveWorld, state, viewport } from './state.js';
@@ -25,6 +28,7 @@ import { initGlobalInputEvents, initWorldPointerEvents } from './ui/input.js';
 import { hideLoadingScreen, setLoadingProgress, yieldFrame } from './ui/loading.js';
 import { initPixoUI } from './ui/pixo.js';
 import { initChatUI } from './ui/chat.js';
+import { initInstrumentPlayUI } from './ui/instrumentPlay.js';
 import { initMotionBarUI } from './ui/motionBar.js';
 import { initSceneryUI, tickSceneryStudioPreview } from './ui/scenery.js';
 import { initSidebarUI, renderSidebar, updateDockThumbAnimations } from './ui/sidebar.js';
@@ -131,6 +135,12 @@ function mainLoop(now) {
   // Animate Sprite Editor preview when playing (using per-state FPS on Body rigs & live Light/Env FX)
   if (isDynamicStudioOpen()) {
     renderDynamicStudioPreview();
+  }
+  if (isInteractingStudioOpen()) {
+    renderInteractingStudioPreview();
+  }
+  if (isSoundStudioOpen()) {
+    renderSoundStudioPreview();
   }
   if (editorModal.classList.contains('open') && editor.playing) {
     if (editor.type === 'LIGHT') {
@@ -315,6 +325,8 @@ async function init() {
     initWorldsUI();
     initSceneryUI();
     initChatUI();
+    initInstrumentPlayUI();
+    initInteractingRuntime();
     initMotionBarUI();
     initPixoUI(ownsSession);
     initWelcomeUI();

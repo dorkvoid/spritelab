@@ -1709,6 +1709,102 @@
             </div>
           </div>
 
+          <!-- Compact Interacting Launcher (Opens spacious Pop-Out Interacting Studio) -->
+          <div class="light-opts-panel dyn-studio-panel" id="editorInteractOptsWrap">
+            <div class="light-opt-note" id="interactAttrNote">Speaks, listens, trades items, tracks states &amp; triggers Dynamics!</div>
+            <div class="dyn-inspector-summary" id="interactInspectorSummary">DEFAULT TOGGLE - OPEN STUDIO TO SCRIPT</div>
+            <button type="button" class="btn primary dyn-launch-btn" id="openInteractStudioBtn" data-tip="Open Interacting Studio to build dialogue, rules, references &amp; test live">
+              <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="2"/><rect x="1" y="4" width="2" height="6"/><rect x="13" y="4" width="2" height="6"/><rect x="2" y="10" width="3" height="2"/><rect x="8" y="10" width="6" height="2"/><rect x="4" y="12" width="2" height="2"/><rect x="6" y="11" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="9" y="6" width="2" height="2"/></svg>
+              <span>OPEN INTERACTING STUDIO</span>
+            </button>
+            <div class="light-opt-row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
+              <label class="light-opt-check" data-tip="Block the player like a solid wall (can open when a REPLACES Dynamic plays)">
+                <input type="checkbox" id="interactInspectorSolidCheck">
+                <span>SOLID</span>
+              </label>
+              <label class="light-opt-check" data-tip="Anchor dialogue &amp; effects onto the prop or Body directly below this tile">
+                <input type="checkbox" id="interactInspectorBelowCheck">
+                <span>AFFECTS BELOW</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Compact Custom Sound Synth Launcher (Opens Pop-Out Sound Studio) -->
+          <div class="light-opts-panel dyn-studio-panel" id="editorSoundOptsWrap">
+            <div class="light-opt-note" id="soundAttrNote">Synthesize a custom sound effect to place, wire, or play in Interactings!</div>
+            <div class="light-opt-row" style="gap:5px;">
+              <div class="dyn-inspector-summary" id="soundInspectorSummary" style="flex:1;min-width:0;">COIN | SQUARE | 988HZ</div>
+              <button type="button" class="btn btn-icon" id="soundInspectorTestBtn" style="width:28px;height:28px;flex-shrink:0;" data-tip="Listen to this custom sound right now" aria-label="Test sound">
+                <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+              </button>
+            </div>
+            <button type="button" class="btn primary dyn-launch-btn" id="openSoundStudioBtn" data-tip="Open Sound Studio to pick 1-click presets or sculpt your custom sound">
+              <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="6" width="3" height="4"/><rect x="5" y="4" width="2" height="8"/><rect x="7" y="2" width="2" height="12"/><rect x="10" y="5" width="1" height="6"/><rect x="12" y="3" width="1" height="10"/></svg>
+              <span>OPEN SOUND STUDIO</span>
+            </button>
+            <div class="light-opt-row" id="soundInspectorRepeatRow" style="display:none;">
+              <span class="lbl">EVERY</span>
+              <select class="light-opt-select" id="soundInspectorRepeatSelect" data-tip="How often this Ambient sound gently repeats when nearby">
+                <option value="1.5">1.5 SEC</option>
+                <option value="3">3 SEC</option>
+                <option value="5">5 SEC</option>
+                <option value="8">8 SEC</option>
+                <option value="12">12 SEC</option>
+              </select>
+            </div>
+            <div class="light-opt-row" style="justify-content:flex-start;">
+              <label class="light-opt-check" data-tip="Hide this sound tile in PLAY mode (great for invisible audio zones)">
+                <input type="checkbox" id="soundInspectorHideCheck">
+                <span>HIDE IN PLAY</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Compact Playable Instrument Launcher (Opens Pop-Out Instrument Studio) -->
+          <div class="light-opts-panel dyn-studio-panel" id="editorInstrumentOptsWrap">
+            <div class="light-opt-note" id="instAttrNote">Playable musical instrument! Press Space nearby in PLAY mode to jam on your keyboard.</div>
+            <div class="light-opt-row" style="gap:5px;">
+              <div class="dyn-inspector-summary" id="instInspectorSummary" style="flex:1;min-width:0;">FELT PIANO | OCT 4</div>
+              <button type="button" class="btn btn-icon" id="instInspectorTestBtn" style="width:28px;height:28px;flex-shrink:0;" data-tip="Hear a sample chord on this instrument" aria-label="Test instrument">
+                <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+              </button>
+            </div>
+            <button type="button" class="btn primary dyn-launch-btn" id="openInstStudioBtn" data-tip="Open Instrument Studio to pick voices &amp; jam on the keyboard">
+              <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10"/><rect x="3" y="4" width="2" height="5" fill="#14171d"/><rect x="7" y="4" width="2" height="5" fill="#14171d"/><rect x="10" y="4" width="2" height="5" fill="#14171d"/></svg>
+              <span>OPEN INSTRUMENT STUDIO</span>
+            </button>
+          </div>
+
+          <!-- Compact Music Track Launcher (Opens Pop-Out Music Sequencer Studio) -->
+          <div class="light-opts-panel dyn-studio-panel" id="editorMusicOptsWrap">
+            <div class="light-opt-note" id="musicAttrNote">Compose a multi-track song to loop in the world, wire up, or trigger with /plays!</div>
+            <div class="light-opt-row" style="gap:5px;">
+              <div class="dyn-inspector-summary" id="musicInspectorSummary" style="flex:1;min-width:0;">COZY VILLAGE | 104 BPM</div>
+              <button type="button" class="btn btn-icon" id="musicInspectorTestBtn" style="width:28px;height:28px;flex-shrink:0;" data-tip="Play or stop a quick preview of this song" aria-label="Preview song">
+                <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+              </button>
+            </div>
+            <button type="button" class="btn primary dyn-launch-btn" id="openMusicStudioBtn" data-tip="Open Music Studio step-sequencer to compose your song">
+              <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="8" height="2"/><rect x="6" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="7"/><rect x="3" y="10" width="5" height="4"/><rect x="9" y="9" width="5" height="4"/></svg>
+              <span>OPEN MUSIC STUDIO</span>
+            </button>
+            <div class="light-opt-row" id="musicInspectorRangeRow" style="display:none;">
+              <span class="lbl">RANGE</span>
+              <select class="light-opt-select" id="musicInspectorRangeSelect" data-tip="How close the player must be for AUTO LOOP music to start">
+                <option value="6">6 TILES (ROOM)</option>
+                <option value="10">10 TILES (MEDIUM)</option>
+                <option value="15">15 TILES (WIDE)</option>
+                <option value="20">20 TILES (AREA)</option>
+              </select>
+            </div>
+            <div class="light-opt-row" style="justify-content:flex-start;">
+              <label class="light-opt-check" data-tip="Hide this music tile while playing (great for invisible room music)">
+                <input type="checkbox" id="musicInspectorHideCheck">
+                <span>HIDE IN PLAY</span>
+              </label>
+            </div>
+          </div>
+
           <!-- Activator Machine & Logic Gate Options -->
           <div class="light-opts-panel" id="editorActOptsWrap">
             <div class="light-opt-note" id="actAttrNote">Click or press Space to toggle wires.</div>
@@ -2194,6 +2290,812 @@
       <button type="button" class="btn ed-save-btn" id="closeDynStudioBtn">DONE</button>
     </div>
   </div>
+</div>
+
+<!-- =========================================================================
+     POP-OUT INTERACTING STUDIO WORKSPACE (MANYLAND & PICTORBIT AUTHORING)
+     ========================================================================= -->
+<div class="modal-backdrop" id="interactingStudioModal" role="dialog" aria-modal="true" aria-label="Interacting Studio" style="z-index:135;">
+  <div class="modal-box studio-popout-modal int-studio-modal">
+    <div class="modal-header studio-pop-head">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <span class="modal-title">INTERACTING STUDIO</span>
+        <span class="sc-pill" id="intStudioNamePill">SPRITE 1</span>
+        <span class="sc-pill muted" id="intStudioRulesPill">0 RULES</span>
+        <span class="sc-pill muted" id="intStudioRefsPill">0 REFS</span>
+      </div>
+      <div class="row-inline" style="gap:6px;">
+        <div class="studio-hist-group">
+          <button type="button" class="btn btn-icon studio-hist-btn" id="intUndoBtn" disabled data-tip="Undo change (Ctrl+Z)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/><rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon studio-hist-btn" id="intRedoBtn" disabled data-tip="Redo change (Ctrl+Y)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
+          </button>
+        </div>
+        <div class="seg-group dyn-mode-tabs-head" role="tablist" aria-label="Interacting Studio Sections">
+          <button type="button" class="btn active" id="intTabBuilderBtn" data-inttab="builder" data-tip="Build dialogue &amp; rules with 1-click starter recipes">BUILDER</button>
+          <button type="button" class="btn" id="intTabScriptBtn" data-inttab="script" data-tip="Write full Manyland &amp; Pictorbit Interacting script">SCRIPT</button>
+          <button type="button" class="btn" id="intTabRefsBtn" data-inttab="refs" data-tip="Link Items, Gear, Bodies &amp; Dynamics for /gives, Gets, and /dynamic">REFS</button>
+          <button type="button" class="btn" id="intTabGuideBtn" data-inttab="guide" data-tip="Manyland &amp; Pictorbit syntax cheat sheet">GUIDE</button>
+        </div>
+        <button type="button" class="btn btn-icon" id="closeIntStudioX" data-tip="Back to the drawing editor (Esc)">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="dyn-studio-body int-studio-body">
+      <!-- Left Column: Interactive Live Test Sandbox + Attributes -->
+      <div class="dyn-stage-col int-stage-col">
+        <div class="dyn-stage-card int-stage-card">
+          <div class="dyn-stage-top">
+            <span class="lbl">LIVE TEST SANDBOX</span>
+            <button type="button" class="btn int-mini-btn" id="intSimResetBtn" data-tip="Clear test states, context &amp; memory">RESET</button>
+          </div>
+          <div class="int-stage-canvas-wrap">
+            <canvas id="intStudioPreviewCanvas" width="296" height="164"></canvas>
+          </div>
+          <div class="int-sim-actions">
+            <button type="button" class="btn primary" id="intSimActBtn" data-tip="Simulate pressing Space / Action next to this Interacting">SPACE</button>
+            <button type="button" class="btn" id="intSimApproachBtn" data-tip="Trigger Approaches event">APPROACH</button>
+            <button type="button" class="btn" id="intSimNearBtn" data-tip="Trigger Nears event">NEAR</button>
+            <button type="button" class="btn" id="intSimReachBtn" data-tip="Trigger Reaches event">REACH</button>
+          </div>
+          <div class="int-sim-input-row">
+            <input type="text" class="ed-text-input int-sim-chat-input" id="intSimChatInput" placeholder="Say something (Hears)..." autocomplete="off" spellcheck="false">
+            <button type="button" class="btn" id="intSimSayBtn" data-tip="Speak this phrase to test Hears triggers">SAY</button>
+          </div>
+          <div class="int-sim-input-row">
+            <select class="light-opt-select" id="intSimGiveSelect" data-tip="Pick an item to hand to this Interacting (tests Gets)">
+              <option value="COIN">GIVE: COIN (TEST)</option>
+            </select>
+            <button type="button" class="btn" id="intSimGiveBtn" data-tip="Hand selected item to test Gets triggers">GIVE</button>
+          </div>
+          <div class="int-sim-memory" id="intSimMemoryBox">CTX: GLOBAL | READY TO TEST</div>
+          <div class="int-recipe-hint" id="intRecipeHint" style="display:none;"></div>
+        </div>
+
+        <div class="dyn-subcard">
+          <div class="lbl" style="margin-bottom:2px;">ATTRIBUTES</div>
+          <div class="dyn-flags-grid">
+            <label class="light-opt-check" data-tip="Solid wall collision (opens automatically while a REPLACES Dynamic plays)">
+              <input type="checkbox" id="intSolidCheck">
+              <span>SOLID</span>
+            </label>
+            <label class="light-opt-check" data-tip="Anchor dialogue &amp; visual effects onto the Body or prop directly below">
+              <input type="checkbox" id="intAffectsBelowCheck">
+              <span>AFFECTS BELOW</span>
+            </label>
+          </div>
+          <div class="light-opt-row" style="margin-top:4px;">
+            <span class="lbl">FONT</span>
+            <select class="light-opt-select" id="intFontSelect" data-tip="Default speech bubble style (can also be changed live with /font)">
+              <option value="BLACKWHITE">BLACKWHITE (DEFAULT)</option>
+              <option value="ACTION">ACTION (BOLD ACCENT)</option>
+              <option value="WHITE">WHITE (CLEAN)</option>
+              <option value="BLACK">BLACK (PAPER)</option>
+              <option value="CUTE">CUTE (PASTEL)</option>
+              <option value="WILD">WILD (FIERY)</option>
+              <option value="FAINT">FAINT (WHISPER)</option>
+              <option value="INVERTED">INVERTED (HIGH CONTRAST)</option>
+              <option value="WIDE">WIDE</option>
+              <option value="HIGH">HIGH</option>
+              <option value="LOW">LOW</option>
+              <option value="ELEGANCE">ELEGANCE</option>
+              <option value="CASUAL">CASUAL</option>
+              <option value="BULKY">BULKY</option>
+              <option value="SMOOTH">SMOOTH</option>
+              <option value="STRICT">STRICT</option>
+              <option value="MELODIC">MELODIC</option>
+            </select>
+          </div>
+          <div class="light-opt-row">
+            <span class="lbl">RANGE</span>
+            <select class="light-opt-select" id="intRangeSelect" data-tip="How close the player must be for Hears &amp; Nears triggers">
+              <option value="2">2 TILES (CLOSE)</option>
+              <option value="3">3 TILES</option>
+              <option value="4">4 TILES (DEFAULT)</option>
+              <option value="6">6 TILES (ROOM)</option>
+              <option value="8">8 TILES (WIDE)</option>
+              <option value="10">10 TILES (ARENA)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Builder / Script / References / Guide Tabs -->
+      <div class="dyn-work-col int-work-col">
+        <!-- BUILDER PANE -->
+        <div class="dyn-tab-pane active" id="intBuilderPane">
+          <div class="dyn-subcard">
+            <div class="light-opt-row" style="margin-bottom:5px;">
+              <span class="lbl">STARTER RECIPES (1 CLICK)</span>
+              <span class="lbl" style="color:var(--text-dim);">MANYLAND &amp; PICTORBIT CLASSICS</span>
+            </div>
+            <div class="dyn-recipe-grid int-recipe-grid" id="intRecipeGrid"></div>
+          </div>
+
+          <div class="dyn-subcard">
+            <div class="lbl" style="margin-bottom:4px;">ADD INTERACTION RULE</div>
+            <div class="int-composer-grid">
+              <label class="dyn-field" style="flex:1.15;min-width:128px;">
+                <span class="lbl">WHEN (TRIGGER)</span>
+                <select class="light-opt-select" id="intRuleTrigSelect">
+                  <option value="default">SPACE / DEFAULT</option>
+                  <option value="hears">HEARS WORD</option>
+                  <option value="hears_notes">HEARS NOTES</option>
+                  <option value="gets">GETS ITEM</option>
+                  <option value="touches">TOUCHES / USES</option>
+                  <option value="approaches">APPROACHES</option>
+                  <option value="nears">NEARS</option>
+                  <option value="reaches">REACHES</option>
+                  <option value="someone_says">SOMEONE SAYS</option>
+                  <option value="is">IS STATE</option>
+                  <option value="isnt">ISN'T STATE</option>
+                  <option value="they_are">THEY ARE STATE</option>
+                  <option value="they_arent">THEY AREN'T STATE</option>
+                </select>
+              </label>
+              <label class="dyn-field" id="intRuleTrigValField" style="flex:0.95;min-width:100px;display:none;">
+                <span class="lbl" id="intRuleTrigValLbl">WORD / ITEM</span>
+                <input type="text" class="ed-text-input" id="intRuleTrigVal" placeholder="hello" style="height:26px;padding:0 6px;">
+              </label>
+              <label class="dyn-field" style="flex:1.6;min-width:150px;">
+                <span class="lbl">SPEAKS (DOUBLE SPACE = SEQUENCE)</span>
+                <input type="text" class="ed-text-input" id="intRuleSpeech" placeholder="Hello [name]!" style="height:26px;padding:0 6px;">
+              </label>
+            </div>
+            <div class="int-composer-grid" style="margin-top:5px;">
+              <label class="dyn-field" style="flex:1.15;min-width:128px;">
+                <span class="lbl">ACTION (OPTIONAL)</span>
+                <select class="light-opt-select" id="intRuleActSelect">
+                  <option value="none">NONE (SPEECH ONLY)</option>
+                  <option value="gives">/GIVES ITEM</option>
+                  <option value="plays">/PLAYS SOUND / MUSIC</option>
+                  <option value="stops">/STOPS MUSIC</option>
+                  <option value="is">/IS STATE</option>
+                  <option value="isnt">/ISN'T STATE</option>
+                  <option value="they_are">/THEY ARE STATE</option>
+                  <option value="they_arent">/THEY AREN'T STATE</option>
+                  <option value="activates">/ACTIVATES WIRE</option>
+                  <option value="bumps">/BUMPS LAUNCH</option>
+                  <option value="heals">/HEALS HP</option>
+                  <option value="harms">/HARMS HP</option>
+                  <option value="rumbles">/RUMBLES SHAKE</option>
+                  <option value="frame">/FRAME CEL #</option>
+                  <option value="dynamic">/DYNAMIC NAME</option>
+                </select>
+              </label>
+              <label class="dyn-field" id="intRuleActValField" style="flex:1.3;min-width:120px;display:none;">
+                <span class="lbl" id="intRuleActValLbl">VALUE</span>
+                <input type="text" class="ed-text-input" id="intRuleActVal" placeholder="chime" style="height:26px;padding:0 6px;">
+              </label>
+              <div class="dyn-field" id="intRuleSoundField" style="flex:1.45;min-width:155px;display:none;">
+                <span class="lbl">PICK SOUND (CUSTOM + BUILT-IN)</span>
+                <div class="int-pick-row">
+                  <select class="light-opt-select" id="intRuleSoundSelect" data-tip="Pick any of your custom Sound sprites or built-in SFX"></select>
+                  <button type="button" class="btn btn-icon int-audition-btn" id="intRuleSoundPlayBtn" data-tip="Listen to selected sound" aria-label="Preview sound">
+                    <svg class="px-ico" style="width:11px;height:11px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+                  </button>
+                </div>
+              </div>
+              <div class="dyn-field" id="intRuleRefField" style="flex:1.45;min-width:155px;display:none;">
+                <span class="lbl" id="intRuleRefLbl">PICK SPRITE (AUTO-LINKS TO REFS)</span>
+                <select class="light-opt-select" id="intRuleRefSelect" data-tip="Pick a saved sprite (automatically linked to References!)"></select>
+              </div>
+              <button type="button" class="btn primary dyn-add-big-btn" id="intAddRuleBtn">
+                <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg>
+                <span>ADD RULE</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dyn-subcard dyn-steps-card">
+            <div class="light-opt-row" style="margin-bottom:4px;">
+              <span class="lbl">RULES &amp; DIALOGUE LINES</span>
+              <span class="dyn-script-status-mini" id="intVisualStatusBadge">READY</span>
+            </div>
+            <div class="dyn-steps-list" id="intRulesList"></div>
+          </div>
+        </div>
+
+        <!-- SCRIPT EDITOR PANE -->
+        <div class="dyn-tab-pane dyn-code-full" id="intScriptPane">
+          <div class="dyn-code-toolbar">
+            <span class="lbl">QUICK INSERT</span>
+            <div class="dyn-code-chips" id="intCodeChips">
+              <button type="button" class="btn" data-snippet="Hears hello: Hi [name]!">+HEARS</button>
+              <button type="button" class="btn" data-snippet="Gets coin: *plonk* /gives item">+GETS</button>
+              <button type="button" class="btn" data-snippet="Touches: Hello!">+TOUCHES</button>
+              <button type="button" class="btn" data-snippet="Nears: Welcome!">+NEARS</button>
+              <button type="button" class="btn" data-snippet="Reaches: /bumps 300 70">+REACHES</button>
+              <button type="button" class="btn" data-snippet=" /gives item">+/GIVES</button>
+              <button type="button" class="btn" data-snippet=" /plays chime">+/PLAYS</button>
+              <button type="button" class="btn" data-snippet=" /is active">+/IS</button>
+              <button type="button" class="btn" data-snippet=" /they are hero">+/THEY ARE</button>
+              <button type="button" class="btn" data-snippet=" /+1 their coins">+/+1 NUM</button>
+              <button type="button" class="btn" data-snippet=" /activates">+/ACTIVATES</button>
+              <button type="button" class="btn" data-snippet=" /waits 1.5s  ">+/WAITS</button>
+              <button type="button" class="btn" data-snippet=" /heals 50">+/HEALS</button>
+              <button type="button" class="btn" data-snippet=" /rumbles 2">+/RUMBLES</button>
+              <button type="button" class="btn" data-snippet="{I wonder what this does...}">+{THOUGHT}</button>
+              <button type="button" class="btn" data-snippet="- Hears yes: Great! >">+- CONTEXT</button>
+              <button type="button" class="btn" data-snippet="#menu Pick one!">+MARKER</button>
+              <button type="button" class="btn" data-snippet="[random cat, dog, fox]">+[RANDOM]</button>
+            </div>
+          </div>
+          <textarea class="dyn-script-box int-script-box" id="intScriptInput" spellcheck="false" placeholder="Hello [name]!&#10;Hears hi: Hey there! /plays chime&#10;Gets coin: *plonk* /gives soda&#10;Reaches: /bumps 300 70" aria-label="Interacting Script"></textarea>
+          <div class="dyn-script-status" id="intScriptStatus">READY</div>
+        </div>
+
+        <!-- REFERENCES PANEL PANE -->
+        <div class="dyn-tab-pane int-refs-pane" id="intRefsPane">
+          <div class="dyn-subcard int-linked-card">
+            <div class="light-opt-row" style="margin-bottom:4px;">
+              <span class="lbl">LINKED REFERENCES (UP TO 16)</span>
+              <span class="lbl" style="color:var(--text-dim);">USED BY /GIVES, GETS, /PLACES &amp; /DYNAMIC</span>
+            </div>
+            <div class="int-linked-list" id="intLinkedRefsList"></div>
+          </div>
+
+          <div class="dyn-subcard int-lib-card">
+            <div class="int-lib-head">
+              <input type="text" class="ed-text-input int-ref-search" id="intRefSearchInput" placeholder="Search saved sprites to link..." autocomplete="off" spellcheck="false">
+              <div class="seg-group int-ref-cats" id="intRefCatBar">
+                <button type="button" class="btn active" data-refcat="ALL">ALL</button>
+                <button type="button" class="btn" data-refcat="GEAR">GEAR</button>
+                <button type="button" class="btn" data-refcat="AUDIO">AUDIO</button>
+                <button type="button" class="btn" data-refcat="DYNAMIC">DYNAMIC</button>
+                <button type="button" class="btn" data-refcat="TILES">TILES</button>
+              </div>
+            </div>
+            <div class="int-ref-grid" id="intRefLibraryGrid"></div>
+          </div>
+        </div>
+
+        <!-- GUIDE / CHEAT SHEET PANE -->
+        <div class="dyn-tab-pane int-guide-pane" id="intGuidePane">
+          <div class="int-guide-scroll">
+            <div class="int-guide-card">
+              <div class="int-guide-title">CONVERSATIONS &amp; CONTEXTS</div>
+              <div class="int-guide-row"><code>Hello!</code><span>Randomly spoken on Space or nearby chat.</span></div>
+              <div class="int-guide-row"><code>First line.  Second line!</code><span>Double space speaks lines in sequence (2s gap, or use <code>/waits 1.5s</code>).</span></div>
+              <div class="int-guide-row"><code>A **very** nice hat!</code><span>Wraps emphasized text in bright caps highlight.</span></div>
+              <div class="int-guide-row"><code>{I need a key!}</code><span>Curly braces show a player self-guiding thought bubble.</span></div>
+              <div class="int-guide-row"><code>- Hears yes: Nice! &gt;</code><span>Context sub-line (<code>&gt;</code> leaves context, <code>&gt; menu</code> jumps to <code>#menu</code>).</span></div>
+            </div>
+            <div class="int-guide-card">
+              <div class="int-guide-title">TRIGGERS &amp; CONDITIONS</div>
+              <div class="int-guide-row"><code>Hears clock or time:</code><span>Reacts to chat words (quote for exact: <code>Hears "sugar":</code>).</span></div>
+              <div class="int-guide-row"><code>Gets coin:</code><span>Reacts when player gives/uses matching Holdable or Reference.</span></div>
+              <div class="int-guide-row"><code>Touches / Approaches / Nears / Reaches / Entered / Viewed</code><span>Proximity, overlap, jump-enter, &amp; inspect triggers.</span></div>
+              <div class="int-guide-row"><code>Someone says / jumps / swims / climbs / sits on / gathers / arrives</code><span>Broad-range area listener events.</span></div>
+              <div class="int-guide-row"><code>Sees @king cries: / Hears @"queen" hi:</code><span>Reacts to neighboring Interactings or wired Activators (<code>activates</code>).</span></div>
+              <div class="int-guide-row"><code>Is / Isn't / Has / They are / They hold / They wear / They possess</code><span>Combine with <code>and</code>, <code>or</code>, <code>-and-</code>, <code>-or-</code>!</span></div>
+            </div>
+            <div class="int-guide-card">
+              <div class="int-guide-title">ACTIONS (/COMMANDS) &amp; NUMBERS</div>
+              <div class="int-guide-row"><code>/gives soda or candy</code><span>Equips or grants a linked sprite (add <code>audio-free</code> for silent).</span></div>
+              <div class="int-guide-row"><code>/removes holdable|wearable|mountable|dynamic|*</code><span>Removes equipped gear from the player.</span></div>
+              <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX (chime, plonk, coin, pop, door, sparkle, bounce...).</span></div>
+              <div class="int-guide-row"><code>/DynamicName</code><span>Runs a linked Dynamic! Tick <strong>REPLACES</strong> on the Dynamic to swap in visually.</span></div>
+              <div class="int-guide-row"><code>/activates  /frame 2</code><span>Triggers Blueprint wires &amp; switches Interacting cels.</span></div>
+              <div class="int-guide-row"><code>/bumps 300 70  /transports here</code><span>Launches or teleports the player.</span></div>
+              <div class="int-guide-row"><code>/heals 50  /harms 20  /rumbles 2</code><span>Heals, harms, or shakes the camera.</span></div>
+              <div class="int-guide-row"><code>/places 5s crate -2 0</code><span>Temporarily places/clears (<code>nothing</code>) linked tiles for 1-15s.</span></div>
+              <div class="int-guide-row"><code>/+1 their coins  /their coins &gt;= 3</code><span>Persistent counters! Supports <code>/+ /- /* /: /=</code> and <code>/limits</code>.</span></div>
+            </div>
+            <div class="int-guide-card">
+              <div class="int-guide-title">PLACEHOLDERS &amp; CHAT DEBUG</div>
+              <div class="int-guide-row"><code>[name] [area] [time] [timer] [heard] [received]</code><span>Live text substitutions inside any spoken line.</span></div>
+              <div class="int-guide-row"><code>[number 1 6] [letter a z] [random a, b, c] [value their coins]</code><span>Random rolls, letters, picks &amp; counter values.</span></div>
+              <div class="int-guide-row"><code>mystates! / theyare hero! / theyarent hero!</code><span>Type in chat (T / Enter) to inspect or toggle your live states.</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer studio-pop-foot">
+      <span class="lbl">CHANGES SYNC LIVE TO YOUR SPRITE</span>
+      <button type="button" class="btn ed-save-btn" id="closeIntStudioBtn">DONE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     POP-OUT SOUND STUDIO WORKSPACE (DYNAMIC ACOUSTIC + RETRO + RECORD/IMPORT)
+     ========================================================================= -->
+<div class="modal-backdrop" id="soundStudioModal" role="dialog" aria-modal="true" aria-label="Sound Studio" style="z-index:135;">
+  <div class="modal-box studio-popout-modal snd-studio-modal">
+    <div class="modal-header studio-pop-head">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <span class="modal-title">SOUND STUDIO</span>
+        <span class="sc-pill" id="sndStudioNamePill">SOUND 1</span>
+        <span class="sc-pill muted" id="sndStudioPresetPill">WATER PLOP</span>
+      </div>
+      <div class="row-inline" style="gap:6px;">
+        <div class="studio-hist-group">
+          <button type="button" class="btn btn-icon studio-hist-btn" id="sndUndoBtn" disabled data-tip="Undo sound edit (Ctrl+Z)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/><rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon studio-hist-btn" id="sndRedoBtn" disabled data-tip="Redo sound edit (Ctrl+Y)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
+          </button>
+        </div>
+        <div class="seg-group dyn-mode-tabs-head" role="tablist" aria-label="Sound Studio Modes">
+          <button type="button" class="btn active" id="sndTabDynBtn" data-sndtab="DYNAMIC" data-tip="Dynamic multi-layer foley, cartoon, critter &amp; acoustic sounds">DYNAMIC</button>
+          <button type="button" class="btn" id="sndTabRetroBtn" data-sndtab="RETRO" data-tip="Optional classic 8-bit / chiptune oscillator synth">RETRO</button>
+          <button type="button" class="btn" id="sndTabClipBtn" data-sndtab="CLIP" data-tip="Record from your mic or import a short .wav / .mp3 clip with live FX">RECORD / IMPORT</button>
+        </div>
+        <button type="button" class="btn btn-icon" id="closeSndStudioX" data-tip="Back to the drawing editor (Esc)">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="dyn-studio-body snd-studio-body">
+      <!-- Left Column: Real Acoustic Waveform, Play/Mutate/Random & World Options -->
+      <div class="dyn-stage-col snd-stage-col">
+        <div class="dyn-stage-card">
+          <div class="dyn-stage-top">
+            <span class="lbl">WAVEFORM PREVIEW</span>
+            <span class="dyn-stage-time" id="sndDurationEl">0.28S</span>
+          </div>
+          <div class="snd-wave-wrap">
+            <canvas id="sndWaveCanvas" width="292" height="132"></canvas>
+          </div>
+          <div class="snd-transport">
+            <button type="button" class="btn primary snd-play-btn" id="sndPlayBtn" data-tip="Listen to your sound (Space)">
+              <svg class="px-ico" style="width:11px;height:11px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+              <span>PLAY SOUND</span>
+            </button>
+            <button type="button" class="btn" id="sndMutateBtn" data-tip="Twist pitch, speed &amp; texture for a fresh variation">MUTATE</button>
+            <button type="button" class="btn" id="sndRandomBtn" data-tip="Pick a fun surprise dynamic sound">RANDOM</button>
+          </div>
+        </div>
+
+        <div class="dyn-subcard">
+          <div class="lbl" style="margin-bottom:3px;">IN-WORLD &amp; INTERACTINGS</div>
+          <div class="light-opt-note" id="sndModeNote" style="margin-bottom:5px;">Save this sound to place it, wire it up, or pick it directly in Interacting Studio!</div>
+          <div class="light-opt-row" style="justify-content:flex-start;">
+            <label class="light-opt-check" data-tip="Hide this sound icon while playing">
+              <input type="checkbox" id="sndHidePlayCheck">
+              <span>HIDE IN PLAY</span>
+            </label>
+          </div>
+          <div class="light-opt-row" id="sndRepeatRow" style="display:none;margin-top:4px;">
+            <span class="lbl">AMBIENT EVERY</span>
+            <select class="light-opt-select" id="sndRepeatSelect">
+              <option value="1.5">1.5 SEC</option>
+              <option value="3">3 SEC</option>
+              <option value="5">5 SEC</option>
+              <option value="8">8 SEC</option>
+              <option value="12">12 SEC</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: 3 Sound Authoring Modes (DYNAMIC / RETRO / RECORD & IMPORT) -->
+      <div class="dyn-work-col snd-work-col">
+        <!-- TAB 1: DYNAMIC ACOUSTIC / FOLEY / CARTOON / CRITTER / MUSICAL -->
+        <div class="dyn-tab-pane active" id="sndDynPane">
+          <div class="dyn-subcard snd-presets-card">
+            <div class="snd-cat-head">
+              <span class="lbl">DYNAMIC SOUNDS (CLICK TO HEAR)</span>
+              <div class="seg-group snd-cat-bar" id="sndCatBar">
+                <button type="button" class="btn active" data-sndcat="ALL">ALL</button>
+                <button type="button" class="btn" data-sndcat="CARTOON">CARTOON</button>
+                <button type="button" class="btn" data-sndcat="FOLEY">FOLEY</button>
+                <button type="button" class="btn" data-sndcat="CRITTER">CRITTER</button>
+                <button type="button" class="btn" data-sndcat="MUSICAL">MUSICAL</button>
+              </div>
+            </div>
+            <div class="snd-preset-grid snd-dyn-grid" id="sndPresetGrid"></div>
+          </div>
+
+          <div class="dyn-subcard snd-dyn-sliders-card">
+            <div class="lbl" style="margin-bottom:5px;">SCULPT DYNAMIC SOUND</div>
+            <div class="snd-slider-grid">
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">PITCH</span><span class="snd-val" id="sndDynPitchVal">0 ST</span></div>
+                <input type="range" class="snd-range" id="sndDynPitchSlider" min="-18" max="18" step="1" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">SPEED</span><span class="snd-val" id="sndDynSpeedVal">1.0X</span></div>
+                <input type="range" class="snd-range" id="sndDynSpeedSlider" min="0.4" max="2.2" step="0.05" value="1">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">TEXTURE / GRIT</span><span class="snd-val" id="sndDynTexVal">55%</span></div>
+                <input type="range" class="snd-range" id="sndDynTexSlider" min="0" max="1" step="0.04" value="0.55">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">BRIGHTNESS</span><span class="snd-val" id="sndDynToneVal">70%</span></div>
+                <input type="range" class="snd-range" id="sndDynToneSlider" min="0" max="1" step="0.04" value="0.70">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">ROOM ECHO</span><span class="snd-val" id="sndDynRevVal">30%</span></div>
+                <input type="range" class="snd-range" id="sndDynRevSlider" min="0" max="1" step="0.04" value="0.30">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">VARIATION</span><span class="snd-val" id="sndDynVarVal">18%</span></div>
+                <input type="range" class="snd-range" id="sndDynVarSlider" min="0" max="1" step="0.04" value="0.18">
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: OPTIONAL RETRO / CHIPTUNE SYNTH -->
+        <div class="dyn-tab-pane" id="sndRetroPane">
+          <div class="dyn-subcard">
+            <div class="light-opt-row" style="margin-bottom:5px;">
+              <span class="lbl">CLASSIC 8-BIT PRESETS</span>
+              <span class="lbl" style="color:var(--text-dim);">OPTIONAL CHIPTUNE MODE</span>
+            </div>
+            <div class="snd-preset-grid" id="sndRetroPresetGrid"></div>
+            <div class="snd-wave-grid" id="sndWaveBtns" style="margin-top:6px;grid-template-columns:repeat(6,minmax(0,1fr));">
+              <button type="button" class="btn" data-wave="SINE">SINE</button>
+              <button type="button" class="btn" data-wave="TRIANGLE">TRI</button>
+              <button type="button" class="btn active" data-wave="SQUARE">SQUARE</button>
+              <button type="button" class="btn" data-wave="SAWTOOTH">SAW</button>
+              <button type="button" class="btn" data-wave="NOISE">NOISE</button>
+              <button type="button" class="btn" data-wave="BELL">BELL</button>
+            </div>
+          </div>
+
+          <div class="dyn-subcard snd-sliders-card">
+            <div class="lbl" style="margin-bottom:5px;">OSCILLATOR CONTROLS</div>
+            <div class="snd-slider-grid">
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">PITCH</span><span class="snd-val" id="sndFreqVal">988 HZ</span></div>
+                <input type="range" class="snd-range" id="sndFreqSlider" min="32" max="2200" step="4" value="988">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">PITCH SLIDE</span><span class="snd-val" id="sndSlideVal">0 HZ</span></div>
+                <input type="range" class="snd-range" id="sndSlideSlider" min="-1200" max="1200" step="20" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">LENGTH</span><span class="snd-val" id="sndDecayVal">0.34 S</span></div>
+                <input type="range" class="snd-range" id="sndDecaySlider" min="0.05" max="1.6" step="0.02" value="0.34">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">SOFT ATTACK</span><span class="snd-val" id="sndAttackVal">4 MS</span></div>
+                <input type="range" class="snd-range" id="sndAttackSlider" min="0.002" max="0.25" step="0.004" value="0.004">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">2-NOTE JUMP</span><span class="snd-val" id="sndArpVal">+4TH</span></div>
+                <select class="light-opt-select" id="sndArpSelect">
+                  <option value="1">OFF (SINGLE NOTE)</option>
+                  <option value="1.25">UP MAJOR 3RD</option>
+                  <option value="1.335">UP 4TH (COIN)</option>
+                  <option value="1.5">UP 5TH (CHIME)</option>
+                  <option value="2">UP OCTAVE</option>
+                  <option value="0.75">STEP DOWN</option>
+                  <option value="0.5">DROP OCTAVE</option>
+                </select>
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">WOBBLE</span><span class="snd-val" id="sndVibVal">0</span></div>
+                <input type="range" class="snd-range" id="sndVibSlider" min="0" max="70" step="2" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">BRIGHTNESS</span><span class="snd-val" id="sndToneVal">5200 HZ</span></div>
+                <input type="range" class="snd-range" id="sndToneSlider" min="350" max="8500" step="100" value="5200">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">ROOM ECHO</span><span class="snd-val" id="sndRevVal">25%</span></div>
+                <input type="range" class="snd-range" id="sndRevSlider" min="0" max="1" step="0.05" value="0.25">
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: RECORD MIC OR IMPORT .WAV / .MP3 / .OGG + LIVE FX -->
+        <div class="dyn-tab-pane" id="sndClipPane">
+          <div class="dyn-subcard snd-clip-drop" id="sndClipDropZone">
+            <div class="light-opt-row" style="margin-bottom:5px;">
+              <span class="lbl">RECORD MIC OR IMPORT AUDIO (MAX 3.5S)</span>
+              <span class="sc-pill muted" id="sndClipInfoPill">NO CLIP</span>
+            </div>
+            <div class="snd-clip-actions">
+              <button type="button" class="btn primary snd-rec-btn" id="sndRecBtn" data-tip="Record up to 3.5 seconds from your microphone">
+                <span class="snd-rec-dot" aria-hidden="true"></span>
+                <span id="sndRecBtnLbl">RECORD MIC</span>
+              </button>
+              <button type="button" class="btn" id="sndImportBtn" data-tip="Pick a .wav, .mp3, or .ogg audio clip (or drag &amp; drop here)">IMPORT FILE</button>
+              <button type="button" class="btn" id="sndClearClipBtn" data-tip="Remove recorded/imported clip" style="display:none;">CLEAR</button>
+              <input type="file" id="sndFileInput" accept="audio/*" style="display:none;">
+            </div>
+            <div class="snd-rec-meter-wrap" id="sndRecMeterWrap" style="display:none;">
+              <div class="snd-rec-meter-fill" id="sndRecMeterFill"></div>
+            </div>
+            <div class="light-opt-note" id="sndClipStatusNote">Record your voice or silly noises, or drop any .wav / .mp3 / .ogg clip here!</div>
+          </div>
+
+          <div class="dyn-subcard">
+            <div class="lbl" style="margin-bottom:5px;">1-CLICK VOICE &amp; CLIP FX</div>
+            <div class="snd-preset-grid" id="sndClipFxGrid"></div>
+          </div>
+
+          <div class="dyn-subcard snd-sliders-card">
+            <div class="light-opt-row" style="margin-bottom:5px;">
+              <span class="lbl">LIVE CLIP EFFECTS</span>
+              <label class="light-opt-check" data-tip="Play this audio clip backwards!">
+                <input type="checkbox" id="sndClipRevCheck">
+                <span>REVERSE</span>
+              </label>
+            </div>
+            <div class="snd-slider-grid">
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">PITCH / SPEED</span><span class="snd-val" id="sndClipRateVal">1.0X</span></div>
+                <input type="range" class="snd-range" id="sndClipRateSlider" min="0.4" max="2.2" step="0.05" value="1">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">ROBOT RING</span><span class="snd-val" id="sndClipRobotVal">0%</span></div>
+                <input type="range" class="snd-range" id="sndClipRobotSlider" min="0" max="1" step="0.05" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">LO-FI RADIO</span><span class="snd-val" id="sndClipLofiVal">0%</span></div>
+                <input type="range" class="snd-range" id="sndClipLofiSlider" min="0" max="1" step="0.05" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">ROOM ECHO</span><span class="snd-val" id="sndClipEchoVal">15%</span></div>
+                <input type="range" class="snd-range" id="sndClipEchoSlider" min="0" max="1" step="0.05" value="0.15">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">TRIM START</span><span class="snd-val" id="sndClipTrimSVal">0%</span></div>
+                <input type="range" class="snd-range" id="sndClipTrimSSlider" min="0" max="0.85" step="0.02" value="0">
+              </label>
+              <label class="snd-slider-row">
+                <div class="snd-slider-head"><span class="lbl">TRIM END</span><span class="snd-val" id="sndClipTrimEVal">100%</span></div>
+                <input type="range" class="snd-range" id="sndClipTrimESlider" min="0.15" max="1" step="0.02" value="1">
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer studio-pop-foot">
+      <span class="lbl">REAL MULTI-LAYER ACOUSTIC ENGINES + AUDIO CLIPS</span>
+      <button type="button" class="btn ed-save-btn" id="closeSndStudioBtn">DONE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     POP-OUT INSTRUMENT STUDIO WORKSPACE (PLAYABLE VOICES + MINI PIANO)
+     ========================================================================= -->
+<div class="modal-backdrop" id="instrumentStudioModal" role="dialog" aria-modal="true" aria-label="Instrument Studio" style="z-index:135;">
+  <div class="modal-box studio-popout-modal inst-studio-modal">
+    <div class="modal-header studio-pop-head">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <span class="modal-title">INSTRUMENT STUDIO</span>
+        <span class="sc-pill" id="instStudioNamePill">PIANO 1</span>
+        <span class="sc-pill muted" id="instStudioVoicePill">FELT PIANO</span>
+      </div>
+      <div class="row-inline" style="gap:6px;">
+        <div class="studio-hist-group">
+          <button type="button" class="btn btn-icon studio-hist-btn" id="instUndoBtn" disabled data-tip="Undo instrument edit (Ctrl+Z)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/><rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon studio-hist-btn" id="instRedoBtn" disabled data-tip="Redo instrument edit (Ctrl+Y)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
+          </button>
+        </div>
+        <button type="button" class="btn btn-icon" id="closeInstStudioX" data-tip="Back to the drawing editor (Esc)">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="inst-studio-body">
+      <div class="dyn-subcard">
+        <div class="light-opt-row" style="margin-bottom:5px;">
+          <span class="lbl">PICK INSTRUMENT VOICE (CLICK TO AUDITION)</span>
+          <span class="lbl" id="instVoiceDescEl" style="color:var(--accent-light);">WARM ACOUSTIC FELT-HAMMER PIANO</span>
+        </div>
+        <div class="inst-voice-grid" id="instVoiceGrid"></div>
+      </div>
+
+      <div class="dyn-subcard">
+        <div class="inst-tune-grid">
+          <div class="snd-slider-row">
+            <div class="snd-slider-head"><span class="lbl">BASE OCTAVE</span><span class="snd-val" id="instOctVal">OCT 4</span></div>
+            <div class="seg-group" id="instOctGroup">
+              <button type="button" class="btn" data-oct="2">2</button>
+              <button type="button" class="btn" data-oct="3">3</button>
+              <button type="button" class="btn active" data-oct="4">4</button>
+              <button type="button" class="btn" data-oct="5">5</button>
+              <button type="button" class="btn" data-oct="6">6</button>
+            </div>
+          </div>
+          <label class="snd-slider-row">
+            <div class="snd-slider-head"><span class="lbl">SUSTAIN</span><span class="snd-val" id="instSustVal">55%</span></div>
+            <input type="range" class="snd-range" id="instSustSlider" min="0.15" max="1" step="0.05" value="0.55">
+          </label>
+          <label class="snd-slider-row">
+            <div class="snd-slider-head"><span class="lbl">BRIGHTNESS</span><span class="snd-val" id="instBrightVal">72%</span></div>
+            <input type="range" class="snd-range" id="instBrightSlider" min="0.1" max="1" step="0.05" value="0.72">
+          </label>
+          <label class="snd-slider-row">
+            <div class="snd-slider-head"><span class="lbl">ROOM ECHO</span><span class="snd-val" id="instRevVal">36%</span></div>
+            <input type="range" class="snd-range" id="instRevSlider" min="0" max="1" step="0.05" value="0.36">
+          </label>
+        </div>
+      </div>
+
+      <div class="dyn-subcard inst-piano-card">
+        <div class="light-opt-row" style="margin-bottom:5px;">
+          <span class="lbl">TEST KEYBOARD — A–' PLAY · L-SHIFT / R-SHIFT (OR Z/X) OCTAVE</span>
+          <label class="light-opt-check" data-tip="Show note labels (C4, D#4...) on keys for HEARS-NOTES puzzles">
+            <input type="checkbox" id="instShowLabelsCheck" checked>
+            <span>NOTE LABELS</span>
+          </label>
+        </div>
+        <div class="piano-deck" id="instStudioPiano"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer studio-pop-foot">
+      <span class="lbl">PLACE IN WORLD &amp; PRESS SPACE TO PLAY LIVE (WORKS WITH HEARS-NOTES!)</span>
+      <button type="button" class="btn ed-save-btn" id="closeInstStudioBtn">DONE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     POP-OUT MUSIC STUDIO WORKSPACE (BEEPBOX / FL-STYLE TOY SEQUENCER)
+     ========================================================================= -->
+<div class="modal-backdrop" id="musicStudioModal" role="dialog" aria-modal="true" aria-label="Music Studio" style="z-index:135;">
+  <div class="modal-box studio-popout-modal mus-studio-modal">
+    <div class="modal-header studio-pop-head">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <span class="modal-title">MUSIC TOYBOX</span>
+        <span class="sc-pill" id="musStudioNamePill">SONG 1</span>
+        <span class="sc-pill muted" id="musStudioMetaPill">104 BPM · 1 BAR</span>
+      </div>
+      <div class="row-inline" style="gap:5px;flex-wrap:nowrap;">
+        <div class="studio-hist-group">
+          <button type="button" class="btn btn-icon studio-hist-btn" id="musUndoBtn" disabled data-tip="Undo (Ctrl+Z)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/><rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn btn-icon studio-hist-btn" id="musRedoBtn" disabled data-tip="Redo (Ctrl+Y)">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
+          </button>
+        </div>
+        <button type="button" class="btn primary mus-play-btn" id="musPlayBtn" data-tip="Play or stop song loop (Space)">PLAY</button>
+        <button type="button" class="btn mus-pat-btn" id="musLoopBarBtn" data-tip="Toggle SONG (all bars) vs PAT (loop current bar only) (L)">SONG</button>
+        <button type="button" class="btn" id="musRandomBtn" data-tip="Roll a playful new song in this scale (R — Shift+Click for current track only)">DICE</button>
+        <button type="button" class="btn" id="musClearBtn" data-tip="Clear active track in this bar (Del — Shift+Click clears all)">CLEAR</button>
+        <button type="button" class="btn btn-icon" id="closeMusStudioX" data-tip="Back to the drawing editor (Esc)">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mus-studio-body">
+      <!-- Starter Toy Songs & Global Tempo / Key / Scale / Groove Strip -->
+      <div class="mus-top-bar">
+        <div class="mus-preset-row" id="musPresetRow"></div>
+        <div class="mus-controls-row">
+          <div class="mus-ctrl-group">
+            <span class="lbl">BPM</span>
+            <input type="range" class="snd-range" id="musBpmSlider" min="60" max="180" step="2" value="104" style="width:76px;">
+            <span class="snd-val" id="musBpmVal">104</span>
+          </div>
+          <div class="mus-ctrl-group">
+            <span class="lbl">KEY</span>
+            <select class="light-opt-select" id="musKeySelect" style="width:54px;">
+              <option value="60">C</option>
+              <option value="61">C#</option>
+              <option value="62">D</option>
+              <option value="63">D#</option>
+              <option value="64">E</option>
+              <option value="65">F</option>
+              <option value="66">F#</option>
+              <option value="67">G</option>
+              <option value="68">G#</option>
+              <option value="57">A</option>
+              <option value="58">A#</option>
+              <option value="59">B</option>
+            </select>
+          </div>
+          <div class="mus-ctrl-group">
+            <span class="lbl">SCALE</span>
+            <select class="light-opt-select" id="musScaleSelect" style="width:136px;">
+              <option value="PENTATONIC">PENTATONIC (EASY)</option>
+              <option value="MAJOR">MAJOR (HAPPY)</option>
+              <option value="MINOR">MINOR (MOODY)</option>
+              <option value="CHROMATIC">CHROMATIC (ALL)</option>
+            </select>
+          </div>
+          <div class="mus-ctrl-group" data-tip="Add bouncy shuffle groove to off-beats">
+            <span class="lbl">GROOVE</span>
+            <input type="range" class="snd-range" id="musSwingSlider" min="0" max="0.32" step="0.02" value="0.08" style="width:58px;">
+            <span class="snd-val" id="musSwingVal">8%</span>
+          </div>
+          <div class="mus-ctrl-group">
+            <span class="lbl">ECHO</span>
+            <input type="range" class="snd-range" id="musRevSlider" min="0" max="1" step="0.05" value="0.36" style="width:54px;">
+          </div>
+          <label class="light-opt-check" style="margin-left:auto;" data-tip="Hide this music block in PLAY mode">
+            <input type="checkbox" id="musHidePlayCheck">
+            <span>HIDE</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- BeepBox / FL-Style Toy Channel Rack + Multi-Bar Pattern Strip -->
+      <div class="mus-toy-rack">
+        <div class="mus-chan-rack" id="musChannelRack">
+          <div class="mus-chan-pill chan-melody active" data-layer="melody">
+            <button type="button" class="mus-chan-main" id="musLayerMelodyBtn" data-tip="Paint Lead melody (Key 1)"><span class="mus-chan-dot"></span>1 LEAD</button>
+            <button type="button" class="mus-chan-mute" id="musMuteMelodyBtn" data-tip="Mute / unmute Lead (M)">M</button>
+          </div>
+          <div class="mus-chan-pill chan-harmony" data-layer="harmony">
+            <button type="button" class="mus-chan-main" id="musLayerHarmonyBtn" data-tip="Paint Chords / Harmony (Key 2)"><span class="mus-chan-dot"></span>2 CHORDS</button>
+            <button type="button" class="mus-chan-mute" id="musMuteHarmonyBtn" data-tip="Mute / unmute Chords">M</button>
+          </div>
+          <div class="mus-chan-pill chan-bass" data-layer="bass">
+            <button type="button" class="mus-chan-main" id="musLayerBassBtn" data-tip="Paint Bassline (Key 3)"><span class="mus-chan-dot"></span>3 BASS</button>
+            <button type="button" class="mus-chan-mute" id="musMuteBassBtn" data-tip="Mute / unmute Bass">M</button>
+          </div>
+          <button type="button" class="mus-drum-mute-pill" id="musMuteDrumsBtn" data-tip="Mute / unmute Drums"><span class="mus-chan-dot"></span>DRUMS</button>
+        </div>
+
+        <div class="mus-voice-tools">
+          <select class="light-opt-select" id="musActiveVoiceSelect" style="width:130px;" data-tip="Instrument voice for the active paint channel"></select>
+          <button type="button" class="btn mus-mini-btn" id="musShiftDownBtn" data-tip="Shift active channel down 1 scale note (Down Arrow)">▼</button>
+          <button type="button" class="btn mus-mini-btn" id="musShiftUpBtn" data-tip="Shift active channel up 1 scale note (Up Arrow)">▲</button>
+        </div>
+
+        <div class="mus-bar-strip" id="musBarStrip">
+          <span class="lbl">BARS</span>
+          <div class="mus-bar-btns" id="musBarBtns"></div>
+          <button type="button" class="btn mus-mini-btn" id="musAddBarBtn" data-tip="Add a new empty bar (up to 4 bars)">+BAR</button>
+          <button type="button" class="btn mus-mini-btn" id="musDupBarBtn" data-tip="Duplicate this bar into the next bar">DUP</button>
+          <button type="button" class="btn mus-mini-btn" id="musDelBarBtn" data-tip="Remove the last bar">-</button>
+        </div>
+      </div>
+
+      <!-- Tactile BeepBox / FL Toy Piano Roll + 4-Lane Drum Sequencer -->
+      <div class="mus-grid-wrap">
+        <div class="mus-beat-ruler" id="musBeatRuler"></div>
+        <div class="mus-roll-grid" id="musRollGrid"></div>
+        <div class="mus-drum-divider"><span>TOY DRUM PADS</span><span class="mus-drum-hint">CLICK PAD NAME TO TEST · RIGHT-CLICK TO ERASE</span></div>
+        <div class="mus-drum-grid" id="musDrumGrid"></div>
+      </div>
+    </div>
+
+    <div class="modal-footer studio-pop-foot">
+      <span class="lbl" id="musFootHint">DRAG RIGHT TO STRETCH NOTES · RIGHT-CLICK ERASE · 1-3 CHANNELS · SPACE PLAY · CTRL+Z/Y UNDO/REDO</span>
+      <button type="button" class="btn ed-save-btn" id="closeMusStudioBtn">DONE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     LIVE IN-WORLD PLAYABLE INSTRUMENT KEYBOARD DOCK (BOTTOM OVERLAY IN PLAY)
+     ========================================================================= -->
+<div class="inst-play-dock" id="instrumentDock" role="region" aria-label="Playable Instrument Keyboard">
+  <div class="inst-dock-head">
+    <div class="inst-dock-left">
+      <canvas class="inst-dock-thumb" id="instDockThumb" width="19" height="19"></canvas>
+      <span class="inst-dock-title" id="instDockTitle">FELT PIANO</span>
+      <span class="sc-pill muted" id="instDockVoicePill">OCT 4</span>
+      <span class="inst-dock-seq" id="instDockSeq"></span>
+    </div>
+    <div class="inst-dock-controls">
+      <button type="button" class="btn inst-dock-mini" id="instDockOctDownBtn" data-tip="Octave down (L-Shift or Z — tap to lock, hold to peek)">OCT -</button>
+      <button type="button" class="btn inst-dock-mini" id="instDockOctUpBtn" data-tip="Octave up (R-Shift or X — tap to lock, hold to peek)">OCT +</button>
+      <button type="button" class="btn inst-dock-mini active" id="instDockLabelsBtn" data-tip="Toggle note names (Right-click any key)">NOTES</button>
+      <button type="button" class="btn inst-dock-mini" id="instDockCloseBtn" data-tip="Stop playing instrument (Esc)">ESC</button>
+    </div>
+  </div>
+  <div class="piano-deck inst-dock-piano" id="instDockPiano"></div>
 </div>
 
 <!-- =========================================================================

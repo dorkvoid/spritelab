@@ -22,11 +22,15 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeInstrumentOpts,
+  sanitizeInteractOpts,
   sanitizeLightOpts,
   sanitizeLiquidOpts,
   sanitizeMotionOpts,
+  sanitizeMusicOpts,
   sanitizePoseAction,
   sanitizeSceneryLayer,
+  sanitizeSoundOpts,
   sanitizeSurfaceSound,
   sanitizeThingOpts,
   SCENERY_MAX_LAYERS,
@@ -37,6 +41,7 @@ import {
   TILE_ANIM_MODES
 } from './constants.js';
 import { compileDynamicProgram, legacyDynamicSubtypeToScript } from './dynamicEngine.js';
+import { compileInteractingProgram } from './interactingEngine.js';
 import {
   appRoot,
   audioPopover,
@@ -777,6 +782,7 @@ export function rebuildSpriteCanvases(sp) {
   sp._fxColors = fxCols;
   sp._liquidColors = sp.type === 'LIQUID' ? computeLiquidSurfaceColors(sp) : null;
   sp._dynProgram = (sp.type === 'DYNAMIC' && sp.dynamicOpts) ? compileDynamicProgram(sp.dynamicOpts.script) : null;
+  sp._interactProgram = (sp.type === 'INTERACTING' && sp.interactOpts) ? compileInteractingProgram(sp.interactOpts.script) : null;
 }
 
 export function inferSpriteCreatedAt(raw, fallbackTs) {
@@ -849,6 +855,10 @@ export function sanitizeSprite(raw) {
       dynamicOpts = sanitizeDynamicOpts(raw.dynamicOpts, subType);
     }
   }
+  const interactOpts = type === 'INTERACTING' ? sanitizeInteractOpts(raw.interactOpts) : undefined;
+  const soundOpts = type === 'SOUND' ? sanitizeSoundOpts(raw.soundOpts) : undefined;
+  const instrumentOpts = type === 'INSTRUMENT' ? sanitizeInstrumentOpts(raw.instrumentOpts) : undefined;
+  const musicOpts = type === 'MUSIC' ? sanitizeMusicOpts(raw.musicOpts) : undefined;
   let bigOpts;
   if (type === 'BIG_THING') {
     bigOpts = sanitizeBigOpts(raw.bigOpts);
@@ -911,6 +921,10 @@ export function sanitizeSprite(raw) {
     bigOpts,
     motionOpts,
     dynamicOpts,
+    interactOpts,
+    soundOpts,
+    instrumentOpts,
+    musicOpts,
     surfaceSound,
     poseAction
   };
@@ -1054,6 +1068,10 @@ export function serializeSprite(sp) {
     bigOpts: sp.type === 'BIG_THING' ? sp.bigOpts : undefined,
     motionOpts: (sp.type === 'BODY' && sp.subType === 'MOTION') ? sp.motionOpts : undefined,
     dynamicOpts: sp.type === 'DYNAMIC' ? sp.dynamicOpts : undefined,
+    interactOpts: sp.type === 'INTERACTING' ? sp.interactOpts : undefined,
+    soundOpts: sp.type === 'SOUND' ? sp.soundOpts : undefined,
+    instrumentOpts: sp.type === 'INSTRUMENT' ? sp.instrumentOpts : undefined,
+    musicOpts: sp.type === 'MUSIC' ? sp.musicOpts : undefined,
     surfaceSound: (supportsSurfaceSound(sp.type) && sp.surfaceSound && sp.surfaceSound !== 'DEFAULT') ? sp.surfaceSound : undefined,
     poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined
   };

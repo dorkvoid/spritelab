@@ -105,6 +105,22 @@ export const runtime = {
   hasDynamicThings: false,    // Cached O(1) flag: true if world contains any FURRY / DRIFTY / CLOTHY tiles
   collected: new Set(),       // 'tx,ty' -> gathered
   interactFrames: new Map(),  // 'tx,ty' -> frame index
+  interactors: [],            // [{ key, tx, ty, id, orient }] cached INTERACTING tiles (O(1) per-tick)
+  soundTiles: [],             // [{ key, tx, ty, id, subType }] cached SOUND tiles (O(1) per-tick)
+  soundState: new Map(),      // 'tx,ty' -> { wasOverlap, nextAmbientAt }
+  musicTiles: [],             // [{ key, tx, ty, id, subType }] cached MUSIC tiles (O(1) per-tick)
+  activeWorldMusicKey: null,  // 'tx,ty' | null of active world MUSIC tile
+  recentNotes: [],            // [{ note, fullNote, midi, at }] rolling 15-note / 10s window for HEARS-NOTES
+  interactMem: new Map(),     // 'tx,ty' -> live Manyland/Pictorbit Interacting memory
+  interactWireActive: new Set(), // 'tx,ty' -> Interacting tiles emitting Blueprint wire signal via /activates
+  interactTempTiles: [],      // [{ layer, key, tx, ty, prevId, prevOrient, expiresAt }] for /places
+  playerStates: new Set(),    // Area player states (they are / they aren't / mystates!)
+  playerNumbers: Object.create(null), // Area player numeric counters (/+1 their coins)
+  playerNumberLimits: Object.create(null), // Area player number /limits
+  playerPossessions: new Set(), // Area player possessions (/they possess ...)
+  playerAutoHeal: true,       // /they don't auto-heal toggle
+  playerCantDrown: false,     // /they can't drown toggle
+  interactCountdown: null,    // { remaining, lastWhole, invisible } | null for /countdown
   transforming: new Map(),    // 'layer:tx,ty' -> { startSimTime, startCell, lastCell, transitionAt, grantedCycle }
   sparkling: [],              // [{ tx, ty }] cached CHANGING (SPARKLING) tile coords
   bigSparklers: [],           // [{ layer, key, tx, ty, id, mult }] cached BIG_THING (FX: SPARKLE) tiles

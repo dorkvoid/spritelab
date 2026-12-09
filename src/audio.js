@@ -1,4 +1,6 @@
 import { sessionGuard } from './storage.js';
+import { createMusicSequencer, synthPlayDrumHit, synthPlayInstrumentNote } from './musicSynth.js';
+import { SOUND_PRESETS, synthPlayCustomSound } from './soundSynth.js';
 import { updateAudioUI } from './ui/topbar.js';
 import { clamp } from './utils.js';
 
@@ -2880,6 +2882,146 @@ export const SFX = (() => {
     }
   }
 
+  function playInteractSound(rawName = 'CHIME') {
+    const n = String(rawName || '').trim().toLowerCase();
+    if (!n || n === 'none' || n === 'silent') return;
+    // Match any Dynamic / Retro Sound Studio preset by id, patch, or label first!
+    const norm = n.replace(/[\s_-]+/g, '');
+    for (let i = 0; i < SOUND_PRESETS.length; i++) {
+      const p = SOUND_PRESETS[i];
+      if (
+        p.id.toLowerCase().replace(/_/g, '') === norm ||
+        p.label.toLowerCase().replace(/[\s_-]+/g, '') === norm ||
+        (p.patch && p.patch.replace(/_/g, '') === norm)
+      ) {
+        playCustomSound(p);
+        return;
+      }
+    }
+    const playPresetId = pid => {
+      const p = SOUND_PRESETS.find(x => x.id === pid);
+      if (p) { playCustomSound(p); return true; }
+      return false;
+    };
+    if (n.includes('squeak') || n.includes('toot') || n.includes('poot')) { if (playPresetId('SQUEAKY_TOOT')) return; }
+    if (n.includes('fart') || n.includes('poop') || n.includes('rip')) { if (playPresetId('WET_FART')) return; }
+    if (n.includes('burp') || n.includes('belch')) { if (playPresetId('DEEP_BURP')) return; }
+    if (n.includes('honk') || n.includes('clown')) { if (playPresetId('HONK')) return; }
+    if (n.includes('bonk')) { if (playPresetId('BONK')) return; }
+    if (n.includes('boing')) { if (playPresetId('BOING')) return; }
+    if (n.includes('whistle')) { if (playPresetId('SLIDE_WHISTLE')) return; }
+    if (n.includes('splat') || n.includes('squelch')) { if (playPresetId('SPLAT')) return; }
+    if (n.includes('meow') || n.includes('cat')) { if (playPresetId('CAT_MEOW')) return; }
+    if (n.includes('quack') || n.includes('duck')) { if (playPresetId('DUCK_QUACK')) return; }
+    if (n.includes('bird') || n.includes('chirp')) { if (playPresetId('BIRD_CHIRP')) return; }
+    if (n.includes('ghost') || n.includes('spooky')) { if (playPresetId('GHOST_OOO')) return; }
+    if (n.includes('growl') || n.includes('monster') || n.includes('roar')) { if (playPresetId('GROWL')) return; }
+    if (n.includes('creak')) { if (playPresetId('DOOR_CREAK')) return; }
+    if (n.includes('glass') || n.includes('shatter')) { if (playPresetId('GLASS_BREAK')) return; }
+    if (n.includes('anvil') || n.includes('clang')) { if (playPresetId('ANVIL_CLANG')) return; }
+    if (n.includes('plop') || n.includes('drop')) { if (playPresetId('WATER_PLOP')) return; }
+    if (n.includes('guitar') || n.includes('pluck')) { if (playPresetId('GUITAR_PLUCK')) return; }
+    if (n.includes('harp')) { if (playPresetId('HARP_CHORD')) return; }
+    if (n.includes('marimba')) { if (playPresetId('MARIMBA')) return; }
+    if (n.includes('kick')) { if (playPresetId('KICK_DRUM')) return; }
+    if (n.includes('snare')) { if (playPresetId('SNARE_DRUM')) return; }
+    if (n.includes('thunder')) { if (playPresetId('THUNDER')) return; }
+    if (n.includes('plonk') || n.includes('poke') || n.includes('clunk')) { playCubePoke(0.82); return; }
+    if (n.includes('coin') || n.includes('collect') || n.includes('ring') || n.includes('gold')) { playCollect(); return; }
+    if (n.includes('chime') || n.includes('bell') || n.includes('ding')) { playChangingTouch('CHIME'); return; }
+    if (n.includes('sparkle') || n.includes('magic') || n.includes('twinkle') || n.includes('cheer') || n.includes('fanfare') || n.includes('win')) { playPixoCheer(); return; }
+    if (n.includes('pop') || n.includes('bubble')) { playChangingTouch('POP'); return; }
+    if (n.includes('click') || n.includes('tick') || n.includes('snap')) { playChangingTouch('CLICK'); return; }
+    if (n.includes('wood') || n.includes('knock')) { playChangingTouch('WOOD'); return; }
+    if (n.includes('glass') || n.includes('crystal')) { playChangingTouch('GLASS'); return; }
+    if (n.includes('metal') || n.includes('anvil') || n.includes('hammer') || n.includes('clang') || n.includes('sword')) { playChangingTouch('METAL'); return; }
+    if (n.includes('whoosh') || n.includes('wind') || n.includes('swoosh')) { playChangingTouch('WHOOSH'); return; }
+    if (n.includes('bounce') || n.includes('boing') || n.includes('spring') || n.includes('jump')) { playBounce(true); return; }
+    if (n.includes('switch') || n.includes('lever') || n.includes('button')) { playSwitch(true); return; }
+    if (n.includes('door') || n.includes('piston') || n.includes('open') || n.includes('gate')) { playPiston(true); return; }
+    if (n.includes('heal') || n.includes('heart') || n.includes('potion') || n.includes('cure')) { playCreateSuccess(); return; }
+    if (n.includes('hurt') || n.includes('ouch') || n.includes('hit') || n.includes('zap') || n.includes('damage')) { playHurt(0.65); return; }
+    if (n.includes('rumble') || n.includes('boom') || n.includes('explode') || n.includes('thunder')) { playExplosion(0.55); return; }
+    if (n.includes('portal') || n.includes('warp') || n.includes('teleport')) { playPortal(); return; }
+    if (n.includes('splash') || n.includes('water')) { playSplash(false, 0.75, false); return; }
+    if (n.includes('crunch') || n.includes('eat') || n.includes('bite') || n.includes('chomp')) { playCookieCrunch(); return; }
+    if (n.includes('error') || n.includes('buzz') || n.includes('wrong') || n.includes('fail')) { playError(); return; }
+    if (n.includes('laser') || n.includes('shoot') || n.includes('emit') || n.includes('pew')) { playEmit(); return; }
+    if (n.includes('voice') || n.includes('talk') || n.includes('laugh') || n.includes('giggle')) { playPixoVoice(Math.floor(Math.random() * 12)); return; }
+    if (n.includes('pickup') || n.includes('give') || n.includes('gift')) { playPickup(); return; }
+    playChangingTouch('CHIME');
+  }
+
+  function playCustomSound(soundOpts) {
+    if (cfg.sfxMuted) return;
+    unlock(false);
+    if (!ensureContext() || !sfxGain) return;
+    synthPlayCustomSound(ctx, sfxGain, sfxReverb, soundOpts);
+  }
+
+  function playInstrumentNote(voiceId, midi, opts = null) {
+    if (cfg.sfxMuted) return;
+    unlock(false);
+    if (!ensureContext() || !sfxGain) return;
+    synthPlayInstrumentNote(ctx, sfxGain, sfxReverb, voiceId, midi, opts);
+  }
+
+  function playDrumHit(lane, vol = 0.85, reverbAmt = 0.25) {
+    if (cfg.sfxMuted) return;
+    unlock(false);
+    if (!ensureContext() || !sfxGain) return;
+    synthPlayDrumHit(ctx, sfxGain, sfxReverb, lane, null, vol, reverbAmt);
+  }
+
+  // Dedicated custom MUSIC track sequencer (gently ducks ambient background music while playing!)
+  let customMusicDuck = false;
+  const customSequencer = createMusicSequencer(() => {
+    if (cfg.sfxMuted) return null;
+    if (!ensureContext() || !sfxGain) return null;
+    return { ctx, dryDest: sfxGain, reverbDest: sfxReverb };
+  });
+
+  function applyCustomMusicDuck(ducking) {
+    customMusicDuck = Boolean(ducking);
+    if (musicGain && ctx) {
+      const target = (cfg.musicMuted || !cfg.musicEnabled) ? 0.0001 : Math.max(0.0001, cfg.musicVol * (customMusicDuck ? 0.14 : 1.0));
+      try {
+        musicGain.gain.setTargetAtTime(target, ctx.currentTime, 0.22);
+      } catch (_) {}
+    }
+    if (fileState.el && !fileState.el.paused) {
+      const targetVol = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol * (customMusicDuck ? 0.14 : 1.0);
+      fileState.el.volume = clamp(targetVol, 0, 1);
+    }
+  }
+
+  function startCustomMusic(musicOpts, trackId = null, onStep = null, playConfig = null) {
+    unlock(false);
+    if (!ensureContext() || !sfxGain) return false;
+    const ok = customSequencer.start(musicOpts, trackId, onStep, playConfig);
+    if (ok) applyCustomMusicDuck(true);
+    return ok;
+  }
+
+  function updateCustomMusic(musicOpts, playConfig = null) {
+    customSequencer.updateOpts(musicOpts, playConfig);
+  }
+
+  function stopCustomMusic() {
+    if (customSequencer.isPlaying()) {
+      customSequencer.stop();
+    }
+    if (customMusicDuck) applyCustomMusicDuck(false);
+  }
+
+  function isCustomMusicPlaying() {
+    return customSequencer.isPlaying();
+  }
+
+  function getCustomMusicId() {
+    return customSequencer.getTrackId();
+  }
+
   return {
     cfg,
     unlock,
@@ -3030,6 +3172,15 @@ export const SFX = (() => {
     playSwitch,
     playPortal,
     playEmit,
+    playInteractSound,
+    playCustomSound,
+    playInstrumentNote,
+    playDrumHit,
+    startCustomMusic,
+    updateCustomMusic,
+    stopCustomMusic,
+    isCustomMusicPlaying,
+    getCustomMusicId,
     playEnvPreview,
     updateEnvironmentAudio,
     stopEnvironmentAudio,

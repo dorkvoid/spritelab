@@ -68,6 +68,7 @@ export function pushSpeechBubble(opts) {
     anchorWy: initWy,
     text,
     style,
+    font: opts.font || null,
     createdAt: state.uiTime,
     holdDur,
     driftDur,
@@ -104,14 +105,13 @@ export function openChatBar(initialText = '') {
   keys.left = keys.right = keys.up = keys.down = keys.space = false;
   chatBar.classList.add('open');
   chatInput.value = initialText;
-  chatInput.focus();
-  chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
-  requestAnimationFrame(() => {
-    if (state.chatOpen && chatInput && document.activeElement !== chatInput) {
-      chatInput.focus();
-      chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
-    }
-  });
+  // Defer focus to next tick so the opening 'T' keystroke never leaks into #chatInput
+  setTimeout(() => {
+    if (!state.chatOpen || !chatInput) return;
+    chatInput.value = initialText;
+    chatInput.focus();
+    chatInput.setSelectionRange(chatInput.value.length, chatInput.value.length);
+  }, 0);
   return true;
 }
 

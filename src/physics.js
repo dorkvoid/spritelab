@@ -17,6 +17,7 @@ import {
 } from './constants.js';
 import { dialogueBox } from './dom.js';
 import { envSys } from './environment.js';
+import { notifyInteractingHit, stepInteractingTiles } from './interactingRuntime.js';
 import {
   catchThrownHoldable,
   engageSeat,
@@ -50,11 +51,13 @@ import { emitWorldEvent } from './events.js';
 import { compileDynamicProgram, evaluateDynamicFrame } from './dynamicEngine.js';
 import { savePrefsNow } from './storage.js';
 import { closeChatBar, pushSpeechBubble } from './ui/chat.js';
+import { closeInstrumentDock } from './ui/instrumentPlay.js';
 import { closeMotionBar, stepActiveMotion, stopActiveMotion } from './ui/motionBar.js';
 import { notifyPixoEvent } from './ui/pixo.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updateTopUI } from './ui/topbar.js';
 import {
+  deselectHeldBlock,
   findNearbySeat,
   getAbyssKillY,
   getMainTileInfo,
@@ -630,6 +633,8 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   stopActiveMotion(true);
   closeMotionBar(true);
   closeChatBar(true);
+  closeInstrumentDock(true);
+  if (state.mode === 'PLAY' && state.selectedSpriteId) deselectHeldBlock(false);
   resetRuntimeWorld(world);
   // Prevent a switch sitting directly on the spawn tile from immediately toggling ON on frame 1
   {
@@ -759,6 +764,7 @@ export function triggerPlayerDeath(cause, isRagdoll = false, knockDir = 0) {
   stopActiveMotion(true);
   closeMotionBar(true);
   closeChatBar(true);
+  closeInstrumentDock(true);
   emitWorldEvent('player:death', { cause });
   runtime.mount = null;
   runtime.seated = null;
@@ -1437,6 +1443,7 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
     runtime.platePressed.has(key) ||
     runtime.timerOn.has(key) ||
     runtime.proxActive.has(key) ||
+    runtime.interactWireActive.has(key) ||
     (runtime.interactFrames.get(key) || 0) > 0
   );
 
@@ -2687,6 +2694,9 @@ export function updateRuntimeObjects(world, dt) {
     }
 
     if (isFullSolidAt(world, pTx, pTy)) {
+      if (hitInfo && hitInfo.type === 'INTERACTING') {
+        notifyInteractingHit(world, pTx, pTy, pr.itemName || '');
+      }
       if (pr.bounces > 0) {
         pr.bounces--;
         pr.vx = -pr.vx * 0.65;
@@ -2784,6 +2794,86 @@ export function updateRuntimeObjects(world, dt) {
 
   // 7. Layered DYNAMIC objects (World STARTS ON TOUCH triggers + Companion ATTACHABLE / FOLLOWS / CLOSELY FOLLOWS)
   stepDynamicObjects(world, dt);
+
+  // 8. Smart INTERACTING objects (spatial triggers, queued dialogue, /places restore, REPLACES Dynamics & wire pulses)
+  stepInteractingTiles(world, dt);
+
+  // 9. Custom SOUND objects (ON TOUCH, AMBIENT repeat, and Blueprint wire rising-edge triggers)
+  if (runtime.soundTiles && runtime.soundTiles.length > 0) {
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    for (let i = 0; i < runtime.soundTiles.length; i++) {
+      const st = runtime.soundTiles[i];
+      const sp = getSpriteById(st.id);
+      if (!sp || sp.type !== 'SOUND' || !sp.soundOpts) continue;
+      let mem = runtime.soundState.get(st.key);
+      if (!mem) {
+        mem = { wasOverlap: false, nextAmbientAt: state.simTime + 0.5 };
+        runtime.soundState.set(st.key, mem);
+      }
+
+      const cx = (st.tx + 0.5) * TILE;
+      const cy = (st.ty + 0.5) * TILE;
+      const wireRising = runtime.poweredTargets.has(st.key) && !runtime.prevPoweredTargets.has(st.key);
+      let shouldPlay = wireRising;
+
+      if (!player.dead && st.subType === 'ON TOUCH') {
+        const overlaps =
+          player.x + player.w > st.tx * TILE && player.x < (st.tx + 1) * TILE &&
+          player.y + player.h > st.ty * TILE && player.y < (st.ty + 1) * TILE;
+        if (overlaps && !mem.wasOverlap) shouldPlay = true;
+        mem.wasOverlap = overlaps;
+      } else if (!player.dead && st.subType === 'AMBIENT') {
+        const distTiles = Math.hypot(px - cx, py - cy) / TILE;
+        if (distTiles <= 10 && state.simTime >= mem.nextAmbientAt) {
+          shouldPlay = true;
+          mem.nextAmbientAt = state.simTime + Math.max(1, Number(sp.soundOpts.repeatSec) || 3);
+        }
+      }
+
+      if (shouldPlay) {
+        SFX.playCustomSound(sp.soundOpts);
+        if (!sp.soundOpts.hideInPlay) {
+          worldFX.interactRings.push({ x: cx, y: cy, timer: 0, maxTimer: 0.28 });
+        }
+      }
+    }
+  }
+
+  // 10. Custom MUSIC objects (AUTO LOOP proximity jukeboxes & Blueprint WIRE control)
+  if (runtime.musicTiles && runtime.musicTiles.length > 0) {
+    const px = player.x + player.w * 0.5;
+    const py = player.y + player.h * 0.5;
+    for (let i = 0; i < runtime.musicTiles.length; i++) {
+      const mt = runtime.musicTiles[i];
+      const sp = getSpriteById(mt.id);
+      if (!sp || sp.type !== 'MUSIC' || !sp.musicOpts) continue;
+      const isWire = mt.subType === 'WIRE' || runtime.wiredTargets.has(mt.key);
+      if (isWire) {
+        const nowPow = runtime.poweredTargets.has(mt.key);
+        const prevPow = runtime.prevPoweredTargets.has(mt.key);
+        if (nowPow && !prevPow) {
+          SFX.startCustomMusic(sp.musicOpts, mt.key);
+          runtime.activeWorldMusicKey = mt.key;
+        } else if (!nowPow && prevPow && SFX.getCustomMusicId() === mt.key) {
+          SFX.stopCustomMusic();
+          if (runtime.activeWorldMusicKey === mt.key) runtime.activeWorldMusicKey = null;
+        }
+      } else if (mt.subType === 'AUTO LOOP' && !player.dead) {
+        const cx = (mt.tx + 0.5) * TILE;
+        const cy = (mt.ty + 0.5) * TILE;
+        const distTiles = Math.hypot(px - cx, py - cy) / TILE;
+        const rng = Math.max(2, Number(sp.musicOpts.range) || 10);
+        if (distTiles <= rng && !SFX.isCustomMusicPlaying()) {
+          SFX.startCustomMusic(sp.musicOpts, mt.key);
+          runtime.activeWorldMusicKey = mt.key;
+        } else if (distTiles > rng + 2 && SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mt.key) {
+          SFX.stopCustomMusic();
+          if (runtime.activeWorldMusicKey === mt.key) runtime.activeWorldMusicKey = null;
+        }
+      }
+    }
+  }
 }
 
 function stepDynamicObjects(world, dt) {
@@ -4327,7 +4417,7 @@ export function stepPhysics(dt) {
 
   const wasSubmerged = player.submerged;
   player.inBreathableLiquid = headInLiquid && headLiquidBreathable;
-  player.submerged = headInLiquid && !headLiquidBreathable;
+  player.submerged = headInLiquid && !headLiquidBreathable && !runtime.playerCantDrown;
 
   if (player.submerged) {
     const prevBubbles = Math.ceil(player.breath);
@@ -4389,7 +4479,7 @@ export function stepPhysics(dt) {
         player.healthRegenDelay = Math.max(player.healthRegenDelay, 1.8);
       } else if (player.healthRegenDelay > 0) {
         player.healthRegenDelay = Math.max(0, player.healthRegenDelay - dt);
-      } else {
+      } else if (runtime.playerAutoHeal !== false) {
         player.health = Math.min(player.maxHealth, player.health + 14 * dt);
       }
       player.healthFullDelay = 0.85;

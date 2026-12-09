@@ -588,6 +588,12 @@ export function isFullSolidAt(world, tx, ty) {
     }
     return true;
   }
+  if (info.type === 'INTERACTING') {
+    if (!(info.sp && info.sp.interactOpts && info.sp.interactOpts.solid)) return false;
+    const iMem = runtime.interactMem && runtime.interactMem.get(info.key);
+    if (iMem && iMem.activeDynamic && iMem.activeDynamic.replaces) return false;
+    return true;
+  }
   return false;
 }
 
@@ -790,6 +796,19 @@ export function findNearbySeat(world) {
 
 /* Sync runtime pools (MOVING, LIVING, DYNAMIC, SPARKLING) cleanly with placed world tiles */
 export function resetRuntimeWorld(world) {
+  // Restore any temporary /places tiles before clearing runtime state so saved worlds stay clean
+  if (world && world.layers && runtime.interactTempTiles && runtime.interactTempTiles.length > 0) {
+    for (let i = runtime.interactTempTiles.length - 1; i >= 0; i--) {
+      const t = runtime.interactTempTiles[i];
+      const map = world.layers[t.layer];
+      if (map) {
+        if (t.prevId) map[t.key] = t.prevId;
+        else delete map[t.key];
+        setTileOrient(world, t.layer, t.key, t.prevOrient || 0);
+      }
+    }
+    runtime.interactTempTiles.length = 0;
+  }
   state.simTime = 0;
   runtime.crumbling.clear();
   runtime.moving.clear();
@@ -825,6 +844,22 @@ export function resetRuntimeWorld(world) {
   runtime.hasDynamicThings = false;
   runtime.collected.clear();
   runtime.interactFrames.clear();
+  runtime.interactors.length = 0;
+  runtime.soundTiles.length = 0;
+  runtime.soundState.clear();
+  runtime.musicTiles.length = 0;
+  runtime.activeWorldMusicKey = null;
+  runtime.recentNotes.length = 0;
+  SFX.stopCustomMusic();
+  runtime.interactMem.clear();
+  runtime.interactWireActive.clear();
+  runtime.playerStates.clear();
+  runtime.playerNumbers = Object.create(null);
+  runtime.playerNumberLimits = Object.create(null);
+  runtime.playerPossessions.clear();
+  runtime.playerAutoHeal = true;
+  runtime.playerCantDrown = false;
+  runtime.interactCountdown = null;
   runtime.sparkling.length = 0;
   runtime.bigSparklers.length = 0;
   runtime.itemThrowers.length = 0;
@@ -896,6 +931,9 @@ export function syncRuntimeEntities(world, resetExisting = false) {
   runtime.actProxTargets.length = 0;
   runtime.machineOverlays.length = 0;
   runtime.cameras.length = 0;
+  runtime.interactors.length = 0;
+  runtime.soundTiles.length = 0;
+  runtime.musicTiles.length = 0;
   runtime.wiredTargets.clear();
   if (world && Array.isArray(world.wires)) {
     for (let wi = 0; wi < world.wires.length; wi++) {
@@ -937,6 +975,12 @@ export function syncRuntimeEntities(world, resetExisting = false) {
       }
     } else if (sp.type === 'CAMERA') {
       runtime.cameras.push({ key, tx, ty, id, subType: sp.subType || 'GAME CAMERA' });
+    } else if (sp.type === 'INTERACTING') {
+      runtime.interactors.push({ key, tx, ty, id, orient });
+    } else if (sp.type === 'SOUND') {
+      runtime.soundTiles.push({ key, tx, ty, id, subType: sp.subType || 'ON SPACE' });
+    } else if (sp.type === 'MUSIC') {
+      runtime.musicTiles.push({ key, tx, ty, id, subType: sp.subType || 'ON SPACE' });
     }
 
     if (sp.type === 'CHANGING' && sp.subType === 'SPARKLING') {
@@ -1041,6 +1085,9 @@ export function syncRuntimeEntities(world, resetExisting = false) {
   }
   for (const k of runtime.pistons.keys()) if (!world.layers.main[k]) runtime.pistons.delete(k);
   for (const k of runtime.cameraTimers.keys()) if (!world.layers.main[k]) runtime.cameraTimers.delete(k);
+  for (const k of runtime.interactMem.keys()) if (!world.layers.main[k]) runtime.interactMem.delete(k);
+  for (const k of runtime.soundState.keys()) if (!world.layers.main[k]) runtime.soundState.delete(k);
+  for (const k of runtime.interactWireActive) if (!world.layers.main[k]) runtime.interactWireActive.delete(k);
 
   // Cache BIG_THING sparkle emitters, dynamic THING presence/DRIFTY emitters & prune stale Transforming timers across bg/fg
   const seenTr = new Set();

@@ -2,6 +2,7 @@ import { SFX } from './audio.js';
 import { STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
 import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
+import { interactWithTile } from './interactingRuntime.js';
 import { triggerBodyAnim } from './renderer.js';
 import {
   getActiveWorld,
@@ -15,6 +16,7 @@ import {
 } from './state.js';
 import { savePrefsNow } from './storage.js';
 import { renderSidebar } from './ui/sidebar.js';
+import { openInstrumentDock } from './ui/instrumentPlay.js';
 import { updateTopUI } from './ui/topbar.js';
 import { clamp, getTileFxColors, orientToTransform, transformOrientVec } from './utils.js';
 import {
@@ -742,13 +744,81 @@ export function interactNearby() {
       openViewable(sp);
       return;
     } else if (sp.type === 'INTERACTING') {
-      const iFx = getTileFxColors(sp, '#f28c38');
       emitInteractPulse();
-      const count = Math.max(2, sp._canvases.length);
-      const cur = runtime.interactFrames.get(info.key) || 0;
-      const next = sp.subType === 'CYCLE' ? ((cur + 1) % count) : (cur === 0 ? 1 : 0);
-      runtime.interactFrames.set(info.key, next);
-      spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, iFx.main, 5, 40, iFx.light);
+      interactWithTile(world, tx, ty, info);
+      return;
+    } else if (sp.type === 'SOUND') {
+      emitInteractPulse();
+      if (sp.soundOpts) SFX.playCustomSound(sp.soundOpts);
+      const sFx = getTileFxColors(sp, '#f28c38');
+      worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.28 });
+      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, sFx.main, 6, 44, sFx.light);
+      return;
+    } else if (sp.type === 'INSTRUMENT') {
+      emitInteractPulse();
+      openInstrumentDock(sp, tx, ty);
+      return;
+    } else if (sp.type === 'MUSIC') {
+      emitInteractPulse();
+      const mKey = info.key || tileKey(tx, ty);
+      const mFx = getTileFxColors(sp, '#8ec8f6');
+      if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mKey) {
+        SFX.stopCustomMusic();
+        if (runtime.activeWorldMusicKey === mKey) runtime.activeWorldMusicKey = null;
+        showToast('STOPPED ' + sp.name);
+      } else if (sp.musicOpts) {
+        SFX.startCustomMusic(sp.musicOpts, mKey);
+        runtime.activeWorldMusicKey = mKey;
+        worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
+        spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
+        showToast('PLAYING ' + sp.name);
+      }
+      return;
+    }
+  }
+
+  // Friendly arm's-length Space reach (up to ~2.4 tiles) for nearby INSTRUMENTs
+  {
+    let bestInst = null;
+    let bestInstDist = 2.4 * TILE;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const tx = ptx + dx;
+        const ty = pty + dy;
+        const info = getMainTileInfo(world, tx, ty);
+        if (!info || !info.sp || info.sp.type !== 'INSTRUMENT') continue;
+        const d = Math.hypot((tx + 0.5) * TILE - cx, (ty + 0.5) * TILE - cy);
+        if (d <= bestInstDist) {
+          bestInstDist = d;
+          bestInst = { tx, ty, sp: info.sp };
+        }
+      }
+    }
+    if (bestInst) {
+      emitInteractPulse();
+      openInstrumentDock(bestInst.sp, bestInst.tx, bestInst.ty);
+      return;
+    }
+  }
+
+  // Friendly arm's-length Space reach (up to ~2.6 tiles) for INTERACTING NPCs & machines
+  if (runtime.interactors && runtime.interactors.length > 0) {
+    let bestInt = null;
+    let bestDist = 2.6 * TILE;
+    for (let i = 0; i < runtime.interactors.length; i++) {
+      const it = runtime.interactors[i];
+      const d = Math.hypot((it.tx + 0.5) * TILE - cx, (it.ty + 0.5) * TILE - cy);
+      if (d <= bestDist) {
+        const info = getMainTileInfo(world, it.tx, it.ty);
+        if (info && info.sp && info.sp.type === 'INTERACTING') {
+          bestDist = d;
+          bestInt = { tx: it.tx, ty: it.ty, info };
+        }
+      }
+    }
+    if (bestInt) {
+      emitInteractPulse();
+      interactWithTile(world, bestInt.tx, bestInt.ty, bestInt.info);
       return;
     }
   }
@@ -778,8 +848,11 @@ export function interactNearby() {
   if (holdSp && holdSp.type === 'HOLDABLE' && (holdSp.subType === 'ITEM' || holdSp.subType === 'LIGHT')) {
     runtime.holdSwingTimer = 0.22;
     player.actTimer = 0.22;
+    emitWorldEvent('player:event', { sub: 'uses', value: holdSp.name });
   } else if (swingMissed) {
     SFX.playError();
+  } else {
+    emitWorldEvent('player:event', { sub: 'acts', value: '' });
   }
   // Otherwise: nothing equipped & no interactive object nearby -> do nothing at all
 }

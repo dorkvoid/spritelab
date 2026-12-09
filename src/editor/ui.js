@@ -173,6 +173,9 @@ import {
 } from '../dom.js';
 import { clearEditorDraft, editorHasDraftableContent, markEditorDirty, openEditorFromDraft } from './draft.js';
 import { initDynamicStudioUI, updateDynamicOptionsUI } from './dynamicUI.js';
+import { initInteractingStudioUI, updateInteractingOptionsUI } from './interactingUI.js';
+import { initSoundStudioUI, updateSoundOptionsUI } from './soundUI.js';
+import { initInstrumentAndMusicStudioUI, updateInstrumentOptionsUI, updateMusicOptionsUI } from './musicUI.js';
 import { cancelEditorFx, initEditorFxUI, isEditorFxOpen } from './fx.js';
 import {
   closeEditor,
@@ -298,6 +301,9 @@ const TYPE_CATEGORY_MAP = {
   ENVIRONMENT: 'ATMOS',
   FARBACK: 'ATMOS',
   CAMERA: 'ATMOS',
+  SOUND: 'ATMOS',
+  INSTRUMENT: 'ATMOS',
+  MUSIC: 'ATMOS',
   BACK: 'PROPS',
   THING: 'PROPS',
   BIG_THING: 'PROPS',
@@ -433,6 +439,9 @@ export function initEditorStaticUI() {
   initEditorCanvasEvents();
   initEditorClipboardEvents();
   initDynamicStudioUI();
+  initInteractingStudioUI();
+  initSoundStudioUI();
+  initInstrumentAndMusicStudioUI();
   tpGrid.addEventListener('pointerleave', () => {
     setTypePickerDesc(getTypeDef(editor.type));
   });
@@ -571,6 +580,14 @@ export function initEditorStaticUI() {
       if (editor.dynamicOpts) editor.dynamicOpts.mode = nextSub;
       updateDynamicOptionsUI();
       updateEditorSaveControls();
+    } else if (editor.type === 'INTERACTING') {
+      updateInteractingOptionsUI();
+    } else if (editor.type === 'SOUND') {
+      updateSoundOptionsUI();
+    } else if (editor.type === 'INSTRUMENT') {
+      updateInstrumentOptionsUI();
+    } else if (editor.type === 'MUSIC') {
+      updateMusicOptionsUI();
     }
     updatePreviewHeaderUI();
     refreshEditorAll();
