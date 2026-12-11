@@ -1,7 +1,8 @@
 import { SFX } from '../audio.js';
-import { chatBar, chatInput, chatSendBtn, isAnyModalOpen } from '../dom.js';
+import { chatBar, chatInput, chatSendBtn, isAnyModalOpen, showToast } from '../dom.js';
 import { emitWorldEvent } from '../events.js';
 import { HUB_WORLD_ID } from '../hubworld.js';
+import { isOnlineModeEnabled } from '../integrity.js';
 import { getHomePersonalWorld, keys, player, runtime, state } from '../state.js';
 import { clamp } from '../utils.js';
 
@@ -87,6 +88,11 @@ export function speakPlayerMessage(rawText) {
   if (!text) return false;
   const cmd = text.toLowerCase();
   if (cmd === '/hub' || cmd === '/plaza') {
+    if (!isOnlineModeEnabled()) {
+      SFX.playError();
+      showToast('TURN ON ONLINE MODE TO VISIT HUB');
+      return true;
+    }
     emitWorldEvent('world:warp-request', {
       worldId: HUB_WORLD_ID,
       useSpawn: true,

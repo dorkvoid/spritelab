@@ -161,8 +161,17 @@ export const runtime = {
   speechBubbles: [],          // [{ id, target, key, wx, wy, text, style, createdAt, duration }]
   motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
   remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
-  remoteSprites: new Map()    // Ephemeral in-room peer sprites (never persisted to localStorage so locked creations stay protected!)
+  remoteSprites: new Map(),   // Ephemeral in-room peer sprites (never persisted to localStorage so locked creations stay protected!)
+  visitingWorld: null         // Ephemeral visited room map (never overwrites or saves into player's local worlds!)
 };
+
+export const VISITING_WORLD_ID = '__visiting_room__';
+
+export function isVisitingWorld(worldOrId) {
+  if (!worldOrId) return false;
+  if (typeof worldOrId === 'string') return worldOrId === VISITING_WORLD_ID;
+  return Boolean(worldOrId.isVisiting || worldOrId.id === VISITING_WORLD_ID);
+}
 
 /* Player kinematic body (19x19 hitbox aligned with tile grid) */
 export const player = {
@@ -617,13 +626,13 @@ export function getBgEffectIndex(world) {
 }
 
 export function getHomePersonalWorld() {
-  if (state.lastPersonalWorldId && !isHubWorld(state.lastPersonalWorldId)) {
-    const prev = state.worlds.find(item => item && item.id === state.lastPersonalWorldId && !isHubWorld(item));
+  if (state.lastPersonalWorldId && !isHubWorld(state.lastPersonalWorldId) && !isVisitingWorld(state.lastPersonalWorldId)) {
+    const prev = state.worlds.find(item => item && item.id === state.lastPersonalWorldId && !isHubWorld(item) && !isVisitingWorld(item));
     if (prev) return prev;
   }
-  const root = state.worlds.find(item => item && !item.parentWorldId && !isHubWorld(item));
+  const root = state.worlds.find(item => item && !item.parentWorldId && !isHubWorld(item) && !isVisitingWorld(item));
   if (root) return root;
-  if (state.worlds.length > 0 && !isHubWorld(state.worlds[0])) return state.worlds[0];
+  if (state.worlds.length > 0 && !isHubWorld(state.worlds[0]) && !isVisitingWorld(state.worlds[0])) return state.worlds[0];
   const created = createStarterWorld('WORLD 1');
   state.worlds.push(created);
   return created;
@@ -632,6 +641,12 @@ export function getHomePersonalWorld() {
 export function getActiveWorld() {
   if (state.activeWorldId === HUB_WORLD_ID) {
     return getHubWorld();
+  }
+  if (state.activeWorldId === VISITING_WORLD_ID) {
+    if (runtime.visitingWorld) return runtime.visitingWorld;
+    const home = getHomePersonalWorld();
+    state.activeWorldId = home.id;
+    return home;
   }
   let w = state.worlds.find(item => item.id === state.activeWorldId);
   if (!w) {
@@ -643,7 +658,7 @@ export function getActiveWorld() {
     }
     state.activeWorldId = w.id;
   }
-  if (!isHubWorld(w)) {
+  if (!isHubWorld(w) && !isVisitingWorld(w)) {
     state.lastPersonalWorldId = w.id;
   }
   return w;
@@ -652,6 +667,7 @@ export function getActiveWorld() {
 export function getWorldById(worldId) {
   if (!worldId) return null;
   if (worldId === HUB_WORLD_ID) return getHubWorld();
+  if (worldId === VISITING_WORLD_ID) return runtime.visitingWorld || null;
   for (let i = 0; i < state.worlds.length; i++) {
     if (state.worlds[i] && state.worlds[i].id === worldId) return state.worlds[i];
   }
@@ -685,6 +701,9 @@ export function getWorldFamily(world) {
 
 export function getWorldDisplayName(world) {
   if (!world) return 'WORLD';
+  if (isVisitingWorld(world)) {
+    return world.hostName ? `${world.hostName}'S ${world.name || 'WORLD'}` : `VISITING · ${world.name || 'WORLD'}`;
+  }
   if (world.parentWorldId) {
     const parent = getWorldById(world.parentWorldId);
     if (parent) return `${parent.name} / ${world.name}`;

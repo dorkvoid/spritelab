@@ -74,6 +74,7 @@ import {
   equipWearableSprite,
   getActiveWorld,
   getSpriteById,
+  isVisitingWorld,
   keys,
   player,
   pointer,
@@ -1160,11 +1161,11 @@ export function saveWorldsNow(flash = true) {
   if (!sessionGuard.isOwner()) return;
   try {
     const active = getActiveWorld();
-    if (active && !isHubWorld(active)) {
+    if (active && !isHubWorld(active) && !isVisitingWorld(active)) {
       active.playerPos = { x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10 };
       active.updatedAt = Date.now();
     }
-    const personalWorlds = state.worlds.filter(w => w && !isHubWorld(w));
+    const personalWorlds = state.worlds.filter(w => w && !isHubWorld(w) && !isVisitingWorld(w));
     localStorage.setItem(KEY_WORLDS, JSON.stringify(personalWorlds));
     if (flash) flashSavedDot();
     emitWorldEvent('storage:worlds-saved');
@@ -1183,8 +1184,12 @@ export function scheduleWorldAutoSave(flash = true) {
 export function savePrefsNow() {
   if (!sessionGuard.isOwner()) return;
   try {
+    const isOfflinePref = localStorage.getItem('spritelab_online_mode_v1') === 'offline';
+    const persistedWorldId = (isVisitingWorld(state.activeWorldId) || (isOfflinePref && isHubWorld(state.activeWorldId)))
+      ? (state.lastPersonalWorldId || (state.worlds[0] && state.worlds[0].id) || null)
+      : state.activeWorldId;
     localStorage.setItem(KEY_PREFS, JSON.stringify({
-      activeWorldId: state.activeWorldId,
+      activeWorldId: persistedWorldId,
       lastPersonalWorldId: state.lastPersonalWorldId,
       mode: state.mode,
       equippedBodyId: state.equippedBodyId,
@@ -1222,8 +1227,13 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (p.lastPersonalWorldId && state.worlds.some(w => w.id === p.lastPersonalWorldId)) {
           state.lastPersonalWorldId = p.lastPersonalWorldId;
         }
-        if (p.activeWorldId && (p.activeWorldId === HUB_WORLD_ID || state.worlds.some(w => w.id === p.activeWorldId))) {
+        const allowSavedHub = (() => {
+          try { return localStorage.getItem('spritelab_online_mode_v1') !== 'offline'; } catch (_) { return true; }
+        })();
+        if (p.activeWorldId && ((allowSavedHub && p.activeWorldId === HUB_WORLD_ID) || state.worlds.some(w => w.id === p.activeWorldId))) {
           state.activeWorldId = p.activeWorldId;
+        } else if (state.lastPersonalWorldId) {
+          state.activeWorldId = state.lastPersonalWorldId;
         }
         if (p.mode === 'BUILD' || p.mode === 'PLAY') {
           state.mode = p.mode;

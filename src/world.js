@@ -14,6 +14,7 @@ import {
   isMovingHarmSubType,
   isWireSourceInfo,
   isWireTargetInfo,
+  PLAYER_CAM_Y_OFFSET,
   STARTER_TILE_ID,
   TILE
 } from './constants.js';
@@ -1816,7 +1817,7 @@ export function updateCamera(dt) {
   if (Math.abs(targetBlueprint - camera.blueprintAlpha) < 0.004) camera.blueprintAlpha = targetBlueprint;
 
   const targetPlayerX = player.x + player.w * 0.5;
-  const targetPlayerY = player.y + player.h * 0.5 - 6;
+  const targetPlayerY = player.y + player.h * 0.5 - PLAYER_CAM_Y_OFFSET;
 
   if (state.mode === 'PLAY') {
     camera.buildRecenter = false;

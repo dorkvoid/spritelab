@@ -11,6 +11,7 @@ import {
   isSlideySlopeSubType,
   isUpLeftSlopeSubType,
   PHYS,
+  PLAYER_CAM_Y_OFFSET,
   resolveSurfaceSound,
   STARTER_TILE_ID,
   TILE
@@ -556,7 +557,7 @@ export function loadWorldPlayerPos(world) {
   player.lastSafePos = { x: px, y: py, valid: true };
 
   camera.x = px + player.w * 0.5;
-  camera.y = py + player.h * 0.5;
+  camera.y = py + player.h * 0.5 - PLAYER_CAM_Y_OFFSET;
   camera.lookAheadX = 0;
   camera.initialized = true;
   camera.buildRecenter = false;

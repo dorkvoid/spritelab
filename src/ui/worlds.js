@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, getBigThingTileMult, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, getBigThingTileMult, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -22,6 +22,7 @@ import {
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { getHubWorld, HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
+import { isOnlineModeEnabled } from '../integrity.js';
 import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
@@ -38,6 +39,7 @@ import {
   getWorldById,
   getWorldDisplayName,
   invalidateBgEffectIndex,
+  isVisitingWorld,
   player,
   rebuildSpriteIndex,
   resolveWarpDestination,
@@ -655,6 +657,11 @@ export function renderWorldPreviewCanvas(world, canvas) {
 
 export async function switchWorld(worldId) {
   if (isSwitchingWorld) return;
+  if (isHubWorld(worldId) && !isOnlineModeEnabled()) {
+    SFX.playError();
+    showToast('TURN ON ONLINE MODE TO VISIT HUB');
+    return;
+  }
   if (worldId === state.activeWorldId) {
     closeWorldsModal();
     return;
@@ -669,15 +676,15 @@ export async function switchWorld(worldId) {
     await yieldFrame();
 
     const prevWorld = getActiveWorld();
-    if (prevWorld && !isHubWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
+    if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
     setLoadingProgress(22, prevWorld ? `SAVING ${prevWorld.name}...` : 'SAVING CURRENT WORLD...');
     saveWorldsNow(false);
     await yieldFrame();
 
     setLoadingProgress(45, `PREPARING ${target.name}...`);
     state.activeWorldId = target.id;
-    if (!isHubWorld(target)) state.lastPersonalWorldId = target.id;
-    if (isHubWorld(target) && state.mode === 'BUILD') setMode('PLAY', false);
+    if (!isHubWorld(target) && !isVisitingWorld(target)) state.lastPersonalWorldId = target.id;
+    if ((isHubWorld(target) || isVisitingWorld(target)) && state.mode === 'BUILD') setMode('PLAY', false);
     clearWorldHistory();
     invalidateBgEffectIndex();
     worldFX.tileTriggers.clear();
@@ -749,6 +756,11 @@ function findReturnPortalInWorld(targetWorld, portalId, fromWorldId, fromWorldNa
 
 /* Snappy cross-area / subarea / map-click warp with dark-studio veil transition */
 export async function warpToWorld(worldId, opts = null) {
+  if (isHubWorld(worldId) && !isOnlineModeEnabled()) {
+    SFX.playError();
+    showToast('TURN ON ONLINE MODE TO VISIT HUB');
+    return false;
+  }
   const target = getWorldById(worldId);
   if (!target) return false;
   const o = opts || {};
@@ -797,11 +809,11 @@ export async function warpToWorld(worldId, opts = null) {
     await new Promise(r => setTimeout(r, 120));
 
     const prevWorld = getActiveWorld();
-    if (prevWorld && !isHubWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
+    if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
     saveWorldsNow(false);
     state.activeWorldId = target.id;
-    if (!isHubWorld(target)) state.lastPersonalWorldId = target.id;
-    if (isHubWorld(target) && state.mode === 'BUILD') setMode('PLAY', false);
+    if (!isHubWorld(target) && !isVisitingWorld(target)) state.lastPersonalWorldId = target.id;
+    if ((isHubWorld(target) || isVisitingWorld(target)) && state.mode === 'BUILD') setMode('PLAY', false);
     clearWorldHistory();
     invalidateBgEffectIndex();
     worldFX.tileTriggers.clear();
@@ -843,7 +855,7 @@ export async function warpToWorld(worldId, opts = null) {
     player.lastSafePos = { x: player.x, y: player.y, valid: true };
     target.playerPos = { x: player.x, y: player.y };
     camera.x = player.x + player.w * 0.5;
-    camera.y = player.y + player.h * 0.5;
+    camera.y = player.y + player.h * 0.5 - PLAYER_CAM_Y_OFFSET;
     camera.lookAheadX = 0;
     camera.buildRecenter = false;
     runtime.teleportCd = 0.85;
@@ -993,8 +1005,8 @@ export function renderWorldsModal() {
 
   worldsList.innerHTML = '';
 
-  // Featured built-in Spritelab Hub town plaza banner
-  const hubWorld = getHubWorld();
+  // Featured built-in Spritelab Hub town plaza banner (ONLINE mode only)
+  const hubWorld = isOnlineModeEnabled() ? getHubWorld() : null;
   const hubMatchesSearch = !qLower || 'spritelab hub town plaza public'.includes(qLower);
   if (hubWorld && hubMatchesSearch) {
     const inHub = state.activeWorldId === HUB_WORLD_ID;

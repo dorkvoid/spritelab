@@ -66,12 +66,14 @@ import {
   getHomePersonalWorld,
   getSpriteById,
   getWorldDisplayName,
+  isVisitingWorld,
   pointer,
   runtime,
   state,
   worldHistory
 } from '../state.js';
 import { HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
+import { isOnlineModeEnabled } from '../integrity.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
@@ -483,9 +485,9 @@ export function initAudioUI() {
     audioAreaBgmSelect.addEventListener('change', () => {
       const world = getActiveWorld();
       if (!world) return;
-      if (isHubWorld(world)) {
+      if (isHubWorld(world) || isVisitingWorld(world)) {
         SFX.playError();
-        showToast('HUB MUSIC IS PROTECTED');
+        showToast(isHubWorld(world) ? 'HUB MUSIC IS PROTECTED' : 'VISITED WORLD MUSIC IS PROTECTED');
         syncAudioAreaBgmSelect();
         return;
       }
@@ -508,16 +510,22 @@ export function initAudioUI() {
 
 export function updateTopUI() {
   const world = getActiveWorld();
+  const online = isOnlineModeEnabled();
   const inHub = isHubWorld(world);
+  const inVisiting = isVisitingWorld(world);
+  const showHome = inHub || inVisiting;
   topWorldName.textContent = getWorldDisplayName(world);
   if (openHubBtn) {
-    openHubBtn.classList.toggle('active', inHub);
-    openHubBtn.dataset.tip = inHub
-      ? 'Return Home to your personal world'
-      : 'Visit Spritelab Hub — town plaza & jam stage';
+    openHubBtn.style.display = (online || showHome) ? '' : 'none';
+    openHubBtn.classList.toggle('active', showHome);
+    openHubBtn.dataset.tip = inVisiting
+      ? 'Leave visited world & return to your own world'
+      : (inHub
+        ? 'Return Home to your personal world'
+        : 'Visit live Spritelab Hub — town plaza & jam stage');
   }
   if (openHubLabel) {
-    openHubLabel.textContent = inHub ? 'HOME' : 'HUB';
+    openHubLabel.textContent = showHome ? 'HOME' : 'HUB';
   }
   syncAudioAreaBgmSelect();
   const hasGear = Boolean(
@@ -560,7 +568,8 @@ export function initTopbarUI() {
   if (openHubBtn) {
     openHubBtn.addEventListener('click', () => {
       closeTopbarPopovers();
-      if (isHubWorld(getActiveWorld())) {
+      const cur = getActiveWorld();
+      if (isHubWorld(cur) || isVisitingWorld(cur)) {
         const home = getHomePersonalWorld();
         if (home) {
           emitWorldEvent('world:warp-request', {
@@ -568,6 +577,9 @@ export function initTopbarUI() {
             toast: `RETURNED HOME · ${home.name}`
           });
         }
+      } else if (!isOnlineModeEnabled()) {
+        SFX.playError();
+        showToast('TURN ON ONLINE MODE TO VISIT HUB');
       } else {
         emitWorldEvent('world:warp-request', {
           worldId: HUB_WORLD_ID,
@@ -577,6 +589,7 @@ export function initTopbarUI() {
       }
     });
   }
+  onWorldEvent('cloud:status', () => updateTopUI());
   toolStampBtn.addEventListener('click', () => setBuildTool('STAMP'));
   toolRectBtn.addEventListener('click', () => setBuildTool('RECT'));
   toolLineBtn.addEventListener('click', () => setBuildTool('LINE'));

@@ -25,6 +25,7 @@ export {
 };
 
 export const TILE = 19;
+export const PLAYER_CAM_Y_OFFSET = 22;
 export const STARTER_TILE_ID = '__starter__';
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;

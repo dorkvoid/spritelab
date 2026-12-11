@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { isHoldableInstrument, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
+import { isHoldableInstrument, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
 import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
 import { HUB_HOME_DEST_TOKEN } from './hubworld.js';
@@ -461,7 +461,7 @@ export function teleportPlayerToTile(world, rawTx, rawTy, opts = null) {
   world.playerPos = { x: player.x, y: player.y };
 
   camera.x = player.x + player.w * 0.5;
-  camera.y = player.y + player.h * 0.5;
+  camera.y = player.y + player.h * 0.5 - PLAYER_CAM_Y_OFFSET;
   camera.lookAheadX = 0;
   camera.buildRecenter = false;
 

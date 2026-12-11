@@ -39,6 +39,7 @@ import {
   getWorldById,
   getWorldDisplayName,
   getWorldFamily,
+  isVisitingWorld,
   player,
   state
 } from '../state.js';
@@ -634,12 +635,16 @@ function renderMapRail() {
     mapCenterPlayerBtn.style.display = (world.id === activeWorld.id) ? 'inline-flex' : 'none';
   }
   const hubReadonly = isHubWorld(world);
+  const visitingReadonly = isVisitingWorld(world);
+  const readonlyArea = hubReadonly || visitingReadonly;
   if (mapAddSubareaBtn) {
-    mapAddSubareaBtn.style.display = hubReadonly ? 'none' : '';
+    mapAddSubareaBtn.style.display = readonlyArea ? 'none' : '';
   }
   if (mapFootStatus) {
     if (hubReadonly) {
       mapFootStatus.textContent = 'PROTECTED HUB PLAZA · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
+    } else if (visitingReadonly) {
+      mapFootStatus.textContent = 'VISITING ROOM MAP · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
     } else {
       mapFootStatus.textContent = world.id === activeWorld.id
         ? 'CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE'
@@ -900,7 +905,7 @@ export function initWorldMapUI() {
   if (mapAddSubareaBtn) {
     mapAddSubareaBtn.addEventListener('click', () => {
       const cur = getPreviewWorld();
-      if (isHubWorld(cur)) return;
+      if (isHubWorld(cur) || isVisitingWorld(cur)) return;
       const root = getRootWorld(cur);
       if (!root) return;
       const created = createSubareaForWorld(root);
@@ -915,9 +920,9 @@ export function initWorldMapUI() {
     mapBgmSelect.addEventListener('change', () => {
       const w = getPreviewWorld();
       if (!w) return;
-      if (isHubWorld(w)) {
+      if (isHubWorld(w) || isVisitingWorld(w)) {
         SFX.playError();
-        showToast('HUB MUSIC IS PROTECTED');
+        showToast(isHubWorld(w) ? 'HUB MUSIC IS PROTECTED' : 'VISITED WORLD MUSIC IS PROTECTED');
         renderMapRail();
         return;
       }

@@ -13,7 +13,8 @@ const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
 
 let activeCloudUserId = '';
 let activeDisplayName = '';
-let activeRoomEditGuard = null; // () => { ok, reason }
+let activeRoomEditGuard = null; // (world) => { ok, reason }
+let activeOnlineModeReader = null; // () => boolean
 
 function getOrCreateLocalCreatorId() {
   try {
@@ -36,6 +37,19 @@ export function setIntegrityIdentity(cloudUserId = '', displayName = '') {
 
 export function setRoomEditGuard(fn) {
   activeRoomEditGuard = typeof fn === 'function' ? fn : null;
+}
+
+export function setOnlineModeReader(fn) {
+  activeOnlineModeReader = typeof fn === 'function' ? fn : null;
+}
+
+export function isOnlineModeEnabled() {
+  if (activeOnlineModeReader) return Boolean(activeOnlineModeReader());
+  try {
+    return localStorage.getItem('spritelab_online_mode_v1') !== 'offline';
+  } catch (_) {
+    return true;
+  }
 }
 
 export function getCurrentCreatorId() {
@@ -84,13 +98,18 @@ export function getSpriteCreatorLabel(sp) {
 }
 
 export function canEditWorldNow(world) {
-  if (!world) return { ok: false, reason: 'NO ACTIVE WORLD' };
+  if (!world) return { ok: false, allowed: false, reason: 'NO ACTIVE WORLD' };
   if (isHubWorld(world)) {
-    return { ok: false, reason: 'HUB IS PROTECTED (PLAY ONLY)' };
+    return { ok: false, allowed: false, reason: 'HUB IS PROTECTED (PLAY ONLY)' };
   }
   if (activeRoomEditGuard) {
     const res = activeRoomEditGuard(world);
-    if (res && res.ok === false) return res;
+    if (res && typeof res.ok === 'boolean') {
+      return { ok: res.ok, allowed: res.ok, reason: res.reason || (res.ok ? '' : 'WORLD IS PROTECTED') };
+    }
   }
-  return { ok: true, reason: '' };
+  if (world.isVisiting) {
+    return { ok: false, allowed: false, reason: 'VISITING WORLD IS VIEW ONLY' };
+  }
+  return { ok: true, allowed: true, reason: '' };
 }
