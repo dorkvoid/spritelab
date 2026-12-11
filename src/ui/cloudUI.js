@@ -19,6 +19,7 @@ import {
   cloudPolicyViewBtn,
   cloudPopover,
   cloudPushAllBtn,
+  cloudResendBtn,
   cloudRoomActiveWrap,
   cloudRoomCodeBadge,
   cloudRoomInput,
@@ -42,6 +43,7 @@ import {
   showToast
 } from '../dom.js';
 import {
+  cloudResendConfirmation,
   cloudSignIn,
   cloudSignOut,
   cloudSignUp,
@@ -142,6 +144,9 @@ export function updateCloudUI() {
 
   if (cloudSignedOutView) cloudSignedOutView.style.display = signedIn ? 'none' : 'flex';
   if (cloudSignedInView) cloudSignedInView.style.display = signedIn ? 'flex' : 'none';
+  if (cloudResendBtn) {
+    cloudResendBtn.style.display = (!signedIn && Boolean(cloudState.pendingConfirmEmail)) ? 'inline-flex' : 'none';
+  }
 
   if (signedIn && cloudUserEmailEl) {
     cloudUserEmailEl.textContent = String(cloudState.user.email || 'SIGNED IN').toUpperCase();
@@ -279,6 +284,25 @@ export function initCloudUI() {
 
   if (cloudSignInBtn) cloudSignInBtn.addEventListener('click', () => runAuth('signin'));
   if (cloudSignUpBtn) cloudSignUpBtn.addEventListener('click', () => runAuth('signup'));
+  if (cloudResendBtn) {
+    cloudResendBtn.addEventListener('click', async () => {
+      if (authBusy) return;
+      const email = (cloudEmailInput && cloudEmailInput.value.trim()) || cloudState.pendingConfirmEmail || '';
+      authBusy = true;
+      cloudResendBtn.disabled = true;
+      setAuthMessage('RESENDING CONFIRMATION EMAIL...', false);
+      try {
+        const res = await cloudResendConfirmation(email);
+        setAuthMessage(res.message, !res.ok);
+        if (res.ok) showToast('CONFIRMATION EMAIL RESENT');
+        else SFX.playError();
+      } finally {
+        authBusy = false;
+        cloudResendBtn.disabled = false;
+        updateCloudUI();
+      }
+    });
+  }
   if (cloudPasswordInput) {
     cloudPasswordInput.addEventListener('keydown', e => {
       if (e.key === 'Enter') {

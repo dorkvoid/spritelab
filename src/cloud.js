@@ -56,6 +56,7 @@ const clientColor = PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)];
 
 let supabaseClient = null;
 let loadClientPromise = null;
+let pendingUrlAuthCallback = false;
 let syncInFlight = null;
 let isApplyingCloud = false;
 let isApplyingRemoteTile = false;
@@ -234,6 +235,75 @@ export function getCloudSummaryText() {
   return cloudState.statusText || 'ONLINE';
 }
 
+function getAuthRedirectUrl() {
+  try {
+    const loc = window.location;
+    if (loc && (loc.protocol === 'http:' || loc.protocol === 'https:')) {
+      return loc.origin + loc.pathname;
+    }
+  } catch (_) {}
+  return undefined;
+}
+
+function parseAuthCallbackFromUrl() {
+  try {
+    const loc = window.location;
+    if (!loc) return null;
+    const rawHash = (loc.hash || '').replace(/^#/, '');
+    const hashParams = new URLSearchParams(rawHash);
+    const searchParams = new URLSearchParams(loc.search || '');
+
+    const err = hashParams.get('error') || searchParams.get('error') || '';
+    const errCode = hashParams.get('error_code') || searchParams.get('error_code') || '';
+    const errDesc = hashParams.get('error_description') || searchParams.get('error_description') || '';
+    if (err || errCode || errDesc) {
+      return { kind: 'error', error: err, code: errCode, description: errDesc };
+    }
+
+    const type = (hashParams.get('type') || searchParams.get('type') || '').toLowerCase();
+    const hasTokens = Boolean(hashParams.get('access_token') || hashParams.get('refresh_token'));
+    const hasCode = Boolean(searchParams.get('code'));
+    const isAuthType = type === 'signup' || type === 'email' || type === 'magiclink' || type === 'recovery' || type === 'email_change';
+    if (hasTokens || hasCode || isAuthType) {
+      return { kind: 'callback', type: type || (hasCode ? 'pkce' : 'signup') };
+    }
+  } catch (_) {}
+  return null;
+}
+
+function cleanAuthUrlParams() {
+  try {
+    const url = new URL(window.location.href);
+    const authKeys = ['code', 'type', 'error', 'error_code', 'error_description', 'token_hash'];
+    let changed = false;
+    for (let i = 0; i < authKeys.length; i++) {
+      if (url.searchParams.has(authKeys[i])) {
+        url.searchParams.delete(authKeys[i]);
+        changed = true;
+      }
+    }
+    const rawHash = (url.hash || '').replace(/^#/, '');
+    if (rawHash && /(?:^|&)(?:access_token|refresh_token|expires_in|expires_at|token_type|type|error|error_code|error_description)=/.test(rawHash)) {
+      url.hash = '';
+      changed = true;
+    }
+    if (changed) {
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  } catch (_) {}
+}
+
+function formatAuthError(err, fallback = 'AUTH FAILED') {
+  const msg = String((err && err.message) || err || '').trim();
+  const low = msg.toLowerCase();
+  if (low.includes('email not confirmed')) return 'CONFIRM YOUR EMAIL FIRST, THEN SIGN IN';
+  if (low.includes('invalid login credentials')) return 'WRONG EMAIL OR PASSWORD';
+  if (low.includes('user already registered') || low.includes('already been registered')) return 'ACCOUNT ALREADY EXISTS — CLICK SIGN IN';
+  if (low.includes('rate limit') || low.includes('too many requests') || low.includes('for security purposes')) return 'TOO MANY EMAILS — WAIT A MINUTE & TRY AGAIN';
+  if (low.includes('invalid email') || low.includes('unable to validate email')) return 'ENTER A VALID EMAIL ADDRESS';
+  return msg || fallback;
+}
+
 /* Lazy, timeout-protected dynamic import of pinned @supabase/supabase-js */
 export async function ensureSupabaseClient() {
   if (!isBrowserOnline()) return null;
@@ -267,6 +337,11 @@ export async function ensureSupabaseClient() {
         setIntegrityIdentity(nextUser ? nextUser.id : '', cloudState.displayName);
         if (nextUser) {
           cloudState.pendingConfirmEmail = '';
+          if (pendingUrlAuthCallback && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
+            pendingUrlAuthCallback = false;
+            cleanAuthUrlParams();
+            showToast('EMAIL CONFIRMED — SIGNED IN!');
+          }
           if (nextId !== prevId) {
             const emailPrefix = String(nextUser.email || 'PLAYER').split('@')[0].toUpperCase().slice(0, 18);
             if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
@@ -286,9 +361,21 @@ export async function ensureSupabaseClient() {
       const { data } = await supabaseClient.auth.getSession();
       if (data && data.session && data.session.user) {
         cloudState.user = data.session.user;
+        cloudState.pendingConfirmEmail = '';
         setIntegrityIdentity(data.session.user.id, cloudState.displayName);
-        await syncCloudNow({ silent: true });
+        if (pendingUrlAuthCallback) {
+          pendingUrlAuthCallback = false;
+          cleanAuthUrlParams();
+          showToast('EMAIL CONFIRMED — SIGNED IN!');
+          await syncCloudNow({ silent: false });
+        } else {
+          await syncCloudNow({ silent: true });
+        }
       } else {
+        if (pendingUrlAuthCallback) {
+          pendingUrlAuthCallback = false;
+          cleanAuthUrlParams();
+        }
         setCloudStatus('local', 'SAVED LOCALLY');
       }
       return supabaseClient;
@@ -721,8 +808,11 @@ export async function cloudSignIn(email, password) {
   try {
     const { data, error } = await sb.auth.signInWithPassword({ email: cleanEmail, password: cleanPw });
     if (error) {
+      if (String(error.message || '').toLowerCase().includes('email not confirmed')) {
+        cloudState.pendingConfirmEmail = cleanEmail;
+      }
       setCloudStatus('local', 'SAVED LOCALLY');
-      return { ok: false, message: error.message || 'SIGN IN FAILED' };
+      return { ok: false, message: formatAuthError(error, 'SIGN IN FAILED') };
     }
     cloudState.user = data.user;
     cloudState.pendingConfirmEmail = '';
@@ -746,10 +836,15 @@ export async function cloudSignUp(email, password) {
   if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
 
   try {
-    const { data, error } = await sb.auth.signUp({ email: cleanEmail, password: cleanPw });
+    const emailRedirectTo = getAuthRedirectUrl();
+    const { data, error } = await sb.auth.signUp({
+      email: cleanEmail,
+      password: cleanPw,
+      options: emailRedirectTo ? { emailRedirectTo } : undefined
+    });
     if (error) {
       setCloudStatus('local', 'SAVED LOCALLY');
-      return { ok: false, message: error.message || 'SIGN UP FAILED' };
+      return { ok: false, message: formatAuthError(error, 'SIGN UP FAILED') };
     }
     if (data && data.session && data.user) {
       cloudState.user = data.user;
@@ -757,12 +852,41 @@ export async function cloudSignUp(email, password) {
       await syncCloudNow({ silent: false });
       return { ok: true, confirmed: true, message: 'ACCOUNT READY & SYNCED!' };
     }
+    if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      setCloudStatus('local', 'SAVED LOCALLY');
+      return { ok: false, message: 'ACCOUNT ALREADY EXISTS — CLICK SIGN IN' };
+    }
     cloudState.pendingConfirmEmail = cleanEmail;
     setCloudStatus('local', 'CHECK EMAIL TO CONFIRM');
     return { ok: true, confirmed: false, message: 'CHECK YOUR EMAIL TO CONFIRM, THEN SIGN IN!' };
   } catch (err) {
     const c = classifyCloudError(err);
     setCloudStatus(c.status, c.text);
+    return { ok: false, message: c.text };
+  }
+}
+
+export async function cloudResendConfirmation(email) {
+  const cleanEmail = String(email || cloudState.pendingConfirmEmail || '').trim();
+  if (!cleanEmail) {
+    return { ok: false, message: 'ENTER YOUR EMAIL FIRST' };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+  try {
+    const emailRedirectTo = getAuthRedirectUrl();
+    const { error } = await sb.auth.resend({
+      type: 'signup',
+      email: cleanEmail,
+      options: emailRedirectTo ? { emailRedirectTo } : undefined
+    });
+    if (error) {
+      return { ok: false, message: formatAuthError(error, 'COULD NOT RESEND EMAIL') };
+    }
+    cloudState.pendingConfirmEmail = cleanEmail;
+    return { ok: true, message: 'CONFIRMATION EMAIL RESENT!' };
+  } catch (err) {
+    const c = classifyCloudError(err);
     return { ok: false, message: c.text };
   }
 }
@@ -1475,13 +1599,32 @@ export function initCloudSync() {
     renderWorldsModal();
   });
 
-  // Only warm up Supabase automatically if online AND user has previously signed in on this browser
+  // Handle Supabase Auth email confirmation / magic-link / error redirect callbacks on load!
+  const urlAuth = parseAuthCallbackFromUrl();
+  if (urlAuth && urlAuth.kind === 'error') {
+    cleanAuthUrlParams();
+    const isExpired = String(urlAuth.code || '').toLowerCase() === 'otp_expired' ||
+      String(urlAuth.description || '').toLowerCase().includes('expired');
+    const msg = isExpired
+      ? 'CONFIRM LINK EXPIRED — SIGN IN OR RESEND'
+      : String(urlAuth.description || urlAuth.error || 'AUTH LINK ERROR').toUpperCase().slice(0, 72);
+    setCloudStatus('error', msg);
+    setTimeout(() => showToast(msg), 350);
+  }
+
+  // Warm up Supabase automatically if online AND (user previously signed in OR just returned from an email confirmation link)
   let hasStoredAuth = false;
   try {
     hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
   } catch (_) {}
-  if (isBrowserOnline() && hasStoredAuth) {
-    setTimeout(() => { ensureSupabaseClient(); }, 350);
+  if (isBrowserOnline() && (hasStoredAuth || (urlAuth && urlAuth.kind === 'callback'))) {
+    if (urlAuth && urlAuth.kind === 'callback') {
+      pendingUrlAuthCallback = true;
+      setCloudStatus('connecting', 'CONFIRMING EMAIL...');
+      ensureSupabaseClient();
+    } else {
+      setTimeout(() => { ensureSupabaseClient(); }, 350);
+    }
   }
   if (isBrowserOnline() && isHubWorld(state.activeWorldId)) {
     setTimeout(() => {

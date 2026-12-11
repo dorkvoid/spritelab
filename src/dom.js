@@ -53,6 +53,7 @@ export const cloudPasswordInput = document.getElementById('cloudPasswordInput');
 export const cloudSignInBtn = document.getElementById('cloudSignInBtn');
 export const cloudSignUpBtn = document.getElementById('cloudSignUpBtn');
 export const cloudAuthMsg = document.getElementById('cloudAuthMsg');
+export const cloudResendBtn = document.getElementById('cloudResendBtn');
 export const cloudSignedInView = document.getElementById('cloudSignedInView');
 export const cloudUserEmailEl = document.getElementById('cloudUserEmailEl');
 export const cloudDisplayNameInput = document.getElementById('cloudDisplayNameInput');
