@@ -21,6 +21,8 @@ import {
   buildPauseCorner,
   buildPauseIco,
   centerCamBtn,
+  cloudMenuBtn,
+  cloudPopover,
   hideUiBtn,
   modeBuildBtn,
   modePlayBtn,
@@ -278,6 +280,15 @@ function repositionOpenTopbarPopovers() {
   if (pixoPopover && pixoPopover.classList.contains('open')) {
     positionTopbarPopover(pixoPopover, pixoMenuBtn, 'right');
   }
+  if (cloudPopover && cloudPopover.classList.contains('open')) {
+    positionTopbarPopover(cloudPopover, cloudMenuBtn, 'right');
+  }
+}
+
+function blurActiveInside(el) {
+  if (el && document.activeElement && el.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
 }
 
 export function closeTopbarPopovers() {
@@ -285,15 +296,23 @@ export function closeTopbarPopovers() {
     audioPopover.classList.contains('open') ||
     Boolean(physPopover && physPopover.classList.contains('open')) ||
     Boolean(buildMorePopover && buildMorePopover.classList.contains('open')) ||
-    Boolean(pixoPopover && pixoPopover.classList.contains('open'));
+    Boolean(pixoPopover && pixoPopover.classList.contains('open')) ||
+    Boolean(cloudPopover && cloudPopover.classList.contains('open'));
+  blurActiveInside(audioPopover);
+  blurActiveInside(physPopover);
+  blurActiveInside(buildMorePopover);
+  blurActiveInside(pixoPopover);
+  blurActiveInside(cloudPopover);
   audioPopover.classList.remove('open');
   if (physPopover) physPopover.classList.remove('open');
   if (buildMorePopover) buildMorePopover.classList.remove('open');
   if (pixoPopover) pixoPopover.classList.remove('open');
+  if (cloudPopover) cloudPopover.classList.remove('open');
   if (anyOpen) {
     updateAudioUI();
     updatePhysUI();
     updatePixoUI();
+    emitWorldEvent('cloud:status');
   }
   return anyOpen;
 }
@@ -390,6 +409,11 @@ export function initAudioUI() {
     }
     if (!inSelectMenu && buildMorePopover && buildMorePopover.classList.contains('open') && !buildMorePopover.contains(e.target) && (!buildMoreBtn || !buildMoreBtn.contains(e.target))) {
       buildMorePopover.classList.remove('open');
+    }
+    if (!inSelectMenu && cloudPopover && cloudPopover.classList.contains('open') && !cloudPopover.contains(e.target) && (!cloudMenuBtn || !cloudMenuBtn.contains(e.target))) {
+      blurActiveInside(cloudPopover);
+      cloudPopover.classList.remove('open');
+      emitWorldEvent('cloud:status');
     }
   });
 

@@ -43,6 +43,7 @@ import {
   WEARABLE_SLOTS
 } from './constants.js';
 import { compileDynamicProgram, legacyDynamicSubtypeToScript } from './dynamicEngine.js';
+import { emitWorldEvent } from './events.js';
 import { compileInteractingProgram } from './interactingEngine.js';
 import {
   appRoot,
@@ -902,6 +903,7 @@ export function sanitizeSprite(raw) {
   const sp = {
     id,
     createdAt: inferSpriteCreatedAt({ id, createdAt: raw.createdAt }, nowTs),
+    updatedAt: Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0 ? Number(raw.updatedAt) : undefined,
     name: (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'SPRITE').toUpperCase().slice(0, 20),
     type,
     subType,
@@ -1092,6 +1094,7 @@ export function serializeSprite(sp) {
   return {
     id: sp.id,
     createdAt: sp.createdAt,
+    updatedAt: sp.updatedAt || undefined,
     name: sp.name,
     type: sp.type,
     subType: sp.subType,
@@ -1137,6 +1140,7 @@ export function saveSpritesNow() {
   try {
     localStorage.setItem(KEY_SPRITES, JSON.stringify(serializeSprites()));
     flashSavedDot();
+    emitWorldEvent('storage:sprites-saved');
   } catch (err) {
     SFX.playError();
     showToast('STORAGE FULL');
@@ -1151,6 +1155,7 @@ export function saveWorldsNow(flash = true) {
     active.updatedAt = Date.now();
     localStorage.setItem(KEY_WORLDS, JSON.stringify(state.worlds));
     if (flash) flashSavedDot();
+    emitWorldEvent('storage:worlds-saved');
   } catch (err) {
     SFX.playError();
     showToast('STORAGE FULL');
@@ -1189,6 +1194,7 @@ export function savePrefsNow() {
       musicTrack: SFX.cfg.trackId,
       userPickedTrack: Boolean(SFX.cfg.userPickedTrack)
     }));
+    emitWorldEvent('storage:prefs-saved');
   } catch (_) {
     // Ignore storage quota issues for minor prefs
   }

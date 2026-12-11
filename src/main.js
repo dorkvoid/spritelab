@@ -44,6 +44,8 @@ import { initWorldsUI } from './ui/worlds.js';
 import { initWorldMapUI, tickWorldMap } from './ui/worldMap.js';
 import { initHolderModalUI } from './ui/holderModal.js';
 import { initPocketBarUI } from './ui/pocketBar.js';
+import { initCloudSync, tickCloudHangout } from './cloud.js';
+import { initCloudUI } from './ui/cloudUI.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
 import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
@@ -120,6 +122,7 @@ function mainLoop(now) {
   }
   tickSceneryStudioPreview(frameDt);
   tickWorldMap();
+  tickCloudHangout(frameDt);
   // Auto-clear brief on-canvas brush size indicator after timeout
   if (editorModal.classList.contains('open') && editor.brushPreviewUntil > 0 && state.uiTime >= editor.brushPreviewUntil) {
     editor.brushPreviewUntil = 0;
@@ -330,6 +333,8 @@ async function init() {
     initWorldMapUI();
     initHolderModalUI();
     initPocketBarUI();
+    initCloudSync();
+    initCloudUI();
     initSceneryUI();
     initChatUI();
     initInstrumentPlayUI();

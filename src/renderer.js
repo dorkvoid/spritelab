@@ -36,6 +36,7 @@ import {
   getBgEffectIndex,
   getEquippedWearableSprites,
   getSpriteById,
+  getWorldDisplayName,
   isBgEffectType,
   player,
   pointer,
@@ -5779,6 +5780,124 @@ function drawCameraLetterbox() {
   wCtx.restore();
 }
 
+/* =========================================================================
+   REALTIME HANGOUT REMOTE PEER AVATARS & SCREEN-SPACE NAME / CHAT OVERLAYS
+   ========================================================================= */
+function drawRemotePeers(world) {
+  if (!runtime.remotePeers || runtime.remotePeers.size === 0) return;
+  const myArea = world ? getWorldDisplayName(world) : 'WORLD 1';
+
+  for (const peer of runtime.remotePeers.values()) {
+    if (!peer || peer.areaName !== myArea) continue;
+    const rgb = hexToRgb(peer.color || '#7be098');
+    const tint = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)';
+    const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+    const wfPose = peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (dxMove > 0.35 ? 'WALK' : 'STAND'));
+    const wfStep = Math.floor(state.uiTime * 11) & 3;
+
+    wCtx.save();
+    // Subtle colored ground indicator beneath remote peer
+    wCtx.globalAlpha = 0.4;
+    wCtx.fillStyle = peer.color || '#7be098';
+    wCtx.fillRect(Math.round(peer.x + 3), Math.round(peer.y + TILE - 1), TILE - 6, 1.5);
+    wCtx.globalAlpha = 0.94;
+    wCtx.translate(Math.round(peer.x), Math.round(peer.y));
+    drawDefaultWireframe(
+      wCtx,
+      TILE,
+      TILE,
+      peer.facing < 0 ? -1 : 1,
+      Boolean(peer.laying),
+      tint,
+      Boolean(peer.sitting),
+      { pose: wfPose, step: wfStep, hurt: false }
+    );
+    wCtx.restore();
+  }
+}
+
+function drawRemotePeerOverlays(world) {
+  if (!runtime.remotePeers || runtime.remotePeers.size === 0) return;
+  const myArea = world ? getWorldDisplayName(world) : 'WORLD 1';
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
+  const maxViewX = Math.max(120, viewport.width - sideW);
+
+  wCtx.save();
+  wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+  wCtx.imageSmoothingEnabled = false;
+  wCtx.font = '16px "Pixellari", monospace';
+  wCtx.textBaseline = 'middle';
+
+  for (const peer of runtime.remotePeers.values()) {
+    if (!peer || peer.areaName !== myArea) continue;
+    const scr = worldToScreen(peer.x + TILE * 0.5, peer.y - 3);
+    if (scr.sx < -120 || scr.sx > maxViewX + 120 || scr.sy < -80 || scr.sy > viewport.height + 80) continue;
+
+    const pColor = peer.color || '#7be098';
+    const label = String(peer.name || 'PLAYER').toUpperCase().slice(0, 20);
+    const tw = Math.ceil(wCtx.measureText(label).width);
+    const bw = tw + 18;
+    const bh = 20;
+    const bx = Math.round(clamp(scr.sx - bw * 0.5, 6, maxViewX - bw - 6));
+    const by = Math.round(scr.sy - bh - 2);
+
+    wCtx.fillStyle = 'rgba(13, 15, 20, 0.9)';
+    wCtx.fillRect(bx, by, bw, bh);
+    wCtx.strokeStyle = pColor;
+    wCtx.lineWidth = 1;
+    wCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+    wCtx.fillStyle = pColor;
+    wCtx.fillRect(bx + 5, Math.round(by + bh * 0.5 - 2.5), 5, 5);
+    wCtx.fillStyle = '#f2f4f8';
+    wCtx.fillText(label, bx + 13, Math.round(by + bh * 0.5));
+
+    let nextTopY = by - 5;
+
+    if (peer.noteUntil > state.uiTime && peer.noteText) {
+      const rem = clamp(peer.noteUntil - state.uiTime, 0, 1.4);
+      const lift = (1.4 - rem) * 14;
+      const nAlpha = clamp(rem / 0.45, 0, 1);
+      const nTxt = `♪ ${peer.noteText}`;
+      const nw = Math.ceil(wCtx.measureText(nTxt).width) + 10;
+      const nx = Math.round(scr.sx - nw * 0.5);
+      const ny = Math.round(nextTopY - 20 - lift);
+      wCtx.save();
+      wCtx.globalAlpha = nAlpha;
+      wCtx.fillStyle = 'rgba(20, 24, 34, 0.92)';
+      wCtx.fillRect(nx, ny, nw, 20);
+      wCtx.strokeStyle = '#ffd48c';
+      wCtx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 19);
+      wCtx.fillStyle = '#ffd48c';
+      wCtx.fillText(nTxt, nx + 5, ny + 10);
+      wCtx.restore();
+      nextTopY -= 24;
+    }
+
+    if (peer.chatUntil > state.uiTime && peer.chatText) {
+      const rem = peer.chatUntil - state.uiTime;
+      const cAlpha = clamp(rem / 0.6, 0, 1);
+      const cTxt = String(peer.chatText).slice(0, 64);
+      const cw = Math.ceil(wCtx.measureText(cTxt).width) + 14;
+      const ch = 24;
+      const cx = Math.round(clamp(scr.sx - cw * 0.5, 8, maxViewX - cw - 8));
+      const cy = Math.round(Math.max(48, nextTopY - ch));
+      wCtx.save();
+      wCtx.globalAlpha = cAlpha;
+      wCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      wCtx.fillRect(cx + 2, cy + 2, cw, ch);
+      wCtx.fillStyle = 'rgba(18, 20, 26, 0.95)';
+      wCtx.fillRect(cx, cy, cw, ch);
+      wCtx.strokeStyle = pColor;
+      wCtx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+      wCtx.fillStyle = '#f4eee6';
+      wCtx.fillText(cTxt, cx + 7, cy + Math.round(ch * 0.5));
+      wCtx.restore();
+    }
+  }
+
+  wCtx.restore();
+}
+
 export function renderWorld(alpha) {
   const world = getActiveWorld();
   pruneBgEffectFades();
@@ -5837,6 +5956,7 @@ export function renderWorld(alpha) {
   const hasRtFront1 = drawRuntimeEntities(world, alpha, 'nonSolid');
   drawPlayerBackdropShadow(world, alpha);
   drawCompanionDynamic(world, alpha, true);
+  drawRemotePeers(world);
   drawPlayer(alpha);
   drawCompanionDynamic(world, alpha, false);
   drawFrontWorldDynamics(world, worldOriginX, worldOriginY, worldScale);
@@ -5866,6 +5986,7 @@ export function renderWorld(alpha) {
   drawBlueprintScreenFrame();
   drawCameraLetterbox();
   drawSpeechBubbles(alpha);
+  drawRemotePeerOverlays(world);
   drawBreathBar(alpha);
 
   // Guard zoom readout DOM write so it only mutates when formatted zoom changes

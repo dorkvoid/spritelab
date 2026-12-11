@@ -153,7 +153,8 @@ export const runtime = {
   companionDyn: null,         // { id, x, y, vx, vy, facing, marker, markerStart, actionTimer, startTime, startDone, lastSoundKey, lastSayKey } | null
   dynamicTriggers: new Map(), // 'tx,ty' -> { startTime, active, lastSoundKey, lastSayKey } for STARTS ON TOUCH Dynamics
   speechBubbles: [],          // [{ id, target, key, wx, wy, text, style, createdAt, duration }]
-  motionFxProjectiles: []     // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
+  motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
+  remotePeers: new Map()      // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
 };
 
 /* Player kinematic body (19x19 hitbox aligned with tile grid) */

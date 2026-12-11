@@ -219,6 +219,7 @@ export function deleteSprite(spriteId) {
   if (removedAny) invalidateBgEffectIndex();
   saveSpritesNow();
   saveWorldsNow(false);
+  emitWorldEvent('storage:sprite-deleted', { spriteId });
   syncRuntimeEntities(activeWorld, true);
   updateTopUI();
   renderSidebar();

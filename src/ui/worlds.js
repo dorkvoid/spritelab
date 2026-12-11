@@ -1167,6 +1167,7 @@ export function renderWorldsModal() {
         }
         saveWorldsNow(true);
         savePrefsNow();
+        emitWorldEvent('storage:world-deleted', { worldIds: Array.from(dropIds) });
         updateTopUI();
         renderWorldsModal();
         showToast(subs.length > 0 ? `DELETED WORLD + ${subs.length} SUBAREAS` : 'DELETED WORLD');
@@ -1257,6 +1258,7 @@ export function renderWorldsModal() {
             }
             saveWorldsNow(true);
             savePrefsNow();
+            emitWorldEvent('storage:world-deleted', { worldIds: [sub.id] });
             updateTopUI();
             renderWorldsModal();
             showToast(`DELETED SUBAREA ${sub.name}`);

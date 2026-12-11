@@ -1,0 +1,1030 @@
+import { SFX } from './audio.js';
+import { STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { showToast } from './dom.js';
+import { emitWorldEvent, onWorldEvent } from './events.js';
+import { loadWorldPlayerPos } from './physics.js';
+import { renderWorld } from './renderer.js';
+import {
+  camera,
+  clearAllWearables,
+  equipWearableSprite,
+  getActiveWorld,
+  getSpriteById,
+  getWorldDisplayName,
+  invalidateBgEffectIndex,
+  player,
+  rebuildSpriteIndex,
+  runtime,
+  state
+} from './state.js';
+import {
+  normalizeWorldHierarchy,
+  sanitizeSprite,
+  sanitizeWorld,
+  savePrefsNow,
+  saveSpritesNow,
+  saveWorldsNow,
+  serializeSprite
+} from './storage.js';
+import { renderSidebar } from './ui/sidebar.js';
+import { updateTopUI } from './ui/topbar.js';
+import { renderWorldsModal } from './ui/worlds.js';
+
+/* =========================================================================
+   OFFLINE-FIRST SUPABASE CLOUD SAVES & REALTIME LIVE HANGOUTS
+   - localStorage ALWAYS stays the primary, instant save store.
+   - Supabase syncs cleanly in the background when signed in.
+   - If offline or project is paused, SpriteLab keeps working 100% locally.
+   ========================================================================= */
+export const SUPABASE_URL = 'https://nswppevmjjzcwtdlqimi.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_apiCYkWgtKKuma8RrGTMRQ_v48kxc9E';
+const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
+const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
+
+const PEER_COLORS = ['#7be098', '#6fd3ff', '#f09dc6', '#ffd48c', '#b79eff', '#ff9275'];
+
+const clientPeerId = 'p_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+const clientColor = PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)];
+
+let supabaseClient = null;
+let loadClientPromise = null;
+let syncInFlight = null;
+let isApplyingCloud = false;
+let autoSyncTimer = null;
+let dirtySprites = false;
+let dirtyWorlds = false;
+let dirtyPrefs = false;
+
+let hangoutChannel = null;
+let lastBroadcastPosAt = 0;
+let lastBroadcastPayload = '';
+
+export const cloudState = {
+  ready: false,
+  status: 'local', // 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
+  statusText: 'SAVED LOCALLY',
+  user: null,
+  displayName: loadLocalGuestName(),
+  lastSyncedAt: 0,
+  cloudSpriteCount: 0,
+  cloudWorldCount: 0,
+  pendingConfirmEmail: '',
+  roomCode: '',
+  roomStatus: 'idle', // 'idle' | 'joining' | 'live' | 'error'
+  roomPeers: [] // [{ id, name, color, areaName }]
+};
+
+function loadLocalGuestName() {
+  try {
+    const saved = localStorage.getItem(GUEST_NAME_KEY);
+    if (saved && saved.trim()) return saved.trim().toUpperCase().slice(0, 20);
+  } catch (_) {}
+  return 'PLAYER ' + clientPeerId.slice(2, 5).toUpperCase();
+}
+
+function saveLocalGuestName(name) {
+  try {
+    localStorage.setItem(GUEST_NAME_KEY, name);
+  } catch (_) {}
+}
+
+function notifyCloudUI() {
+  emitWorldEvent('cloud:status', { ...cloudState });
+}
+
+function setCloudStatus(status, statusText) {
+  cloudState.status = status;
+  cloudState.statusText = statusText;
+  notifyCloudUI();
+}
+
+function classifyCloudError(err) {
+  const msg = String((err && (err.message || err.error_description || err)) || '').toLowerCase();
+  if (
+    msg.includes('failed to fetch') ||
+    msg.includes('networkerror') ||
+    msg.includes('load failed') ||
+    msg.includes('offline') ||
+    msg.includes('timeout')
+  ) {
+    return { status: 'offline', text: 'OFFLINE — SAVED LOCALLY' };
+  }
+  if (msg.includes('540') || msg.includes('paused') || msg.includes('project is paused')) {
+    return { status: 'paused', text: 'CLOUD PAUSED — SAVED LOCALLY' };
+  }
+  return { status: 'error', text: 'CLOUD SYNC ISSUE — SAVED LOCALLY' };
+}
+
+function formatSyncTime(ts) {
+  if (!ts) return '';
+  const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diff < 20) return 'JUST NOW';
+  if (diff < 60) return `${diff}S AGO`;
+  const m = Math.floor(diff / 60);
+  if (m < 60) return `${m}M AGO`;
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export function getCloudSummaryText() {
+  if (!cloudState.user) return cloudState.statusText || 'SAVED LOCALLY';
+  if (cloudState.status === 'synced' && cloudState.lastSyncedAt) {
+    return `SYNCED ${formatSyncTime(cloudState.lastSyncedAt)} · ${cloudState.cloudSpriteCount}S / ${cloudState.cloudWorldCount}A`;
+  }
+  return cloudState.statusText || 'CLOUD READY';
+}
+
+/* Lazy, timeout-protected dynamic import of pinned @supabase/supabase-js */
+export async function ensureSupabaseClient() {
+  if (supabaseClient) return supabaseClient;
+  if (loadClientPromise) return loadClientPromise;
+
+  loadClientPromise = (async () => {
+    try {
+      const mod = await Promise.race([
+        import(SUPABASE_ESM_URL),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase client load timeout')), 9000))
+      ]);
+      if (!mod || typeof mod.createClient !== 'function') {
+        throw new Error('Supabase module invalid');
+      }
+      supabaseClient = mod.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          storageKey: 'spritelab_supabase_auth_v1'
+        }
+      });
+      cloudState.ready = true;
+
+      supabaseClient.auth.onAuthStateChange((event, session) => {
+        const nextUser = (session && session.user) || null;
+        const prevId = cloudState.user ? cloudState.user.id : null;
+        const nextId = nextUser ? nextUser.id : null;
+        cloudState.user = nextUser;
+        if (nextUser) {
+          cloudState.pendingConfirmEmail = '';
+          if (nextId !== prevId) {
+            const emailPrefix = String(nextUser.email || 'PLAYER').split('@')[0].toUpperCase().slice(0, 18);
+            if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
+              cloudState.displayName = emailPrefix || 'PLAYER';
+            }
+            if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
+              syncCloudNow({ silent: event === 'INITIAL_SESSION' });
+            }
+          }
+        } else {
+          cloudState.lastSyncedAt = 0;
+          setCloudStatus('local', 'SAVED LOCALLY');
+        }
+        notifyCloudUI();
+      });
+
+      const { data } = await supabaseClient.auth.getSession();
+      if (data && data.session && data.session.user) {
+        cloudState.user = data.session.user;
+        await syncCloudNow({ silent: true });
+      } else {
+        setCloudStatus('local', 'SAVED LOCALLY');
+      }
+      return supabaseClient;
+    } catch (err) {
+      const c = classifyCloudError(err);
+      setCloudStatus(c.status, c.text);
+      loadClientPromise = null;
+      return null;
+    }
+  })();
+
+  return loadClientPromise;
+}
+
+function isUntouchedDefaultStarterOnly() {
+  if (state.sprites.length > 0) return false;
+  if (state.worlds.length !== 1) return false;
+  const w = state.worlds[0];
+  if (!w || w.parentWorldId) return false;
+  const bgKeys = Object.keys((w.layers && w.layers.bg) || {});
+  const fgKeys = Object.keys((w.layers && w.layers.fg) || {});
+  const main = (w.layers && w.layers.main) || {};
+  const mainKeys = Object.keys(main);
+  if (bgKeys.length > 0 || fgKeys.length > 0) return false;
+  if (mainKeys.length > 11) return false;
+  for (let i = 0; i < mainKeys.length; i++) {
+    if (main[mainKeys[i]] !== STARTER_TILE_ID) return false;
+  }
+  return true;
+}
+
+function buildCloudPrefsPayload() {
+  return {
+    activeWorldId: state.activeWorldId,
+    equippedBodyId: state.equippedBodyId,
+    equippedWearableId: state.equippedWearableId,
+    equippedWearables: state.equippedWearables,
+    equippedHoldableId: state.equippedHoldableId,
+    equippedDynamicId: state.equippedDynamicId,
+    bodyMotionBars: state.bodyMotionBars || {},
+    targetZoom: camera.targetZoom
+  };
+}
+
+async function ensureUserProfile(sb, user) {
+  const fallbackName = (cloudState.displayName || String(user.email || 'PLAYER').split('@')[0] || 'PLAYER')
+    .trim()
+    .toUpperCase()
+    .slice(0, 20) || 'PLAYER';
+
+  const { data: existing, error: selErr } = await sb
+    .from('profiles')
+    .select('display_name, prefs, updated_at')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (selErr) throw selErr;
+  if (existing) {
+    if (existing.display_name) {
+      cloudState.displayName = String(existing.display_name).trim().toUpperCase().slice(0, 20);
+      saveLocalGuestName(cloudState.displayName);
+    }
+    return existing;
+  }
+
+  const { error: insErr } = await sb.from('profiles').upsert({
+    user_id: user.id,
+    display_name: fallbackName,
+    prefs: buildCloudPrefsPayload()
+  }, { onConflict: 'user_id' });
+  if (insErr) throw insErr;
+
+  cloudState.displayName = fallbackName;
+  saveLocalGuestName(fallbackName);
+  return { display_name: fallbackName, prefs: buildCloudPrefsPayload() };
+}
+
+async function upsertSpritesBatch(sb, userId, spritesList) {
+  if (!spritesList || spritesList.length === 0) return;
+  const CHUNK = 25;
+  for (let i = 0; i < spritesList.length; i += CHUNK) {
+    const batch = spritesList.slice(i, i + CHUNK).map(sp => {
+      const ser = serializeSprite(sp);
+      return {
+        user_id: userId,
+        sprite_id: sp.id,
+        name: sp.name || 'SPRITE',
+        type: sp.type || 'SOLID',
+        data: ser,
+        client_updated_at: Number(sp.updatedAt || sp.createdAt) || Date.now()
+      };
+    });
+    const { error } = await sb.from('user_sprites').upsert(batch, { onConflict: 'user_id,sprite_id' });
+    if (error) throw error;
+  }
+}
+
+async function upsertWorldsBatch(sb, userId, worldsList) {
+  if (!worldsList || worldsList.length === 0) return;
+  const CHUNK = 15;
+  for (let i = 0; i < worldsList.length; i += CHUNK) {
+    const batch = worldsList.slice(i, i + CHUNK).map(w => ({
+      user_id: userId,
+      world_id: w.id,
+      parent_world_id: w.parentWorldId || null,
+      name: w.name || 'WORLD 1',
+      data: JSON.parse(JSON.stringify(w)),
+      client_updated_at: Number(w.updatedAt) || Date.now()
+    }));
+    const { error } = await sb.from('user_worlds').upsert(batch, { onConflict: 'user_id,world_id' });
+    if (error) throw error;
+  }
+}
+
+/* Safe Offline-First Two-Way Cloud Merge (never deletes local creations!) */
+export async function syncCloudNow(opts = null) {
+  if (syncInFlight) return syncInFlight;
+  syncInFlight = runSyncCloudNow(opts).finally(() => { syncInFlight = null; });
+  return syncInFlight;
+}
+
+async function runSyncCloudNow(opts = null) {
+  const silent = Boolean(opts && opts.silent);
+  const forcePush = Boolean(opts && opts.forcePush);
+  const sb = await ensureSupabaseClient();
+  if (!sb || !cloudState.user) return false;
+
+  const user = cloudState.user;
+  setCloudStatus('syncing', forcePush ? 'UPLOADING TO CLOUD...' : 'SYNCING CLOUD...');
+
+  try {
+    const profile = await ensureUserProfile(sb, user);
+
+    if (forcePush) {
+      await upsertSpritesBatch(sb, user.id, state.sprites);
+      await upsertWorldsBatch(sb, user.id, state.worlds);
+      await sb.from('profiles').upsert({
+        user_id: user.id,
+        display_name: cloudState.displayName || 'PLAYER',
+        prefs: buildCloudPrefsPayload()
+      }, { onConflict: 'user_id' });
+
+      cloudState.cloudSpriteCount = state.sprites.length;
+      cloudState.cloudWorldCount = state.worlds.length;
+      cloudState.lastSyncedAt = Date.now();
+      dirtySprites = false;
+      dirtyWorlds = false;
+      dirtyPrefs = false;
+      setCloudStatus('synced', getCloudSummaryText());
+      if (!silent) showToast(`PUSHED ${state.sprites.length} SPRITES & ${state.worlds.length} AREAS`);
+      return true;
+    }
+
+    const [spRes, wRes] = await Promise.all([
+      sb.from('user_sprites').select('sprite_id, data, client_updated_at').eq('user_id', user.id),
+      sb.from('user_worlds').select('world_id, data, client_updated_at').eq('user_id', user.id)
+    ]);
+    if (spRes.error) throw spRes.error;
+    if (wRes.error) throw wRes.error;
+
+    const cloudSprites = Array.isArray(spRes.data) ? spRes.data : [];
+    const cloudWorlds = Array.isArray(wRes.data) ? wRes.data : [];
+    const wasFreshLocal = isUntouchedDefaultStarterOnly();
+
+    // 1. Merge Sprites (union by ID, newest timestamp wins)
+    const localSpMap = new Map(state.sprites.map(s => [s.id, s]));
+    const cloudSpMap = new Map(cloudSprites.map(r => [r.sprite_id, r]));
+    const spritesToPush = [];
+    let localChanged = false;
+
+    for (let i = 0; i < cloudSprites.length; i++) {
+      const row = cloudSprites[i];
+      const local = localSpMap.get(row.sprite_id);
+      const cloudTs = Number(row.client_updated_at) || 0;
+      const localTs = local ? (Number(local.updatedAt || local.createdAt) || 0) : -1;
+      if (!local || cloudTs > localTs) {
+        const sp = sanitizeSprite(row.data);
+        if (sp) {
+          sp.updatedAt = cloudTs || sp.createdAt;
+          if (local) {
+            const idx = state.sprites.findIndex(s => s.id === sp.id);
+            if (idx !== -1) state.sprites[idx] = sp;
+          } else {
+            state.sprites.push(sp);
+          }
+          localSpMap.set(sp.id, sp);
+          localChanged = true;
+        }
+      }
+    }
+
+    for (let i = 0; i < state.sprites.length; i++) {
+      const sp = state.sprites[i];
+      const cRow = cloudSpMap.get(sp.id);
+      const localTs = Number(sp.updatedAt || sp.createdAt) || 0;
+      const cloudTs = cRow ? (Number(cRow.client_updated_at) || 0) : -1;
+      if (!cRow || localTs > cloudTs) {
+        spritesToPush.push(sp);
+      }
+    }
+
+    if (localChanged) rebuildSpriteIndex();
+
+    // 2. Merge Worlds & Subareas
+    let worldsChanged = false;
+    const worldsToPush = [];
+
+    if (wasFreshLocal && cloudWorlds.length > 0) {
+      // Fresh device with untouched empty WORLD 1: cleanly adopt cloud worlds without duplicating WORLD 1
+      const adopted = [];
+      for (let i = 0; i < cloudWorlds.length; i++) {
+        const w = sanitizeWorld(cloudWorlds[i].data, i + 1);
+        if (w) adopted.push(w);
+      }
+      if (adopted.length > 0) {
+        state.worlds = adopted;
+        normalizeWorldHierarchy(state.worlds);
+        const prefWorldId = profile && profile.prefs && profile.prefs.activeWorldId;
+        const chosen = (prefWorldId && state.worlds.find(w => w.id === prefWorldId))
+          || state.worlds.find(w => !w.parentWorldId)
+          || state.worlds[0];
+        state.activeWorldId = chosen.id;
+        worldsChanged = true;
+      }
+    } else {
+      const localWMap = new Map(state.worlds.map(w => [w.id, w]));
+      const cloudWMap = new Map(cloudWorlds.map(r => [r.world_id, r]));
+
+      for (let i = 0; i < cloudWorlds.length; i++) {
+        const row = cloudWorlds[i];
+        const local = localWMap.get(row.world_id);
+        const cloudTs = Number(row.client_updated_at) || 0;
+        const localTs = local ? (Number(local.updatedAt) || 0) : -1;
+        if (!local || cloudTs > localTs) {
+          const w = sanitizeWorld(row.data, state.worlds.length + 1);
+          if (w) {
+            if (local) {
+              const idx = state.worlds.findIndex(item => item.id === w.id);
+              if (idx !== -1) state.worlds[idx] = w;
+            } else {
+              state.worlds.push(w);
+            }
+            localWMap.set(w.id, w);
+            worldsChanged = true;
+          }
+        }
+      }
+
+      normalizeWorldHierarchy(state.worlds);
+
+      for (let i = 0; i < state.worlds.length; i++) {
+        const w = state.worlds[i];
+        const cRow = cloudWMap.get(w.id);
+        const localTs = Number(w.updatedAt) || 0;
+        const cloudTs = cRow ? (Number(cRow.client_updated_at) || 0) : -1;
+        if (!cRow || localTs > cloudTs) {
+          worldsToPush.push(w);
+        }
+      }
+    }
+
+    // Apply cloud equipped gear on fresh device if nothing equipped locally
+    if (wasFreshLocal && profile && profile.prefs) {
+      const p = profile.prefs;
+      if (p.equippedBodyId && getSpriteById(p.equippedBodyId)) state.equippedBodyId = p.equippedBodyId;
+      if (p.equippedHoldableId && getSpriteById(p.equippedHoldableId)) state.equippedHoldableId = p.equippedHoldableId;
+      if (p.equippedDynamicId && getSpriteById(p.equippedDynamicId)) state.equippedDynamicId = p.equippedDynamicId;
+      if (p.equippedWearables && typeof p.equippedWearables === 'object') {
+        clearAllWearables();
+        for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+          const wid = p.equippedWearables[WEARABLE_SLOTS[i]];
+          const wsp = wid ? getSpriteById(wid) : null;
+          if (wsp && wsp.type === 'WEARABLE') equipWearableSprite(wsp);
+        }
+      }
+    }
+
+    // Persist any cloud-pulled changes straight to localStorage without bouncing back
+    if (localChanged || worldsChanged) {
+      isApplyingCloud = true;
+      try {
+        if (localChanged) saveSpritesNow();
+        if (worldsChanged) {
+          saveWorldsNow(false);
+          invalidateBgEffectIndex();
+          loadWorldPlayerPos(getActiveWorld());
+        }
+        savePrefsNow();
+      } finally {
+        isApplyingCloud = false;
+      }
+      renderSidebar();
+      updateTopUI();
+      renderWorld(1);
+      renderWorldsModal();
+      emitWorldEvent('pocket:sync');
+    }
+
+    // Push any local-only or newer local creations/worlds up to Supabase
+    if (spritesToPush.length > 0) await upsertSpritesBatch(sb, user.id, spritesToPush);
+    if (worldsToPush.length > 0) await upsertWorldsBatch(sb, user.id, worldsToPush);
+    await sb.from('profiles').upsert({
+      user_id: user.id,
+      display_name: cloudState.displayName || 'PLAYER',
+      prefs: buildCloudPrefsPayload()
+    }, { onConflict: 'user_id' });
+
+    cloudState.cloudSpriteCount = state.sprites.length;
+    cloudState.cloudWorldCount = state.worlds.length;
+    cloudState.lastSyncedAt = Date.now();
+    dirtySprites = false;
+    dirtyWorlds = false;
+    dirtyPrefs = false;
+    setCloudStatus('synced', getCloudSummaryText());
+    if (!silent) {
+      showToast(`CLOUD SYNCED (${state.sprites.length} SPRITES · ${state.worlds.length} AREAS)`);
+    }
+    return true;
+  } catch (err) {
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+    if (!silent) showToast(c.text);
+    return false;
+  }
+}
+
+function scheduleBackgroundPush() {
+  if (isApplyingCloud || !cloudState.user) return;
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(async () => {
+    if (!cloudState.user || isApplyingCloud) return;
+    const sb = await ensureSupabaseClient();
+    if (!sb || !cloudState.user) return;
+    const needS = dirtySprites;
+    const needW = dirtyWorlds;
+    const needP = dirtyPrefs;
+    if (!needS && !needW && !needP) return;
+    dirtySprites = false;
+    dirtyWorlds = false;
+    dirtyPrefs = false;
+    setCloudStatus('syncing', 'SYNCING...');
+    try {
+      if (needS) await upsertSpritesBatch(sb, cloudState.user.id, state.sprites);
+      if (needW) await upsertWorldsBatch(sb, cloudState.user.id, state.worlds);
+      if (needP) {
+        await sb.from('profiles').upsert({
+          user_id: cloudState.user.id,
+          display_name: cloudState.displayName || 'PLAYER',
+          prefs: buildCloudPrefsPayload()
+        }, { onConflict: 'user_id' });
+      }
+      cloudState.cloudSpriteCount = state.sprites.length;
+      cloudState.cloudWorldCount = state.worlds.length;
+      cloudState.lastSyncedAt = Date.now();
+      setCloudStatus('synced', getCloudSummaryText());
+    } catch (err) {
+      dirtySprites = dirtySprites || needS;
+      dirtyWorlds = dirtyWorlds || needW;
+      dirtyPrefs = dirtyPrefs || needP;
+      const c = classifyCloudError(err);
+      setCloudStatus(c.status, c.text);
+    }
+  }, 1400);
+}
+
+async function deleteSpritesInCloud(spriteIds) {
+  if (!cloudState.user || !Array.isArray(spriteIds) || spriteIds.length === 0) return;
+  const sb = await ensureSupabaseClient();
+  if (!sb) return;
+  try {
+    await sb.from('user_sprites').delete().eq('user_id', cloudState.user.id).in('sprite_id', spriteIds);
+    cloudState.cloudSpriteCount = state.sprites.length;
+    cloudState.lastSyncedAt = Date.now();
+    setCloudStatus('synced', getCloudSummaryText());
+  } catch (err) {
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+  }
+}
+
+async function deleteWorldsInCloud(worldIds) {
+  if (!cloudState.user || !Array.isArray(worldIds) || worldIds.length === 0) return;
+  const sb = await ensureSupabaseClient();
+  if (!sb) return;
+  try {
+    await sb.from('user_worlds').delete().eq('user_id', cloudState.user.id).in('world_id', worldIds);
+    cloudState.cloudWorldCount = state.worlds.length;
+    cloudState.lastSyncedAt = Date.now();
+    setCloudStatus('synced', getCloudSummaryText());
+  } catch (err) {
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+  }
+}
+
+/* =========================================================================
+   AUTH ACTIONS (EMAIL + PASSWORD, OPTIONAL)
+   ========================================================================= */
+export async function cloudSignIn(email, password) {
+  const cleanEmail = String(email || '').trim();
+  const cleanPw = String(password || '');
+  if (!cleanEmail || cleanPw.length < 6) {
+    return { ok: false, message: 'ENTER EMAIL & 6+ CHAR PASSWORD' };
+  }
+  setCloudStatus('connecting', 'SIGNING IN...');
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email: cleanEmail, password: cleanPw });
+    if (error) {
+      setCloudStatus('local', 'SAVED LOCALLY');
+      return { ok: false, message: error.message || 'SIGN IN FAILED' };
+    }
+    cloudState.user = data.user;
+    cloudState.pendingConfirmEmail = '';
+    await syncCloudNow({ silent: false });
+    return { ok: true, message: 'SIGNED IN' };
+  } catch (err) {
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+    return { ok: false, message: c.text };
+  }
+}
+
+export async function cloudSignUp(email, password) {
+  const cleanEmail = String(email || '').trim();
+  const cleanPw = String(password || '');
+  if (!cleanEmail || cleanPw.length < 6) {
+    return { ok: false, message: 'USE VALID EMAIL & 6+ CHAR PASSWORD' };
+  }
+  setCloudStatus('connecting', 'CREATING ACCOUNT...');
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+
+  try {
+    const { data, error } = await sb.auth.signUp({ email: cleanEmail, password: cleanPw });
+    if (error) {
+      setCloudStatus('local', 'SAVED LOCALLY');
+      return { ok: false, message: error.message || 'SIGN UP FAILED' };
+    }
+    if (data && data.session && data.user) {
+      cloudState.user = data.user;
+      cloudState.pendingConfirmEmail = '';
+      await syncCloudNow({ silent: false });
+      return { ok: true, confirmed: true, message: 'ACCOUNT READY & SYNCED!' };
+    }
+    cloudState.pendingConfirmEmail = cleanEmail;
+    setCloudStatus('local', 'CHECK EMAIL TO CONFIRM');
+    return { ok: true, confirmed: false, message: 'CHECK YOUR EMAIL TO CONFIRM, THEN SIGN IN!' };
+  } catch (err) {
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+    return { ok: false, message: c.text };
+  }
+}
+
+export async function cloudSignOut() {
+  clearTimeout(autoSyncTimer);
+  const sb = await ensureSupabaseClient();
+  if (sb) {
+    try { await sb.auth.signOut(); } catch (_) {}
+  }
+  cloudState.user = null;
+  cloudState.lastSyncedAt = 0;
+  setCloudStatus('local', 'SIGNED OUT — SAVED LOCALLY');
+  showToast('SIGNED OUT (LOCAL SAVES KEPT)');
+}
+
+export async function cloudUpdateDisplayName(rawName) {
+  const clean = String(rawName || '').trim().toUpperCase().slice(0, 20);
+  if (!clean) return false;
+  cloudState.displayName = clean;
+  saveLocalGuestName(clean);
+  if (cloudState.user) {
+    dirtyPrefs = true;
+    scheduleBackgroundPush();
+  }
+  if (hangoutChannel && cloudState.roomStatus === 'live') {
+    trackHangoutPresence();
+  }
+  notifyCloudUI();
+  return true;
+}
+
+/* =========================================================================
+   REALTIME LIVE HANGOUTS (PRESENCE + AVATAR POS + CHAT + LIVE MUSIC NOTES)
+   ========================================================================= */
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function normalizeRoomCode(raw) {
+  return String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
+}
+
+function getCurrentAreaTag() {
+  const w = getActiveWorld();
+  return w ? getWorldDisplayName(w) : 'WORLD 1';
+}
+
+function refreshRoomPeerListFromPresence() {
+  if (!hangoutChannel) {
+    cloudState.roomPeers = [];
+    runtime.remotePeers.clear();
+    notifyCloudUI();
+    return;
+  }
+  const pres = hangoutChannel.presenceState() || {};
+  const list = [];
+  const activeIds = new Set();
+
+  for (const key in pres) {
+    const arr = pres[key];
+    if (!Array.isArray(arr) || arr.length === 0) continue;
+    const latest = arr[arr.length - 1];
+    if (!latest || !latest.peerId) continue;
+    list.push({
+      id: latest.peerId,
+      name: String(latest.name || 'PLAYER').slice(0, 20),
+      color: latest.color || '#7be098',
+      areaName: String(latest.areaName || 'WORLD 1').slice(0, 32),
+      isSelf: latest.peerId === clientPeerId
+    });
+    if (latest.peerId !== clientPeerId) {
+      activeIds.add(latest.peerId);
+      let peer = runtime.remotePeers.get(latest.peerId);
+      if (!peer) {
+        peer = {
+          id: latest.peerId,
+          name: String(latest.name || 'PLAYER').slice(0, 20),
+          color: latest.color || '#7be098',
+          areaName: String(latest.areaName || 'WORLD 1').slice(0, 32),
+          x: player.x,
+          y: player.y,
+          targetX: player.x,
+          targetY: player.y,
+          facing: 1,
+          sitting: false,
+          laying: false,
+          swimming: false,
+          chatText: '',
+          chatUntil: 0,
+          noteText: '',
+          noteUntil: 0,
+          lastSeen: state.uiTime
+        };
+        runtime.remotePeers.set(latest.peerId, peer);
+      } else {
+        peer.name = String(latest.name || peer.name).slice(0, 20);
+        peer.color = latest.color || peer.color;
+        peer.areaName = String(latest.areaName || peer.areaName).slice(0, 32);
+      }
+    }
+  }
+
+  for (const pid of Array.from(runtime.remotePeers.keys())) {
+    if (!activeIds.has(pid)) runtime.remotePeers.delete(pid);
+  }
+  cloudState.roomPeers = list;
+  notifyCloudUI();
+}
+
+async function trackHangoutPresence() {
+  if (!hangoutChannel) return;
+  try {
+    await hangoutChannel.track({
+      peerId: clientPeerId,
+      name: cloudState.displayName || 'PLAYER',
+      color: clientColor,
+      areaName: getCurrentAreaTag(),
+      onlineAt: Date.now()
+    });
+  } catch (_) {}
+}
+
+export async function leaveHangoutRoom(silent = false) {
+  if (hangoutChannel && supabaseClient) {
+    try {
+      await hangoutChannel.untrack();
+      await supabaseClient.removeChannel(hangoutChannel);
+    } catch (_) {}
+  }
+  hangoutChannel = null;
+  cloudState.roomCode = '';
+  cloudState.roomStatus = 'idle';
+  cloudState.roomPeers = [];
+  runtime.remotePeers.clear();
+  notifyCloudUI();
+  if (!silent) showToast('LEFT HANGOUT ROOM');
+}
+
+export async function joinHangoutRoom(rawCode) {
+  const code = normalizeRoomCode(rawCode);
+  if (code.length < 3) {
+    return { ok: false, message: 'ROOM CODE NEEDS 3+ CHARS' };
+  }
+  await leaveHangoutRoom(true);
+  cloudState.roomCode = code;
+  cloudState.roomStatus = 'joining';
+  notifyCloudUI();
+
+  const sb = await ensureSupabaseClient();
+  if (!sb) {
+    cloudState.roomCode = '';
+    cloudState.roomStatus = 'error';
+    notifyCloudUI();
+    return { ok: false, message: 'OFFLINE — CANNOT JOIN ROOM' };
+  }
+
+  try {
+    const ch = sb.channel(`spritelab:hangout:${code}`, {
+      config: {
+        broadcast: { self: false },
+        presence: { key: clientPeerId }
+      }
+    });
+
+    ch.on('presence', { event: 'sync' }, () => refreshRoomPeerListFromPresence());
+    ch.on('presence', { event: 'join' }, ({ newPresences }) => {
+      refreshRoomPeerListFromPresence();
+      if (Array.isArray(newPresences)) {
+        const other = newPresences.find(p => p && p.peerId && p.peerId !== clientPeerId);
+        if (other) showToast(`${String(other.name || 'FRIEND').toUpperCase()} JOINED ROOM`);
+      }
+    });
+    ch.on('presence', { event: 'leave' }, () => refreshRoomPeerListFromPresence());
+
+    ch.on('broadcast', { event: 'move' }, ({ payload }) => {
+      if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      let peer = runtime.remotePeers.get(payload.peerId);
+      if (!peer) {
+        peer = {
+          id: payload.peerId,
+          name: String(payload.name || 'PLAYER').slice(0, 20),
+          color: payload.color || '#7be098',
+          areaName: String(payload.areaName || 'WORLD 1').slice(0, 32),
+          x: Number(payload.x) || 0,
+          y: Number(payload.y) || 0,
+          targetX: Number(payload.x) || 0,
+          targetY: Number(payload.y) || 0,
+          facing: payload.facing < 0 ? -1 : 1,
+          sitting: Boolean(payload.sitting),
+          laying: Boolean(payload.laying),
+          swimming: Boolean(payload.swimming),
+          chatText: '',
+          chatUntil: 0,
+          noteText: '',
+          noteUntil: 0,
+          lastSeen: state.uiTime
+        };
+        runtime.remotePeers.set(payload.peerId, peer);
+      } else {
+        peer.name = String(payload.name || peer.name).slice(0, 20);
+        peer.areaName = String(payload.areaName || peer.areaName).slice(0, 32);
+        peer.targetX = Number(payload.x) || 0;
+        peer.targetY = Number(payload.y) || 0;
+        if (Math.hypot(peer.targetX - peer.x, peer.targetY - peer.y) > TILE * 12) {
+          peer.x = peer.targetX;
+          peer.y = peer.targetY;
+        }
+        peer.facing = payload.facing < 0 ? -1 : 1;
+        peer.sitting = Boolean(payload.sitting);
+        peer.laying = Boolean(payload.laying);
+        peer.swimming = Boolean(payload.swimming);
+        peer.lastSeen = state.uiTime;
+      }
+    });
+
+    ch.on('broadcast', { event: 'chat' }, ({ payload }) => {
+      if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      const peer = runtime.remotePeers.get(payload.peerId);
+      const txt = String(payload.text || '').trim().slice(0, 96);
+      if (peer && txt) {
+        peer.chatText = txt;
+        peer.chatUntil = state.uiTime + 5.5;
+        SFX.playButton('soft');
+      }
+    });
+
+    ch.on('broadcast', { event: 'note' }, ({ payload }) => {
+      if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      const peer = runtime.remotePeers.get(payload.peerId);
+      if (peer) {
+        peer.noteText = String(payload.note || '♪').slice(0, 6);
+        peer.noteUntil = state.uiTime + 1.4;
+      }
+      if (Number.isFinite(payload.midi) && payload.areaName === getCurrentAreaTag()) {
+        SFX.playInstrumentNote(payload.voice || 'FELT_PIANO', payload.midi, { volume: 0.6, sustain: 0.45 });
+      }
+    });
+
+    hangoutChannel = ch;
+    ch.subscribe(async status => {
+      if (status === 'SUBSCRIBED') {
+        cloudState.roomStatus = 'live';
+        await trackHangoutPresence();
+        broadcastMyPosition(true);
+        notifyCloudUI();
+        showToast(`HANGOUT ROOM LIVE: ${code}`);
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        cloudState.roomStatus = 'error';
+        notifyCloudUI();
+      }
+    });
+
+    return { ok: true, code };
+  } catch (err) {
+    cloudState.roomCode = '';
+    cloudState.roomStatus = 'error';
+    notifyCloudUI();
+    return { ok: false, message: 'COULD NOT JOIN ROOM' };
+  }
+}
+
+export async function hostHangoutRoom() {
+  return joinHangoutRoom(generateRoomCode());
+}
+
+function broadcastMyPosition(force = false) {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  const now = performance.now();
+  if (!force && (now - lastBroadcastPosAt) < 70) return;
+
+  const px = Math.round(player.x * 10) / 10;
+  const py = Math.round(player.y * 10) / 10;
+  const areaName = getCurrentAreaTag();
+  const sig = `${px}|${py}|${player.facing}|${player.sitting ? 1 : 0}|${player.laying ? 1 : 0}|${player.swimming ? 1 : 0}|${areaName}`;
+  if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 1600) return;
+
+  lastBroadcastPosAt = now;
+  lastBroadcastPayload = sig;
+  hangoutChannel.send({
+    type: 'broadcast',
+    event: 'move',
+    payload: {
+      peerId: clientPeerId,
+      name: cloudState.displayName || 'PLAYER',
+      color: clientColor,
+      areaName,
+      x: px,
+      y: py,
+      facing: player.facing,
+      sitting: Boolean(player.sitting),
+      laying: Boolean(player.laying),
+      swimming: Boolean(player.swimming)
+    }
+  });
+}
+
+export function tickCloudHangout(dt) {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  broadcastMyPosition(false);
+  const lerp = Math.min(1, dt * 14);
+  for (const peer of runtime.remotePeers.values()) {
+    peer.x += (peer.targetX - peer.x) * lerp;
+    peer.y += (peer.targetY - peer.y) * lerp;
+  }
+}
+
+export function initCloudSync() {
+  onWorldEvent('storage:sprites-saved', () => {
+    if (isApplyingCloud || !cloudState.user) return;
+    dirtySprites = true;
+    scheduleBackgroundPush();
+  });
+  onWorldEvent('storage:worlds-saved', () => {
+    if (isApplyingCloud || !cloudState.user) return;
+    dirtyWorlds = true;
+    scheduleBackgroundPush();
+  });
+  onWorldEvent('storage:prefs-saved', () => {
+    if (isApplyingCloud || !cloudState.user) return;
+    dirtyPrefs = true;
+    scheduleBackgroundPush();
+  });
+  onWorldEvent('storage:sprite-deleted', payload => {
+    if (payload && payload.spriteId) deleteSpritesInCloud([payload.spriteId]);
+  });
+  onWorldEvent('storage:world-deleted', payload => {
+    if (payload && Array.isArray(payload.worldIds)) deleteWorldsInCloud(payload.worldIds);
+  });
+
+  onWorldEvent('player:say', payload => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload || !payload.text) return;
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'chat',
+      payload: {
+        peerId: clientPeerId,
+        name: cloudState.displayName || 'PLAYER',
+        areaName: getCurrentAreaTag(),
+        text: String(payload.text).slice(0, 96)
+      }
+    });
+  });
+
+  onWorldEvent('player:play-note', payload => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
+    const recent = Array.isArray(payload.recentNotes) ? payload.recentNotes : [];
+    const last = recent[recent.length - 1];
+    if (!last) return;
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'note',
+      payload: {
+        peerId: clientPeerId,
+        areaName: getCurrentAreaTag(),
+        note: last.note || '♪',
+        midi: last.midi,
+        voice: payload.voice || 'PIANO'
+      }
+    });
+  });
+
+  onWorldEvent('world:changed', () => {
+    if (hangoutChannel && cloudState.roomStatus === 'live') {
+      trackHangoutPresence();
+      broadcastMyPosition(true);
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (cloudState.user) syncCloudNow({ silent: true });
+  });
+  window.addEventListener('offline', () => {
+    if (cloudState.user) setCloudStatus('offline', 'OFFLINE — SAVED LOCALLY');
+  });
+
+  // Only warm up Supabase automatically if the user has previously signed in on this browser
+  let hasStoredAuth = false;
+  try {
+    hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
+  } catch (_) {}
+  if (hasStoredAuth) {
+    setTimeout(() => { ensureSupabaseClient(); }, 350);
+  }
+}

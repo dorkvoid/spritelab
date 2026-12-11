@@ -956,6 +956,7 @@ export function saveCurrentSprite(asCopy = false) {
       target.surfaceSound = savedSnd !== 'DEFAULT' ? savedSnd : undefined;
       const savedPose = supportsPoseAction(editor.type) ? sanitizePoseAction(editor.poseAction) : 'NONE';
       target.poseAction = savedPose !== 'NONE' ? savedPose : undefined;
+      target.updatedAt = Date.now();
       rebuildSpriteCanvases(target);
       const migratedCount = migrateSpritePlacementsAcrossWorlds(
         target.id,

@@ -235,6 +235,67 @@
     </div>
   </div>
 
+  <!-- CLOUD SAVES & REALTIME LIVE HANGOUT POPOVER (OFFLINE-FIRST) -->
+  <div class="cloud-popover" id="cloudPopover" role="dialog" aria-label="Cloud Saves and Live Hangout">
+    <div class="audio-pop-head">
+      <span>CLOUD &amp; HANGOUT</span>
+      <span class="cloud-status-pill" id="cloudStatusPill">SAVED LOCALLY</span>
+    </div>
+    <div class="audio-pop-body">
+      <div class="cloud-section">
+        <div class="lbl" style="color:var(--accent-light);">CLOUD SAVES (OPTIONAL)</div>
+        <div class="cloud-view" id="cloudSignedOutView">
+          <div class="cloud-note">YOUR WORLDS ALWAYS SAVE INSTANTLY TO THIS BROWSER FIRST. SIGN IN TO SYNC ACROSS DEVICES.</div>
+          <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL ADDRESS" autocomplete="email" spellcheck="false" aria-label="Email address">
+          <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
+          <div class="cloud-btn-row">
+            <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:28px;">SIGN IN</button>
+            <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">SIGN UP</button>
+          </div>
+          <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
+        </div>
+
+        <div class="cloud-view" id="cloudSignedInView" style="display:none;">
+          <div class="cloud-user-row">
+            <span class="cloud-user-email" id="cloudUserEmailEl">SIGNED IN</span>
+            <button type="button" class="btn" id="cloudSignOutBtn" style="height:24px;padding:0 8px;">SIGN OUT</button>
+          </div>
+          <div class="cloud-btn-row">
+            <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Two-way union merge with Supabase cloud (never deletes local work)" style="flex:1;height:28px;">SYNC NOW</button>
+            <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to Supabase cloud" style="flex:1;height:28px;">PUSH ALL</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="menu-div"></div>
+
+      <div class="cloud-section">
+        <div class="lbl" style="color:var(--accent-light);">LIVE HANGOUT ROOM</div>
+        <div class="cloud-name-row">
+          <span class="lbl">NAME</span>
+          <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+        </div>
+
+        <div class="cloud-view" id="cloudRoomJoinWrap">
+          <div class="cloud-btn-row">
+            <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
+            <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 10px;">JOIN</button>
+          </div>
+          <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a live Realtime hangout room so friends can walk, chat &amp; jam together" style="width:100%;height:28px;">HOST ROOM</button>
+        </div>
+
+        <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
+          <div class="cloud-room-bar">
+            <span class="cloud-room-code" id="cloudRoomCodeBadge">ROOM: ------</span>
+            <button type="button" class="btn" id="cloudCopyRoomBtn" style="height:24px;padding:0 8px;">COPY</button>
+            <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 8px;">LEAVE</button>
+          </div>
+          <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- CALM TOYBOX TOP BAR -->
   <header class="topbar" id="topbar">
     <div class="topbar-group">
@@ -296,6 +357,10 @@
       </button>
       <button class="btn btn-icon" id="openMapBtn" data-tip="World Map - view live world preview &amp; click anywhere to teleport (M)" aria-label="World Map">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
+      </button>
+      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Cloud Saves &amp; Live Hangout Rooms (offline-first)" aria-label="Cloud Saves and Live Hangout">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="2" width="4" height="2"/><rect x="2" y="4" width="8" height="2"/><rect x="1" y="6" width="10" height="3"/><rect x="2" y="9" width="8" height="1"/></svg>
+        <span class="cloud-status-dot" id="cloudStatusDot" aria-hidden="true"></span>
       </button>
       <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound effects, weather audio &amp; music" aria-label="Sound and Music">
         <svg class="px-ico" id="audioMenuIco" viewBox="0 0 12 12"><rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/></svg>
