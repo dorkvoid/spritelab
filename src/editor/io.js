@@ -11,6 +11,7 @@ import {
   defaultEnvOpts,
   defaultFarbackOpts,
   defaultHarmOpts,
+  defaultHolderOpts,
   defaultInstrumentOpts,
   defaultInteractOpts,
   defaultLightOpts,
@@ -33,6 +34,7 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeHolderOpts,
   sanitizeInstrumentOpts,
   sanitizeInteractOpts,
   sanitizeLightOpts,
@@ -101,12 +103,15 @@ import {
 import { pushUndo, setEditorTool, updateBrushUI, updateShapeFillBtnUI, updateSymmetryUI } from './tools.js';
 import { closeTypePicker } from './ui.js';
 import {
+  equipWearableSprite,
   getActiveWorld,
   getSpriteById,
   invalidateBgEffectIndex,
+  isWearableEquipped,
   rebuildSpriteIndex,
   runtime,
   state,
+  unequipWearableSprite,
   worldFX
 } from '../state.js';
 import {
@@ -496,6 +501,7 @@ export function openEditor(spriteId = null) {
     editor.soundOpts = sanitizeSoundOpts(existing.soundOpts);
     editor.instrumentOpts = sanitizeInstrumentOpts(existing.instrumentOpts);
     editor.musicOpts = sanitizeMusicOpts(existing.musicOpts);
+    editor.holderOpts = sanitizeHolderOpts(existing.holderOpts);
     editor.surfaceSound = sanitizeSurfaceSound(existing.surfaceSound);
     editor.poseAction = sanitizePoseAction(existing.poseAction);
     editor.soundTouched = true;
@@ -562,6 +568,7 @@ export function openEditor(spriteId = null) {
     editor.soundOpts = defaultSoundOpts();
     editor.instrumentOpts = defaultInstrumentOpts();
     editor.musicOpts = defaultMusicOpts();
+    editor.holderOpts = defaultHolderOpts();
     editor.surfaceSound = 'DEFAULT';
     editor.poseAction = 'NONE';
     editor.soundTouched = false;
@@ -944,6 +951,7 @@ export function saveCurrentSprite(asCopy = false) {
       target.soundOpts = editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined;
       target.instrumentOpts = editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined;
       target.musicOpts = editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined;
+      target.holderOpts = editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined;
       const savedSnd = supportsSurfaceSound(editor.type) ? sanitizeSurfaceSound(editor.surfaceSound) : 'DEFAULT';
       target.surfaceSound = savedSnd !== 'DEFAULT' ? savedSnd : undefined;
       const savedPose = supportsPoseAction(editor.type) ? sanitizePoseAction(editor.poseAction) : 'NONE';
@@ -964,8 +972,11 @@ export function saveCurrentSprite(asCopy = false) {
       if ((target.type !== 'BODY' || target.subType !== 'MOTION') && state.activeMotionId === target.id) {
         state.activeMotionId = null;
       }
-      if (target.type !== 'WEARABLE' && state.equippedWearableId === target.id) {
-        state.equippedWearableId = null;
+      if (target.type !== 'WEARABLE' && isWearableEquipped(target.id)) {
+        unequipWearableSprite(target.id);
+        savePrefsNow();
+      } else if (target.type === 'WEARABLE' && isWearableEquipped(target.id)) {
+        equipWearableSprite(target);
         savePrefsNow();
       }
       if (target.type !== 'HOLDABLE' && state.equippedHoldableId === target.id) {
@@ -1039,6 +1050,7 @@ export function saveCurrentSprite(asCopy = false) {
       soundOpts: editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined,
       instrumentOpts: editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined,
       musicOpts: editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined,
+      holderOpts: editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined,
       surfaceSound: (supportsSurfaceSound(editor.type) && sanitizeSurfaceSound(editor.surfaceSound) !== 'DEFAULT')
         ? sanitizeSurfaceSound(editor.surfaceSound)
         : undefined,

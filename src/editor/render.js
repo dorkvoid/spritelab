@@ -13,6 +13,7 @@ import {
   defaultEnvOpts,
   defaultFarbackOpts,
   defaultHarmOpts,
+  defaultHolderOpts,
   defaultLightOpts,
   defaultLiquidOpts,
   defaultMotionOpts,
@@ -20,6 +21,7 @@ import {
   ENV_ATTR_DESC,
   getTypeDef,
   HARM_DAMAGE_MAP,
+  HOLDER_MAX_ITEMS,
   isAnimatedHarmSubType,
   isDeadlyHarmSubType,
   isDynamicCompanion,
@@ -65,6 +67,7 @@ import {
   bigRepeatCheck,
   bigStartPointSelect,
   bigTransformWrap,
+  bodyGhostBtn,
   bodyStateTabsWrap,
   camAttrNote,
   camHidePlayCheck,
@@ -104,6 +107,7 @@ import {
   editorEnvOptsWrap,
   editorFarbackOptsWrap,
   editorHarmOptsWrap,
+  editorHolderOptsWrap,
   editorLightOptsWrap,
   editorLiquidOptsWrap,
   editorMotionOptsWrap,
@@ -140,6 +144,12 @@ import {
   harmSpeedSelect,
   harmStrengthRow,
   harmStrengthSelect,
+  holderAddItemBtn,
+  holderAddItemSelect,
+  holderAllowTakeCheck,
+  holderAttrNote,
+  holderShowFloatCheck,
+  holderSlotsList,
   lightColorChip,
   lightColorInfoRow,
   motionAttrNote,
@@ -235,9 +245,61 @@ import { fitEditorZoom, getBrushOffsets, getEffectiveEditorTool, updateSymmetryU
 import { envSys } from '../environment.js';
 import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComposite } from '../farback.js';
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
-import { findPlaceLandmarks, getActiveWorld, getWorldDisplayName, getWorldFamily, state } from '../state.js';
+import { findPlaceLandmarks, getActiveWorld, getSpriteById, getWorldDisplayName, getWorldFamily, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
 import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas, stripHexAlpha } from '../utils.js';
+
+let _bodyGhostScratch = null;
+
+export function isBodyGhostSupported() {
+  return (
+    editor.type === 'WEARABLE' ||
+    editor.type === 'HOLDABLE' ||
+    (editor.type === 'INSTRUMENT' && editor.subType === 'HOLDABLE')
+  );
+}
+
+function getBodyGhostSource() {
+  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+  if (bodySp && bodySp.type === 'BODY' && bodySp.subType !== 'MOTION') {
+    const standCanvas = (bodySp._stateCanvases && bodySp._stateCanvases.STAND && bodySp._stateCanvases.STAND[0])
+      || (bodySp._canvases && bodySp._canvases[0]);
+    if (standCanvas) return { canvas: standCanvas, size: bodySp.size || TILE };
+  }
+  if (!_bodyGhostScratch) {
+    _bodyGhostScratch = document.createElement('canvas');
+    _bodyGhostScratch.width = TILE;
+    _bodyGhostScratch.height = TILE;
+  }
+  const gCtx = _bodyGhostScratch.getContext('2d');
+  gCtx.clearRect(0, 0, TILE, TILE);
+  gCtx.imageSmoothingEnabled = false;
+  drawDefaultWireframe(gCtx, TILE, TILE, 1, false, null, false, { pose: 'STAND', step: 0, hurt: false });
+  return { canvas: _bodyGhostScratch, size: TILE };
+}
+
+function computeBodyGhostOffset(bodySize, gearSize, type, subType) {
+  if (type === 'WEARABLE') {
+    const gx = Math.round((gearSize - bodySize) * 0.5);
+    if (subType === 'HAT') return { x: gx, y: Math.round(gearSize * 0.25), grip: null };
+    if (subType === 'FACE') return { x: gx, y: Math.round(bodySize * 0.96) - bodySize, grip: null };
+    return { x: gx, y: gearSize - bodySize, grip: null };
+  }
+  return {
+    x: Math.round(-bodySize * 0.84 + gearSize * 0.35),
+    y: Math.round(-bodySize * 0.58 + gearSize * 0.65),
+    grip: { x: Math.round(gearSize * 0.35), y: Math.round(gearSize * 0.65) }
+  };
+}
+
+export function updateBodyGhostBtnUI() {
+  if (!bodyGhostBtn) return;
+  const supported = isBodyGhostSupported();
+  bodyGhostBtn.style.display = supported ? 'inline-flex' : 'none';
+  if (supported) {
+    bodyGhostBtn.classList.toggle('active', Boolean(editor.showBodyGhost));
+  }
+}
 
 export function updatePortalDestQuickUI() {
   if (!portalDestQuickWrap || !portalDestQuickSelect) return;
@@ -282,6 +344,88 @@ export function updatePortalDestQuickUI() {
   const match = Array.from(portalDestQuickSelect.options).find(o => o.value.toLowerCase() === curVal.toLowerCase());
   portalDestQuickSelect.value = match ? match.value : '';
   syncCustomSelect(portalDestQuickSelect);
+}
+
+export function updateHolderOptionsUI() {
+  if (!editorHolderOptsWrap) return;
+  const isHolder = editor.type === 'HOLDER';
+  editorHolderOptsWrap.classList.toggle('visible', isHolder);
+  if (!isHolder) return;
+
+  const opts = editor.holderOpts || (editor.holderOpts = defaultHolderOpts());
+  if (!Array.isArray(opts.items)) opts.items = [];
+  opts.items = opts.items.filter(id => Boolean(getSpriteById(id) && id !== editor.editingId));
+
+  if (holderAllowTakeCheck) holderAllowTakeCheck.checked = opts.allowTake !== false;
+  if (holderShowFloatCheck) holderShowFloatCheck.checked = opts.showFloat !== false;
+  if (holderAttrNote) {
+    holderAttrNote.textContent = `${opts.items.length}/${HOLDER_MAX_ITEMS} ITEMS STORED — PRESS SPACE IN PLAY OR USE /SHOWS!`;
+  }
+
+  if (holderAddItemSelect) {
+    const existingSet = new Set(opts.items);
+    const available = state.sprites.filter(sp => sp && sp.id !== editor.editingId && !existingSet.has(sp.id));
+    holderAddItemSelect.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = available.length > 0 ? 'PICK CREATION TO ADD...' : 'ALL CREATIONS ADDED';
+    holderAddItemSelect.appendChild(ph);
+    for (let i = 0; i < available.length; i++) {
+      const sp = available[i];
+      const o = document.createElement('option');
+      o.value = sp.id;
+      o.textContent = `${sp.name} (${sp.type})`;
+      holderAddItemSelect.appendChild(o);
+    }
+    holderAddItemSelect.value = '';
+    syncCustomSelect(holderAddItemSelect);
+    if (holderAddItemBtn) holderAddItemBtn.disabled = opts.items.length >= HOLDER_MAX_ITEMS || available.length === 0;
+  }
+
+  if (holderSlotsList) {
+    holderSlotsList.innerHTML = '';
+    if (opts.items.length === 0) {
+      const em = document.createElement('div');
+      em.className = 'holder-ed-empty';
+      em.textContent = 'NO ITEMS YET — PICK ANY HAT, TOOL, ART, OR SONG ABOVE!';
+      holderSlotsList.appendChild(em);
+    } else {
+      for (let i = 0; i < opts.items.length; i++) {
+        const sp = getSpriteById(opts.items[i]);
+        if (!sp) continue;
+        const row = document.createElement('div');
+        row.className = 'holder-ed-row';
+
+        const c = document.createElement('canvas');
+        const srcC = sp._canvases && sp._canvases[0];
+        c.width = srcC ? srcC.width : (sp.size || 19);
+        c.height = srcC ? srcC.height : (sp.size || 19);
+        const cCtx = c.getContext('2d');
+        cCtx.imageSmoothingEnabled = false;
+        if (srcC) cCtx.drawImage(srcC, 0, 0);
+
+        const nm = document.createElement('span');
+        nm.className = 'holder-ed-name';
+        nm.textContent = `${i + 1}. ${sp.name}`;
+
+        const remBtn = document.createElement('button');
+        remBtn.type = 'button';
+        remBtn.className = 'btn holder-ed-rem';
+        remBtn.textContent = '×';
+        remBtn.title = `Remove ${sp.name}`;
+        remBtn.addEventListener('click', () => {
+          opts.items.splice(i, 1);
+          updateHolderOptionsUI();
+          markEditorDirty();
+        });
+
+        row.appendChild(c);
+        row.appendChild(nm);
+        row.appendChild(remBtn);
+        holderSlotsList.appendChild(row);
+      }
+    }
+  }
 }
 
 export function updateLightOptionsUI() {
@@ -1127,6 +1271,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
       : 'ENTER TEXT...';
   }
   updatePortalDestQuickUI();
+  updateBodyGhostBtnUI();
   if (!editor.hydrating && prevType !== def.id) {
     setEditorMsg('');
   }
@@ -1149,6 +1294,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   updateSoundOptionsUI();
   updateInstrumentOptionsUI();
   updateMusicOptionsUI();
+  updateHolderOptionsUI();
   updatePropOptionsUI();
   renderPaletteSwatches();
   updatePreviewHeaderUI();
@@ -1284,6 +1430,32 @@ export function drawEditorCanvas() {
       eCtx.stroke();
     }
     eCtx.restore();
+  }
+
+  // Body Ghost Alignment Overlay for WEARABLE, HOLDABLE & HOLDABLE INSTRUMENT
+  if (editor.showBodyGhost && isBodyGhostSupported()) {
+    const ghost = getBodyGhostSource();
+    if (ghost && ghost.canvas) {
+      const off = computeBodyGhostOffset(ghost.size, s, editor.type, editor.subType);
+      eCtx.save();
+      eCtx.imageSmoothingEnabled = false;
+      eCtx.globalAlpha = 0.36;
+      eCtx.drawImage(ghost.canvas, off.x * z, off.y * z, ghost.size * z, ghost.size * z);
+      if (off.grip) {
+        const gx = off.grip.x * z + z * 0.5;
+        const gy = off.grip.y * z + z * 0.5;
+        eCtx.globalAlpha = 0.72;
+        eCtx.strokeStyle = '#f28c38';
+        eCtx.lineWidth = 1;
+        eCtx.beginPath();
+        eCtx.moveTo(gx - 5, gy);
+        eCtx.lineTo(gx + 5, gy);
+        eCtx.moveTo(gx, gy - 5);
+        eCtx.lineTo(gx, gy + 5);
+        eCtx.stroke();
+      }
+      eCtx.restore();
+    }
   }
 
   // Active frame pixels (including live floating selection if present)
@@ -2448,6 +2620,46 @@ export function renderEditorPreview() {
       }
     }
     return;
+  }
+
+  // Live equipped-Body preview for WEARABLE / HOLDABLE / HOLDABLE INSTRUMENT when Body Ghost is enabled
+  if (tileCount === 1 && editor.showBodyGhost && isBodyGhostSupported()) {
+    const ghost = getBodyGhostSource();
+    if (ghost && ghost.canvas) {
+      const outDim = 114;
+      if (previewCanvas.width !== outDim || previewCanvas.height !== outDim) {
+        previewCanvas.width = outDim;
+        previewCanvas.height = outDim;
+      }
+      pCtx.imageSmoothingEnabled = false;
+      pCtx.clearRect(0, 0, outDim, outDim);
+      pCtx.fillStyle = '#0d0e11';
+      pCtx.fillRect(0, 0, outDim, outDim);
+
+      const pScale = ghost.size > 22 ? 2 : 3;
+      const footX = Math.round(outDim * 0.5);
+      const footY = Math.round(outDim * 0.78);
+      const bodyW = ghost.size * pScale;
+      const itemW = s * pScale;
+      const itemCanvas = pixelsToCanvas(basePixels, s);
+
+      if (editor.type === 'WEARABLE' && editor.subType === 'BACK') {
+        pCtx.drawImage(itemCanvas, Math.round(footX - itemW * 0.5), Math.round(footY - itemW), itemW, itemW);
+        pCtx.drawImage(ghost.canvas, Math.round(footX - bodyW * 0.5), Math.round(footY - bodyW), bodyW, bodyW);
+      } else if (editor.type === 'WEARABLE') {
+        pCtx.drawImage(ghost.canvas, Math.round(footX - bodyW * 0.5), Math.round(footY - bodyW), bodyW, bodyW);
+        const wyOff = editor.subType === 'HAT'
+          ? -(ghost.size + s * 0.25)
+          : (editor.subType === 'FACE' ? -Math.round(ghost.size * 0.96) : -s);
+        pCtx.drawImage(itemCanvas, Math.round(footX - itemW * 0.5), Math.round(footY + wyOff * pScale), itemW, itemW);
+      } else {
+        pCtx.drawImage(ghost.canvas, Math.round(footX - bodyW * 0.5), Math.round(footY - bodyW), bodyW, bodyW);
+        const hx = Math.round(footX + (ghost.size * 0.34 - s * 0.35) * pScale);
+        const hy = Math.round(footY + (-ghost.size * 0.42 - s * 0.65) * pScale);
+        pCtx.drawImage(itemCanvas, hx, hy, itemW, itemW);
+      }
+      return;
+    }
   }
 
   for (let ty = 0; ty < tileCount; ty++) {

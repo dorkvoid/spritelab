@@ -1,4 +1,4 @@
-import { STARTER_TILE_ID, TILE } from './constants.js';
+import { getWearableSlot, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { createStarterWorld } from './storage.js';
 import { clamp } from './utils.js';
 import { tileKey } from './world.js';
@@ -44,6 +44,7 @@ export const state = {
   equippedBodyId: null,
   activeMotionId: null,
   equippedWearableId: null,
+  equippedWearables: { BACK: null, BODY: null, FACE: null, HAT: null },
   equippedHoldableId: null,
   equippedDynamicId: null,
   bodyMotionBars: {},         // bodyKey ('__wireframe__' | bodySpriteId) -> [id|null x 8]
@@ -118,6 +119,8 @@ export const runtime = {
   playerNumbers: Object.create(null), // Area player numeric counters (/+1 their coins)
   playerNumberLimits: Object.create(null), // Area player number /limits
   playerPossessions: new Set(), // Area player possessions (/they possess ...)
+  pocketItems: new Map(),       // itemKeyLower -> { key, name, spriteId, count, source }
+  activePocketKey: null,        // Currently selected pocket slot key in PLAY mode
   playerAutoHeal: true,       // /they don't auto-heal toggle
   playerCantDrown: false,     // /they can't drown toggle
   interactCountdown: null,    // { remaining, lastWhole, invisible } | null for /countdown
@@ -439,6 +442,101 @@ export function getSpriteById(id) {
     rebuildSpriteIndex();
   }
   return spriteByIdMap.get(id) || null;
+}
+
+export function syncLegacyWearableId() {
+  const slots = state.equippedWearables || (state.equippedWearables = { BACK: null, BODY: null, FACE: null, HAT: null });
+  if (state.equippedWearableId && WEARABLE_SLOTS.some(s => slots[s] === state.equippedWearableId)) {
+    return;
+  }
+  state.equippedWearableId = slots.HAT || slots.FACE || slots.BODY || slots.BACK || null;
+}
+
+export function getEquippedWearableIds() {
+  const slots = state.equippedWearables || {};
+  const out = [];
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    const id = slots[WEARABLE_SLOTS[i]];
+    if (id) out.push(id);
+  }
+  return out;
+}
+
+export function getEquippedWearableSprites() {
+  const slots = state.equippedWearables || {};
+  const out = {};
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    const k = WEARABLE_SLOTS[i];
+    const id = slots[k];
+    const sp = id ? getSpriteById(id) : null;
+    out[k] = (sp && sp.type === 'WEARABLE') ? sp : null;
+  }
+  return out;
+}
+
+export function isWearableEquipped(spriteId) {
+  if (!spriteId) return false;
+  const slots = state.equippedWearables || {};
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    if (slots[WEARABLE_SLOTS[i]] === spriteId) return true;
+  }
+  return false;
+}
+
+export function equipWearableSprite(sp) {
+  if (!sp || sp.type !== 'WEARABLE') return { equipped: false, slot: null };
+  const slot = getWearableSlot(sp);
+  if (!state.equippedWearables) {
+    state.equippedWearables = { BACK: null, BODY: null, FACE: null, HAT: null };
+  }
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    const k = WEARABLE_SLOTS[i];
+    if (k !== slot && state.equippedWearables[k] === sp.id) {
+      state.equippedWearables[k] = null;
+    }
+  }
+  state.equippedWearables[slot] = sp.id;
+  state.equippedWearableId = sp.id;
+  return { equipped: true, slot };
+}
+
+export function toggleWearableSprite(sp) {
+  if (!sp || sp.type !== 'WEARABLE') return { equipped: false, slot: null };
+  const slot = getWearableSlot(sp);
+  if (isWearableEquipped(sp.id)) {
+    unequipWearableSprite(sp.id);
+    return { equipped: false, slot };
+  }
+  return equipWearableSprite(sp);
+}
+
+export function unequipWearableSprite(spriteId) {
+  if (!spriteId || !state.equippedWearables) return false;
+  let removed = false;
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    const k = WEARABLE_SLOTS[i];
+    if (state.equippedWearables[k] === spriteId) {
+      state.equippedWearables[k] = null;
+      removed = true;
+    }
+  }
+  if (state.equippedWearableId === spriteId) state.equippedWearableId = null;
+  syncLegacyWearableId();
+  return removed;
+}
+
+export function clearAllWearables() {
+  let hadAny = Boolean(state.equippedWearableId);
+  if (!state.equippedWearables) {
+    state.equippedWearables = { BACK: null, BODY: null, FACE: null, HAT: null };
+  }
+  for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+    const k = WEARABLE_SLOTS[i];
+    if (state.equippedWearables[k]) hadAny = true;
+    state.equippedWearables[k] = null;
+  }
+  state.equippedWearableId = null;
+  return hadAny;
 }
 
 export function getBgEffectIndex(world) {

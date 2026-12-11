@@ -61,6 +61,12 @@
   height: min(740px, calc(100vh - 24px));
 }
 
+.holder-modal {
+  max-width: 760px;
+  width: min(760px, calc(100vw - 24px));
+  max-height: min(600px, calc(100vh - 28px));
+}
+
 .modal-header {
   height: 40px;
   min-height: 40px;

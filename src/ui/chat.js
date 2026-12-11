@@ -105,6 +105,7 @@ export function openChatBar(initialText = '') {
   keys.left = keys.right = keys.up = keys.down = keys.space = false;
   chatBar.classList.add('open');
   chatInput.value = initialText;
+  emitWorldEvent('pocket:sync');
   // Defer focus to next tick so the opening 'T' keystroke never leaks into #chatInput
   setTimeout(() => {
     if (!state.chatOpen || !chatInput) return;
@@ -127,6 +128,7 @@ export function closeChatBar(clearInput = true) {
   if (document.activeElement && chatBar.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }
+  if (wasOpen) emitWorldEvent('pocket:sync');
   return wasOpen;
 }
 

@@ -398,6 +398,12 @@
     </div>
     <div class="motion-bar-slots" id="motionBarSlots"></div>
   </div>
+
+  <!-- PLAY-MODE POCKET / HOTBAR (GATHERED ITEMS, QUEST GIFTS, HOLDABLES & WORN SLOTS) -->
+  <div class="pocket-bar" id="pocketBar" role="region" aria-label="Pocket Hotbar">
+    <div class="pocket-bar-slots" id="pocketBarSlots"></div>
+    <div class="pocket-worn-strip" id="pocketWornStrip" style="display:none;"></div>
+  </div>
 </div>
 
 <!-- VIEWABLE SPRITE INSPECTOR MODAL -->
@@ -418,6 +424,34 @@
     <div class="modal-footer">
       <span class="lbl">SPACE / ESC TO CLOSE</span>
       <button class="btn" id="closeViewableBtn">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- INTERACTIVE HOLDER SHOWCASE / SHELF / CHEST / BOOK MODAL -->
+<div class="modal-backdrop" id="holderModal" role="dialog" aria-modal="true" aria-label="Holder Showcase">
+  <div class="modal-box holder-modal">
+    <div class="modal-header">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="7" y="2" width="2" height="1"/><rect x="6" y="3" width="4" height="2"/><rect x="7" y="5" width="2" height="1"/><rect x="3" y="8" width="10" height="2"/><rect x="6" y="10" width="4" height="2"/><rect x="3" y="12" width="10" height="2"/></svg>
+        <span class="modal-title" id="holderModalTitle">HOLDER</span>
+        <span class="worlds-count-pill" id="holderSubtypeBadge">DISPLAY</span>
+        <span class="worlds-count-pill" id="holderPageBadge">PAGE 1 / 1</span>
+      </div>
+      <button type="button" class="btn btn-icon" id="closeHolderX" title="Close (Esc)">
+        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+      </button>
+    </div>
+    <div class="modal-body holder-modal-body">
+      <div class="holder-modal-grid" id="holderModalGrid"></div>
+    </div>
+    <div class="modal-footer">
+      <div class="row-inline" style="gap:6px;">
+        <button type="button" class="btn" id="holderPrevPageBtn" style="height:26px;padding:0 9px;">PREV</button>
+        <button type="button" class="btn" id="holderNextPageBtn" style="height:26px;padding:0 9px;">NEXT</button>
+        <button type="button" class="btn" id="holderEditBtn" style="height:26px;padding:0 9px;" data-tip="Edit which creations are stored in this Holder">EDIT ITEMS</button>
+      </div>
+      <button type="button" class="btn" id="closeHolderBtn">CLOSE</button>
     </div>
   </div>
 </div>
@@ -1273,6 +1307,10 @@
             <button type="button" class="btn btn-icon active" id="edGridBtn" data-tip="Show or hide the pixel grid lines">
               <svg class="px-ico" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="1"/><rect x="2" y="6" width="12" height="1"/><rect x="2" y="10" width="12" height="1"/><rect x="2" y="13" width="12" height="1"/><rect x="2" y="2" width="1" height="12"/><rect x="6" y="2" width="1" height="12"/><rect x="10" y="2" width="1" height="12"/><rect x="13" y="2" width="1" height="12"/></svg>
             </button>
+            <button type="button" class="btn active" id="bodyGhostBtn" style="display:none;height:26px;padding:0 7px;gap:4px;" data-tip="Show your character faintly underneath so hats, glasses, capes &amp; held items align pixel-perfectly">
+              <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1" width="6" height="5" opacity="0.7"/><rect x="2" y="6" width="8" height="4" opacity="0.5"/><rect x="3" y="10" width="2" height="2" opacity="0.5"/><rect x="7" y="10" width="2" height="2" opacity="0.5"/></svg>
+              <span>BODY</span>
+            </button>
           </div>
 
           <label class="ed-fit-paste" data-tip="Shrink pasted pictures to fit the canvas (uncheck to keep original size)">
@@ -1904,6 +1942,30 @@
               <label class="light-opt-check" data-tip="Hide this music tile while playing (great for invisible room music)">
                 <input type="checkbox" id="musicInspectorHideCheck">
                 <span>HIDE IN PLAY</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Holder Showcase / Shelf / Chest / Book Contents Inspector -->
+          <div class="light-opts-panel" id="editorHolderOptsWrap">
+            <div class="light-opt-note" id="holderAttrNote">Store up to 24 creations (8 per page). Press Space in PLAY or use /shows!</div>
+            <div class="light-opt-row" style="gap:5px;">
+              <select class="light-opt-select" id="holderAddItemSelect" style="flex:1;min-width:0;" data-tip="Pick a saved creation to place inside this Holder">
+                <option value="">PICK ITEM TO ADD...</option>
+              </select>
+              <button type="button" class="btn primary" id="holderAddItemBtn" style="height:26px;padding:0 9px;flex-shrink:0;">+ ADD</button>
+            </div>
+            <div class="holder-ed-slots" id="holderSlotsList"></div>
+            <div class="light-opt-row" style="justify-content:flex-start;">
+              <label class="light-opt-check" data-tip="Allow players to equip or take items into their Pocket when inspecting this Holder">
+                <input type="checkbox" id="holderAllowTakeCheck" checked>
+                <span>PLAYERS CAN EQUIP / TAKE</span>
+              </label>
+            </div>
+            <div class="light-opt-row" style="justify-content:flex-start;">
+              <label class="light-opt-check" data-tip="Float the 1st item gently above this pedestal in the world">
+                <input type="checkbox" id="holderShowFloatCheck" checked>
+                <span>FLOAT 1ST ITEM ABOVE</span>
               </label>
             </div>
           </div>

@@ -1900,3 +1900,299 @@
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* =========================================================================
+   HOLDER SHOWCASE / SHELF / CHEST / BOOK MODAL & EDITOR SLOTS
+   ========================================================================= */
+.holder-modal-body {
+  background: var(--bg-well);
+  min-height: 260px;
+}
+
+.holder-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.holder-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  padding: 9px 8px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.1s ease, background-color 0.1s ease;
+}
+
+.holder-card:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.holder-card.equipped {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(242, 140, 56, 0.35);
+}
+
+.holder-card-stage {
+  width: 68px;
+  height: 68px;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.holder-card-stage canvas {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.holder-card-name {
+  width: 100%;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.holder-card-type {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-dim);
+}
+
+.holder-card-act {
+  width: 100%;
+  height: 26px;
+  justify-content: center;
+}
+
+.holder-empty {
+  grid-column: 1 / -1;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.holder-ed-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 152px;
+  overflow-y: auto;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border);
+  padding: 5px;
+}
+
+.holder-ed-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 5px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+}
+
+.holder-ed-row canvas {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: var(--bg-abyss);
+}
+
+.holder-ed-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.holder-ed-rem {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.holder-ed-empty {
+  font-size: 16px;
+  line-height: 1.2;
+  color: var(--text-dim);
+  padding: 6px 4px;
+  text-align: center;
+}
+
+/* =========================================================================
+   PLAY-MODE POCKET / HOTBAR & WORN SLOT STRIP
+   ========================================================================= */
+.pocket-bar {
+  position: fixed;
+  left: calc((100vw - var(--sidebar-w)) * 0.5);
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 34;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: rgba(16, 18, 23, 0.92);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  max-width: calc(100vw - var(--sidebar-w) - 28px);
+  transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app.menus-hidden .pocket-bar {
+  left: 50%;
+  max-width: calc(100vw - 28px);
+}
+
+.pocket-bar.open {
+  display: inline-flex;
+}
+
+.pocket-bar-slots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pocket-slot {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.1s ease, background-color 0.1s ease, transform 0.08s ease;
+}
+
+.pocket-slot:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.pocket-slot.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(242, 140, 56, 0.4);
+}
+
+.pocket-slot canvas {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.pocket-slot-token {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--accent-light);
+  pointer-events: none;
+}
+
+.pocket-slot-key {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.pocket-slot.active .pocket-slot-key {
+  color: var(--accent-light);
+}
+
+.pocket-slot-qty {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  background: rgba(13, 14, 17, 0.88);
+  padding: 0 3px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--accent-light);
+  pointer-events: none;
+}
+
+.pocket-worn-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+
+.pocket-worn-pill {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--bg-panel);
+  border: 1px solid rgba(242, 140, 56, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pocket-worn-pill:hover {
+  border-color: var(--danger);
+  background: rgba(207, 89, 89, 0.16);
+}
+
+.pocket-worn-pill canvas {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.pocket-worn-tag {
+  position: absolute;
+  left: 1px;
+  bottom: 0;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--accent-light);
+  background: rgba(13, 14, 17, 0.85);
+  padding: 0 2px;
+  pointer-events: none;
+}
+
+@media (max-width: 720px) {
+  .holder-modal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

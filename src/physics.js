@@ -3395,6 +3395,9 @@ export function stepPhysics(dt) {
           SFX.playCollect();
           const gFx = getTileFxColors(info, '#f28c38');
           spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, gFx.main, 10, 62, gFx.bright);
+          if (info.sp) {
+            emitWorldEvent('pocket:add', { name: info.sp.name, spriteId: info.id, count: 1, source: 'gather' });
+          }
         } else if (info.type === 'CHANGING' && info.subType === 'CHANGING ON TOUCH') {
           curChangingTouch.add(info.key);
           worldFX.tileTriggers.set(`main:${info.key}`, { holdUntil: state.simTime + 0.45 });

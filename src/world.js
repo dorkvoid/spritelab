@@ -30,6 +30,7 @@ import {
   viewableModal,
   viewableTitle
 } from './dom.js';
+import { emitWorldEvent } from './events.js';
 import {
   camera,
   getActiveWorld,
@@ -43,6 +44,7 @@ import {
   startBgEffectFadeIn,
   startBgEffectFadeOut,
   state,
+  unequipWearableSprite,
   viewport,
   worldFX,
   worldHistory
@@ -201,6 +203,9 @@ export function cleanupRuntimeSpriteRefs(spriteId, spriteAfter = null) {
   const isGear = Boolean(spriteAfter && (isGearType(spriteAfter.type) || isDynamicCompanion(spriteAfter) || isHoldableInstrument(spriteAfter)));
   if (state.equippedHoldableId === spriteId && (!spriteAfter || (spriteAfter.type !== 'HOLDABLE' && !isHoldableInstrument(spriteAfter)))) {
     state.equippedHoldableId = null;
+  }
+  if (!spriteAfter || spriteAfter.type !== 'WEARABLE') {
+    unequipWearableSprite(spriteId);
   }
   if (state.equippedDynamicId === spriteId && (!spriteAfter || !isDynamicCompanion(spriteAfter))) {
     state.equippedDynamicId = null;
@@ -915,6 +920,9 @@ export function resetRuntimeWorld(world) {
   runtime.playerNumbers = Object.create(null);
   runtime.playerNumberLimits = Object.create(null);
   runtime.playerPossessions.clear();
+  if (runtime.pocketItems) runtime.pocketItems.clear();
+  runtime.activePocketKey = null;
+  emitWorldEvent('pocket:sync');
   runtime.playerAutoHeal = true;
   runtime.playerCantDrown = false;
   runtime.interactCountdown = null;

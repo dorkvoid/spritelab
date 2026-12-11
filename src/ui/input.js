@@ -4,6 +4,7 @@ import {
   dialogueBox,
   editorModal,
   editorStageScroll,
+  holderModal,
   isAnyModalOpen,
   loadingScreen,
   sceneryModal,
@@ -85,6 +86,8 @@ import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotion
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
+import { closeHolderModal, stepHolderModalPage } from './holderModal.js';
+import { activatePocketSlot } from './pocketBar.js';
 import { closeWorldMap, toggleWorldMap } from './worldMap.js';
 import { closeWorldsModal } from './worlds.js';
 import { clamp, normalizeWheelDelta } from '../utils.js';
@@ -998,6 +1001,25 @@ export function initGlobalInputEvents() {
       return;
     }
 
+    if (holderModal && holderModal.classList.contains('open')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeHolderModal();
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepHolderModalPage(-1);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepHolderModalPage(1);
+        return;
+      }
+      return;
+    }
+
     if (worldMapModal && worldMapModal.classList.contains('open')) {
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape' || (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey && !inTextField)) {
@@ -1176,7 +1198,7 @@ export function initGlobalInputEvents() {
       }
     }
 
-    // Quick BUILD brush shortcuts (1-7, active only in BUILD mode)
+    // Quick BUILD brush shortcuts (1-7 in BUILD mode) or PLAY Pocket Hotbar shortcuts (1-9 in PLAY mode)
     if (state.mode === 'BUILD') {
       if (e.key === '1') { setBuildTool('STAMP'); return; }
       if (e.key === '2') { setBuildTool('RECT'); return; }
@@ -1185,6 +1207,13 @@ export function initGlobalInputEvents() {
       if (e.key === '5') { setBuildTool('SPAWN'); return; }
       if (e.key === '6') { setBuildTool(state.buildTool === 'WIRE' ? 'STAMP' : 'WIRE'); return; }
       if (e.key === '7') { setBuildTool('LINK'); return; }
+    } else if (state.mode === 'PLAY' && !e.ctrlKey && !e.metaKey && !e.altKey && !state.motionBarOpen && !state.chatOpen) {
+      if (e.key >= '1' && e.key <= '9') {
+        if (activatePocketSlot(parseInt(e.key, 10) - 1)) {
+          e.preventDefault();
+          return;
+        }
+      }
     }
 
     // Freeze / unfreeze grabbed or hovered PHYSICS block with F in PLAY mode (People Playground style!)

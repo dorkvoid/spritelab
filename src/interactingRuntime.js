@@ -15,8 +15,11 @@ import {
   resolveTextPlaceholders
 } from './interactingEngine.js';
 import {
+  clearAllWearables,
+  equipWearableSprite,
   findLandmarkByName,
   getActiveWorld,
+  getEquippedWearableIds,
   getRootWorld,
   getSpriteById,
   player,
@@ -89,7 +92,12 @@ function resolveRefSprite(sp, needle) {
 
 function buildLiveWorldCtx(world) {
   const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
-  const wearSp = state.equippedWearableId ? getSpriteById(state.equippedWearableId) : null;
+  const wornIds = getEquippedWearableIds();
+  const wearNames = [];
+  for (let i = 0; i < wornIds.length; i++) {
+    const wsp = getSpriteById(wornIds[i]);
+    if (wsp && wsp.name) wearNames.push(wsp.name);
+  }
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   const mountSp = runtime.mount ? getSpriteById(runtime.mount.id) : null;
   const dynSp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
@@ -103,7 +111,8 @@ function buildLiveWorldCtx(world) {
     playerNumbers: runtime.playerNumbers,
     possessions: runtime.playerPossessions,
     holdName: holdSp ? holdSp.name : '',
-    wearName: wearSp ? wearSp.name : '',
+    wearName: wearNames[0] || '',
+    wearNames,
     mountName: mountSp ? mountSp.name : '',
     bodyName: bodySp ? bodySp.name : '',
     attachedName: dynSp ? dynSp.name : '',
@@ -163,7 +172,7 @@ function grantReferencedSprite(sp, silent, originX, originY) {
     state.equippedHoldableId = sp.id;
     changedPrefs = true;
   } else if (sp.type === 'WEARABLE') {
-    state.equippedWearableId = sp.id;
+    equipWearableSprite(sp);
     changedPrefs = true;
   } else if (sp.type === 'BODY' && sp.subType !== 'MOTION') {
     state.equippedBodyId = sp.id;
@@ -182,7 +191,7 @@ function grantReferencedSprite(sp, silent, originX, originY) {
     runtime.companionDyn = null;
     changedPrefs = true;
   } else {
-    runtime.playerPossessions.add(sp.name.toLowerCase());
+    emitWorldEvent('pocket:add', { name: sp.name, spriteId: sp.id, count: 1, source: 'npc' });
   }
 
   if (changedPrefs) {
@@ -301,12 +310,20 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
       case 'they-possess': {
         const nm = act.item.toLowerCase();
         if (nm === '*') {
-          if (!act.set) runtime.playerPossessions.clear();
+          if (!act.set) {
+            runtime.playerPossessions.clear();
+            runtime.pocketItems.clear();
+            runtime.activePocketKey = null;
+            emitWorldEvent('pocket:sync');
+          }
         } else if (act.set) {
-          runtime.playerPossessions.add(nm);
-          showToast('POSSESSION: ' + act.item.toUpperCase());
+          emitWorldEvent('pocket:add', { name: act.item, count: 1, source: 'npc' });
+          showToast('POCKET: ' + act.item.toUpperCase());
         } else {
           runtime.playerPossessions.delete(nm);
+          runtime.pocketItems.delete(nm);
+          if (runtime.activePocketKey === nm) runtime.activePocketKey = null;
+          emitWorldEvent('pocket:sync');
         }
         break;
       }
@@ -361,7 +378,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         const tgt = act.target;
         let changed = false;
         if (tgt === 'holdable' || tgt === '*') { if (state.equippedHoldableId) { state.equippedHoldableId = null; changed = true; } }
-        if (tgt === 'wearable' || tgt === '*') { if (state.equippedWearableId) { state.equippedWearableId = null; changed = true; } }
+        if (tgt === 'wearable' || tgt === '*') { if (clearAllWearables()) { changed = true; } }
         if (tgt === 'mountable' || tgt === '*') { runtime.mount = null; }
         if (tgt === 'dynamic' || tgt === '*') { if (state.equippedDynamicId) { state.equippedDynamicId = null; runtime.companionDyn = null; changed = true; } }
         if (tgt === 'body' || tgt === '*') { if (state.equippedBodyId) { state.equippedBodyId = null; changed = true; } }
@@ -500,7 +517,9 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
       }
       case 'shows': {
         const refSp = resolveRefSprite(sp, act.target);
-        if (refSp && refSp.type === 'VIEWABLE') {
+        if (refSp && refSp.type === 'HOLDER') {
+          emitWorldEvent('holder:open', { sprite: refSp, page: act.page || 1, onlyPage: Boolean(act.page) });
+        } else if (refSp && refSp.type === 'VIEWABLE') {
           openViewable(refSp);
         } else if (refSp && refSp.type === 'TEXTUAL') {
           showDialogue(refSp.name, refSp.customText || refSp.name, tx, ty);
@@ -700,18 +719,26 @@ export function interactWithTile(world, tx, ty, info) {
 
   if (prog && prog.ruleCount > 0) {
     const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
-    if (holdSp) {
-      // Try `Gets <held item>` first (vending machine / trade NPC!), then `Touches <held item>`
-      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'gets', itemName: holdSp.name })) {
+    const activePocket = (!holdSp && runtime.activePocketKey && runtime.pocketItems)
+      ? runtime.pocketItems.get(runtime.activePocketKey)
+      : null;
+    const offerName = holdSp ? holdSp.name : (activePocket ? activePocket.name : '');
+    if (offerName) {
+      // Try `Gets <held or pocket item>` first (vending machine / trade NPC!), then `Touches <item>`
+      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'gets', itemName: offerName })) {
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 6, 42, fx.light);
+        if (activePocket) {
+          emitWorldEvent('pocket:consume', { key: activePocket.key, qty: 1 });
+          showToast(`GAVE ${activePocket.name} TO ${sp.name}`);
+        }
         return true;
       }
-      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'touches', itemName: holdSp.name })) {
+      if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'touches', itemName: offerName })) {
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
         return true;
       }
     }
-    if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'act', itemName: holdSp ? holdSp.name : '' })) {
+    if (dispatchInteractingEvent(world, key, tx, ty, sp, { type: 'act', itemName: offerName })) {
       spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
       return true;
     }

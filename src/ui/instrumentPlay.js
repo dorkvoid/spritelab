@@ -172,6 +172,7 @@ export function openInstrumentDock(sp, tx = 0, ty = 0) {
   }
   instrumentDock.classList.add('open');
   renderInstrumentDock();
+  emitWorldEvent('pocket:sync');
   SFX.playMenuSwipe(false);
   return true;
 }
@@ -184,6 +185,7 @@ export function closeInstrumentDock(silent = false) {
   if (!activeInst && (!instrumentDock || !instrumentDock.classList.contains('open'))) return false;
   activeInst = null;
   if (instrumentDock) instrumentDock.classList.remove('open');
+  emitWorldEvent('pocket:sync');
   if (!silent) SFX.playMenuSwipe(true);
   return true;
 }

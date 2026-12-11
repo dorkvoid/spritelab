@@ -1351,6 +1351,11 @@ function collectReferencedSpritesForWorlds(worldList) {
         enqueue(sp.interactOpts.refs[ri] && sp.interactOpts.refs[ri].id);
       }
     }
+    if (sp.holderOpts && Array.isArray(sp.holderOpts.items)) {
+      for (let hi = 0; hi < sp.holderOpts.items.length; hi++) {
+        enqueue(sp.holderOpts.items[hi]);
+      }
+    }
   }
   return out;
 }
@@ -1462,6 +1467,9 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
       }
       if (sp.bigOpts && sp.bigOpts.giveItemId && idRemap.has(sp.bigOpts.giveItemId)) {
         sp.bigOpts.giveItemId = idRemap.get(sp.bigOpts.giveItemId);
+      }
+      if (sp.holderOpts && Array.isArray(sp.holderOpts.items)) {
+        sp.holderOpts.items = sp.holderOpts.items.map(hid => idRemap.has(hid) ? idRemap.get(hid) : hid);
       }
     }
   }

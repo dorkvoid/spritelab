@@ -18,14 +18,18 @@ import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion
 import { captureCurrentCharVisual, triggerBodyAnim } from '../renderer.js';
 import {
   camera,
+  clearAllWearables,
   getActiveWorld,
   getSpriteById,
   invalidateBgEffectIndex,
+  isWearableEquipped,
   pointer,
   rebuildSpriteIndex,
   runtime,
   startBgEffectFadeOut,
   state,
+  toggleWearableSprite,
+  unequipWearableSprite,
   worldFX
 } from '../state.js';
 import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow } from '../storage.js';
@@ -85,7 +89,7 @@ export function initSidebarUI() {
     const prevVis = hadBody ? captureCurrentCharVisual() : null;
     state.equippedBodyId = null;
     stopActiveMotion(true);
-    state.equippedWearableId = null;
+    clearAllWearables();
     state.equippedHoldableId = null;
     state.equippedDynamicId = null;
     runtime.companionDyn = null;
@@ -165,11 +169,19 @@ export function deleteSprite(spriteId) {
   }
   if (state.equippedBodyId === spriteId) state.equippedBodyId = null;
   if (state.activeMotionId === spriteId) stopActiveMotion(true);
-  if (state.equippedWearableId === spriteId) state.equippedWearableId = null;
+  unequipWearableSprite(spriteId);
   if (state.equippedHoldableId === spriteId) state.equippedHoldableId = null;
   if (state.equippedDynamicId === spriteId) {
     state.equippedDynamicId = null;
     runtime.companionDyn = null;
+  }
+  // Remove deleted sprite from any HOLDER item slots so shelves never hold dead IDs
+  for (let i = 0; i < state.sprites.length; i++) {
+    const hSp = state.sprites[i];
+    if (hSp && hSp.type === 'HOLDER' && hSp.holderOpts && Array.isArray(hSp.holderOpts.items)) {
+      const idx = hSp.holderOpts.items.indexOf(spriteId);
+      if (idx !== -1) hSp.holderOpts.items.splice(idx, 1);
+    }
   }
   if (wasEquippedBody) triggerBodyAnim('unequip', prevVis);
   pruneMotionBars();
@@ -269,7 +281,7 @@ export function renderSidebar() {
     const isEquipped = (
       state.equippedBodyId === sp.id ||
       state.activeMotionId === sp.id ||
-      state.equippedWearableId === sp.id ||
+      isWearableEquipped(sp.id) ||
       state.equippedHoldableId === sp.id ||
       state.equippedDynamicId === sp.id
     );
@@ -430,13 +442,13 @@ export function renderSidebar() {
       }
 
       if (sp.type === 'WEARABLE') {
-        const equipping = state.equippedWearableId !== sp.id;
-        state.equippedWearableId = equipping ? sp.id : null;
-        triggerBodyAnim(equipping ? 'equip' : 'unequip', null, 'wear');
+        const res = toggleWearableSprite(sp);
+        triggerBodyAnim(res.equipped ? 'equip' : 'unequip', null, 'wear');
         savePrefsNow();
+        emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? sp : null });
         updateTopUI();
         renderSidebar();
-        showToast(state.equippedWearableId ? 'WORN: ' + sp.name : 'REMOVED ' + sp.name);
+        showToast(res.equipped ? `WORN (${res.slot}): ${sp.name}` : `REMOVED ${sp.name}`);
         return;
       }
 

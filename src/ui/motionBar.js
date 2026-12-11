@@ -504,6 +504,7 @@ export function openMotionBar() {
   closeMotionPicker();
   renderMotionBar();
   motionBar.classList.add('open');
+  emitWorldEvent('pocket:sync');
   SFX.playMenuSwipe(false);
   return true;
 }
@@ -514,6 +515,7 @@ export function closeMotionBar(silent = false) {
   const wasOpen = Boolean(state.motionBarOpen || motionBar.classList.contains('open'));
   state.motionBarOpen = false;
   motionBar.classList.remove('open');
+  if (wasOpen) emitWorldEvent('pocket:sync');
   if (wasOpen && !silent) SFX.playMenuSwipe(true);
   return wasOpen;
 }

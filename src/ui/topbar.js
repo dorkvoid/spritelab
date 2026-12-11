@@ -58,6 +58,7 @@ import {
 import {
   camera,
   getActiveWorld,
+  getEquippedWearableIds,
   getSpriteById,
   getWorldDisplayName,
   pointer,
@@ -65,7 +66,7 @@ import {
   state,
   worldHistory
 } from '../state.js';
-import { onWorldEvent } from '../events.js';
+import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
 import { closeChatBar } from './chat.js';
@@ -174,6 +175,7 @@ export function setMode(nextMode, persist = true) {
   }
 
   if (persist) savePrefsNow();
+  emitWorldEvent('pocket:sync');
 }
 
 export function syncWorldToolCursorClass() {
@@ -477,11 +479,12 @@ export function updateTopUI() {
   const hasGear = Boolean(
     state.equippedBodyId ||
     state.activeMotionId ||
-    state.equippedWearableId ||
+    getEquippedWearableIds().length > 0 ||
     state.equippedHoldableId ||
     state.equippedDynamicId
   );
   wireframeResetBtn.classList.toggle('visible', hasGear);
+  emitWorldEvent('pocket:sync');
 }
 
 export function updatePhysUI() {

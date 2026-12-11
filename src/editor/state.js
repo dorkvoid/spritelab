@@ -11,6 +11,7 @@ import {
   defaultEnvOpts,
   defaultFarbackOpts,
   defaultHarmOpts,
+  defaultHolderOpts,
   defaultInstrumentOpts,
   defaultInteractOpts,
   defaultLightOpts,
@@ -47,7 +48,7 @@ import { markEditorDirty } from './draft.js';
 import { refreshEditorAll, renderEditorPreview, updatePreviewHeaderUI } from './render.js';
 import { clearEditorSelection, getCompositeFramePixels } from './selection.js';
 import { fitEditorZoom, updateSymmetryUI } from './tools.js';
-import { getSpriteById, runtime, state } from '../state.js';
+import { getSpriteById, isWearableEquipped, runtime, state } from '../state.js';
 import { clamp, createEmptyPixels, hasAnyPixel, stripHexAlpha } from '../utils.js';
 
 /* =========================================================================
@@ -80,6 +81,7 @@ export const editor = {
   soundOpts: defaultSoundOpts(),
   instrumentOpts: defaultInstrumentOpts(),
   musicOpts: defaultMusicOpts(),
+  holderOpts: defaultHolderOpts(),
   surfaceSound: 'DEFAULT',
   poseAction: 'NONE',
   soundTouched: false,
@@ -112,6 +114,7 @@ export const editor = {
   },
   onionSkin: false,
   showGrid: true,
+  showBodyGhost: true,
   color: '#ffffff',
   alpha: 1,
   transparent: false,
@@ -211,7 +214,7 @@ export function updateEditorSaveControls() {
   const isEquipped = (
     state.equippedBodyId === editor.editingId ||
     state.activeMotionId === editor.editingId ||
-    state.equippedWearableId === editor.editingId ||
+    isWearableEquipped(editor.editingId) ||
     state.equippedHoldableId === editor.editingId ||
     state.equippedDynamicId === editor.editingId
   );

@@ -60,6 +60,7 @@ import {
   discardDraftBtn,
   dismissStripBtn,
   dupFrameBtn,
+  bodyGhostBtn,
   edGridBtn,
   editorCustomTextInput,
   portalDestQuickSelect,
@@ -90,6 +91,10 @@ import {
   harmSolidCheck,
   harmSpeedSelect,
   harmStrengthSelect,
+  holderAddItemBtn,
+  holderAddItemSelect,
+  holderAllowTakeCheck,
+  holderShowFloatCheck,
   hexInput,
   hueBarWrap,
   lightFillModeSelect,
@@ -220,6 +225,7 @@ import {
   updateEnvOptionsUI,
   updateFarbackOptionsUI,
   updateHarmOptionsUI,
+  updateHolderOptionsUI,
   updateLiquidOptionsUI,
   updateMotionOptionsUI,
   updatePreviewHeaderUI,
@@ -941,6 +947,39 @@ export function initEditorStaticUI() {
     });
   }
 
+  if (holderAddItemBtn && holderAddItemSelect) {
+    holderAddItemBtn.addEventListener('click', () => {
+      const pickId = holderAddItemSelect.value;
+      if (!pickId) return;
+      if (!editor.holderOpts) editor.holderOpts = { items: [], allowTake: true, showFloat: true };
+      if (!Array.isArray(editor.holderOpts.items)) editor.holderOpts.items = [];
+      if (editor.holderOpts.items.length >= 24) {
+        SFX.playError();
+        showToast('HOLDER FULL (MAX 24 ITEMS)');
+        return;
+      }
+      if (!editor.holderOpts.items.includes(pickId)) {
+        editor.holderOpts.items.push(pickId);
+        updateHolderOptionsUI();
+        markEditorDirty();
+      }
+    });
+  }
+  if (holderAllowTakeCheck) {
+    holderAllowTakeCheck.addEventListener('change', () => {
+      if (!editor.holderOpts) editor.holderOpts = { items: [], allowTake: true, showFloat: true };
+      editor.holderOpts.allowTake = Boolean(holderAllowTakeCheck.checked);
+      markEditorDirty();
+    });
+  }
+  if (holderShowFloatCheck) {
+    holderShowFloatCheck.addEventListener('change', () => {
+      if (!editor.holderOpts) editor.holderOpts = { items: [], allowTake: true, showFloat: true };
+      editor.holderOpts.showFloat = Boolean(holderShowFloatCheck.checked);
+      markEditorDirty();
+    });
+  }
+
   // Viewable modal & Dialogue close controls
   closeViewableX.addEventListener('click', closeViewable);
   closeViewableBtn.addEventListener('click', closeViewable);
@@ -1132,6 +1171,15 @@ export function initEditorStaticUI() {
     edGridBtn.classList.toggle('active', editor.showGrid);
     drawEditorCanvas();
   });
+
+  if (bodyGhostBtn) {
+    bodyGhostBtn.addEventListener('click', () => {
+      editor.showBodyGhost = !editor.showBodyGhost;
+      bodyGhostBtn.classList.toggle('active', editor.showBodyGhost);
+      drawEditorCanvas();
+      renderEditorPreview();
+    });
+  }
 
   flipHBtn.addEventListener('click', () => {
     if (editorHasSelection()) {

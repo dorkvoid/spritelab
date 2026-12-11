@@ -6,9 +6,11 @@ import { interactWithTile } from './interactingRuntime.js';
 import { triggerBodyAnim } from './renderer.js';
 import {
   camera,
+  equipWearableSprite,
   findLandmarkByName,
   getActiveWorld,
   getSpriteById,
+  isWearableEquipped,
   keys,
   player,
   pointer,
@@ -141,7 +143,7 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
 
   const alreadyEquipped = rewardSp.type === 'HOLDABLE'
     ? state.equippedHoldableId === rewardSp.id
-    : state.equippedWearableId === rewardSp.id;
+    : isWearableEquipped(rewardSp.id);
   if (!fromInteract && alreadyEquipped) {
     if (info.entry) info.entry.grantedCycle = info.cycleNum;
     return false;
@@ -151,7 +153,7 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
     state.equippedHoldableId = rewardSp.id;
     triggerBodyAnim('equip', null, 'hold');
   } else {
-    state.equippedWearableId = rewardSp.id;
+    equipWearableSprite(rewardSp);
     triggerBodyAnim('equip', null, 'wear');
   }
   if (info.entry) info.entry.grantedCycle = info.cycleNum;
@@ -836,6 +838,10 @@ export function interactNearby() {
     } else if (sp.type === 'VIEWABLE') {
       emitInteractPulse();
       openViewable(sp);
+      return;
+    } else if (sp.type === 'HOLDER') {
+      emitInteractPulse();
+      emitWorldEvent('holder:open', { sprite: sp, page: 1, onlyPage: false });
       return;
     } else if (sp.type === 'INTERACTING') {
       emitInteractPulse();

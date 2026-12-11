@@ -102,6 +102,21 @@ export const vCtx = viewableCanvas.getContext('2d');
 export const viewableCaption = document.getElementById('viewableCaption');
 export const closeViewableBtn = document.getElementById('closeViewableBtn');
 
+export const holderModal = document.getElementById('holderModal');
+export const holderModalTitle = document.getElementById('holderModalTitle');
+export const holderSubtypeBadge = document.getElementById('holderSubtypeBadge');
+export const holderPageBadge = document.getElementById('holderPageBadge');
+export const closeHolderX = document.getElementById('closeHolderX');
+export const holderModalGrid = document.getElementById('holderModalGrid');
+export const holderPrevPageBtn = document.getElementById('holderPrevPageBtn');
+export const holderNextPageBtn = document.getElementById('holderNextPageBtn');
+export const holderEditBtn = document.getElementById('holderEditBtn');
+export const closeHolderBtn = document.getElementById('closeHolderBtn');
+
+export const pocketBar = document.getElementById('pocketBar');
+export const pocketBarSlots = document.getElementById('pocketBarSlots');
+export const pocketWornStrip = document.getElementById('pocketWornStrip');
+
 export const worldsModal = document.getElementById('worldsModal');
 export const worldsCountBadge = document.getElementById('worldsCountBadge');
 export const closeWorldsX = document.getElementById('closeWorldsX');
@@ -245,6 +260,7 @@ export const edZoomLabel = document.getElementById('edZoomLabel');
 export const edZoomInBtn = document.getElementById('edZoomInBtn');
 export const edZoomFitBtn = document.getElementById('edZoomFitBtn');
 export const edGridBtn = document.getElementById('edGridBtn');
+export const bodyGhostBtn = document.getElementById('bodyGhostBtn');
 export const fitPasteCheck = document.getElementById('fitPasteCheck');
 
 export const addSwatchBtn = document.getElementById('addSwatchBtn');
@@ -816,6 +832,14 @@ export const openMusicStudioBtn = document.getElementById('openMusicStudioBtn');
 export const musicInspectorRangeRow = document.getElementById('musicInspectorRangeRow');
 export const musicInspectorRangeSelect = document.getElementById('musicInspectorRangeSelect');
 export const musicInspectorHideCheck = document.getElementById('musicInspectorHideCheck');
+
+export const editorHolderOptsWrap = document.getElementById('editorHolderOptsWrap');
+export const holderAttrNote = document.getElementById('holderAttrNote');
+export const holderAddItemSelect = document.getElementById('holderAddItemSelect');
+export const holderAddItemBtn = document.getElementById('holderAddItemBtn');
+export const holderSlotsList = document.getElementById('holderSlotsList');
+export const holderAllowTakeCheck = document.getElementById('holderAllowTakeCheck');
+export const holderShowFloatCheck = document.getElementById('holderShowFloatCheck');
 export const musicStudioModal = document.getElementById('musicStudioModal');
 export const musStudioNamePill = document.getElementById('musStudioNamePill');
 export const musStudioMetaPill = document.getElementById('musStudioMetaPill');
@@ -899,6 +923,7 @@ export function isAnyModalOpen() {
     (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||
-    viewableModal.classList.contains('open')
+    viewableModal.classList.contains('open') ||
+    (holderModal && holderModal.classList.contains('open'))
   );
 }

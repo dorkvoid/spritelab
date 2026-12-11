@@ -22,6 +22,7 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeHolderOpts,
   sanitizeInstrumentOpts,
   sanitizeInteractOpts,
   sanitizeLightOpts,
@@ -38,7 +39,8 @@ import {
   supportsSurfaceSound,
   STARTER_TILE_ID,
   TILE,
-  TILE_ANIM_MODES
+  TILE_ANIM_MODES,
+  WEARABLE_SLOTS
 } from './constants.js';
 import { compileDynamicProgram, legacyDynamicSubtypeToScript } from './dynamicEngine.js';
 import { compileInteractingProgram } from './interactingEngine.js';
@@ -66,6 +68,8 @@ import { closeTypePicker } from './editor/ui.js';
 import { loadWorldPlayerPos } from './physics.js';
 import {
   camera,
+  clearAllWearables,
+  equipWearableSprite,
   getActiveWorld,
   getSpriteById,
   keys,
@@ -861,6 +865,7 @@ export function sanitizeSprite(raw) {
   const soundOpts = type === 'SOUND' ? sanitizeSoundOpts(raw.soundOpts) : undefined;
   const instrumentOpts = type === 'INSTRUMENT' ? sanitizeInstrumentOpts(raw.instrumentOpts) : undefined;
   const musicOpts = type === 'MUSIC' ? sanitizeMusicOpts(raw.musicOpts) : undefined;
+  const holderOpts = type === 'HOLDER' ? sanitizeHolderOpts(raw.holderOpts) : undefined;
   let bigOpts;
   if (type === 'BIG_THING') {
     bigOpts = sanitizeBigOpts(raw.bigOpts);
@@ -927,6 +932,7 @@ export function sanitizeSprite(raw) {
     soundOpts,
     instrumentOpts,
     musicOpts,
+    holderOpts,
     surfaceSound,
     poseAction
   };
@@ -1116,6 +1122,7 @@ export function serializeSprite(sp) {
     soundOpts: sp.type === 'SOUND' ? sp.soundOpts : undefined,
     instrumentOpts: sp.type === 'INSTRUMENT' ? sp.instrumentOpts : undefined,
     musicOpts: sp.type === 'MUSIC' ? sp.musicOpts : undefined,
+    holderOpts: sp.type === 'HOLDER' ? sp.holderOpts : undefined,
     surfaceSound: (supportsSurfaceSound(sp.type) && sp.surfaceSound && sp.surfaceSound !== 'DEFAULT') ? sp.surfaceSound : undefined,
     poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined
   };
@@ -1164,6 +1171,7 @@ export function savePrefsNow() {
       mode: state.mode,
       equippedBodyId: state.equippedBodyId,
       equippedWearableId: state.equippedWearableId,
+      equippedWearables: state.equippedWearables,
       equippedHoldableId: state.equippedHoldableId,
       equippedDynamicId: state.equippedDynamicId,
       bodyMotionBars: state.bodyMotionBars || {},
@@ -1202,13 +1210,25 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
           const bSp = getSpriteById(p.equippedBodyId);
           if (bSp && bSp.type === 'BODY' && bSp.subType !== 'MOTION') state.equippedBodyId = p.equippedBodyId;
         }
-        if (p.equippedWearableId) {
+        clearAllWearables();
+        if (p.equippedWearables && typeof p.equippedWearables === 'object') {
+          for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+            const slot = WEARABLE_SLOTS[i];
+            const wid = p.equippedWearables[slot];
+            if (wid) {
+              const wSp = getSpriteById(wid);
+              if (wSp && wSp.type === 'WEARABLE') equipWearableSprite(wSp);
+            }
+          }
+        } else if (p.equippedWearableId) {
           const wSp = getSpriteById(p.equippedWearableId);
-          if (wSp && wSp.type === 'WEARABLE') state.equippedWearableId = p.equippedWearableId;
+          if (wSp && wSp.type === 'WEARABLE') equipWearableSprite(wSp);
         }
         if (p.equippedHoldableId) {
           const hSp = getSpriteById(p.equippedHoldableId);
-          if (hSp && hSp.type === 'HOLDABLE') state.equippedHoldableId = p.equippedHoldableId;
+          if (hSp && (hSp.type === 'HOLDABLE' || (hSp.type === 'INSTRUMENT' && hSp.subType === 'HOLDABLE'))) {
+            state.equippedHoldableId = p.equippedHoldableId;
+          }
         }
         if (p.equippedDynamicId) {
           const dSp = getSpriteById(p.equippedDynamicId);

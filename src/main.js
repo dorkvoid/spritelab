@@ -42,6 +42,8 @@ import {
 } from './ui/topbar.js';
 import { initWorldsUI } from './ui/worlds.js';
 import { initWorldMapUI, tickWorldMap } from './ui/worldMap.js';
+import { initHolderModalUI } from './ui/holderModal.js';
+import { initPocketBarUI } from './ui/pocketBar.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
 import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
@@ -326,6 +328,8 @@ async function init() {
     initEditorStaticUI();
     initWorldsUI();
     initWorldMapUI();
+    initHolderModalUI();
+    initPocketBarUI();
     initSceneryUI();
     initChatUI();
     initInstrumentPlayUI();

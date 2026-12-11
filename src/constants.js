@@ -178,8 +178,8 @@ export const TYPE_DEFS = [
   },
   {
     id: 'WEARABLE', label: 'WEARABLE', layer: 'gear', gear: true,
-    subTypes: ['HAT', 'BODY OVER', 'BACK'],
-    desc: 'Hats, outfits, or capes your character can wear.',
+    subTypes: ['HAT', 'FACE', 'BODY OVER', 'BACK'],
+    desc: 'Hats, glasses/masks, outfits, or capes — wear one in each slot at the same time!',
     icon: '<rect x="3" y="2" width="3" height="1"/><rect x="10" y="2" width="3" height="1"/><rect x="2" y="3" width="5" height="1"/><rect x="9" y="3" width="5" height="1"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="7"/>'
   },
   {
@@ -291,9 +291,9 @@ export const TYPE_DEFS = [
     icon: '<rect x="2" y="2" width="12" height="2"/><rect x="5" y="4" width="2" height="1"/><rect x="7" y="5" width="2" height="1"/><rect x="9" y="6" width="2" height="1"/><rect x="7" y="7" width="2" height="1"/><rect x="5" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="9" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="3" y="12" width="10" height="2"/>'
   },
   {
-    id: 'HOLDER', label: 'HOLDER', layer: 'main',
-    subTypes: ['DISPLAY'],
-    desc: 'Floating pedestal for displaying your pixel art.',
+    id: 'HOLDER', label: 'HOLDER', layer: 'main', hasText: true, textLabel: 'HOLDER TITLE',
+    subTypes: ['DISPLAY', 'SHELF', 'CHEST', 'BOOK'],
+    desc: 'Interactive pedestal, shelf, chest, or book holding up to 24 creations players can browse, equip & take!',
     icon: '<rect x="7" y="2" width="2" height="1"/><rect x="6" y="3" width="4" height="2"/><rect x="7" y="5" width="2" height="1"/><rect x="3" y="8" width="10" height="2"/><rect x="6" y="10" width="4" height="2"/><rect x="3" y="12" width="10" height="2"/>'
   },
   {
@@ -392,6 +392,50 @@ export const BIG_THING_TIME_UNITS = ['SEC', 'MIN', 'HR'];
 export const BIG_THING_START_POINTS = ['CELL 1', 'RANDOM', 'SYNCED'];
 export const BIG_THING_MAX_HOURS = 8544;
 export const BIG_THING_MAX_TRANSFORM_CELLS = 4;
+
+export const WEARABLE_SLOTS = ['BACK', 'BODY', 'FACE', 'HAT'];
+
+export function getWearableSlot(spOrSubType) {
+  const sub = typeof spOrSubType === 'string'
+    ? spOrSubType
+    : (spOrSubType && spOrSubType.subType);
+  if (sub === 'BACK') return 'BACK';
+  if (sub === 'FACE') return 'FACE';
+  if (sub === 'HAT') return 'HAT';
+  return 'BODY';
+}
+
+export const HOLDER_SUBTYPES = ['DISPLAY', 'SHELF', 'CHEST', 'BOOK'];
+export const HOLDER_MAX_ITEMS = 24;
+export const HOLDER_PAGE_SIZE = 8;
+
+export function defaultHolderOpts() {
+  return {
+    items: [],
+    allowTake: true,
+    showFloat: true
+  };
+}
+
+export function sanitizeHolderOpts(raw) {
+  const base = defaultHolderOpts();
+  if (!raw || typeof raw !== 'object') return base;
+  const seen = new Set();
+  const items = [];
+  if (Array.isArray(raw.items)) {
+    for (let i = 0; i < raw.items.length && items.length < HOLDER_MAX_ITEMS; i++) {
+      const id = typeof raw.items[i] === 'string' ? raw.items[i].trim() : '';
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      items.push(id);
+    }
+  }
+  return {
+    items,
+    allowTake: raw.allowTake !== false,
+    showFloat: raw.showFloat !== false
+  };
+}
 
 export function defaultBigOpts() {
   return {

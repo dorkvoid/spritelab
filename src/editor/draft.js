@@ -15,6 +15,7 @@ import {
   sanitizeEnvOpts,
   sanitizeFarbackOpts,
   sanitizeHarmOpts,
+  sanitizeHolderOpts,
   sanitizeInstrumentOpts,
   sanitizeInteractOpts,
   sanitizeLightOpts,
@@ -156,6 +157,7 @@ export function buildEditorDraftPayload() {
     soundOpts: editor.type === 'SOUND' ? sanitizeSoundOpts(editor.soundOpts) : undefined,
     instrumentOpts: editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined,
     musicOpts: editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined,
+    holderOpts: editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined,
     surfaceSound: editor.surfaceSound && editor.surfaceSound !== 'DEFAULT' ? editor.surfaceSound : undefined,
     poseAction: editor.poseAction && editor.poseAction !== 'NONE' ? editor.poseAction : undefined,
     palette: editor.palette.slice(0, 64),
@@ -319,6 +321,7 @@ export function openEditorFromDraft() {
   editor.soundOpts = sanitizeSoundOpts(draft.soundOpts);
   editor.instrumentOpts = sanitizeInstrumentOpts(draft.instrumentOpts);
   editor.musicOpts = sanitizeMusicOpts(draft.musicOpts);
+  editor.holderOpts = sanitizeHolderOpts(draft.holderOpts);
   if (draft.type === 'BIG_THING' && draft.subType === 'FRONT 2X2' && !draft.bigOpts) {
     editor.bigOpts.placement = 'IN FRONT';
   }

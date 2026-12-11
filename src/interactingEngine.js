@@ -649,8 +649,8 @@ function parseSlashCommand(rawCmd) {
   if (m) return { type: 'heals', amount: clamp(Number(m[1]) || 20, 1, 100) };
 
   // /shows [only-holder-page N] <ref>
-  m = s.match(/^shows?\s+(?:only-holder-page\s+\d+\s+)?([\s\S]+)$/i);
-  if (m) return { type: 'shows', target: m[1].trim() };
+  m = s.match(/^shows?\s+(?:only-holder-page\s+(\d+)\s+)?([\s\S]+)$/i);
+  if (m) return { type: 'shows', page: m[1] ? Math.max(1, parseInt(m[1], 10)) : null, target: m[2].trim() };
 
   // /timer, /countdown [invisible] <N|+N|-N>, /clears countdown
   if (/^timer$/i.test(s)) return { type: 'timer' };
@@ -1241,7 +1241,22 @@ function evalAtom(atom, memory, event, worldCtx) {
     case 'they-gear': {
       let equipped = '';
       if (atom.slot === 'hold') equipped = worldCtx.holdName || '';
-      else if (atom.slot === 'wear') equipped = worldCtx.wearName || '';
+      else if (atom.slot === 'wear') {
+        const list = Array.isArray(worldCtx.wearNames)
+          ? worldCtx.wearNames
+          : (worldCtx.wearName ? [worldCtx.wearName] : []);
+        let ok = false;
+        if (atom.any) ok = list.length > 0;
+        else {
+          for (let wi = 0; wi < list.length; wi++) {
+            if (matchesTextNeedle(list[wi], atom.value, atom.exact)) {
+              ok = true;
+              break;
+            }
+          }
+        }
+        return atom.neg ? !ok : ok;
+      }
       else if (atom.slot === 'mount') equipped = worldCtx.mountName || '';
       else if (atom.slot === 'embody') equipped = worldCtx.bodyName || '';
       else if (atom.slot === 'attached') equipped = worldCtx.attachedName || '';

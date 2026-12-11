@@ -34,6 +34,7 @@ import {
   getBgEffectFadeIn,
   getBgEffectFadeOut,
   getBgEffectIndex,
+  getEquippedWearableSprites,
   getSpriteById,
   isBgEffectType,
   player,
@@ -2451,6 +2452,20 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       }
     }
 
+    if (sp.type === 'HOLDER' && sp.holderOpts && sp.holderOpts.showFloat !== false && Array.isArray(sp.holderOpts.items) && sp.holderOpts.items.length > 0) {
+      const firstSp = getSpriteById(sp.holderOpts.items[0]);
+      if (firstSp && firstSp._canvases && firstSp._canvases[0]) {
+        const fIdx = firstSp._canvases.length > 1
+          ? (Math.floor(state.uiTime * (firstSp.fps || 6)) % firstSp._canvases.length)
+          : 0;
+        const bob = Math.sin(state.uiTime * 2.8 + tx * 0.7) * 1.4;
+        const itemDim = clamp(firstSp.size || 14, 10, 16);
+        const ix = dx + (dw - itemDim) * 0.5;
+        const iy = dy - itemDim * 0.78 + bob;
+        drawSnappedOrientedWorldImage(wCtx, firstSp._canvases[fIdx], ix, iy, itemDim, itemDim, 0, originX, originY, scale);
+      }
+    }
+
     if (crumbleCrack > 0.14) {
       drawCrumbleCracks(wCtx, dx, dy, tx, ty, crumbleCrack, originX, originY, scale);
     }
@@ -3970,9 +3985,9 @@ export function drawPlayerBackdropShadow(world, alpha) {
   charShadowMaskCtx.restore();
   if (!hasSurface) return;
 
-  // Pass 2: Rasterize the exact player silhouette (+ mount, wearables, holdable) at (+3, +2) shadow offset
+  // Pass 2: Rasterize the exact player silhouette (+ mount, multi-slot wearables, holdable) at (+3, +2) shadow offset
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
-  const wearSp = state.equippedWearableId ? getSpriteById(state.equippedWearableId) : null;
+  const wearSlots = getEquippedWearableSprites();
   const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
   const resolved = (bodySp || state.activeMotionId || player.laying) ? resolveBodyPose(bodySp) : null;
   const drawDim = resolved ? resolved.size : TILE;
@@ -4035,11 +4050,12 @@ export function drawPlayerBackdropShadow(world, alpha) {
 
     charShadowCtx.scale(player.scaleX, player.scaleY);
 
-    if (wearSp && wearSp.subType === 'BACK' && wearSp._canvases && wearSp._canvases[0]) {
-      const wIdx = Math.floor(state.uiTime * (wearSp.fps || 6)) % wearSp._canvases.length;
+    if (wearSlots.BACK && wearSlots.BACK._canvases && wearSlots.BACK._canvases[0]) {
+      const wSp = wearSlots.BACK;
+      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
       charShadowCtx.save();
       if (player.facing < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(wearSp._canvases[wIdx], -Math.floor(wearSp.size * 0.5), -wearSp.size, wearSp.size, wearSp.size);
+      charShadowCtx.drawImage(wSp._canvases[wIdx], -Math.floor(wSp.size * 0.5), -wSp.size, wSp.size, wSp.size);
       charShadowCtx.restore();
     }
 
@@ -4074,12 +4090,16 @@ export function drawPlayerBackdropShadow(world, alpha) {
       charShadowCtx.restore();
     }
 
-    if (wearSp && wearSp.subType !== 'BACK' && wearSp._canvases && wearSp._canvases[0]) {
-      const wIdx = Math.floor(state.uiTime * (wearSp.fps || 6)) % wearSp._canvases.length;
-      const wyOff = wearSp.subType === 'HAT' ? -(drawDim + wearSp.size * 0.25) : -wearSp.size;
+    for (const slotKey of ['BODY', 'FACE', 'HAT']) {
+      const wSp = wearSlots[slotKey];
+      if (!wSp || !wSp._canvases || !wSp._canvases[0]) continue;
+      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
+      const wyOff = slotKey === 'HAT'
+        ? -(drawDim + wSp.size * 0.25)
+        : (slotKey === 'FACE' ? -Math.round(drawDim * 0.96) : -wSp.size);
       charShadowCtx.save();
       if (player.facing < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(wearSp._canvases[wIdx], -wearSp.size * 0.5, wyOff, wearSp.size, wearSp.size);
+      charShadowCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, wyOff, wSp.size, wSp.size);
       charShadowCtx.restore();
     }
 
@@ -4129,7 +4149,7 @@ export function drawPlayer(alpha) {
   const footY = py + player.h;
 
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
-  const wearSp = state.equippedWearableId ? getSpriteById(state.equippedWearableId) : null;
+  const wearSlots = getEquippedWearableSprites();
   const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
   const resolved = (bodySp || state.activeMotionId || player.laying) ? resolveBodyPose(bodySp) : null;
   const drawDim = resolved ? resolved.size : TILE;
@@ -4323,12 +4343,13 @@ export function drawPlayer(alpha) {
     wCtx.scale(animScaleX, animScaleY);
     if (animAlpha < 0.999) wCtx.globalAlpha *= animAlpha;
 
-    // BACK wearable renders behind character body
-    if (wearSp && wearSp.subType === 'BACK' && wearSp._canvases && wearSp._canvases[0]) {
-      const wIdx = Math.floor(state.uiTime * (wearSp.fps || 6)) % wearSp._canvases.length;
+    // BACK wearable renders behind character body (capes, wings, backpacks)
+    if (wearSlots.BACK && wearSlots.BACK._canvases && wearSlots.BACK._canvases[0]) {
+      const wSp = wearSlots.BACK;
+      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
       wCtx.save();
       if (player.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(wearSp._canvases[wIdx], -wearSp.size * 0.5, -wearSp.size, wearSp.size, wearSp.size);
+      wCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, -wSp.size, wSp.size, wSp.size);
       wCtx.restore();
     }
 
@@ -4371,13 +4392,17 @@ export function drawPlayer(alpha) {
       wCtx.restore();
     }
 
-    // HAT & BODY OVER wearables render over body
-    if (wearSp && wearSp.subType !== 'BACK' && wearSp._canvases && wearSp._canvases[0]) {
-      const wIdx = Math.floor(state.uiTime * (wearSp.fps || 6)) % wearSp._canvases.length;
-      const wyOff = wearSp.subType === 'HAT' ? -(drawDim + wearSp.size * 0.25) : -wearSp.size;
+    // Multi-slot wearables render cleanly in order: BODY OVER -> FACE -> HAT
+    for (const slotKey of ['BODY', 'FACE', 'HAT']) {
+      const wSp = wearSlots[slotKey];
+      if (!wSp || !wSp._canvases || !wSp._canvases[0]) continue;
+      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
+      const wyOff = slotKey === 'HAT'
+        ? -(drawDim + wSp.size * 0.25)
+        : (slotKey === 'FACE' ? -Math.round(drawDim * 0.96) : -wSp.size);
       wCtx.save();
       if (player.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(wearSp._canvases[wIdx], -wearSp.size * 0.5, wyOff, wearSp.size, wearSp.size);
+      wCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, wyOff, wSp.size, wSp.size);
       wCtx.restore();
     }
 
@@ -4457,7 +4482,7 @@ export function drawPlayer(alpha) {
     const isGear = ba.slot === 'wear' || ba.slot === 'hold';
     const originY = ba.slot === 'hold'
       ? -drawDim * 0.44
-      : (ba.slot === 'wear' && wearSp && wearSp.subType === 'HAT' ? -drawDim * 0.92 : -drawDim * 0.48);
+      : (ba.slot === 'wear' && Boolean(wearSlots.HAT) ? -drawDim * 0.92 : -drawDim * 0.48);
     const originX = ba.slot === 'hold' ? player.facing * drawDim * 0.34 : 0;
 
     wCtx.save();
