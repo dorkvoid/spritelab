@@ -145,9 +145,6 @@ export function activatePocketSlot(index) {
     updateTopUI();
     renderSidebar();
     renderPocketBar();
-    showToast(equipping
-      ? (isHoldableInstrument(slot.sp) ? `HOLDING ${slot.sp.name} (SPACE TO PLAY)` : `HOLDING ${slot.sp.name}`)
-      : `STOWED ${slot.sp.name}`);
     return true;
   }
 
@@ -164,11 +161,9 @@ export function activatePocketSlot(index) {
       }
       runtime.activePocketKey = slot.key;
       SFX.playButton('soft');
-      showToast(`POCKET: ${slot.name} (SPACE NEAR NPC TO GIVE)`);
     } else {
       runtime.activePocketKey = null;
       SFX.playButton('soft');
-      showToast(`PUT AWAY ${slot.name}`);
     }
     renderPocketBar();
     return true;
@@ -279,7 +274,6 @@ export function renderPocketBar() {
           updateTopUI();
           renderSidebar();
           renderPocketBar();
-          showToast(`REMOVED ${w.sp.name}`);
         });
         pocketWornStrip.appendChild(pill);
       }

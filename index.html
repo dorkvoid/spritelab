@@ -34,7 +34,7 @@
     <div class="loading-bar"><div class="loading-bar-fill" id="loadingBarFill"></div></div>
     <span class="loading-pct" id="loadingPct">0%</span>
   </div>
-  <div class="loading-status" id="loadingStatus">STARTING ENGINE...</div>
+  <div class="loading-status" id="loadingStatus">LOADING...</div>
 </div>
 
 <!-- SINGLE-SESSION LOCK / MULTI-TAB OVERWRITE GUARD (PIXO SPEECH STAGE) -->
@@ -52,7 +52,6 @@
           <span class="session-lock-dot"></span>
           <span class="session-lock-status-pill" id="sessionLockStatus">ACTIVE IN ANOTHER TAB</span>
         </div>
-        <span class="lbl session-lock-tag">SESSION GUARD</span>
       </div>
       <div class="session-lock-body">
         <h2 class="session-lock-title" id="sessionLockTitle">HEY! SPRITELAB IS ALREADY OPEN!</h2>
@@ -105,19 +104,17 @@
         <span class="lbl audio-vol-val" id="musicVolVal">16%</span>
       </div>
 
-      <div class="lbl" style="margin-top:2px;">AMBIENT CHANNEL</div>
+      <div class="lbl" style="margin-top:2px;">AMBIENT</div>
       <div class="audio-track-list" id="audioTrackList">
         <button type="button" class="btn audio-track-btn active" data-track="synth">
           <span class="audio-track-name">TOYBOX DRIFT</span>
-          <span class="audio-track-tag">DEFAULT</span>
         </button>
         <button type="button" class="btn audio-track-btn" data-track="astroneer">
           <span class="audio-track-name">STARLIGHT ORBIT</span>
-          <span class="audio-track-tag">MP3</span>
         </button>
       </div>
 
-      <div class="lbl" style="margin-top:2px;">AREA BGM (THIS AREA)</div>
+      <div class="lbl" style="margin-top:2px;">AREA MUSIC</div>
       <select class="light-opt-select" id="audioAreaBgmSelect" data-tip="Assign one of your custom MUSIC songs as this world or subarea's soundtrack">
         <option value="">DEFAULT AMBIENT</option>
       </select>
@@ -133,7 +130,6 @@
   <div class="phys-popover" id="physPopover" role="dialog" aria-label="World and Toybox Menu">
     <div class="audio-pop-head">
       <span>WORLD MENU</span>
-      <span class="lbl">TOYBOX</span>
     </div>
     <div class="audio-pop-body">
       <div class="menu-quick-row">
@@ -209,15 +205,13 @@
     <div class="pixo-pop-head">
       <div class="pixo-pop-brand">
         <img class="px-art pixo-pop-ico" src="assets/pixo_idle.png" alt="Pixo" width="16" height="16">
-        <span>PIXO HELPER</span>
+        <span>HELP</span>
       </div>
-      <span class="lbl">GUIDE</span>
     </div>
     <div class="pixo-pop-body">
       <div class="pixo-pop-row">
         <div class="pixo-pop-label-col">
           <span class="pixo-pop-label">HOVER TIPS</span>
-          <span class="pixo-pop-sub">EXPLAINS BUTTONS ON HOVER</span>
         </div>
         <button type="button" class="btn pixo-pop-toggle active" id="pixoTooltipsToggleBtn">ON</button>
       </div>
@@ -235,93 +229,6 @@
     </div>
   </div>
 
-  <!-- ONLINE PLAY & CLOUD SAVES POPOVER (OFFLINE-FIRST) -->
-  <div class="cloud-popover" id="cloudPopover" role="dialog" aria-label="Online Play and Cloud Saves">
-    <div class="audio-pop-head">
-      <span>ONLINE PLAY</span>
-      <span class="cloud-status-pill" id="cloudStatusPill">LOCAL SAVES</span>
-    </div>
-    <div class="audio-pop-body">
-      <div class="cloud-offline-banner" id="cloudOfflineBanner" style="display:none;">
-        NO INTERNET · SAVING LOCALLY (SYNCS WHEN RECONNECTED)
-      </div>
-
-      <div class="cloud-online-content" id="cloudOnlineContent">
-        <div class="seg-group cloud-subtabs" role="tablist" aria-label="Online sections">
-          <button type="button" class="btn active" id="cloudTabHangoutBtn" role="tab" aria-selected="true">HANGOUT</button>
-          <button type="button" class="btn" id="cloudTabSavesBtn" role="tab" aria-selected="false">CLOUD SAVE</button>
-        </div>
-
-        <!-- TAB 1: INSTANT LIVE HANGOUT ROOMS (NO ACCOUNT NEEDED) -->
-        <div class="cloud-section" id="cloudHangoutPane">
-          <div class="cloud-name-row">
-            <span class="lbl">NAME</span>
-            <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
-          </div>
-
-          <div class="cloud-view" id="cloudRoomJoinWrap">
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudJoinHubBtn" data-tip="Enter the shared Spritelab Hub town plaza live" style="flex:1;height:30px;">PUBLIC HUB</button>
-              <button type="button" class="btn" id="cloudHostRoomBtn" data-tip="Start a private room and invite friends" style="flex:1;height:30px;">CREATE ROOM</button>
-            </div>
-            <div class="cloud-btn-row">
-              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ENTER CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
-              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 12px;">JOIN</button>
-            </div>
-            <div class="cloud-caps-strip">WALK · CHAT · JAM · ART PROTECTED</div>
-          </div>
-
-          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
-            <div class="cloud-room-bar">
-              <span class="cloud-room-code" id="cloudRoomCodeBadge">CODE: ------</span>
-              <button type="button" class="btn primary" id="cloudCopyRoomBtn" data-tip="Copy clickable invite link for friends" style="height:24px;padding:0 8px;">INVITE</button>
-            </div>
-            <div class="cloud-policy-row" id="cloudRoomPolicyRow">
-              <span class="lbl">VISITORS</span>
-              <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="Visitor build permissions">
-                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="Visitors can explore &amp; chat without editing your map">VIEW</button>
-                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Allow visitors to place &amp; erase blocks in this room">BUILD</button>
-              </div>
-              <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">VIEW ONLY</span>
-            </div>
-            <div class="cloud-btn-row">
-              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Send a temporary live copy of your map to friends (never overwrites theirs)" style="flex:1;height:26px;">SEND MAP</button>
-              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:26px;padding:0 10px;">LEAVE</button>
-            </div>
-            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
-            <div class="cloud-caps-strip">LOCKED ART CANNOT BE CLONED</div>
-          </div>
-        </div>
-
-        <!-- TAB 2: OPTIONAL CLOUD SAVE BACKUP -->
-        <div class="cloud-section" id="cloudSavesPane" style="display:none;">
-          <div class="cloud-view" id="cloudSignedOutView">
-            <div class="cloud-caps-strip">OPTIONAL · SYNC ACROSS DEVICES</div>
-            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL" autocomplete="email" spellcheck="false" aria-label="Email address">
-            <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:28px;">SIGN IN</button>
-              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">NEW ACCOUNT</button>
-            </div>
-            <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
-            <button type="button" class="btn" id="cloudResendBtn" style="display:none;height:24px;font-size:10px;">RESEND CONFIRM EMAIL</button>
-          </div>
-
-          <div class="cloud-view" id="cloudSignedInView" style="display:none;">
-            <div class="cloud-user-row">
-              <span class="cloud-user-email" id="cloudUserEmailEl">SIGNED IN</span>
-              <button type="button" class="btn" id="cloudSignOutBtn" style="height:24px;padding:0 8px;">SIGN OUT</button>
-            </div>
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge local &amp; cloud saves safely" style="flex:1;height:28px;">SYNC</button>
-              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to cloud" style="flex:1;height:28px;">UPLOAD ALL</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- CALM TOYBOX TOP BAR -->
   <header class="topbar" id="topbar">
     <div class="topbar-group">
@@ -335,11 +242,11 @@
 
       <!-- PLAY | BUILD Mode Segmented Toggle -->
       <div class="seg-group" aria-label="Mode">
-        <button class="btn active" id="modePlayBtn" data-mode="PLAY" data-tip="Play mode - walk, jump &amp; explore (B)">
+        <button class="btn active" id="modePlayBtn" data-mode="PLAY" data-tip="Play (B)">
           <svg class="tool-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
           <span>PLAY</span>
         </button>
-        <button class="btn" id="modeBuildBtn" data-mode="BUILD" data-tip="Build mode - place &amp; erase blocks (B)">
+        <button class="btn" id="modeBuildBtn" data-mode="BUILD" data-tip="Build (B)">
           <svg class="tool-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>
           <span>BUILD</span>
         </button>
@@ -376,31 +283,32 @@
     </div>
 
     <div class="topbar-group">
-      <span class="save-dot" id="saveDot">SAVED</span>
-      <button class="btn hub-top-btn" id="openHubBtn" data-tip="Spritelab Hub — town plaza &amp; home toggle" aria-label="Spritelab Hub">
+      <span class="save-dot" id="saveDot" style="display:none;">SAVED</span>
+      <button class="btn hub-top-btn" id="openHubBtn" data-tip="Return Home" aria-label="Return Home" style="display:none;">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="2"/><rect x="2" y="3" width="8" height="2"/><rect x="1" y="5" width="3" height="6"/><rect x="8" y="5" width="3" height="6"/><rect x="4" y="5" width="4" height="2"/></svg>
-        <span id="openHubLabel">HUB</span>
+        <span id="openHubLabel">HOME</span>
       </button>
-      <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Switch worlds, manage subareas, or back up saves">
-        <span class="world-tag" id="topWorldName">WORLD 1</span>
-        <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
-      </button>
-      <button class="btn btn-icon" id="openMapBtn" data-tip="World Map - view live world preview &amp; click anywhere to teleport (M)" aria-label="World Map">
-        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
-      </button>
-      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Online Play — live Hub, friend rooms &amp; optional cloud saves" aria-label="Online Play and Cloud Saves">
-        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="2" width="4" height="2"/><rect x="2" y="4" width="8" height="2"/><rect x="1" y="6" width="10" height="3"/><rect x="2" y="9" width="8" height="1"/></svg>
+      <button class="btn discover-top-btn" id="openDiscoverBtn" data-tip="Discover &amp; Online" aria-label="Discover Worlds, Creations, Hub and Online">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1" width="6" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="6"/><rect x="10" y="3" width="1" height="6"/><rect x="2" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="3" y="10" width="6" height="1"/><rect x="6" y="3" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="4" y="7" width="2" height="2"/></svg>
+        <span class="discover-btn-label">DISCOVER</span>
         <span class="cloud-live-badge" id="cloudLiveBadge" style="display:none;">LIVE</span>
         <span class="cloud-status-dot" id="cloudStatusDot" aria-hidden="true"></span>
       </button>
-      <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound effects, weather audio &amp; music" aria-label="Sound and Music">
+      <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Worlds">
+        <span class="world-tag" id="topWorldName">WORLD 1</span>
+        <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+      </button>
+      <button class="btn btn-icon" id="openMapBtn" data-tip="World Map (M)" aria-label="World Map">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
+      </button>
+      <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound &amp; Music" aria-label="Sound and Music">
         <svg class="px-ico" id="audioMenuIco" viewBox="0 0 12 12"><rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/></svg>
       </button>
-      <button class="btn btn-icon pixo-help-btn" id="pixoMenuBtn" data-tip="Ask Pixo for tips, shortcuts, or a quick tour" aria-label="Pixo Helper">
+      <button class="btn btn-icon pixo-help-btn" id="pixoMenuBtn" data-tip="Help &amp; Shortcuts" aria-label="Pixo Helper">
         <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1" width="6" height="2"/><rect x="2" y="2" width="2" height="2"/><rect x="8" y="2" width="2" height="3"/><rect x="6" y="4" width="3" height="2"/><rect x="5" y="5" width="2" height="3"/><rect x="5" y="9" width="2" height="2"/></svg>
         <span class="pixo-tip-dot" aria-hidden="true"></span>
       </button>
-      <button class="btn btn-icon" id="physMenuBtn" data-tip="World menu - zoom, hide menus, speed &amp; gravity" aria-label="World Menu">
+      <button class="btn btn-icon" id="physMenuBtn" data-tip="World Menu" aria-label="World Menu">
         <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="2"/><rect x="2" y="5" width="8" height="2"/><rect x="2" y="8" width="8" height="2"/></svg>
       </button>
     </div>
@@ -553,6 +461,200 @@
 </div>
 
 <!-- =========================================================================
+     SPRITELAB DISCOVER MODAL — PUBLISHED WORLDS & CREATIONS GALLERY
+     ========================================================================= -->
+<div class="modal-backdrop" id="discoverModal" role="dialog" aria-modal="true" aria-label="Discover Published Worlds and Creations">
+  <div class="modal-box discover-modal">
+    <div class="modal-header discover-header">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="3" y="1" width="6" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="6"/><rect x="10" y="3" width="1" height="6"/><rect x="2" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="3" y="10" width="6" height="1"/><rect x="6" y="3" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="4" y="7" width="2" height="2"/></svg>
+        <span class="modal-title">DISCOVER</span>
+        <span class="worlds-count-pill" id="discoverCountBadge">ONLINE</span>
+      </div>
+
+      <div class="discover-nav-tabs" role="tablist" aria-label="Discover sections">
+        <button type="button" class="discover-tab active" id="discoverTabWorlds" role="tab" aria-selected="true">WORLDS</button>
+        <button type="button" class="discover-tab" id="discoverTabCreations" role="tab" aria-selected="false">CREATIONS</button>
+        <button type="button" class="discover-tab" id="discoverTabHangout" role="tab" aria-selected="false">HANGOUT</button>
+        <button type="button" class="discover-tab" id="discoverTabAccount" role="tab" aria-selected="false">ACCOUNT</button>
+      </div>
+
+      <div class="row-inline" style="gap:6px;">
+        <button type="button" class="btn primary" id="discoverPublishToggleBtn" style="height:26px;padding:0 9px;">+ PUBLISH</button>
+        <button type="button" class="btn btn-icon" id="closeDiscoverX" title="Close" aria-label="Close Discover">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="cloud-offline-banner discover-offline-banner" id="cloudOfflineBanner" style="display:none;">
+      NO INTERNET · SAVING LOCALLY (ONLINE FEATURES NEED CONNECTION)
+    </div>
+
+    <div class="discover-toolbar" id="discoverToolbar">
+      <div class="discover-search-wrap">
+        <input type="text" class="discover-search-input" id="discoverSearchInput" placeholder="SEARCH WORLDS, CREATIONS, OR CREATORS..." maxlength="48" spellcheck="false" autocomplete="off" aria-label="Search Discover">
+        <button type="button" class="discover-search-clear" id="discoverSearchClearBtn" title="Clear search" aria-label="Clear search" style="display:none;">×</button>
+      </div>
+      <div class="discover-sort-seg" role="group" aria-label="Sort order">
+        <button type="button" class="discover-sort-btn active" id="discoverSortNewest">NEWEST</button>
+        <button type="button" class="discover-sort-btn" id="discoverSortPopular">POPULAR</button>
+      </div>
+      <button type="button" class="btn btn-icon" id="discoverRefreshBtn" data-tip="Refresh published list" aria-label="Refresh Discover" style="height:28px;width:28px;">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="6" height="1"/><rect x="8" y="1" width="2" height="3"/><rect x="2" y="3" width="1" height="4"/><rect x="9" y="5" width="1" height="4"/><rect x="3" y="9" width="6" height="1"/><rect x="2" y="8" width="2" height="3"/></svg>
+      </button>
+    </div>
+
+    <div class="discover-cat-bar" id="discoverCatBar" style="display:none;" role="group" aria-label="Creation category filter">
+      <button type="button" class="discover-cat-pill active" data-cat="ALL">ALL</button>
+      <button type="button" class="discover-cat-pill" data-cat="GEAR">GEAR &amp; BODIES</button>
+      <button type="button" class="discover-cat-pill" data-cat="TERRAIN">TERRAIN</button>
+      <button type="button" class="discover-cat-pill" data-cat="PROPS">PROPS &amp; NPCS</button>
+      <button type="button" class="discover-cat-pill" data-cat="FX">LIGHTS &amp; FX</button>
+      <button type="button" class="discover-cat-pill" data-cat="AUDIO">AUDIO</button>
+    </div>
+
+    <div class="modal-body discover-body" id="discoverBody">
+      <!-- Browse grid (Worlds + Spritelab Hub / Creations) -->
+      <div class="discover-grid" id="discoverGrid"></div>
+
+      <!-- Embedded Live Hangout Rooms Pane -->
+      <div class="discover-online-pane" id="discoverHangoutPane" style="display:none;">
+        <div class="discover-empty discover-online-gate" id="discoverHangoutAuthCallout">
+          <div class="discover-empty-title">SIGN IN TO HANG OUT LIVE</div>
+          <div>CREATE A PRIVATE ROOM OR JOIN A FRIEND'S ROOM CODE WITH LIVE AVATARS, CHAT &amp; MUSIC.</div>
+          <button type="button" class="btn primary" id="discoverHangoutSignInBtn" style="height:30px;padding:0 16px;">SIGN IN</button>
+        </div>
+
+        <div class="discover-panel-card cloud-section" id="cloudHangoutPane" style="display:none;">
+          <div class="discover-panel-head">
+            <span>LIVE HANGOUT ROOMS</span>
+            <div class="row-inline" style="gap:6px;">
+              <span class="discover-creator-tag">PLAYING AS <strong id="cloudHangoutNameVal" style="color:var(--text-main);">PLAYER</strong></span>
+              <button type="button" class="btn" id="cloudHangoutEditNameBtn" style="height:22px;padding:0 7px;font-size:11px;">EDIT</button>
+            </div>
+          </div>
+
+          <div class="cloud-view" id="cloudRoomJoinWrap">
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a private room and invite friends" style="flex:1;height:30px;">CREATE ROOM</button>
+            </div>
+            <div class="cloud-btn-row">
+              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ENTER ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
+              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 14px;">JOIN</button>
+            </div>
+          </div>
+
+          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
+            <div class="cloud-room-bar">
+              <span class="cloud-room-code" id="cloudRoomCodeBadge">CODE: ------</span>
+              <button type="button" class="btn primary" id="cloudCopyRoomBtn" data-tip="Copy invite link" style="height:26px;padding:0 10px;">INVITE</button>
+            </div>
+            <div class="cloud-policy-row" id="cloudRoomPolicyRow">
+              <span class="lbl">VISITORS</span>
+              <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="Visitor build permissions">
+                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="View only">VIEW</button>
+                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Allow visitors to build">BUILD</button>
+              </div>
+              <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">VIEW ONLY</span>
+            </div>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Share your current area with room" style="flex:1;height:28px;">SEND MAP</button>
+              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:28px;padding:0 12px;">LEAVE</button>
+            </div>
+            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Embedded Account, Cloud Sync & My Published Pane -->
+      <div class="discover-online-pane" id="discoverAccountPane" style="display:none;">
+        <div class="discover-panel-card cloud-section" id="cloudSavesPane">
+          <div class="discover-panel-head">
+            <span>ACCOUNT &amp; CLOUD SAVES</span>
+            <span class="cloud-status-pill" id="cloudStatusPill">LOCAL SAVES</span>
+          </div>
+
+          <div class="cloud-view" id="cloudSignedOutView">
+            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL" autocomplete="email" spellcheck="false" aria-label="Email address">
+            <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:30px;">SIGN IN</button>
+              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:30px;">NEW ACCOUNT</button>
+            </div>
+            <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
+            <button type="button" class="btn" id="cloudResendBtn" style="display:none;height:26px;font-size:11px;">RESEND CONFIRM EMAIL</button>
+          </div>
+
+          <div class="cloud-view" id="cloudSignedInView" style="display:none;">
+            <div class="cloud-user-row">
+              <span class="cloud-user-email" id="cloudUserEmailEl">SIGNED IN</span>
+              <button type="button" class="btn" id="cloudSignOutBtn" style="height:26px;padding:0 10px;">SIGN OUT</button>
+            </div>
+            <div class="cloud-name-row">
+              <span class="lbl">NAME</span>
+              <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+            </div>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge local &amp; cloud saves safely" style="flex:1;height:28px;">SYNC</button>
+              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to cloud" style="flex:1;height:28px;">UPLOAD ALL</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="discover-my-published" id="discoverMyPublishedWrap" style="display:none;">
+          <div class="discover-grid" id="discoverMyPublishedGrid"></div>
+        </div>
+      </div>
+
+      <!-- Inline Publish Picker Drawer -->
+      <div class="discover-publish-pane" id="discoverPublishPane" style="display:none;">
+        <div class="discover-publish-bar">
+          <div class="discover-pub-seg" role="group" aria-label="Publish kind">
+            <button type="button" class="discover-pub-tab active" id="discoverPubTabWorld">PUBLISH WORLD</button>
+            <button type="button" class="discover-pub-tab" id="discoverPubTabCreation">PUBLISH CREATION</button>
+          </div>
+          <input type="text" class="discover-pub-desc" id="discoverPublishDesc" placeholder="SHORT TAGLINE (OPTIONAL)" maxlength="140" spellcheck="false" autocomplete="off" aria-label="Optional description">
+          <button type="button" class="btn" id="discoverPublishBackBtn" style="height:28px;">BACK</button>
+        </div>
+        <div class="discover-auth-callout" id="discoverPubAuthCallout" style="display:none;">
+          <span>SIGN IN TO PUBLISH YOUR WORLDS &amp; CREATIONS ONLINE</span>
+          <button type="button" class="btn primary" id="discoverOpenSignInBtn" style="height:26px;">SIGN IN</button>
+        </div>
+        <div class="discover-pub-list" id="discoverPublishList"></div>
+      </div>
+
+      <!-- Inline Creation Inspector Detail Drawer -->
+      <div class="discover-inspector" id="discoverInspector" style="display:none;" role="region" aria-label="Creation inspector">
+        <div class="discover-insp-card">
+          <div class="discover-insp-stage">
+            <canvas id="discoverInspCanvas" width="96" height="96"></canvas>
+          </div>
+          <div class="discover-insp-meta">
+            <div class="row-inline" style="justify-content:space-between;width:100%;">
+              <span class="discover-insp-title" id="discoverInspTitle">CREATION</span>
+              <button type="button" class="btn btn-icon" id="discoverInspCloseBtn" title="Close preview" aria-label="Close preview" style="width:24px;height:24px;">×</button>
+            </div>
+            <div class="row-inline" style="gap:6px;">
+              <span class="discover-badge" id="discoverInspType">SOLID</span>
+              <span class="discover-badge" id="discoverInspClone">LOCKED</span>
+              <span class="discover-creator-tag" id="discoverInspCreator">BY CREATOR</span>
+            </div>
+            <div class="discover-insp-desc" id="discoverInspDesc"></div>
+            <div class="discover-insp-stats" id="discoverInspStats"></div>
+            <div class="row-inline discover-insp-actions" id="discoverInspActions"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="justify-content:flex-end;">
+      <button type="button" class="btn" id="closeDiscoverBtn" style="height:28px;">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
      AUTO-SAVING WORLDS MODAL (WITH EXPORT / IMPORT)
      ========================================================================= -->
 <div class="modal-backdrop" id="worldsModal" role="dialog" aria-modal="true">
@@ -598,8 +700,7 @@
       <div class="worlds-list" id="worldsList"></div>
     </div>
 
-    <div class="modal-footer">
-      <span class="lbl">CLICK A WORLD OR SUBAREA TO ENTER · + SUB ADDS A SUBAREA · EXP EXPORTS WORLD PACK</span>
+    <div class="modal-footer" style="justify-content:flex-end;">
       <button class="btn" id="closeWorldsBtn">CLOSE</button>
     </div>
   </div>
@@ -677,7 +778,7 @@
     </div>
 
     <div class="modal-footer">
-      <span class="lbl" id="mapFootStatus">CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE</span>
+      <span class="lbl" id="mapFootStatus">CLICK TO TELEPORT</span>
       <button type="button" class="btn" id="closeWorldMapBtn">CLOSE</button>
     </div>
   </div>

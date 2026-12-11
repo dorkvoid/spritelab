@@ -456,9 +456,6 @@ export function setPixoTooltipsEnabled(enabled, persist = true, toast = true) {
   }
   updatePixoUI();
   if (persist) savePrefsNow();
-  if (toast) {
-    showToast(state.pixoTooltips ? 'HOVER TIPS ON' : 'HOVER TIPS OFF');
-  }
 }
 
 export function startPixoTour(fromReplay = false) {
@@ -487,9 +484,6 @@ export function closePixoTour(markDone = true, showHint = false) {
     savePrefsNow();
   }
   updatePixoUI();
-  if (showHint && wasTour) {
-    showToast('CLICK ? ANYTIME FOR PIXO');
-  }
 }
 
 function completeTour(withCheer = true) {
@@ -501,7 +495,6 @@ function completeTour(withCheer = true) {
     clearTimeout(pixoState.autoAdvanceTimer);
     pixoState.autoAdvanceTimer = setTimeout(() => {
       closePixoTour(true, false);
-      showToast('TOUR COMPLETE! CLICK ? ANYTIME');
     }, 640);
   } else {
     closePixoTour(true, false);

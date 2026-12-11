@@ -160,6 +160,9 @@ export const cloudState = {
 setIntegrityIdentity('', cloudState.displayName);
 setRoomEditGuard(world => {
   if (isVisitingWorld(world)) {
+    if (world.isPublishedVisit) {
+      return { ok: false, reason: 'PUBLISHED WORLD IS VIEW ONLY' };
+    }
     if (!isBrowserOnline() || cloudState.roomStatus !== 'live') {
       return { ok: false, reason: 'VISITING WORLD IS PROTECTED' };
     }
@@ -174,7 +177,12 @@ setRoomEditGuard(world => {
 function loadLocalGuestName() {
   try {
     const saved = localStorage.getItem(GUEST_NAME_KEY);
-    if (saved && saved.trim()) return saved.trim().toUpperCase().slice(0, 20);
+    const clean = saved ? saved.trim().toUpperCase().slice(0, 20) : '';
+    if (clean === 'FOCUSCHECK') {
+      localStorage.removeItem(GUEST_NAME_KEY);
+    } else if (clean) {
+      return clean;
+    }
   } catch (_) {}
   return 'PLAYER ' + clientPeerId.slice(2, 5).toUpperCase();
 }
@@ -371,12 +379,22 @@ export async function ensureSupabaseClient() {
         } else {
           await syncCloudNow({ silent: true });
         }
+        if (isBrowserOnline() && isHubWorld(state.activeWorldId) && !hangoutChannel) {
+          joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
+        }
       } else {
         if (pendingUrlAuthCallback) {
           pendingUrlAuthCallback = false;
           cleanAuthUrlParams();
         }
+        setIntegrityIdentity('', cloudState.displayName);
         setCloudStatus('local', 'SAVED LOCALLY');
+        if (isHubWorld(state.activeWorldId)) {
+          const home = getHomePersonalWorld();
+          if (home) {
+            emitWorldEvent('world:warp-request', { worldId: home.id });
+          }
+        }
       }
       return supabaseClient;
     } catch (err) {
@@ -531,7 +549,6 @@ async function runSyncCloudNow(opts = null) {
       dirtyWorlds = false;
       dirtyPrefs = false;
       setCloudStatus('synced', getCloudSummaryText());
-      if (!silent) showToast(`PUSHED ${state.sprites.length} SPRITES & ${state.worlds.length} AREAS`);
       return true;
     }
 
@@ -701,9 +718,6 @@ async function runSyncCloudNow(opts = null) {
     dirtyWorlds = false;
     dirtyPrefs = false;
     setCloudStatus('synced', getCloudSummaryText());
-    if (!silent) {
-      showToast(`CLOUD SYNCED (${state.sprites.length} SPRITES · ${state.worlds.length} AREAS)`);
-    }
     return true;
   } catch (err) {
     const c = classifyCloudError(err);
@@ -816,6 +830,7 @@ export async function cloudSignIn(email, password) {
     }
     cloudState.user = data.user;
     cloudState.pendingConfirmEmail = '';
+    setIntegrityIdentity(data.user ? data.user.id : '', cloudState.displayName);
     await syncCloudNow({ silent: false });
     return { ok: true, message: 'SIGNED IN' };
   } catch (err) {
@@ -849,6 +864,7 @@ export async function cloudSignUp(email, password) {
     if (data && data.session && data.user) {
       cloudState.user = data.user;
       cloudState.pendingConfirmEmail = '';
+      setIntegrityIdentity(data.user.id, cloudState.displayName);
       await syncCloudNow({ silent: false });
       return { ok: true, confirmed: true, message: 'ACCOUNT READY & SYNCED!' };
     }
@@ -893,14 +909,22 @@ export async function cloudResendConfirmation(email) {
 
 export async function cloudSignOut() {
   clearTimeout(autoSyncTimer);
+  const wasOnlineWorld = isHubWorld(state.activeWorldId) || isVisitingWorld(state.activeWorldId);
+  await leaveHangoutRoom(true);
   const sb = await ensureSupabaseClient();
   if (sb) {
     try { await sb.auth.signOut(); } catch (_) {}
   }
   cloudState.user = null;
   cloudState.lastSyncedAt = 0;
-  setCloudStatus('local', 'SIGNED OUT — SAVED LOCALLY');
-  showToast('SIGNED OUT (LOCAL SAVES KEPT)');
+  setIntegrityIdentity('', cloudState.displayName);
+  setCloudStatus('local', 'SAVED LOCALLY');
+  if (wasOnlineWorld) {
+    const home = getHomePersonalWorld();
+    if (home) {
+      emitWorldEvent('world:warp-request', { worldId: home.id });
+    }
+  }
 }
 
 export async function cloudUpdateDisplayName(rawName) {
@@ -1047,18 +1071,18 @@ export async function leaveHangoutRoom(silent = false) {
     const home = getHomePersonalWorld();
     if (home) {
       emitWorldEvent('world:warp-request', {
-        worldId: home.id,
-        toast: silent ? '' : (wasPublicHub ? 'LEFT PUBLIC HUB · RETURNED HOME' : 'LEFT ROOM · RETURNED HOME')
+        worldId: home.id
       });
     }
-  } else if (!silent) {
-    showToast('LEFT HANGOUT ROOM');
   }
 }
 
 export async function joinHangoutRoom(rawCode, opts = null) {
   if (!isBrowserOnline()) {
     return { ok: false, message: 'NO INTERNET — STILL SAVING LOCALLY' };
+  }
+  if (!cloudState.user) {
+    return { ok: false, needsAuth: true, message: 'SIGN IN TO PLAY ONLINE' };
   }
   const code = normalizeRoomCode(rawCode);
   if (code.length < 3) {
@@ -1174,7 +1198,6 @@ export async function joinHangoutRoom(rawCode, opts = null) {
       if (payload.buildMode === 'view' || payload.buildMode === 'build') {
         cloudState.roomBuildMode = payload.buildMode;
         notifyCloudUI();
-        showToast(payload.buildMode === 'build' ? 'HOST ALLOWED CO-OP BUILDING' : 'HOST SET ROOM TO VIEW ONLY');
       }
     });
 
@@ -1278,12 +1301,10 @@ export async function joinHangoutRoom(rawCode, opts = null) {
         syncRuntimeEntities(runtime.visitingWorld, true);
         updateTopUI();
         renderWorld(1);
-        showToast(`${hostLabel} UPDATED MAP (${totalTiles} TILES)`);
       } else {
         emitWorldEvent('world:warp-request', {
           worldId: VISITING_WORLD_ID,
-          useSpawn: true,
-          toast: `VISITING ${hostLabel}'S WORLD (${totalTiles} TILES)`
+          useSpawn: true
         });
       }
     });
@@ -1295,9 +1316,6 @@ export async function joinHangoutRoom(rawCode, opts = null) {
         await trackHangoutPresence();
         broadcastMyPosition(true);
         notifyCloudUI();
-        if (!(opts && opts.silentToast)) {
-          showToast(isHubRoom ? 'PUBLIC HUB LIVE' : `HANGOUT ROOM LIVE: ${code}`);
-        }
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         cloudState.roomStatus = 'error';
         notifyCloudUI();
@@ -1321,8 +1339,17 @@ export async function joinPublicHubRoom() {
   if (!isBrowserOnline()) {
     return { ok: false, message: 'NO INTERNET — HUB NEEDS CONNECTION' };
   }
-  emitWorldEvent('world:switch-request', { worldId: HUB_WORLD_ID, toast: 'ENTERED SPRITELAB HUB' });
-  return joinHangoutRoom(HUB_ROOM_CODE, { asHost: false });
+  if (!cloudState.user) {
+    return { ok: false, needsAuth: true, message: 'SIGN IN TO ENTER SPRITELAB HUB' };
+  }
+  if (isHubWorld(state.activeWorldId)) {
+    if (cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining')) {
+      return { ok: true, code: HUB_ROOM_CODE };
+    }
+    return joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
+  }
+  emitWorldEvent('world:warp-request', { worldId: HUB_WORLD_ID, useSpawn: true });
+  return { ok: true, code: HUB_ROOM_CODE };
 }
 
 export function setRoomBuildMode(mode) {
@@ -1339,7 +1366,6 @@ export function setRoomBuildMode(mode) {
     });
   }
   notifyCloudUI();
-  showToast(next === 'build' ? 'VISITORS CAN BUILD' : 'VISITORS: VIEW ONLY');
   return true;
 }
 
@@ -1400,7 +1426,7 @@ export function shareActiveAreaToRoom(silent = false) {
       sprites: bundledSprites
     }
   });
-  if (!silent) showToast(`SHARED AREA TO ROOM (${totalTiles} TILES)`);
+  if (!silent) SFX.playButton('soft');
   return { ok: true, totalTiles };
 }
 
@@ -1505,7 +1531,7 @@ export function initCloudSync() {
   onWorldEvent('world:changed', payload => {
     const nextId = (payload && payload.worldId) || state.activeWorldId;
     if (isHubWorld(nextId)) {
-      if (isBrowserOnline() && !(cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining'))) {
+      if (isBrowserOnline() && cloudState.user && !(cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining'))) {
         joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
         return;
       }
@@ -1570,7 +1596,7 @@ export function initCloudSync() {
     } else {
       setCloudStatus('local', 'SAVED LOCALLY');
     }
-    if (isHubWorld(state.activeWorldId) && !hangoutChannel) {
+    if (isHubWorld(state.activeWorldId) && cloudState.user && !hangoutChannel) {
       joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
     }
     updateTopUI();
@@ -1626,13 +1652,7 @@ export function initCloudSync() {
       setTimeout(() => { ensureSupabaseClient(); }, 350);
     }
   }
-  if (isBrowserOnline() && isHubWorld(state.activeWorldId)) {
-    setTimeout(() => {
-      if (isBrowserOnline() && isHubWorld(state.activeWorldId) && !hangoutChannel) {
-        joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
-      }
-    }, 550);
-  } else if (!isBrowserOnline() && isHubWorld(state.activeWorldId)) {
+  if (isHubWorld(state.activeWorldId) && (!isBrowserOnline() || !hasStoredAuth)) {
     const home = getHomePersonalWorld();
     if (home) {
       state.activeWorldId = home.id;
@@ -1641,7 +1661,7 @@ export function initCloudSync() {
     }
   }
 
-  // 1-click Invite Link support (?room=ABCDEF): auto-join room cleanly!
+  // 1-click Invite Link support (?room=ABCDEF): requires sign-in via Discover -> Account
   try {
     const url = new URL(window.location.href);
     const inviteCode = normalizeRoomCode(url.searchParams.get('room') || '');
@@ -1653,8 +1673,16 @@ export function initCloudSync() {
           showToast('NO INTERNET — CANNOT JOIN ROOM');
           return;
         }
-        showToast(`JOINING ROOM ${inviteCode}...`);
-        joinHangoutRoom(inviteCode);
+        if (cloudState.user) {
+          showToast(`JOINING ROOM ${inviteCode}...`);
+          joinHangoutRoom(inviteCode);
+        } else {
+          emitWorldEvent('discover:open', {
+            tab: 'account',
+            prompt: `SIGN IN TO JOIN ROOM ${inviteCode}`,
+            afterAuth: { type: 'room', code: inviteCode }
+          });
+        }
       }, 650);
     }
   } catch (_) {}

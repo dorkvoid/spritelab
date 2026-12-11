@@ -43,14 +43,7 @@ export function initTooltipSystem() {
 
   if (uiTooltip) {
     uiTooltip.innerHTML = '';
-    tipIconEl = document.createElement('img');
-    tipIconEl.className = 'ui-tooltip-pixo';
-    tipIconEl.src = PIXO_TIP_ICON;
-    tipIconEl.alt = '';
-    tipIconEl.width = 16;
-    tipIconEl.height = 16;
     tipTextEl = document.createElement('span');
-    uiTooltip.appendChild(tipIconEl);
     uiTooltip.appendChild(tipTextEl);
   }
 
@@ -111,8 +104,8 @@ export function initTooltipSystem() {
     const alreadyOpen = Boolean(uiTooltip && uiTooltip.classList.contains('show'));
     activeTarget = el;
     clearTimeout(pendingShowTimer);
-    // Calm initial settle delay so casual mouse movement doesn't flicker; snappy when scanning across buttons
-    const delayMs = alreadyOpen ? 35 : 140;
+    // Calm hover delay so normal mouse movement never flashes popups; only appears if you pause on an icon
+    const delayMs = alreadyOpen ? 180 : 650;
     pendingShowTimer = setTimeout(() => {
       pendingShowTimer = null;
       if (activeTarget === el) {

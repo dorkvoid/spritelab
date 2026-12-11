@@ -127,7 +127,6 @@ export function initSidebarUI() {
     if (state.motionBarOpen) renderMotionBar();
     updateTopUI();
     renderSidebar();
-    showToast('WIREFRAME PLAYER');
   });
 }
 
@@ -193,7 +192,6 @@ export function duplicateSprite(spriteId) {
   rebuildSpriteIndex();
   saveSpritesNow();
   renderSidebar();
-  showToast('COPIED AS ' + copy.name);
 }
 
 export function deleteSprite(spriteId) {
@@ -494,7 +492,6 @@ export function renderSidebar() {
           savePrefsNow();
           emitWorldEvent('player:body-change', { bodyId: null });
           if (state.motionBarOpen) renderMotionBar();
-          showToast('UNEQUIPPED ' + sp.name);
         } else {
           const kind = state.equippedBodyId ? 'swap' : 'equip';
           state.equippedBodyId = sp.id;
@@ -503,7 +500,6 @@ export function renderSidebar() {
           savePrefsNow();
           emitWorldEvent('player:body-change', { bodyId: sp.id });
           if (state.motionBarOpen) renderMotionBar();
-          showToast('EQUIPPED ' + sp.name);
         }
         updateTopUI();
         renderSidebar();
@@ -524,7 +520,6 @@ export function renderSidebar() {
         emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? sp : null });
         updateTopUI();
         renderSidebar();
-        showToast(res.equipped ? `WORN (${res.slot}): ${sp.name}` : `REMOVED ${sp.name}`);
         return;
       }
 
@@ -540,9 +535,6 @@ export function renderSidebar() {
         savePrefsNow();
         updateTopUI();
         renderSidebar();
-        showToast(state.equippedHoldableId
-          ? (isHoldableInstrument(sp) ? ('HOLDING ' + sp.name + ' (SPACE TO PLAY)') : ('HOLDING ' + sp.name))
-          : ('STOWED ' + sp.name));
         return;
       }
 
@@ -562,8 +554,6 @@ export function renderSidebar() {
         if (state.motionBarOpen) renderMotionBar();
         updateTopUI();
         renderSidebar();
-        const verb = sp.subType === 'ATTACHABLE' ? 'ATTACHED ' : 'FOLLOWING: ';
-        showToast(equipping ? (verb + sp.name) : ('REMOVED ' + sp.name));
         return;
       }
 

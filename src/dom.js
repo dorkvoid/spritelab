@@ -33,18 +33,58 @@ export const coordPill = document.getElementById('coordPill');
 export const saveDot = document.getElementById('saveDot');
 export const openHubBtn = document.getElementById('openHubBtn');
 export const openHubLabel = document.getElementById('openHubLabel');
+export const openDiscoverBtn = document.getElementById('openDiscoverBtn');
+export const discoverModal = document.getElementById('discoverModal');
+export const discoverCountBadge = document.getElementById('discoverCountBadge');
+export const discoverTabWorlds = document.getElementById('discoverTabWorlds');
+export const discoverTabCreations = document.getElementById('discoverTabCreations');
+export const discoverTabHangout = document.getElementById('discoverTabHangout');
+export const discoverTabAccount = document.getElementById('discoverTabAccount');
+export const discoverHangoutPane = document.getElementById('discoverHangoutPane');
+export const discoverHangoutAuthCallout = document.getElementById('discoverHangoutAuthCallout');
+export const discoverHangoutSignInBtn = document.getElementById('discoverHangoutSignInBtn');
+export const discoverAccountPane = document.getElementById('discoverAccountPane');
+export const discoverMyPublishedWrap = document.getElementById('discoverMyPublishedWrap');
+export const discoverMyPublishedGrid = document.getElementById('discoverMyPublishedGrid');
+export const cloudHangoutNameVal = document.getElementById('cloudHangoutNameVal');
+export const cloudHangoutEditNameBtn = document.getElementById('cloudHangoutEditNameBtn');
+export const discoverPublishToggleBtn = document.getElementById('discoverPublishToggleBtn');
+export const closeDiscoverX = document.getElementById('closeDiscoverX');
+export const closeDiscoverBtn = document.getElementById('closeDiscoverBtn');
+export const discoverToolbar = document.getElementById('discoverToolbar');
+export const discoverSearchInput = document.getElementById('discoverSearchInput');
+export const discoverSearchClearBtn = document.getElementById('discoverSearchClearBtn');
+export const discoverSortNewest = document.getElementById('discoverSortNewest');
+export const discoverSortPopular = document.getElementById('discoverSortPopular');
+export const discoverRefreshBtn = document.getElementById('discoverRefreshBtn');
+export const discoverCatBar = document.getElementById('discoverCatBar');
+export const discoverBody = document.getElementById('discoverBody');
+export const discoverGrid = document.getElementById('discoverGrid');
+export const discoverPublishPane = document.getElementById('discoverPublishPane');
+export const discoverPubTabWorld = document.getElementById('discoverPubTabWorld');
+export const discoverPubTabCreation = document.getElementById('discoverPubTabCreation');
+export const discoverPublishDesc = document.getElementById('discoverPublishDesc');
+export const discoverPublishBackBtn = document.getElementById('discoverPublishBackBtn');
+export const discoverPubAuthCallout = document.getElementById('discoverPubAuthCallout');
+export const discoverOpenSignInBtn = document.getElementById('discoverOpenSignInBtn');
+export const discoverPublishList = document.getElementById('discoverPublishList');
+export const discoverInspector = document.getElementById('discoverInspector');
+export const discoverInspCanvas = document.getElementById('discoverInspCanvas');
+export const discoverInspTitle = document.getElementById('discoverInspTitle');
+export const discoverInspCloseBtn = document.getElementById('discoverInspCloseBtn');
+export const discoverInspType = document.getElementById('discoverInspType');
+export const discoverInspClone = document.getElementById('discoverInspClone');
+export const discoverInspCreator = document.getElementById('discoverInspCreator');
+export const discoverInspDesc = document.getElementById('discoverInspDesc');
+export const discoverInspStats = document.getElementById('discoverInspStats');
+export const discoverInspActions = document.getElementById('discoverInspActions');
 export const topWorldName = document.getElementById('topWorldName');
 export const openWorldsBtn = document.getElementById('openWorldsBtn');
 export const openMapBtn = document.getElementById('openMapBtn');
-export const cloudMenuBtn = document.getElementById('cloudMenuBtn');
 export const cloudLiveBadge = document.getElementById('cloudLiveBadge');
 export const cloudStatusDot = document.getElementById('cloudStatusDot');
-export const cloudPopover = document.getElementById('cloudPopover');
 export const cloudStatusPill = document.getElementById('cloudStatusPill');
 export const cloudOfflineBanner = document.getElementById('cloudOfflineBanner');
-export const cloudOnlineContent = document.getElementById('cloudOnlineContent');
-export const cloudTabHangoutBtn = document.getElementById('cloudTabHangoutBtn');
-export const cloudTabSavesBtn = document.getElementById('cloudTabSavesBtn');
 export const cloudHangoutPane = document.getElementById('cloudHangoutPane');
 export const cloudSavesPane = document.getElementById('cloudSavesPane');
 export const cloudSignedOutView = document.getElementById('cloudSignedOutView');
@@ -61,7 +101,6 @@ export const cloudSyncNowBtn = document.getElementById('cloudSyncNowBtn');
 export const cloudPushAllBtn = document.getElementById('cloudPushAllBtn');
 export const cloudSignOutBtn = document.getElementById('cloudSignOutBtn');
 export const cloudRoomJoinWrap = document.getElementById('cloudRoomJoinWrap');
-export const cloudJoinHubBtn = document.getElementById('cloudJoinHubBtn');
 export const cloudRoomInput = document.getElementById('cloudRoomInput');
 export const cloudJoinRoomBtn = document.getElementById('cloudJoinRoomBtn');
 export const cloudHostRoomBtn = document.getElementById('cloudHostRoomBtn');
@@ -967,13 +1006,11 @@ export function showToast(msg) {
   toastEl.textContent = String(msg || '').toUpperCase();
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1450);
 }
 
 export function flashSavedDot() {
-  saveDot.classList.add('show');
-  clearTimeout(saveDotTimer);
-  saveDotTimer = setTimeout(() => saveDot.classList.remove('show'), 1100);
+  // Auto-save runs silently without topbar layout flicker
 }
 
 export function isAnyModalOpen() {
@@ -989,6 +1026,7 @@ export function isAnyModalOpen() {
     (musicStudioModal && musicStudioModal.classList.contains('open')) ||
     (textStudioModal && textStudioModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
+    (discoverModal && discoverModal.classList.contains('open')) ||
     (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||

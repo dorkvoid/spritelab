@@ -3,6 +3,8 @@ import { getWireNodeMeta, JOINT_KINDS, KEY_EDITOR_DRAFT, PHYS, TILE } from '../c
 import { canEditWorldNow } from '../integrity.js';
 import {
   dialogueBox,
+  discoverModal,
+  discoverSearchInput,
   editorModal,
   editorStageScroll,
   holderModal,
@@ -87,6 +89,7 @@ import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotion
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
+import { closeDiscoverModal } from './discoverUI.js';
 import { closeHolderModal, stepHolderModalPage } from './holderModal.js';
 import { activatePocketSlot } from './pocketBar.js';
 import { closeWorldMap, toggleWorldMap } from './worldMap.js';
@@ -190,10 +193,8 @@ export function finishWorldPointer(e) {
         pointer.wirePickKey = null;
       } else if (info && info.type === 'ACTIVATOR' && info.subType === 'SWITCH') {
         toggleActivatorSwitch(world, pointer.tileX, pointer.tileY);
-        showToast('TEST SWITCH: ' + (runtime.activators.get(toKey) ? 'ON' : 'OFF'));
       } else if (getWireNodeMeta(info)) {
         pointer.wirePickKey = pointer.wirePickKey === toKey ? null : toKey;
-        if (pointer.wirePickKey) showToast('CLICK TARGET NODE TO CONNECT');
       }
     }
     updateBlueprintUI();
@@ -377,7 +378,6 @@ export function initWorldPointerEvents() {
             dyn.frozen = !dyn.frozen;
             if (dyn.frozen) { dyn.vx = 0; dyn.vy = 0; dyn.omega = 0; }
             SFX.playFreeze(dyn.frozen);
-            showToast(dyn.frozen ? 'FROZEN IN AIR' : 'UNFROZEN');
           }
           return;
         }
@@ -511,7 +511,6 @@ export function initWorldPointerEvents() {
         const curIdx = JOINT_KINDS.indexOf(state.jointKind);
         state.jointKind = JOINT_KINDS[(curIdx + 1) % JOINT_KINDS.length];
         SFX.playRotate(false);
-        showToast('JOINT: ' + state.jointKind);
         return;
       }
       if (state.selectedSpriteId && state.buildTool !== 'ERASE' && state.buildTool !== 'SPAWN') {
@@ -602,7 +601,7 @@ export function initWorldPointerEvents() {
       }
       world.spawn = { x: tx, y: ty };
       scheduleWorldAutoSave();
-      showToast(`SPAWN SET ${tx}, ${ty}`);
+      SFX.playButton('soft');
       return;
     }
 
@@ -1070,6 +1069,21 @@ export function initGlobalInputEvents() {
       return;
     }
 
+    if (discoverModal && discoverModal.classList.contains('open')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeDiscoverModal();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF' && discoverSearchInput) {
+        e.preventDefault();
+        discoverSearchInput.focus();
+        discoverSearchInput.select();
+        return;
+      }
+      return;
+    }
+
     if (worldsModal.classList.contains('open')) {
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape') {
@@ -1265,7 +1279,6 @@ export function initGlobalInputEvents() {
           dyn.frozen = !dyn.frozen;
           if (dyn.frozen) { dyn.vx = 0; dyn.vy = 0; dyn.omega = 0; }
           SFX.playFreeze(dyn.frozen);
-          showToast(dyn.frozen ? 'FROZEN IN AIR' : 'UNFROZEN');
           return;
         }
       }

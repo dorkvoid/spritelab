@@ -433,7 +433,6 @@ export const sessionGuard = (() => {
 
     if (syncFromStorage) {
       reloadLatestFromStorage();
-      showToast('SESSION ACTIVE - SYNCED LATEST DATA');
     }
     SFX.preloadAmbientTrack();
     SFX.resumeFromLock();
@@ -1227,7 +1226,9 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (p.lastPersonalWorldId && state.worlds.some(w => w.id === p.lastPersonalWorldId)) {
           state.lastPersonalWorldId = p.lastPersonalWorldId;
         }
-        const allowSavedHub = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+        let hasStoredAuth = false;
+        try { hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1')); } catch (_) {}
+        const allowSavedHub = (typeof navigator === 'undefined' ? true : navigator.onLine !== false) && hasStoredAuth;
         if (p.activeWorldId && ((allowSavedHub && p.activeWorldId === HUB_WORLD_ID) || state.worlds.some(w => w.id === p.activeWorldId))) {
           state.activeWorldId = p.activeWorldId;
         } else if (state.lastPersonalWorldId) {

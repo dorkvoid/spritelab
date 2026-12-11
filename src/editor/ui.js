@@ -480,7 +480,6 @@ export function initEditorStaticUI() {
       discardDraftBtn.classList.remove('danger-confirm');
       discardDraftBtn.innerHTML = draftXSvg;
       clearEditorDraft();
-      showToast('DRAFT DISCARDED');
     } else {
       discardDraftBtn.dataset.armed = '1';
       discardDraftBtn.classList.add('danger-confirm');

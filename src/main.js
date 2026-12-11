@@ -46,6 +46,7 @@ import { initHolderModalUI } from './ui/holderModal.js';
 import { initPocketBarUI } from './ui/pocketBar.js';
 import { initCloudSync, tickCloudHangout } from './cloud.js';
 import { initCloudUI } from './ui/cloudUI.js';
+import { initDiscoverUI, tickDiscoverAnimations } from './ui/discoverUI.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
 import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
@@ -122,6 +123,7 @@ function mainLoop(now) {
   }
   tickSceneryStudioPreview(frameDt);
   tickWorldMap();
+  tickDiscoverAnimations();
   tickCloudHangout(frameDt);
   // Auto-clear brief on-canvas brush size indicator after timeout
   if (editorModal.classList.contains('open') && editor.brushPreviewUntil > 0 && state.uiTime >= editor.brushPreviewUntil) {
@@ -300,15 +302,15 @@ async function init() {
       if (e.target && e.target.tagName === 'IMG') e.preventDefault();
     });
 
-    setLoadingProgress(4, 'CHECKING SESSION GUARD...');
+    setLoadingProgress(8, 'LOADING...');
     const ownsSession = sessionGuard.init();
     if (!ownsSession) {
       hideLoadingScreen(true);
     }
 
     await yieldFrame();
-    await loadAllFromStorageAsync((pct, label) => {
-      if (ownsSession) setLoadingProgress(pct, label);
+    await loadAllFromStorageAsync(pct => {
+      if (ownsSession) setLoadingProgress(pct, 'LOADING...');
     }, yieldFrame);
 
     // Prepare Switch-2 UI tuck cleanly behind the first-time Start Screen before revealing
@@ -317,7 +319,7 @@ async function init() {
       appRoot.classList.add('ui-building');
     }
 
-    if (ownsSession) setLoadingProgress(76, 'INITIALIZING CONTROLS & AUDIO...');
+    if (ownsSession) setLoadingProgress(76, 'LOADING...');
     await yieldFrame();
     initTopbarUI();
     initSidebarUI();
@@ -335,6 +337,7 @@ async function init() {
     initPocketBarUI();
     initCloudSync();
     initCloudUI();
+    initDiscoverUI();
     initSceneryUI();
     initChatUI();
     initInstrumentPlayUI();
@@ -349,10 +352,7 @@ async function init() {
       Object.keys(activeWorld.layers.main).length +
       Object.keys(activeWorld.layers.fg).length;
     if (ownsSession) {
-      setLoadingProgress(
-        84,
-        tileCount > 0 ? `SYNCING ${activeWorld.name} (${tileCount} TILES)...` : `SYNCING ${activeWorld.name}...`
-      );
+      setLoadingProgress(86, 'LOADING...');
     }
     await yieldFrame();
 
@@ -371,17 +371,17 @@ async function init() {
     camera.offsetY = state.menusHidden ? 0 : Math.round(viewport.topbarH * 0.5);
     camera.gridAlpha = state.mode === 'BUILD' ? 1 : 0;
 
-    if (ownsSession) setLoadingProgress(91, 'BUILDING SPRITE DOCK...');
+    if (ownsSession) setLoadingProgress(94, 'LOADING...');
     await yieldFrame();
     renderSidebar();
     renderDraftBar();
     updateTopUI();
 
-    if (ownsSession) setLoadingProgress(96, 'LOADING FONTS & VIEWPORT...');
+    if (ownsSession) setLoadingProgress(98, 'LOADING...');
     await waitForBootAssets();
     renderWorld(1);
 
-    if (ownsSession) setLoadingProgress(100, 'READY');
+    if (ownsSession) setLoadingProgress(100, 'LOADING...');
     await yieldFrame();
 
     if (!ownsSession) {
@@ -395,9 +395,6 @@ async function init() {
       hideLoadingScreen(false);
       SFX.startGameMusic();
       updateAudioUI();
-      if (loadEditorDraft()) {
-        setTimeout(() => showToast('UNSAVED DRAFT READY TO RESUME'), 520);
-      }
     }
 
     lastFrameTime = performance.now();

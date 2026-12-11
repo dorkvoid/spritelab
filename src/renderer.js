@@ -1128,7 +1128,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
   if (state.mode === 'PLAY' && !player.dead && !runtime.seated && !runtime.mount && !isAnyModalOpen()) {
     const nearSeat = findNearbySeat(world);
     if (nearSeat) {
-      const label = nearSeat.mode === 'LAY' ? 'SPACE / S : LAY' : 'SPACE / S : SIT';
+      const label = nearSeat.mode === 'LAY' ? 'LAY (SPACE)' : 'SIT (SPACE)';
       const anchorY = nearSeat.solidTop ? ((nearSeat.ty - 1) * TILE - 4) : (nearSeat.ty * TILE - 4);
       const pos = worldToScreen(nearSeat.tx * TILE + TILE * 0.5, anchorY);
       wCtx.save();
@@ -6799,15 +6799,12 @@ function drawCameraLetterbox() {
   wCtx.fillRect(0, topBarBottom - 1, fullW, 1);
   wCtx.fillRect(0, viewport.height - barH, fullW, 1);
 
-  if (barH >= 20 && camera.activeCamSubType === 'MOVIE CAMERA' && ease > 0.45) {
-    const pulse = 0.55 + 0.45 * Math.sin(state.uiTime * 4.2);
-    wCtx.globalAlpha = ease * 0.82;
-    wCtx.fillStyle = `rgba(255, 92, 108, ${pulse.toFixed(2)})`;
-    wCtx.fillRect(14, topY + Math.round(barH * 0.5) - 3, 6, 6);
+  if (barH >= 20 && camera.activeCamSubType === 'MOVIE CAMERA' && camera.activeCamName && ease > 0.45) {
+    wCtx.globalAlpha = ease * 0.78;
     wCtx.font = '16px "Pixellari", monospace';
     wCtx.fillStyle = '#d8dee9';
     wCtx.textBaseline = 'middle';
-    wCtx.fillText(camera.activeCamName || 'MOVIE CAMERA', 26, topY + Math.round(barH * 0.5));
+    wCtx.fillText(camera.activeCamName, 16, topY + Math.round(barH * 0.5));
   }
   wCtx.restore();
 }

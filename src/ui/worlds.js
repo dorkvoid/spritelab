@@ -21,8 +21,8 @@ import {
   worldSortSelect
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
-import { getHubWorld, HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
-import { isBrowserOnline } from '../integrity.js';
+import { isHubWorld } from '../hubworld.js';
+import { isBrowserOnline, isCloudSignedIn } from '../integrity.js';
 import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
@@ -683,10 +683,22 @@ async function settleAndCloseWorldVeil(veilReadyAt) {
 
 export async function switchWorld(worldId) {
   if (isSwitchingWorld) return;
-  if (isHubWorld(worldId) && !isBrowserOnline()) {
-    SFX.playError();
-    showToast('NO INTERNET — HUB NEEDS CONNECTION');
-    return;
+  if (isHubWorld(worldId)) {
+    if (!isBrowserOnline()) {
+      SFX.playError();
+      showToast('NO INTERNET — HUB NEEDS CONNECTION');
+      return;
+    }
+    if (!isCloudSignedIn()) {
+      SFX.playButton('soft');
+      closeWorldsModal();
+      emitWorldEvent('discover:open', {
+        tab: 'account',
+        prompt: 'SIGN IN TO ENTER SPRITELAB HUB',
+        afterAuth: 'hub'
+      });
+      return;
+    }
   }
   if (worldId === state.activeWorldId) {
     closeWorldsModal();
@@ -723,7 +735,6 @@ export async function switchWorld(worldId) {
     emitWorldEvent('world:changed', { worldId: target.id });
 
     await settleAndCloseWorldVeil(veilReadyAt);
-    showToast('LOADED ' + getWorldDisplayName(target));
   } finally {
     if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
     isSwitchingWorld = false;
@@ -769,17 +780,29 @@ function findReturnPortalInWorld(targetWorld, portalId, fromWorldId, fromWorldNa
 
 /* Snappy cross-area / subarea / map-click warp with dark-studio veil transition */
 export async function warpToWorld(worldId, opts = null) {
-  if (isHubWorld(worldId) && !isBrowserOnline()) {
-    SFX.playError();
-    showToast('NO INTERNET — HUB NEEDS CONNECTION');
-    return false;
+  if (isHubWorld(worldId)) {
+    if (!isBrowserOnline()) {
+      SFX.playError();
+      showToast('NO INTERNET — HUB NEEDS CONNECTION');
+      return false;
+    }
+    if (!isCloudSignedIn()) {
+      SFX.playButton('soft');
+      closeWorldsModal();
+      emitWorldEvent('discover:open', {
+        tab: 'account',
+        prompt: 'SIGN IN TO ENTER SPRITELAB HUB',
+        afterAuth: 'hub'
+      });
+      return false;
+    }
   }
   const target = getWorldById(worldId);
   if (!target) return false;
   const o = opts || {};
 
-  // Same-world instant warp
-  if (target.id === state.activeWorldId) {
+  // Same-world instant warp (skipped when forceReload is set, e.g. switching from one published world visit to another)
+  if (target.id === state.activeWorldId && !o.forceReload) {
     if (o.landmark) {
       const lm = findLandmarkByName(target, o.landmark);
       if (lm) {
@@ -892,7 +915,7 @@ export async function warpToWorld(worldId, opts = null) {
     emitWorldEvent('world:changed', { worldId: target.id });
 
     await settleAndCloseWorldVeil(veilReadyAt);
-    showToast(o.toast || `ENTERED ${arrivalLabel}`);
+    if (o.toast) showToast(o.toast);
     return true;
   } finally {
     if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
@@ -1014,87 +1037,6 @@ export function renderWorldsModal() {
   }
 
   worldsList.innerHTML = '';
-
-  // Featured built-in Spritelab Hub town plaza banner
-  const hubWorld = getHubWorld();
-  const hubOnline = isBrowserOnline();
-  const hubMatchesSearch = !qLower || 'spritelab hub town plaza public'.includes(qLower);
-  if (hubWorld && hubMatchesSearch) {
-    const inHub = state.activeWorldId === HUB_WORLD_ID;
-    const hubBanner = document.createElement('div');
-    hubBanner.className = 'world-hub-banner' + (inHub ? ' active' : '');
-
-    const hubPreviewWrap = document.createElement('div');
-    hubPreviewWrap.className = 'world-hub-preview';
-    const hubCanvas = document.createElement('canvas');
-    hubCanvas.className = 'world-preview-canvas';
-    renderWorldPreviewCanvas(hubWorld, hubCanvas);
-    hubPreviewWrap.appendChild(hubCanvas);
-    if (inHub) {
-      const b = document.createElement('span');
-      b.className = 'world-badge-active';
-      b.textContent = 'HERE';
-      hubPreviewWrap.appendChild(b);
-    }
-
-    const hubInfo = document.createElement('div');
-    hubInfo.className = 'world-hub-info';
-    const hubHead = document.createElement('div');
-    hubHead.className = 'world-hub-head';
-    const hubTitle = document.createElement('span');
-    hubTitle.className = 'world-hub-title';
-    hubTitle.textContent = 'SPRITELAB HUB';
-    const hubTag = document.createElement('span');
-    hubTag.className = 'world-hub-tag';
-    hubTag.textContent = hubOnline ? 'ONLINE PLAZA' : 'NEEDS INTERNET';
-    hubHead.appendChild(hubTitle);
-    hubHead.appendChild(hubTag);
-
-    const hubSub = document.createElement('div');
-    hubSub.className = 'world-hub-sub';
-    hubSub.textContent = 'TOWN SQUARE · POND · JAM PIANO · /HUB & /HOME';
-    hubInfo.appendChild(hubHead);
-    hubInfo.appendChild(hubSub);
-
-    const hubActs = document.createElement('div');
-    hubActs.className = 'world-hub-acts';
-
-    const hubMapBtn = document.createElement('button');
-    hubMapBtn.type = 'button';
-    hubMapBtn.className = 'btn';
-    hubMapBtn.textContent = 'MAP';
-    hubMapBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      closeWorldsModal();
-      emitWorldEvent('world:open-map', { worldId: HUB_WORLD_ID });
-    });
-
-    const hubGoBtn = document.createElement('button');
-    hubGoBtn.type = 'button';
-    hubGoBtn.className = 'btn primary';
-    hubGoBtn.textContent = inHub ? 'GO HOME' : 'ENTER HUB';
-    hubGoBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      if (inHub) {
-        const home = getHomePersonalWorld();
-        if (home) warpToWorld(home.id, { toast: `RETURNED HOME · ${home.name}` });
-      } else {
-        warpToWorld(HUB_WORLD_ID, { useSpawn: true, toast: 'WELCOME TO SPRITELAB HUB' });
-      }
-    });
-
-    hubActs.appendChild(hubMapBtn);
-    hubActs.appendChild(hubGoBtn);
-
-    hubBanner.appendChild(hubPreviewWrap);
-    hubBanner.appendChild(hubInfo);
-    hubBanner.appendChild(hubActs);
-    hubBanner.addEventListener('click', () => {
-      if (inHub) closeWorldsModal();
-      else warpToWorld(HUB_WORLD_ID, { useSpawn: true, toast: 'WELCOME TO SPRITELAB HUB' });
-    });
-    worldsList.appendChild(hubBanner);
-  }
 
   if (visible.length === 0) {
     const empty = document.createElement('div');
@@ -1237,7 +1179,6 @@ export function renderWorldsModal() {
       }
       saveWorldsNow(true);
       renderWorldsModal();
-      showToast('COPIED ' + copy.name);
     });
 
     const expBtn = document.createElement('button');
@@ -1282,7 +1223,6 @@ export function renderWorldsModal() {
         emitWorldEvent('storage:world-deleted', { worldIds: Array.from(dropIds) });
         updateTopUI();
         renderWorldsModal();
-        showToast(subs.length > 0 ? `DELETED WORLD + ${subs.length} SUBAREAS` : 'DELETED WORLD');
       } else {
         delBtn.dataset.armed = '1';
         delBtn.classList.add('danger-confirm');
@@ -1327,7 +1267,6 @@ export function renderWorldsModal() {
       const created = createSubareaForWorld(w);
       if (created) {
         renderWorldsModal();
-        showToast(`ADDED ${w.name} / ${created.name}`);
       }
     });
     subHead.appendChild(subLbl);
@@ -1373,7 +1312,6 @@ export function renderWorldsModal() {
             emitWorldEvent('storage:world-deleted', { worldIds: [sub.id] });
             updateTopUI();
             renderWorldsModal();
-            showToast(`DELETED SUBAREA ${sub.name}`);
           } else {
             sDel.dataset.armed = '1';
             sDel.classList.add('armed');
@@ -1741,7 +1679,6 @@ export function initWorldsUI() {
     worldSearchQuery = '';
     if (worldSearchInput) worldSearchInput.value = '';
     renderWorldsModal();
-    showToast('CREATED ' + created.name);
   });
 
   exportDataBtn.addEventListener('click', () => {

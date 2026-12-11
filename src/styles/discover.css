@@ -1,0 +1,757 @@
+/* =========================================================================
+   SPRITELAB DISCOVER — ONLINE PUBLISHED WORLDS & CREATIONS GALLERY
+   Precision dark-studio aesthetic, crisp pixel-art previews, zero clutter.
+   ========================================================================= */
+.discover-top-btn {
+  position: relative;
+  gap: 5px;
+  padding: 0 9px;
+}
+
+.discover-top-btn.is-live {
+  border-color: rgba(111, 211, 255, 0.72);
+}
+
+.discover-top-btn .cloud-live-badge {
+  font-size: 12px;
+  line-height: 1;
+  padding: 1px 4px;
+  background: #6fd3ff;
+  color: #111215;
+}
+
+.discover-top-btn .cloud-status-dot {
+  right: 2px;
+  bottom: 2px;
+}
+
+@media (max-width: 860px) {
+  .discover-top-btn {
+    padding: 0 7px;
+  }
+  .discover-top-btn .discover-btn-label {
+    display: none;
+  }
+}
+
+.discover-modal {
+  max-width: 960px;
+  width: min(960px, calc(100vw - 24px));
+  height: min(700px, calc(100vh - 28px));
+  display: flex;
+  flex-direction: column;
+}
+
+.discover-header {
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.discover-nav-tabs {
+  display: inline-flex;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  padding: 2px;
+  gap: 2px;
+}
+
+.discover-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-px);
+  font-size: 13px;
+  line-height: 1;
+  padding: 5px 10px;
+  cursor: pointer;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.discover-tab:hover {
+  color: var(--text-main);
+  background: var(--bg-hover);
+}
+
+.discover-tab.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent-light);
+}
+
+.discover-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.discover-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  align-items: center;
+}
+
+.discover-search-input,
+.discover-pub-desc {
+  width: 100%;
+  height: 28px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  font-family: var(--font-px);
+  font-size: 13px;
+  padding: 0 26px 0 8px;
+  outline: none;
+}
+
+.discover-search-input:focus,
+.discover-pub-desc:focus {
+  border-color: var(--accent);
+}
+
+.discover-search-clear {
+  position: absolute;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-px);
+  font-size: 15px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.discover-search-clear:hover {
+  color: var(--text-main);
+}
+
+.discover-sort-seg,
+.discover-pub-seg {
+  display: inline-flex;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.discover-sort-btn,
+.discover-pub-tab {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  font-family: var(--font-px);
+  font-size: 12px;
+  line-height: 1;
+  padding: 5px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.discover-sort-btn:hover,
+.discover-pub-tab:hover {
+  color: var(--text-main);
+}
+
+.discover-sort-btn.active,
+.discover-pub-tab.active {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+  color: var(--accent-light);
+}
+
+.discover-cat-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  background: var(--bg-well);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.discover-cat-pill {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--font-px);
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.discover-cat-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.discover-cat-pill.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent-light);
+}
+
+.discover-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--bg-well);
+  padding: 12px;
+}
+
+.discover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 10px;
+}
+
+.discover-grid.is-creations {
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+}
+
+.discover-section-head {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--accent-light);
+  letter-spacing: 0.8px;
+  padding: 4px 2px 2px;
+  border-bottom: 1px solid var(--border);
+  margin-top: 4px;
+}
+
+.discover-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.12s ease, background 0.12s ease;
+  overflow: hidden;
+}
+
+.discover-card:hover {
+  border-color: var(--border-strong);
+  background: #191c22;
+}
+
+.discover-world-thumb {
+  width: 100%;
+  aspect-ratio: 240 / 136;
+  background: var(--bg-abyss);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+  cursor: pointer;
+}
+
+.discover-world-thumb img,
+.discover-world-thumb canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.discover-world-thumb-empty {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.discover-creation-stage {
+  height: 104px;
+  background-color: var(--bg-abyss);
+  background-image:
+    linear-gradient(45deg, #13161b 25%, transparent 25%),
+    linear-gradient(-45deg, #13161b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #13161b 75%),
+    linear-gradient(-45deg, transparent 75%, #13161b 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+}
+
+.discover-creation-stage canvas {
+  width: 76px;
+  height: 76px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.discover-stage-badges {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  right: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.discover-card-body {
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.discover-card-title {
+  font-size: 14px;
+  line-height: 17px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discover-card-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.discover-creator-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discover-card-desc {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 15px;
+}
+
+.discover-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  font-size: 10px;
+  line-height: 12px;
+  background: rgba(13, 14, 17, 0.86);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  letter-spacing: 0.4px;
+}
+
+.discover-badge.is-cloneable {
+  border-color: #4f9b69;
+  color: #8ee5aa;
+  background: rgba(24, 52, 34, 0.85);
+}
+
+.discover-badge.is-locked {
+  border-color: #7c623d;
+  color: #e4c188;
+  background: rgba(45, 34, 18, 0.85);
+}
+
+.discover-badge.is-published {
+  border-color: var(--accent);
+  color: var(--accent-light);
+  background: var(--accent-dim);
+}
+
+.discover-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.discover-stats {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.discover-like-btn {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 12px;
+  gap: 4px;
+}
+
+.discover-like-btn.liked {
+  border-color: #cf5959;
+  color: #ff9c9c;
+  background: rgba(207, 89, 89, 0.16);
+}
+
+.discover-empty {
+  grid-column: 1 / -1;
+  padding: 40px 18px;
+  text-align: center;
+  background: var(--bg-panel);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-muted);
+}
+
+.discover-empty-title {
+  font-size: 16px;
+  color: var(--text-main);
+}
+
+/* Inline Publish Drawer */
+.discover-publish-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.discover-publish-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.discover-publish-bar .discover-pub-desc {
+  flex: 1;
+  min-width: 180px;
+  padding-right: 8px;
+}
+
+.discover-auth-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn);
+  color: var(--accent-light);
+  font-size: 13px;
+}
+
+.discover-pub-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+.discover-pub-row {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.discover-pub-row:hover {
+  border-color: var(--border-strong);
+}
+
+.discover-pub-thumb {
+  width: 56px;
+  height: 44px;
+  flex-shrink: 0;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.discover-pub-thumb canvas {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.discover-pub-thumb.is-world canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.discover-pub-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.discover-pub-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.discover-modal button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(0.45);
+}
+
+/* Inline Creation Inspector */
+.discover-inspector {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-top: 10px;
+  z-index: 6;
+}
+
+.discover-insp-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow-float);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.discover-insp-stage {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  background-color: var(--bg-abyss);
+  background-image:
+    linear-gradient(45deg, #13161b 25%, transparent 25%),
+    linear-gradient(-45deg, #13161b 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #13161b 75%),
+    linear-gradient(-45deg, transparent 75%, #13161b 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  border: 1px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.discover-insp-stage canvas {
+  width: 84px;
+  height: 84px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.discover-insp-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.discover-insp-title {
+  font-size: 16px;
+  color: var(--accent-light);
+}
+
+.discover-insp-desc {
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.discover-insp-stats {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.discover-insp-actions {
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.discover-foot-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.discover-offline-banner {
+  margin: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  text-align: center;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* Featured Official Spritelab Hub Card inside Discover -> Worlds */
+.discover-hub-card {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: stretch;
+  background: linear-gradient(135deg, rgba(242, 140, 56, 0.08) 0%, var(--bg-panel) 55%);
+  border: 1px solid rgba(242, 140, 56, 0.55);
+  overflow: hidden;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.discover-hub-card:hover {
+  border-color: var(--accent);
+}
+
+.discover-hub-card.is-here {
+  border-color: #6ee09a;
+}
+
+.discover-hub-preview {
+  width: 248px;
+  flex-shrink: 0;
+  background: var(--bg-abyss);
+  border-right: 1px solid var(--border);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.discover-hub-preview canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.discover-hub-body {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.discover-hub-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.discover-hub-title {
+  font-size: 17px;
+  line-height: 20px;
+  color: var(--accent-light);
+  letter-spacing: 0.6px;
+}
+
+.discover-hub-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.discover-hub-acts {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+/* Embedded Hangout & Account Online Panes inside Discover */
+.discover-online-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.discover-online-gate {
+  max-width: 460px;
+  margin: 28px auto;
+}
+
+.discover-panel-card {
+  max-width: 480px;
+  width: 100%;
+  margin: 8px auto 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.discover-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--accent-light);
+  letter-spacing: 0.6px;
+}
+
+.discover-my-published {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .discover-header {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+  }
+  .discover-hub-card {
+    flex-direction: column;
+  }
+  .discover-hub-preview {
+    width: 100%;
+    aspect-ratio: 240 / 136;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .discover-insp-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .discover-insp-stage {
+    align-self: center;
+  }
+}

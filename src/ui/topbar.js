@@ -21,8 +21,6 @@ import {
   buildPauseCorner,
   buildPauseIco,
   centerCamBtn,
-  cloudMenuBtn,
-  cloudPopover,
   hideUiBtn,
   modeBuildBtn,
   modePlayBtn,
@@ -72,8 +70,7 @@ import {
   state,
   worldHistory
 } from '../state.js';
-import { HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
-import { isBrowserOnline } from '../integrity.js';
+import { isHubWorld } from '../hubworld.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
@@ -286,9 +283,6 @@ function repositionOpenTopbarPopovers() {
   if (pixoPopover && pixoPopover.classList.contains('open')) {
     positionTopbarPopover(pixoPopover, pixoMenuBtn, 'right');
   }
-  if (cloudPopover && cloudPopover.classList.contains('open')) {
-    positionTopbarPopover(cloudPopover, cloudMenuBtn, 'right');
-  }
 }
 
 function blurActiveInside(el) {
@@ -302,23 +296,19 @@ export function closeTopbarPopovers() {
     audioPopover.classList.contains('open') ||
     Boolean(physPopover && physPopover.classList.contains('open')) ||
     Boolean(buildMorePopover && buildMorePopover.classList.contains('open')) ||
-    Boolean(pixoPopover && pixoPopover.classList.contains('open')) ||
-    Boolean(cloudPopover && cloudPopover.classList.contains('open'));
+    Boolean(pixoPopover && pixoPopover.classList.contains('open'));
   blurActiveInside(audioPopover);
   blurActiveInside(physPopover);
   blurActiveInside(buildMorePopover);
   blurActiveInside(pixoPopover);
-  blurActiveInside(cloudPopover);
   audioPopover.classList.remove('open');
   if (physPopover) physPopover.classList.remove('open');
   if (buildMorePopover) buildMorePopover.classList.remove('open');
   if (pixoPopover) pixoPopover.classList.remove('open');
-  if (cloudPopover) cloudPopover.classList.remove('open');
   if (anyOpen) {
     updateAudioUI();
     updatePhysUI();
     updatePixoUI();
-    emitWorldEvent('cloud:status');
   }
   return anyOpen;
 }
@@ -422,11 +412,6 @@ export function initAudioUI() {
     if (!inSelectMenu && buildMorePopover && buildMorePopover.classList.contains('open') && !buildMorePopover.contains(e.target) && (!buildMoreBtn || !buildMoreBtn.contains(e.target))) {
       buildMorePopover.classList.remove('open');
     }
-    if (!inSelectMenu && cloudPopover && cloudPopover.classList.contains('open') && !cloudPopover.contains(e.target) && (!cloudMenuBtn || !cloudMenuBtn.contains(e.target))) {
-      blurActiveInside(cloudPopover);
-      cloudPopover.classList.remove('open');
-      emitWorldEvent('cloud:status');
-    }
   });
 
   // Global studio tactile click sound for UI buttons & interactive controls
@@ -503,8 +488,6 @@ export function initAudioUI() {
       saveWorldsNow(true);
       const curId = SFX.getCustomMusicId();
       if (curId && curId.startsWith('__area_bgm_')) SFX.stopCustomMusic();
-      const sp = val ? getSpriteById(val) : null;
-      showToast(sp ? `AREA BGM: ${sp.name}` : 'AREA BGM: DEFAULT AMBIENT');
     });
   }
 
@@ -516,22 +499,17 @@ export function initAudioUI() {
 
 export function updateTopUI() {
   const world = getActiveWorld();
-  const online = isBrowserOnline();
   const inHub = isHubWorld(world);
   const inVisiting = isVisitingWorld(world);
   const showHome = inHub || inVisiting;
   topWorldName.textContent = getWorldDisplayName(world);
   if (openHubBtn) {
-    openHubBtn.style.display = '';
+    openHubBtn.style.display = showHome ? '' : 'none';
     openHubBtn.classList.toggle('active', showHome);
-    openHubBtn.dataset.tip = inVisiting
-      ? 'Leave visited world & return to your own world'
-      : (inHub
-        ? 'Return Home to your personal world'
-        : (online ? 'Visit live Spritelab Hub — town plaza & jam stage' : 'Spritelab Hub (requires internet connection)'));
+    openHubBtn.dataset.tip = 'Return Home';
   }
   if (openHubLabel) {
-    openHubLabel.textContent = showHome ? 'HOME' : 'HUB';
+    openHubLabel.textContent = 'HOME';
   }
   syncAudioAreaBgmSelect();
   const hasGear = Boolean(
@@ -579,19 +557,9 @@ export function initTopbarUI() {
         const home = getHomePersonalWorld();
         if (home) {
           emitWorldEvent('world:warp-request', {
-            worldId: home.id,
-            toast: `RETURNED HOME · ${home.name}`
+            worldId: home.id
           });
         }
-      } else if (!isBrowserOnline()) {
-        SFX.playError();
-        showToast('NO INTERNET — HUB NEEDS CONNECTION');
-      } else {
-        emitWorldEvent('world:warp-request', {
-          worldId: HUB_WORLD_ID,
-          useSpawn: true,
-          toast: 'WELCOME TO SPRITELAB HUB'
-        });
       }
     });
   }
@@ -702,7 +670,6 @@ export function initTopbarUI() {
       if (!btn) return;
       state.timeScale = parseFloat(btn.dataset.timescale) || 1;
       updatePhysUI();
-      showToast(state.timeScale < 0.99 ? `SLOW-MO ${state.timeScale}X` : 'NORMAL SPEED 1X');
     });
   }
 
@@ -713,8 +680,6 @@ export function initTopbarUI() {
       state.gravityScale = parseFloat(btn.dataset.grav);
       if (!Number.isFinite(state.gravityScale)) state.gravityScale = 1;
       updatePhysUI();
-      const lbl = state.gravityScale === 0 ? 'ZERO-G' : (state.gravityScale < 0.8 ? 'MOON GRAVITY' : (state.gravityScale > 1.2 ? 'HEAVY GRAVITY' : 'EARTH GRAVITY'));
-      showToast(lbl);
     });
   }
 

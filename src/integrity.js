@@ -42,6 +42,10 @@ export function isBrowserOnline() {
   return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 }
 
+export function isCloudSignedIn() {
+  return Boolean(activeCloudUserId);
+}
+
 export function getCurrentCreatorId() {
   return activeCloudUserId || localCreatorId;
 }

@@ -919,7 +919,6 @@ export function initWorldMapUI() {
       const created = createSubareaForWorld(root);
       if (created) {
         selectMapWorld(created.id);
-        showToast(`ADDED SUBAREA ${created.name}`);
       }
     });
   }
@@ -943,8 +942,6 @@ export function initWorldMapUI() {
         if (curId && curId.startsWith('__area_bgm_')) SFX.stopCustomMusic();
         emitWorldEvent('world:bgm-changed', { worldId: w.id, bgmSpriteId: val });
       }
-      const sp = val ? getSpriteById(val) : null;
-      showToast(sp ? `AREA BGM: ${sp.name}` : 'AREA BGM: DEFAULT AMBIENT');
     });
   }
 

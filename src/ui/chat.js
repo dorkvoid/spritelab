@@ -2,7 +2,7 @@ import { SFX } from '../audio.js';
 import { chatBar, chatInput, chatSendBtn, isAnyModalOpen, showToast } from '../dom.js';
 import { emitWorldEvent } from '../events.js';
 import { HUB_WORLD_ID } from '../hubworld.js';
-import { isBrowserOnline } from '../integrity.js';
+import { isBrowserOnline, isCloudSignedIn } from '../integrity.js';
 import { getHomePersonalWorld, keys, player, runtime, state } from '../state.js';
 import { clamp } from '../utils.js';
 
@@ -93,10 +93,17 @@ export function speakPlayerMessage(rawText) {
       showToast('NO INTERNET — HUB NEEDS CONNECTION');
       return true;
     }
+    if (!isCloudSignedIn()) {
+      emitWorldEvent('discover:open', {
+        tab: 'account',
+        prompt: 'SIGN IN TO ENTER SPRITELAB HUB',
+        afterAuth: 'hub'
+      });
+      return true;
+    }
     emitWorldEvent('world:warp-request', {
       worldId: HUB_WORLD_ID,
-      useSpawn: true,
-      toast: 'WELCOME TO SPRITELAB HUB'
+      useSpawn: true
     });
     return true;
   }

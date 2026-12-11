@@ -105,7 +105,6 @@ function runItemAction(itemSp, action) {
   }
   if (action.kind === 'sound') {
     if (itemSp.soundOpts) SFX.playCustomSound(itemSp.soundOpts);
-    showToast('PLAYED ' + itemSp.name);
     return;
   }
   if (action.kind === 'music') {
@@ -132,7 +131,6 @@ function runItemAction(itemSp, action) {
     emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? itemSp : null });
     updateTopUI();
     renderSidebar();
-    showToast(res.equipped ? `WORN (${res.slot}): ${itemSp.name}` : `REMOVED ${itemSp.name}`);
     renderHolderModal();
     return;
   }
@@ -149,7 +147,6 @@ function runItemAction(itemSp, action) {
     emitWorldEvent('player:gear-change', { slot: 'HOLD', sprite: equipping ? itemSp : null });
     updateTopUI();
     renderSidebar();
-    showToast(equipping ? `HOLDING ${itemSp.name}` : `STOWED ${itemSp.name}`);
     renderHolderModal();
     return;
   }
@@ -163,7 +160,6 @@ function runItemAction(itemSp, action) {
     emitWorldEvent('player:body-change', { bodyId: state.equippedBodyId });
     updateTopUI();
     renderSidebar();
-    showToast(equipping ? `EMBODIED ${itemSp.name}` : 'WIREFRAME PLAYER');
     renderHolderModal();
     return;
   }
@@ -182,14 +178,12 @@ function runItemAction(itemSp, action) {
     emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? itemSp : null });
     updateTopUI();
     renderSidebar();
-    showToast(equipping ? `EQUIPPED ${itemSp.name}` : `REMOVED ${itemSp.name}`);
     renderHolderModal();
     return;
   }
   if (action.kind === 'pocket') {
     SFX.playPickup();
     emitWorldEvent('pocket:add', { name: itemSp.name, spriteId: itemSp.id, count: 1, source: 'holder' });
-    showToast(`TOOK ${itemSp.name} INTO POCKET`);
   }
 }
 

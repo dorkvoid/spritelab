@@ -213,7 +213,6 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     const prevVis = captureCurrentCharVisual();
     stopActiveMotion(true);
     triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp, isMotion: true });
-    showToast('MOTION STOPPED');
     return true;
   }
 
@@ -249,9 +248,6 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     spawnMotionLaunchProjectile(sp);
   }
   emitWorldEvent('player:motion', { spriteId: sp.id, name: sp.name, sprite: sp });
-  if (!(opts && opts.quietToast)) {
-    showToast('MOTION: ' + sp.name);
-  }
   if (state.motionBarOpen) renderMotionBar();
   return true;
 }
@@ -497,8 +493,6 @@ function triggerSlotSprite(sp) {
     emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? sp : null });
     updateTopUI();
     renderSidebar();
-    const verb = sp.subType === 'ATTACHABLE' ? 'ATTACHED ' : 'FOLLOWING: ';
-    showToast(equipping ? (verb + sp.name) : ('REMOVED ' + sp.name));
     closeMotionBar();
     return true;
   }

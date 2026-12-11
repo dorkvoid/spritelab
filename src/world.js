@@ -507,7 +507,6 @@ export function applyWorldChanges(changes, useAfter) {
 export function undoWorldEdit() {
   if (worldHistory.undo.length === 0) {
     SFX.playError();
-    showToast('NOTHING TO UNDO');
     return false;
   }
   const changes = worldHistory.undo.pop();
@@ -520,7 +519,6 @@ export function undoWorldEdit() {
 export function redoWorldEdit() {
   if (worldHistory.redo.length === 0) {
     SFX.playError();
-    showToast('NOTHING TO REDO');
     return false;
   }
   const changes = worldHistory.redo.pop();
@@ -1437,7 +1435,6 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
     syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
-    showToast('WIRE REMOVED');
     return true;
   }
   const entry = { from: src, to: dst };
@@ -1446,7 +1443,6 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
   syncWiredTargets(world);
   SFX.playWire(true);
   scheduleWorldAutoSave();
-  showToast(invert ? 'WIRED (INVERTED !)' : 'WIRED CONNECTION');
   return true;
 }
 
@@ -1457,7 +1453,6 @@ export function toggleWireInvert(world, idx) {
   else w.invert = true;
   SFX.playWire(true);
   scheduleWorldAutoSave();
-  showToast(w.invert ? 'WIRE INVERTED (!)' : 'WIRE NORMAL');
   return true;
 }
 
@@ -1467,7 +1462,6 @@ export function removeWireAt(world, idx) {
   syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
-  showToast('WIRE CUT');
   return true;
 }
 
@@ -1478,7 +1472,6 @@ export function clearAllWorldWires(world) {
   syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
-  showToast(`CLEARED ${count} WIRE${count === 1 ? '' : 'S'}`);
   return count;
 }
 
@@ -1491,7 +1484,6 @@ export function clearTileWires(world, key) {
     syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
-    showToast(`CLEARED ${removed} WIRE${removed === 1 ? '' : 'S'}`);
   }
   return removed;
 }
@@ -1524,7 +1516,6 @@ export function toggleWorldJoint(world, keyA, keyB, kind = state.jointKind) {
     world.joints.splice(idx, 1);
     SFX.playWire(false);
     scheduleWorldAutoSave();
-    showToast('JOINT REMOVED');
     return true;
   }
   const distPx = clamp(Math.hypot((txB - txA) * TILE, (tyB - tyA) * TILE), TILE * 0.6, TILE * 20);
@@ -1532,7 +1523,6 @@ export function toggleWorldJoint(world, keyA, keyB, kind = state.jointKind) {
   world.joints.push({ a: keyA, b: keyB, kind: cleanKind, len: Math.round(distPx * 10) / 10 });
   SFX.playWire(true);
   scheduleWorldAutoSave();
-  showToast(`LINKED (${cleanKind})`);
   return true;
 }
 
@@ -1544,7 +1534,6 @@ export function clearTileJoints(world, key) {
   if (removed > 0) {
     SFX.playWire(false);
     scheduleWorldAutoSave();
-    showToast(`CLEARED ${removed} JOINT${removed === 1 ? '' : 'S'}`);
   }
   return removed;
 }
@@ -2293,9 +2282,7 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   SFX.playPickup();
   renderSidebar();
   if (clonedForeign) {
-    showToast(`CLONED ${sp.name} · BY ${getSpriteCreatorLabel(sp)}`);
-  } else {
-    showToast('PICKED ' + sp.name + (pickedOrient !== 0 ? ' (' + orientLabel(pickedOrient) + ')' : ''));
+    showToast(`CLONED ${sp.name}`);
   }
   return true;
 }

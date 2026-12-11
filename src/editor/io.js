@@ -1122,15 +1122,12 @@ export function saveCurrentSprite(asCopy = false) {
   closeEditor(true);
   notifyPixoEvent('editorSave');
   SFX.playCreateSuccess();
-  showToast((asCopy ? 'SAVED COPY ' : 'SAVED ') + name + saveNote);
 }
 
 export function closeEditor(fromSave = false) {
   if (!fromSave && isEditorFxOpen()) cancelEditorFx(true);
   if (!fromSave && editor.dirty && editorHasDraftableContent()) {
-    if (flushEditorDraftNow(false)) {
-      showToast('DRAFT SAVED');
-    }
+    flushEditorDraftNow(false);
   }
   clearTimeout(editor.draftTimer);
   editor.draftTimer = null;

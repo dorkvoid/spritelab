@@ -4,20 +4,18 @@ import {
   cloudCopyRoomBtn,
   cloudDisplayNameInput,
   cloudEmailInput,
+  cloudHangoutEditNameBtn,
+  cloudHangoutNameVal,
   cloudHangoutPane,
   cloudHostRoomBtn,
-  cloudJoinHubBtn,
   cloudJoinRoomBtn,
   cloudLeaveRoomBtn,
   cloudLiveBadge,
-  cloudMenuBtn,
   cloudOfflineBanner,
-  cloudOnlineContent,
   cloudPasswordInput,
   cloudPolicyBuildBtn,
   cloudPolicySeg,
   cloudPolicyViewBtn,
-  cloudPopover,
   cloudPushAllBtn,
   cloudResendBtn,
   cloudRoomActiveWrap,
@@ -27,7 +25,6 @@ import {
   cloudRoomPeersList,
   cloudRoomPolicyBadge,
   cloudRoomPolicyRow,
-  cloudSavesPane,
   cloudShareAreaBtn,
   cloudSignedInView,
   cloudSignedOutView,
@@ -37,9 +34,10 @@ import {
   cloudStatusDot,
   cloudStatusPill,
   cloudSyncNowBtn,
-  cloudTabHangoutBtn,
-  cloudTabSavesBtn,
   cloudUserEmailEl,
+  discoverHangoutAuthCallout,
+  discoverModal,
+  openDiscoverBtn,
   showToast
 } from '../dom.js';
 import {
@@ -49,41 +47,21 @@ import {
   cloudSignUp,
   cloudState,
   cloudUpdateDisplayName,
-  ensureSupabaseClient,
   getCloudSummaryText,
   hostHangoutRoom,
   joinHangoutRoom,
-  joinPublicHubRoom,
   leaveHangoutRoom,
   setRoomBuildMode,
   shareActiveAreaToRoom,
   syncCloudNow
 } from '../cloud.js';
 import { isBrowserOnline } from '../integrity.js';
-import { onWorldEvent } from '../events.js';
-import { closeTopbarPopovers, positionTopbarPopover } from './topbar.js';
+import { emitWorldEvent, onWorldEvent } from '../events.js';
 
 /* =========================================================================
-   CLOUD SAVES & LIVE HANGOUT POPOVER UI (OFFLINE-FIRST)
+   CLOUD ACCOUNT & LIVE HANGOUT UI (EMBEDDED INSIDE DISCOVER MODAL)
    ========================================================================= */
 let authBusy = false;
-let activeCloudTab = 'hangout'; // 'hangout' | 'saves'
-
-function setActiveCloudTab(tab) {
-  activeCloudTab = tab === 'saves' ? 'saves' : 'hangout';
-  if (cloudTabHangoutBtn) {
-    const on = activeCloudTab === 'hangout';
-    cloudTabHangoutBtn.classList.toggle('active', on);
-    cloudTabHangoutBtn.setAttribute('aria-selected', on ? 'true' : 'false');
-  }
-  if (cloudTabSavesBtn) {
-    const on = activeCloudTab === 'saves';
-    cloudTabSavesBtn.classList.toggle('active', on);
-    cloudTabSavesBtn.setAttribute('aria-selected', on ? 'true' : 'false');
-  }
-  if (cloudHangoutPane) cloudHangoutPane.style.display = activeCloudTab === 'hangout' ? 'flex' : 'none';
-  if (cloudSavesPane) cloudSavesPane.style.display = activeCloudTab === 'saves' ? 'flex' : 'none';
-}
 
 function buildRoomInviteText(code) {
   try {
@@ -96,7 +74,7 @@ function buildRoomInviteText(code) {
   return { text: code, isLink: false };
 }
 
-function setAuthMessage(text, isError = false) {
+export function setCloudAuthMessage(text, isError = false) {
   if (!cloudAuthMsg) return;
   cloudAuthMsg.textContent = text ? String(text).toUpperCase() : '';
   cloudAuthMsg.style.display = text ? 'block' : 'none';
@@ -104,13 +82,15 @@ function setAuthMessage(text, isError = false) {
 }
 
 export function updateCloudUI() {
-  if (!cloudMenuBtn || !cloudPopover) return;
   const isOnline = isBrowserOnline();
   const signedIn = Boolean(cloudState.user);
   const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
 
-  cloudMenuBtn.classList.toggle('active', cloudPopover.classList.contains('open') || inRoom);
-  cloudMenuBtn.classList.toggle('is-live', inRoom);
+  if (openDiscoverBtn) {
+    const isModalOpen = Boolean(discoverModal && discoverModal.classList.contains('open'));
+    openDiscoverBtn.classList.toggle('active', isModalOpen || inRoom);
+    openDiscoverBtn.classList.toggle('is-live', inRoom);
+  }
   if (cloudLiveBadge) {
     const peerCount = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
     cloudLiveBadge.style.display = inRoom ? 'inline' : 'none';
@@ -118,8 +98,6 @@ export function updateCloudUI() {
   }
 
   if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
-  if (cloudOnlineContent) cloudOnlineContent.style.display = 'flex';
-  setActiveCloudTab(activeCloudTab);
 
   if (cloudStatusDot) {
     cloudStatusDot.className = 'cloud-status-dot';
@@ -144,6 +122,9 @@ export function updateCloudUI() {
 
   if (cloudSignedOutView) cloudSignedOutView.style.display = signedIn ? 'none' : 'flex';
   if (cloudSignedInView) cloudSignedInView.style.display = signedIn ? 'flex' : 'none';
+  if (discoverHangoutAuthCallout) discoverHangoutAuthCallout.style.display = signedIn ? 'none' : 'flex';
+  if (cloudHangoutPane) cloudHangoutPane.style.display = signedIn ? 'flex' : 'none';
+
   if (cloudResendBtn) {
     cloudResendBtn.style.display = (!signedIn && Boolean(cloudState.pendingConfirmEmail)) ? 'inline-flex' : 'none';
   }
@@ -151,8 +132,12 @@ export function updateCloudUI() {
   if (signedIn && cloudUserEmailEl) {
     cloudUserEmailEl.textContent = String(cloudState.user.email || 'SIGNED IN').toUpperCase();
   }
+  const activeName = cloudState.displayName || 'PLAYER';
   if (cloudDisplayNameInput && document.activeElement !== cloudDisplayNameInput) {
-    cloudDisplayNameInput.value = cloudState.displayName || 'PLAYER';
+    cloudDisplayNameInput.value = activeName;
+  }
+  if (cloudHangoutNameVal) {
+    cloudHangoutNameVal.textContent = activeName;
   }
 
   if (cloudRoomJoinWrap) cloudRoomJoinWrap.style.display = inRoom ? 'none' : 'flex';
@@ -224,42 +209,17 @@ export function updateCloudUI() {
   }
 }
 
+export function openCloudSignInPopover(prompt = '') {
+  emitWorldEvent('discover:open', { tab: 'account', prompt });
+}
+
 export function initCloudUI() {
-  if (!cloudMenuBtn || !cloudPopover) return;
-
-  cloudMenuBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    const wasOpen = cloudPopover.classList.contains('open');
-    closeTopbarPopovers();
-    if (!wasOpen) {
-      positionTopbarPopover(cloudPopover, cloudMenuBtn, 'right');
-      cloudPopover.classList.add('open');
-      updateCloudUI();
-      // Gently warm up Supabase client only when online
-      if (isBrowserOnline()) ensureSupabaseClient();
-    }
-  });
-
-  if (cloudTabHangoutBtn) cloudTabHangoutBtn.addEventListener('click', () => setActiveCloudTab('hangout'));
-  if (cloudTabSavesBtn) cloudTabSavesBtn.addEventListener('click', () => setActiveCloudTab('saves'));
-
-  cloudPopover.addEventListener('keydown', e => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      if (document.activeElement && cloudPopover.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
-        document.activeElement.blur();
-      }
-      closeTopbarPopovers();
-    }
-  });
-
   const runAuth = async mode => {
     if (authBusy) return;
     const email = cloudEmailInput ? cloudEmailInput.value : '';
     const pw = cloudPasswordInput ? cloudPasswordInput.value : '';
     authBusy = true;
-    setAuthMessage(mode === 'signup' ? 'CREATING ACCOUNT...' : 'SIGNING IN...', false);
+    setCloudAuthMessage(mode === 'signup' ? 'CREATING ACCOUNT...' : 'SIGNING IN...', false);
     if (cloudSignInBtn) cloudSignInBtn.disabled = true;
     if (cloudSignUpBtn) cloudSignUpBtn.disabled = true;
     try {
@@ -268,11 +228,11 @@ export function initCloudUI() {
         : await cloudSignIn(email, pw);
       if (res.ok) {
         if (cloudPasswordInput) cloudPasswordInput.value = '';
-        setAuthMessage(res.confirmed === false ? res.message : '', false);
+        setCloudAuthMessage(res.confirmed === false ? res.message : '', false);
         if (res.confirmed === false) showToast('CHECK EMAIL TO CONFIRM');
       } else {
         SFX.playError();
-        setAuthMessage(res.message || 'AUTH FAILED', true);
+        setCloudAuthMessage(res.message || 'AUTH FAILED', true);
       }
     } finally {
       authBusy = false;
@@ -290,10 +250,10 @@ export function initCloudUI() {
       const email = (cloudEmailInput && cloudEmailInput.value.trim()) || cloudState.pendingConfirmEmail || '';
       authBusy = true;
       cloudResendBtn.disabled = true;
-      setAuthMessage('RESENDING CONFIRMATION EMAIL...', false);
+      setCloudAuthMessage('RESENDING CONFIRMATION EMAIL...', false);
       try {
         const res = await cloudResendConfirmation(email);
-        setAuthMessage(res.message, !res.ok);
+        setCloudAuthMessage(res.message, !res.ok);
         if (res.ok) showToast('CONFIRMATION EMAIL RESENT');
         else SFX.playError();
       } finally {
@@ -320,7 +280,7 @@ export function initCloudUI() {
   }
   if (cloudSignOutBtn) {
     cloudSignOutBtn.addEventListener('click', () => {
-      setAuthMessage('');
+      setCloudAuthMessage('');
       cloudSignOut();
     });
   }
@@ -330,7 +290,6 @@ export function initCloudUI() {
       const val = (cloudDisplayNameInput.value || '').trim().toUpperCase().slice(0, 20);
       if (val && val !== cloudState.displayName) {
         cloudUpdateDisplayName(val);
-        showToast('NAME: ' + val);
       } else {
         cloudDisplayNameInput.value = cloudState.displayName || 'PLAYER';
       }
@@ -344,15 +303,12 @@ export function initCloudUI() {
     });
   }
 
-  if (cloudJoinHubBtn) {
-    cloudJoinHubBtn.addEventListener('click', async () => {
-      const res = await joinPublicHubRoom();
-      if (!res.ok) {
-        SFX.playError();
-        showToast(res.message || 'COULD NOT JOIN HUB');
-      }
+  if (cloudHangoutEditNameBtn) {
+    cloudHangoutEditNameBtn.addEventListener('click', () => {
+      emitWorldEvent('discover:open', { tab: 'account', focusName: true });
     });
   }
+
   if (cloudPolicyViewBtn) {
     cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
   }
@@ -364,16 +320,25 @@ export function initCloudUI() {
       const res = await hostHangoutRoom();
       if (!res.ok) {
         SFX.playError();
-        showToast(res.message || 'COULD NOT HOST ROOM');
+        if (res.needsAuth) {
+          emitWorldEvent('discover:open', { tab: 'account', prompt: res.message, afterAuth: 'hangout' });
+        } else {
+          showToast(res.message || 'COULD NOT HOST ROOM');
+        }
       }
     });
   }
   if (cloudJoinRoomBtn) {
     cloudJoinRoomBtn.addEventListener('click', async () => {
-      const res = await joinHangoutRoom(cloudRoomInput ? cloudRoomInput.value : '');
+      const code = cloudRoomInput ? cloudRoomInput.value : '';
+      const res = await joinHangoutRoom(code);
       if (!res.ok) {
         SFX.playError();
-        showToast(res.message || 'INVALID ROOM CODE');
+        if (res.needsAuth) {
+          emitWorldEvent('discover:open', { tab: 'account', prompt: res.message, afterAuth: code ? { type: 'room', code } : 'hangout' });
+        } else {
+          showToast(res.message || 'INVALID ROOM CODE');
+        }
       }
     });
   }

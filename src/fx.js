@@ -178,7 +178,6 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
   savePrefsNow();
   updateTopUI();
   renderSidebar();
-  showToast('RECEIVED ' + rewardSp.name);
   return true;
 }
 
@@ -197,7 +196,6 @@ export function catchThrownHoldable(holdSp, wx, wy) {
   savePrefsNow();
   updateTopUI();
   renderSidebar();
-  showToast('CAUGHT ' + holdSp.name);
   return true;
 }
 
@@ -211,7 +209,6 @@ export function unequipHeldItem() {
   savePrefsNow();
   updateTopUI();
   renderSidebar();
-  showToast(holdSp ? ('STOWED ' + holdSp.name) : 'STOWED ITEM');
   return true;
 }
 
@@ -710,7 +707,6 @@ export function interactNearby() {
     triggerGearAnim('MOUNT', 'unequip', { prevSprite: mSp, wx: cx, wy: player.y + player.h });
     runtime.mount = null;
     player.vy = -110;
-    showToast('DISMOUNTED');
     return;
   }
 
@@ -766,7 +762,6 @@ export function interactNearby() {
         player.scaleY = 0.88;
         SFX.playCollect();
         spawnBurstParticles(cx + player.facing * 4, cy - 3, hFx.main, 9, 52, hFx.light);
-        showToast('CONSUMED ' + holdSp.name);
       }
       return;
     }
@@ -867,7 +862,6 @@ export function interactNearby() {
       player.vy = 0;
       triggerGearAnim('MOUNT', 'equip', { nextSprite: sp });
       spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, mFx.main, 8, 52, mFx.light);
-      showToast('MOUNTED ' + sp.name);
       return;
     } else if (sp.type === 'TEXTUAL') {
       emitInteractPulse();
@@ -903,13 +897,11 @@ export function interactNearby() {
       if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mKey) {
         SFX.stopCustomMusic();
         if (runtime.activeWorldMusicKey === mKey) runtime.activeWorldMusicKey = null;
-        showToast('STOPPED ' + sp.name);
       } else if (sp.musicOpts) {
         SFX.startCustomMusic(sp.musicOpts, mKey);
         runtime.activeWorldMusicKey = mKey;
         worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
-        showToast('PLAYING ' + sp.name);
       }
       return;
     }
