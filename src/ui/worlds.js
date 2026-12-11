@@ -1358,6 +1358,9 @@ function collectReferencedSpritesForWorlds(worldList) {
         enqueue(sp.holderOpts.items[hi]);
       }
     }
+    if (sp.actOpts && sp.actOpts.spawnSpriteId) {
+      enqueue(sp.actOpts.spawnSpriteId);
+    }
   }
   return out;
 }

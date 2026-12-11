@@ -8,6 +8,10 @@ import {
   cloudJoinRoomBtn,
   cloudLeaveRoomBtn,
   cloudMenuBtn,
+  cloudModeOfflineBtn,
+  cloudModeOnlineBtn,
+  cloudOfflineBanner,
+  cloudOnlineContent,
   cloudPasswordInput,
   cloudPopover,
   cloudPushAllBtn,
@@ -16,6 +20,7 @@ import {
   cloudRoomInput,
   cloudRoomJoinWrap,
   cloudRoomPeersList,
+  cloudShareAreaBtn,
   cloudSignedInView,
   cloudSignedOutView,
   cloudSignInBtn,
@@ -38,6 +43,8 @@ import {
   hostHangoutRoom,
   joinHangoutRoom,
   leaveHangoutRoom,
+  setCloudOnlineMode,
+  shareActiveAreaToRoom,
   syncCloudNow
 } from '../cloud.js';
 import { onWorldEvent } from '../events.js';
@@ -57,14 +64,21 @@ function setAuthMessage(text, isError = false) {
 
 export function updateCloudUI() {
   if (!cloudMenuBtn || !cloudPopover) return;
-  const signedIn = Boolean(cloudState.user);
-  const inRoom = cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining';
+  const isOnline = Boolean(cloudState.onlineMode);
+  const signedIn = isOnline && Boolean(cloudState.user);
+  const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
 
   cloudMenuBtn.classList.toggle('active', cloudPopover.classList.contains('open') || inRoom);
 
+  if (cloudModeOfflineBtn) cloudModeOfflineBtn.classList.toggle('active', !isOnline);
+  if (cloudModeOnlineBtn) cloudModeOnlineBtn.classList.toggle('active', isOnline);
+  if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
+  if (cloudOnlineContent) cloudOnlineContent.style.display = isOnline ? 'flex' : 'none';
+
   if (cloudStatusDot) {
     cloudStatusDot.className = 'cloud-status-dot';
-    if (inRoom) cloudStatusDot.classList.add('live');
+    if (!isOnline) cloudStatusDot.classList.add('offline');
+    else if (inRoom) cloudStatusDot.classList.add('live');
     else if (cloudState.status === 'syncing' || cloudState.status === 'connecting') cloudStatusDot.classList.add('syncing');
     else if (cloudState.status === 'synced') cloudStatusDot.classList.add('synced');
     else if (cloudState.status === 'offline' || cloudState.status === 'paused' || cloudState.status === 'error') {
@@ -75,7 +89,8 @@ export function updateCloudUI() {
   if (cloudStatusPill) {
     cloudStatusPill.textContent = getCloudSummaryText();
     cloudStatusPill.className = 'cloud-status-pill';
-    if (cloudState.status === 'synced') cloudStatusPill.classList.add('synced');
+    if (!isOnline) cloudStatusPill.classList.add('offline');
+    else if (cloudState.status === 'synced') cloudStatusPill.classList.add('synced');
     else if (cloudState.status === 'offline' || cloudState.status === 'paused' || cloudState.status === 'error') {
       cloudStatusPill.classList.add('warn');
     }
@@ -141,10 +156,22 @@ export function initCloudUI() {
       positionTopbarPopover(cloudPopover, cloudMenuBtn, 'right');
       cloudPopover.classList.add('open');
       updateCloudUI();
-      // Gently warm up Supabase client only once user actually opens the Cloud panel
-      ensureSupabaseClient();
+      // Gently warm up Supabase client only when in ONLINE mode
+      if (cloudState.onlineMode) ensureSupabaseClient();
     }
   });
+
+  if (cloudModeOfflineBtn) {
+    cloudModeOfflineBtn.addEventListener('click', () => {
+      setAuthMessage('');
+      setCloudOnlineMode(false);
+    });
+  }
+  if (cloudModeOnlineBtn) {
+    cloudModeOnlineBtn.addEventListener('click', () => {
+      setCloudOnlineMode(true);
+    });
+  }
 
   cloudPopover.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
@@ -262,6 +289,15 @@ export function initCloudUI() {
         showToast(`COPIED ROOM: ${cloudState.roomCode}`);
       } catch (_) {
         showToast(`ROOM CODE: ${cloudState.roomCode}`);
+      }
+    });
+  }
+  if (cloudShareAreaBtn) {
+    cloudShareAreaBtn.addEventListener('click', () => {
+      const res = shareActiveAreaToRoom();
+      if (!res.ok) {
+        SFX.playError();
+        showToast(res.message || 'COULD NOT SHARE AREA');
       }
     });
   }

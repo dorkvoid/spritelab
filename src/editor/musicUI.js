@@ -33,10 +33,13 @@ import {
   musBpmSlider,
   musBpmVal,
   musChannelRack,
+  musChanVolSlider,
+  musChanVolVal,
   musClearBtn,
   musDelBarBtn,
   musDrumGrid,
   musDupBarBtn,
+  musExportWavBtn,
   musHidePlayCheck,
   musKeySelect,
   musLayerBassBtn,
@@ -50,12 +53,17 @@ import {
   musPlayBtn,
   musPresetRow,
   musRandomBtn,
+  musRecBtn,
   musRedoBtn,
   musRevSlider,
   musRollGrid,
   musScaleSelect,
   musShiftDownBtn,
   musShiftUpBtn,
+  musSoloBassBtn,
+  musSoloDrumsBtn,
+  musSoloHarmonyBtn,
+  musSoloMelodyBtn,
   musStudioMetaPill,
   musStudioNamePill,
   musSwingSlider,
@@ -82,6 +90,7 @@ import {
   midiToNoteName,
   MUSIC_DRUM_LANES,
   MUSIC_PRESETS,
+  renderMusicToWavBlob,
   sanitizeInstrumentOpts,
   sanitizeMusicOpts,
   transposeMusicTrack
@@ -519,6 +528,8 @@ let activeMusicLayer = 'melody'; // 'melody' | 'harmony' | 'bass'
 let activeBarIdx = 0;            // 0..3 (each bar = 16 steps)
 let loopCurrentBarOnly = false;  // false = SONG (all bars), true = PAT (current bar)
 let musicMuted = { melody: false, harmony: false, bass: false, drums: false };
+let musicSoloChannel = null;     // null | 'melody' | 'harmony' | 'bass' | 'drums'
+let musicRecArmed = false;       // Live keyboard/pad recording into active step
 let musicPlayingInStudio = false;
 let musicPlayheadStep = -1;
 let musicDrag = null; // { kind, mode, startStep, midi, noteRef } | null
@@ -527,9 +538,19 @@ export function isMusicStudioOpen() {
   return Boolean(musicStudioModal && musicStudioModal.classList.contains('open'));
 }
 
+function getEffectiveMusicMuted() {
+  if (!musicSoloChannel) return { ...musicMuted };
+  return {
+    melody: musicSoloChannel !== 'melody',
+    harmony: musicSoloChannel !== 'harmony',
+    bass: musicSoloChannel !== 'bass',
+    drums: musicSoloChannel !== 'drums'
+  };
+}
+
 function getMusicPlayConfig() {
   return {
-    muted: { ...musicMuted },
+    muted: getEffectiveMusicMuted(),
     loopBarIdx: loopCurrentBarOnly ? activeBarIdx : null
   };
 }
@@ -589,11 +610,62 @@ function stopStudioMusicPreview() {
     SFX.stopCustomMusic();
   }
   musicPlayingInStudio = false;
+  musicRecArmed = false;
   musicPlayheadStep = -1;
   syncMusicPlayheadCells();
   if (musPlayBtn) {
     musPlayBtn.textContent = 'PLAY';
     musPlayBtn.classList.remove('active');
+  }
+  if (musRecBtn) {
+    musRecBtn.classList.remove('recording');
+  }
+}
+
+function toggleMusicRecArmed() {
+  musicRecArmed = !musicRecArmed;
+  if (musRecBtn) musRecBtn.classList.toggle('recording', musicRecArmed);
+  if (musicRecArmed) {
+    if (!musicPlayingInStudio) toggleStudioMusicPreview();
+    setEditorMsg('REC ARMED — PLAY KEYS A-K OR DRUM PADS!');
+  } else {
+    setEditorMsg('REC OFF');
+  }
+  SFX.playButton('soft');
+}
+
+function quantizeMidiToScaleRow(midi, layer) {
+  const o = sanitizeMusicOpts(editor.musicOpts);
+  const rootMidi = layer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
+  const rows = getScaleRows(o.scale, rootMidi);
+  let best = rows[0] ? rows[0].midi : midi;
+  let bestDist = Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const d = Math.abs(rows[i].midi - midi);
+    if (d < bestDist) {
+      bestDist = d;
+      best = rows[i].midi;
+    }
+  }
+  return best;
+}
+
+function recordOrAuditionKeyMidi(rawMidi) {
+  if (!editor.musicOpts) editor.musicOpts = defaultMusicOpts();
+  const qMidi = quantizeMidiToScaleRow(rawMidi, activeMusicLayer);
+  if (musicRecArmed && musicPlayingInStudio && musicPlayheadStep >= 0) {
+    const step = clamp(musicPlayheadStep, 0, (editor.musicOpts.steps || 16) - 1);
+    const barOfStep = Math.floor(step / 16);
+    pushMusUndo();
+    addOrReplaceNote(activeMusicLayer, step, qMidi, 1, true);
+    if (barOfStep !== activeBarIdx) {
+      activeBarIdx = barOfStep;
+      updateMusicOptionsUI();
+    } else {
+      syncMusicGridClasses();
+    }
+  } else {
+    auditionPitchNote(activeMusicLayer, qMidi);
   }
 }
 
@@ -626,6 +698,8 @@ export function openMusicStudio() {
   activeBarIdx = 0;
   loopCurrentBarOnly = false;
   musicMuted = { melody: false, harmony: false, bass: false, drums: false };
+  musicSoloChannel = null;
+  musicRecArmed = false;
   musHistory.reset(cloneMusicOpts(editor.musicOpts));
   musicStudioModal.classList.add('open');
   updateMusicOptionsUI();
@@ -1026,7 +1100,20 @@ function renderMusicSequencerGrid() {
     lbl.title = `Test ${MUSIC_DRUM_LANES[dIdx]} drum`;
     lbl.addEventListener('pointerdown', e => {
       e.preventDefault();
-      SFX.playDrumHit(dIdx, editor.musicOpts.volume, editor.musicOpts.reverb * 0.5);
+      if (musicRecArmed && musicPlayingInStudio && musicPlayheadStep >= 0) {
+        const step = clamp(musicPlayheadStep, 0, (editor.musicOpts.steps || 16) - 1);
+        pushMusUndo();
+        setDrumStep(step, dIdx, 'add');
+        const barOfStep = Math.floor(step / 16);
+        if (barOfStep !== activeBarIdx) {
+          activeBarIdx = barOfStep;
+          updateMusicOptionsUI();
+        } else {
+          syncMusicGridClasses();
+        }
+      } else {
+        SFX.playDrumHit(dIdx, editor.musicOpts.volume, editor.musicOpts.reverb * 0.5);
+      }
     });
     rEl.appendChild(lbl);
 
@@ -1090,6 +1177,14 @@ function setActiveMusicLayer(layer) {
 function toggleChannelMute(chan) {
   if (!(chan in musicMuted)) return;
   musicMuted[chan] = !musicMuted[chan];
+  updateMusicOptionsUI();
+  syncLiveMusicPlayback();
+  SFX.playButton('soft');
+}
+
+function toggleChannelSolo(chan) {
+  if (!(chan in musicMuted)) return;
+  musicSoloChannel = musicSoloChannel === chan ? null : chan;
   updateMusicOptionsUI();
   syncLiveMusicPlayback();
   SFX.playButton('soft');
@@ -1195,10 +1290,23 @@ export function handleMusicStudioKeydown(e) {
   }
   if (e.code === 'Space') {
     e.preventDefault();
-    if (!e.repeat) toggleStudioMusicPreview();
+    if (!e.repeat) {
+      if (e.shiftKey) toggleMusicRecArmed();
+      else toggleStudioMusicPreview();
+    }
     return true;
   }
   if (e.repeat) return false;
+
+  // Live Keyboard Jam / REC (A W S E D F T G Y H U J K O L P ; ')
+  const pianoMatch = PIANO_KEY_MAP.find(k => k.code === e.code);
+  if (pianoMatch && (musicRecArmed || e.code !== 'KeyL')) {
+    e.preventDefault();
+    const o = sanitizeMusicOpts(editor.musicOpts);
+    const baseMidi = activeMusicLayer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
+    recordOrAuditionKeyMidi(baseMidi + pianoMatch.semi);
+    return true;
+  }
 
   if (e.key === '1') { e.preventDefault(); setActiveMusicLayer('melody'); SFX.playButton('soft'); return true; }
   if (e.key === '2') { e.preventDefault(); setActiveMusicLayer('harmony'); SFX.playButton('soft'); return true; }
@@ -1323,6 +1431,15 @@ export function updateMusicOptionsUI() {
   if (musMuteHarmonyBtn) musMuteHarmonyBtn.classList.toggle('muted', Boolean(musicMuted.harmony));
   if (musMuteBassBtn) musMuteBassBtn.classList.toggle('muted', Boolean(musicMuted.bass));
   if (musMuteDrumsBtn) musMuteDrumsBtn.classList.toggle('muted', Boolean(musicMuted.drums));
+  if (musSoloMelodyBtn) musSoloMelodyBtn.classList.toggle('soloed', musicSoloChannel === 'melody');
+  if (musSoloHarmonyBtn) musSoloHarmonyBtn.classList.toggle('soloed', musicSoloChannel === 'harmony');
+  if (musSoloBassBtn) musSoloBassBtn.classList.toggle('soloed', musicSoloChannel === 'bass');
+  if (musSoloDrumsBtn) musSoloDrumsBtn.classList.toggle('soloed', musicSoloChannel === 'drums');
+  if (musRecBtn) musRecBtn.classList.toggle('recording', musicRecArmed);
+
+  const curCv = (o.chanVols && o.chanVols[activeMusicLayer]) ?? 1;
+  if (musChanVolSlider) musChanVolSlider.value = String(curCv);
+  if (musChanVolVal) musChanVolVal.textContent = `${Math.round(curCv * 100)}%`;
 
   populateVoiceSelect(musActiveVoiceSelect, o[getActiveChannelVoiceKey()]);
   renderMusicBarStrip(o);
@@ -1427,6 +1544,37 @@ export function initInstrumentAndMusicStudioUI() {
     });
   }
   if (musPlayBtn) musPlayBtn.addEventListener('click', () => toggleStudioMusicPreview());
+  if (musRecBtn) musRecBtn.addEventListener('click', () => toggleMusicRecArmed());
+  if (musExportWavBtn) {
+    musExportWavBtn.addEventListener('click', async () => {
+      if (!editor.musicOpts) editor.musicOpts = defaultMusicOpts();
+      musExportWavBtn.disabled = true;
+      musExportWavBtn.textContent = '...';
+      try {
+        const blob = await renderMusicToWavBlob(editor.musicOpts, 2, getMusicPlayConfig());
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const safeName = ((spriteNameInput && spriteNameInput.value) || 'spritelab_song')
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, '_') || 'spritelab_song';
+        a.download = `${safeName}.wav`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2500);
+        SFX.playCreateSuccess();
+        setEditorMsg(`EXPORTED ${safeName.toUpperCase()}.WAV!`);
+      } catch (err) {
+        SFX.playError();
+        setEditorMsg('WAV EXPORT FAILED');
+      } finally {
+        musExportWavBtn.disabled = false;
+        musExportWavBtn.textContent = 'WAV';
+      }
+    });
+  }
   if (musLoopBarBtn) {
     musLoopBarBtn.addEventListener('click', () => {
       loopCurrentBarOnly = !loopCurrentBarOnly;
@@ -1528,6 +1676,23 @@ export function initInstrumentAndMusicStudioUI() {
   if (musMuteHarmonyBtn) musMuteHarmonyBtn.addEventListener('click', () => toggleChannelMute('harmony'));
   if (musMuteBassBtn) musMuteBassBtn.addEventListener('click', () => toggleChannelMute('bass'));
   if (musMuteDrumsBtn) musMuteDrumsBtn.addEventListener('click', () => toggleChannelMute('drums'));
+  if (musSoloMelodyBtn) musSoloMelodyBtn.addEventListener('click', () => toggleChannelSolo('melody'));
+  if (musSoloHarmonyBtn) musSoloHarmonyBtn.addEventListener('click', () => toggleChannelSolo('harmony'));
+  if (musSoloBassBtn) musSoloBassBtn.addEventListener('click', () => toggleChannelSolo('bass'));
+  if (musSoloDrumsBtn) musSoloDrumsBtn.addEventListener('click', () => toggleChannelSolo('drums'));
+
+  if (musChanVolSlider) {
+    musChanVolSlider.addEventListener('pointerdown', () => pushMusUndo());
+    musChanVolSlider.addEventListener('input', () => {
+      if (!editor.musicOpts) editor.musicOpts = defaultMusicOpts();
+      if (!editor.musicOpts.chanVols) editor.musicOpts.chanVols = { melody: 1, harmony: 1, bass: 1, drums: 1 };
+      const v = clamp(parseFloat(musChanVolSlider.value) || 1, 0.2, 1.3);
+      editor.musicOpts.chanVols[activeMusicLayer] = Math.round(v * 100) / 100;
+      if (musChanVolVal) musChanVolVal.textContent = `${Math.round(v * 100)}%`;
+      syncLiveMusicPlayback();
+      markEditorDirty();
+    });
+  }
 
   if (musActiveVoiceSelect) {
     musActiveVoiceSelect.addEventListener('change', () => {

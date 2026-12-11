@@ -1440,6 +1440,12 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
   if (runtime.relayTimers.size > _liveLogicKeys.size) {
     for (const k of runtime.relayTimers.keys()) if (!_liveLogicKeys.has(k)) runtime.relayTimers.delete(k);
   }
+  if (runtime.counterStates.size > _liveLogicKeys.size) {
+    for (const k of runtime.counterStates.keys()) if (!_liveLogicKeys.has(k)) runtime.counterStates.delete(k);
+  }
+  if (runtime.randomStates.size > _liveLogicKeys.size) {
+    for (const k of runtime.randomStates.keys()) if (!_liveLogicKeys.has(k)) runtime.randomStates.delete(k);
+  }
 
   const isBaseSourceOn = key => Boolean(
     runtime.activators.get(key) ||
@@ -1478,6 +1484,22 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
           outVal = !anyOn;
         } else if (node.subType === 'AND GATE') {
           outVal = allOn;
+        } else if (node.subType === 'COUNTER') {
+          let cSt = runtime.counterStates.get(node.key);
+          if (!cSt) {
+            cSt = { count: 0, prevIn: false, nextIn: anyOn, out: false };
+            runtime.counterStates.set(node.key, cSt);
+          }
+          cSt.nextIn = anyOn;
+          outVal = Boolean(cSt.out);
+        } else if (node.subType === 'RANDOMIZER') {
+          let rSt = runtime.randomStates.get(node.key);
+          if (!rSt) {
+            rSt = { prevIn: false, nextIn: anyOn, out: false };
+            runtime.randomStates.set(node.key, rSt);
+          }
+          rSt.nextIn = anyOn;
+          outVal = Boolean(rSt.out);
         } else {
           if (delay > 0 && dt > 0) {
             let rSt = runtime.relayTimers.get(node.key);
@@ -1499,26 +1521,57 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
       if (!changed && pass >= 1) break;
     }
 
-    // Advance delayed OR / RELAY timers exactly once per step
+    // Advance delayed OR / RELAY timers and edge-triggered COUNTER / RANDOMIZER gates once per step
     if (dt > 0) {
       for (let i = 0; i < logicNodes.length; i++) {
         const node = logicNodes[i];
-        if (node.subType !== 'OR / RELAY') continue;
         const sp = getSpriteById(node.id);
-        const delay = (sp && sp.actOpts && Number(sp.actOpts.delay)) || 0;
-        if (delay <= 0) continue;
-        const rSt = runtime.relayTimers.get(node.key);
-        if (!rSt) continue;
-        const desired = Boolean(rSt.nextIn);
-        if (desired !== rSt.target) {
-          rSt.target = desired;
-          rSt.timer = delay;
-        }
-        if (rSt.out !== rSt.target) {
-          rSt.timer -= dt;
-          if (rSt.timer <= 0) {
-            rSt.out = rSt.target;
-            rSt.timer = 0;
+        const opts = (sp && sp.actOpts) || {};
+        if (node.subType === 'OR / RELAY') {
+          const delay = Number(opts.delay) || 0;
+          if (delay <= 0) continue;
+          const rSt = runtime.relayTimers.get(node.key);
+          if (!rSt) continue;
+          const desired = Boolean(rSt.nextIn);
+          if (desired !== rSt.target) {
+            rSt.target = desired;
+            rSt.timer = delay;
+          }
+          if (rSt.out !== rSt.target) {
+            rSt.timer -= dt;
+            if (rSt.timer <= 0) {
+              rSt.out = rSt.target;
+              rSt.timer = 0;
+              _gateState.set(node.key, rSt.out);
+            }
+          }
+        } else if (node.subType === 'COUNTER') {
+          const cSt = runtime.counterStates.get(node.key);
+          if (!cSt) continue;
+          const target = Math.max(1, Math.min(20, Math.round(Number(opts.targetCount) || 3)));
+          const autoReset = Boolean(opts.autoReset);
+          const rising = Boolean(cSt.nextIn) && !cSt.prevIn;
+          cSt.prevIn = Boolean(cSt.nextIn);
+          if (rising) {
+            if (cSt.out && autoReset) {
+              cSt.count = 0;
+              cSt.out = false;
+            } else {
+              cSt.count = Math.min(target, cSt.count + 1);
+              cSt.out = cSt.count >= target;
+            }
+            if (!blueprintPreview) SFX.playSwitch(cSt.out);
+            _gateState.set(node.key, cSt.out);
+          }
+        } else if (node.subType === 'RANDOMIZER') {
+          const rSt = runtime.randomStates.get(node.key);
+          if (!rSt) continue;
+          const chance = Math.max(10, Math.min(90, Number(opts.chance) || 50));
+          const rising = Boolean(rSt.nextIn) && !rSt.prevIn;
+          rSt.prevIn = Boolean(rSt.nextIn);
+          if (rising) {
+            rSt.out = (Math.random() * 100) < chance;
+            if (!blueprintPreview) SFX.playSwitch(rSt.out);
             _gateState.set(node.key, rSt.out);
           }
         }
@@ -1627,6 +1680,114 @@ export function updateRuntimeObjects(world, dt) {
 
   // Evaluate Signal Sources (SWITCH, PRESSURE PLATE, TIMER, PROXIMITY, INTERACTING), Logic Gates & Wire Network
   const { wiredTargets, pistonEntries } = evaluateWireNetwork(world, dt);
+
+  // Step ACTIVATOR (SPAWNER) object emitters on rising wire edge
+  const spawners = runtime.actSpawners;
+  for (let i = 0; i < spawners.length; i++) {
+    const spw = spawners[i];
+    const isPow = runtime.poweredTargets.has(spw.key);
+    const wasPow = runtime.prevPoweredTargets.has(spw.key);
+    if (!isPow || wasPow) continue;
+    const spwSp = getSpriteById(spw.id);
+    const opts = (spwSp && spwSp.actOpts) || {};
+    const targetSp = opts.spawnSpriteId ? getSpriteById(opts.spawnSpriteId) : null;
+    if (!targetSp || isGearType(targetSp.type)) continue;
+
+    const maxLive = Math.max(1, Math.min(8, Math.round(Number(opts.maxSpawn) || 3)));
+    let list = runtime.spawnerCounts.get(spw.key);
+    if (!list) {
+      list = [];
+      runtime.spawnerCounts.set(spw.key, list);
+    }
+    // Prune vanished or exploded spawned items
+    for (let j = list.length - 1; j >= 0; j--) {
+      const entry = list[j];
+      if (entry.kind === 'living') {
+        if (!runtime.living.has(entry.key)) list.splice(j, 1);
+      } else {
+        const d = runtime.dynamics.get(entry.key);
+        if (!d || d.exploded) list.splice(j, 1);
+      }
+    }
+    while (list.length >= maxLive) {
+      const oldest = list.shift();
+      if (oldest.kind === 'living') {
+        const lv = runtime.living.get(oldest.key);
+        if (lv) spawnBurstParticles(lv.x + TILE * 0.5, lv.y + TILE * 0.5, '#9aa4b8', 5);
+        runtime.living.delete(oldest.key);
+      } else {
+        const od = runtime.dynamics.get(oldest.key);
+        if (od) spawnBurstParticles(od.x + TILE * 0.5, od.y + TILE * 0.5, '#9aa4b8', 5);
+        runtime.dynamics.delete(oldest.key);
+      }
+    }
+
+    const dir = transformOrientVec(0, -1, spw.orient || 0);
+    const sx = (spw.tx + dir.x) * TILE;
+    const sy = (spw.ty + dir.y) * TILE;
+    const instKey = `spw_${spw.key}_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
+
+    if (targetSp.type === 'LIVING') {
+      const facing = dir.x < 0 ? -1 : 1;
+      runtime.living.set(instKey, {
+        key: instKey,
+        tx: spw.tx + Math.round(dir.x),
+        ty: spw.ty + Math.round(dir.y),
+        id: targetSp.id,
+        subType: targetSp.subType || 'WANDER',
+        orient: 0,
+        x: sx,
+        y: sy,
+        prevX: sx,
+        prevY: sy,
+        vx: dir.x * 55,
+        vy: dir.y < 0 ? -115 : -40,
+        facing,
+        dir: facing,
+        turnCd: 0,
+        hopPhase: Math.random() * 6,
+        flipTimer: 1.6,
+        changeTimer: 1.0,
+        frameIdx: 0,
+        spawnedBy: spw.key
+      });
+      list.push({ kind: 'living', key: instKey });
+    } else {
+      const physSub = targetSp.type === 'PHYSICS' ? (targetSp.subType || 'CRATE') : 'CRATE';
+      const spec = getPhysicsSpec(physSub);
+      runtime.dynamics.set(instKey, {
+        key: instKey,
+        tx: spw.tx + Math.round(dir.x),
+        ty: spw.ty + Math.round(dir.y),
+        id: targetSp.id,
+        subType: physSub,
+        orient: 0,
+        x: sx,
+        y: sy,
+        prevX: sx,
+        prevY: sy,
+        vx: dir.x * 135,
+        vy: dir.y < 0 ? -175 : (dir.y > 0 ? 45 : -65),
+        rot: 0,
+        prevRot: 0,
+        omega: dir.x * 2.5,
+        scaleX: 0.72,
+        scaleY: 1.24,
+        grounded: false,
+        inLiquid: false,
+        mass: spec.mass,
+        frozen: false,
+        exploded: false,
+        powered: false,
+        flameTimer: 0,
+        spawnedBy: spw.key
+      });
+      list.push({ kind: 'dyn', key: instKey });
+    }
+    const cols = getTileFxColors(targetSp.id, '#f28c38');
+    spawnBurstParticles(sx + TILE * 0.5, sy + TILE * 0.5, cols.main || '#f28c38', 9);
+    SFX.playPiston(true);
+  }
 
   // Step ACTIVATOR (PISTON) extension, retraction, and forceful launching of player & dynamic bodies
   for (let i = 0; i < pistonEntries.length; i++) {

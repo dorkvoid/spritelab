@@ -947,6 +947,9 @@ export function resetRuntimeWorld(world) {
   runtime.switchTimers.clear();
   runtime.gateOutputs.clear();
   runtime.relayTimers.clear();
+  runtime.counterStates.clear();
+  runtime.randomStates.clear();
+  runtime.spawnerCounts.clear();
   runtime.poweredWires.clear();
   runtime.wiredTargets.clear();
   runtime.transforming.clear();
@@ -994,6 +997,7 @@ export function syncRuntimeEntities(world, resetExisting = false) {
   runtime.actSources.length = 0;
   runtime.actLogic.length = 0;
   runtime.actPistons.length = 0;
+  runtime.actSpawners.length = 0;
   runtime.actProxTargets.length = 0;
   runtime.machineOverlays.length = 0;
   runtime.cameras.length = 0;
@@ -1029,13 +1033,17 @@ export function syncRuntimeEntities(world, resetExisting = false) {
       if (sub === 'SWITCH' || sub === 'PRESSURE PLATE' || sub === 'TIMER' || sub === 'PROXIMITY') {
         runtime.actSources.push({ key, tx, ty, id, subType: sub });
         runtime.machineOverlays.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub, orient });
-      } else if (sub === 'NOT GATE' || sub === 'AND GATE' || sub === 'OR / RELAY') {
+      } else if (sub === 'NOT GATE' || sub === 'AND GATE' || sub === 'OR / RELAY' || sub === 'COUNTER' || sub === 'RANDOMIZER') {
         runtime.actLogic.push({ key, tx, ty, id, subType: sub });
         runtime.machineOverlays.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub, orient });
       } else if (sub === 'PISTON') {
         runtime.actPistons.push({ key, tx, ty, id, orient });
         runtime.actProxTargets.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub });
         runtime.machineOverlays.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: 'PISTON', orient });
+      } else if (sub === 'SPAWNER') {
+        runtime.actSpawners.push({ key, tx, ty, id, orient });
+        runtime.actProxTargets.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub });
+        runtime.machineOverlays.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: 'SPAWNER', orient });
       } else if (sub === 'DOOR' || sub === 'CHANGE') {
         runtime.actProxTargets.push({ key, tx, ty, id, type: 'ACTIVATOR', subType: sub });
       }
@@ -1138,8 +1146,8 @@ export function syncRuntimeEntities(world, resetExisting = false) {
 
   for (const k of runtime.moving.keys()) if (!seenMov.has(k)) runtime.moving.delete(k);
   for (const k of runtime.deadlyMoving.keys()) if (!seenDeadlyMov.has(k)) runtime.deadlyMoving.delete(k);
-  for (const k of runtime.living.keys()) if (!seenLiv.has(k)) runtime.living.delete(k);
-  for (const k of runtime.dynamics.keys()) if (!seenDyn.has(k)) runtime.dynamics.delete(k);
+  for (const [k, lv] of runtime.living.entries()) if (!seenLiv.has(k) && !(lv && lv.spawnedBy)) runtime.living.delete(k);
+  for (const [k, d] of runtime.dynamics.entries()) if (!seenDyn.has(k) && !(d && d.spawnedBy)) runtime.dynamics.delete(k);
   if (runtime.grabbedDyn && !runtime.dynamics.has(runtime.grabbedDyn.key)) runtime.grabbedDyn = null;
   if (runtime.hoverDynKey && !runtime.dynamics.has(runtime.hoverDynKey)) runtime.hoverDynKey = null;
   for (const k of runtime.flexOffsets.keys()) if (!world.layers.main[k]) runtime.flexOffsets.delete(k);
@@ -1298,17 +1306,55 @@ export function getWireCurvePoints(pa, pb) {
   return { cx, cy, mx, my };
 }
 
+export function getWireTileInfo(world, tx, ty) {
+  const mainInfo = getMainTileInfo(world, tx, ty);
+  if (mainInfo && getWireNodeMeta(mainInfo)) return mainInfo;
+  if (world && world.layers && world.layers.bg) {
+    const key = tileKey(tx, ty);
+    const bgId = world.layers.bg[key];
+    if (bgId && bgId !== STARTER_TILE_ID) {
+      const sp = getSpriteById(bgId);
+      if (sp && sp.type === 'LIGHT') {
+        return {
+          tx,
+          ty,
+          key,
+          id: bgId,
+          sp,
+          type: 'LIGHT',
+          subType: sp.subType || 'LIGHT',
+          orient: getTileOrient(world, 'bg', key),
+          layer: 'bg'
+        };
+      }
+    }
+  }
+  return mainInfo;
+}
+
 export function countWireableNodes(world) {
-  if (!world || !world.layers || !world.layers.main) return 0;
+  if (!world || !world.layers) return 0;
   let count = 0;
-  const map = world.layers.main;
+  const seen = new Set();
+  const map = world.layers.main || {};
   for (const key in map) {
     const id = map[key];
     if (!id || id === STARTER_TILE_ID) continue;
     const sep = key.indexOf(',');
     if (sep <= 0) continue;
     const info = getMainTileInfo(world, parseInt(key.slice(0, sep), 10), parseInt(key.slice(sep + 1), 10));
-    if (getWireNodeMeta(info)) count++;
+    if (getWireNodeMeta(info)) {
+      count++;
+      seen.add(key);
+    }
+  }
+  const bgMap = world.layers.bg || {};
+  for (const key in bgMap) {
+    if (seen.has(key)) continue;
+    const id = bgMap[key];
+    if (!id || id === STARTER_TILE_ID) continue;
+    const sp = getSpriteById(id);
+    if (sp && sp.type === 'LIGHT') count++;
   }
   return count;
 }
@@ -1361,8 +1407,8 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
   if (!Array.isArray(world.wires)) world.wires = [];
   const sepA = fromKey.indexOf(',');
   const sepB = toKey.indexOf(',');
-  const infoA = getMainTileInfo(world, parseInt(fromKey.slice(0, sepA), 10), parseInt(fromKey.slice(sepA + 1), 10));
-  const infoB = getMainTileInfo(world, parseInt(toKey.slice(0, sepB), 10), parseInt(toKey.slice(sepB + 1), 10));
+  const infoA = getWireTileInfo(world, parseInt(fromKey.slice(0, sepA), 10), parseInt(fromKey.slice(sepA + 1), 10));
+  const infoB = getWireTileInfo(world, parseInt(toKey.slice(0, sepB), 10), parseInt(toKey.slice(sepB + 1), 10));
   let src = fromKey;
   let dst = toKey;
   const aCanOut = isWireSourceInfo(infoA);
@@ -2006,6 +2052,7 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     SFX.playPlaceBlock(meta.layer === 'bg' && isBgEffectType(meta.type, meta.subType));
   }
   notifyPixoEvent('placeTile');
+  emitWorldEvent('world:tile-changed', { action: 'place', tx, ty, spriteId, orient: nextOrient });
   return true;
 }
 
@@ -2035,6 +2082,10 @@ export function eraseTileAt(tx, ty, withFx = true) {
     invalidateBgEffectIndex();
     runtime.transforming.delete(`bg:${key}`);
     runtime.thingMotion.delete(`bg:${key}`);
+    if (meta && meta.type === 'LIGHT' && Array.isArray(world.wires) && !world.layers.main[key]) {
+      world.wires = world.wires.filter(w => w.from !== key && w.to !== key);
+      syncWiredTargets(world);
+    }
     if (erasedNeedsSync) syncRuntimeEntities(world, false);
   } else if (targetLayer === 'fg') {
     runtime.transforming.delete(`fg:${key}`);
@@ -2076,6 +2127,7 @@ export function eraseTileAt(tx, ty, withFx = true) {
     });
     SFX.playCookieCrunch();
   }
+  emitWorldEvent('world:tile-changed', { action: 'erase', tx, ty });
   return true;
 }
 

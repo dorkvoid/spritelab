@@ -13,12 +13,17 @@ import {
   TYPE_DEFS
 } from '../constants.js';
 import {
+  actAutoResetCheck,
+  actChanceSelect,
   actChangeSolidSelect,
   actDelaySelect,
   actDurationSelect,
   actIntervalSelect,
+  actMaxSpawnSelect,
   actRangeSelect,
+  actSpawnSpriteSelect,
   actSwitchModeSelect,
+  actTargetCountSelect,
   addFrameBtn,
   addSwatchBtn,
   alphaBarWrap,
@@ -74,7 +79,9 @@ import {
   envIntensitySelect,
   envWindDirSelect,
   envWindStrengthSelect,
+  exportGifBtn,
   exportPngBtn,
+  exportSheetBtn,
   farbackLayerOverCheck,
   farbackMiniWrap,
   fitPasteCheck,
@@ -796,6 +803,11 @@ export function initEditorStaticUI() {
     editor.actOpts.range = actRangeSelect ? (parseInt(actRangeSelect.value, 10) || 4) : 4;
     editor.actOpts.delay = actDelaySelect ? (Number(actDelaySelect.value) || 0) : 0;
     editor.actOpts.changeSolid = actChangeSolidSelect ? actChangeSolidSelect.value : 'PASSABLE';
+    editor.actOpts.targetCount = actTargetCountSelect ? (parseInt(actTargetCountSelect.value, 10) || 3) : 3;
+    editor.actOpts.autoReset = actAutoResetCheck ? Boolean(actAutoResetCheck.checked) : false;
+    editor.actOpts.chance = actChanceSelect ? (parseInt(actChanceSelect.value, 10) || 50) : 50;
+    editor.actOpts.spawnSpriteId = actSpawnSpriteSelect ? (actSpawnSpriteSelect.value || '') : '';
+    editor.actOpts.maxSpawn = actMaxSpawnSelect ? (parseInt(actMaxSpawnSelect.value, 10) || 3) : 3;
     updateActOptionsUI();
     updatePreviewHeaderUI();
     markEditorDirty();
@@ -806,6 +818,11 @@ export function initEditorStaticUI() {
   if (actRangeSelect) actRangeSelect.addEventListener('change', onActOptChange);
   if (actDelaySelect) actDelaySelect.addEventListener('change', onActOptChange);
   if (actChangeSolidSelect) actChangeSolidSelect.addEventListener('change', onActOptChange);
+  if (actTargetCountSelect) actTargetCountSelect.addEventListener('change', onActOptChange);
+  if (actAutoResetCheck) actAutoResetCheck.addEventListener('change', onActOptChange);
+  if (actChanceSelect) actChanceSelect.addEventListener('change', onActOptChange);
+  if (actSpawnSpriteSelect) actSpawnSpriteSelect.addEventListener('change', onActOptChange);
+  if (actMaxSpawnSelect) actMaxSpawnSelect.addEventListener('change', onActOptChange);
 
   // LittleBigPlanet-Style Game / Movie Camera Options
   const onCamOptChange = () => {
@@ -1561,6 +1578,62 @@ export function initEditorStaticUI() {
     a.remove();
     setEditorMsg('EXPORTED PNG');
   });
+
+  if (exportSheetBtn) {
+    exportSheetBtn.addEventListener('click', () => {
+      const frames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));
+      const sz = editor.size;
+      const sheet = document.createElement('canvas');
+      sheet.width = sz * Math.max(1, frames.length);
+      sheet.height = sz;
+      const sCtx = sheet.getContext('2d');
+      sCtx.imageSmoothingEnabled = false;
+      for (let i = 0; i < frames.length; i++) {
+        const fc = pixelsToCanvas(frames[i], sz);
+        sCtx.drawImage(fc, i * sz, 0, sz, sz);
+      }
+      const url = sheet.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = (spriteNameInput.value || 'sprite').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'sprite';
+      a.download = `${safeName}_sheet_${frames.length}f.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      SFX.playCreateSuccess();
+      setEditorMsg(`EXPORTED ${frames.length}-FRAME SPRITESHEET`);
+    });
+  }
+
+  if (exportGifBtn) {
+    exportGifBtn.addEventListener('click', async () => {
+      try {
+        const { encodePixelFramesToGifBlob } = await import('./gifEncoder.js');
+        const baseFrames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));
+        let seq = baseFrames.slice();
+        if (editor.animMode === 'PINGPONG' && baseFrames.length > 2) {
+          for (let i = baseFrames.length - 2; i >= 1; i--) seq.push(baseFrames[i]);
+        }
+        const scale = editor.size <= 32 ? 4 : 3;
+        const fps = getEditorActiveFps();
+        const blob = encodePixelFramesToGifBlob(seq, editor.size, editor.size, fps, scale);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const safeName = (spriteNameInput.value || 'sprite').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'sprite';
+        a.download = `${safeName}.gif`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2500);
+        SFX.playCreateSuccess();
+        setEditorMsg(`EXPORTED ${seq.length}F GIF (${editor.size * scale}PX)`);
+      } catch (err) {
+        SFX.playError();
+        setEditorMsg('GIF EXPORT FAILED');
+      }
+    });
+  }
 
   pasteBtn.addEventListener('click', async () => {
     const res = await readSystemClipboardIntoEditor(true);

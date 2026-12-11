@@ -3296,6 +3296,19 @@
   padding: 0 13px;
 }
 
+.mus-rec-btn {
+  height: 28px;
+  padding: 0 9px;
+  color: #f4a4a4;
+}
+
+.mus-rec-btn.recording {
+  background: #cf4444;
+  border-color: #ff7b7b;
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(235, 72, 72, 0.65);
+}
+
 .mus-pat-btn {
   height: 28px;
   padding: 0 9px;
@@ -3440,6 +3453,27 @@
   color: #ff9c9c;
   border-color: #d95b5b;
   text-decoration: line-through;
+}
+
+.mus-chan-solo {
+  width: 22px;
+  background: rgba(255, 255, 255, 0.04);
+  border: none;
+  border-left: 1px solid var(--border);
+  color: var(--text-dim);
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mus-chan-solo:hover {
+  color: var(--text-main);
+}
+
+.mus-chan-solo.soloed {
+  background: rgba(242, 180, 56, 0.3);
+  color: #ffe39e;
+  border-color: #f2b438;
 }
 
 .mus-drum-mute-pill {

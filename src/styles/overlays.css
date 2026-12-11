@@ -2234,6 +2234,49 @@
   background: #e5a34d;
 }
 
+.cloud-status-dot.offline {
+  background: #4e5566;
+}
+
+.cloud-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cloud-mode-seg {
+  flex: 1;
+  display: flex;
+}
+
+.cloud-mode-seg .btn {
+  flex: 1 1 0;
+  height: 26px;
+  font-size: 16px;
+  padding: 0 6px;
+}
+
+.cloud-offline-banner {
+  padding: 8px 9px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  font-size: 16px;
+  line-height: 19px;
+  color: var(--text-muted);
+}
+
+.cloud-online-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cloud-status-pill.offline {
+  color: var(--text-dim);
+  border-color: var(--border);
+}
+
 .cloud-popover {
   position: fixed;
   top: calc(var(--topbar-h) + 6px);

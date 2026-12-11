@@ -103,6 +103,7 @@ import {
   findWireNearWorldPos,
   getMainTileInfo,
   getTileOrient,
+  getWireTileInfo,
   getWorldLineTiles,
   getWorldRectTiles,
   hideDialogue,
@@ -182,7 +183,7 @@ export function finishWorldPointer(e) {
       pointer.wirePickKey = null;
       toggleWorldWire(world, fromKey, toKey);
     } else if (fromKey && fromKey === toKey) {
-      const info = getMainTileInfo(world, pointer.tileX, pointer.tileY);
+      const info = getWireTileInfo(world, pointer.tileX, pointer.tileY);
       if (pointer.wirePickKey && pointer.wirePickKey !== toKey) {
         toggleWorldWire(world, pointer.wirePickKey, toKey);
         pointer.wirePickKey = null;
@@ -580,7 +581,7 @@ export function initWorldPointerEvents() {
     }
 
     if (state.buildTool === 'WIRE') {
-      const nodeInfo = getMainTileInfo(world, tx, ty);
+      const nodeInfo = getWireTileInfo(world, tx, ty);
       if (getWireNodeMeta(nodeInfo)) {
         pointer.action = 'wire';
         pointer.wireStartKey = tileKey(tx, ty);

@@ -242,55 +242,70 @@
       <span class="cloud-status-pill" id="cloudStatusPill">SAVED LOCALLY</span>
     </div>
     <div class="audio-pop-body">
-      <div class="cloud-section">
-        <div class="lbl" style="color:var(--accent-light);">CLOUD SAVES (OPTIONAL)</div>
-        <div class="cloud-view" id="cloudSignedOutView">
-          <div class="cloud-note">YOUR WORLDS ALWAYS SAVE INSTANTLY TO THIS BROWSER FIRST. SIGN IN TO SYNC ACROSS DEVICES.</div>
-          <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL ADDRESS" autocomplete="email" spellcheck="false" aria-label="Email address">
-          <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
-          <div class="cloud-btn-row">
-            <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:28px;">SIGN IN</button>
-            <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">SIGN UP</button>
-          </div>
-          <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
-        </div>
-
-        <div class="cloud-view" id="cloudSignedInView" style="display:none;">
-          <div class="cloud-user-row">
-            <span class="cloud-user-email" id="cloudUserEmailEl">SIGNED IN</span>
-            <button type="button" class="btn" id="cloudSignOutBtn" style="height:24px;padding:0 8px;">SIGN OUT</button>
-          </div>
-          <div class="cloud-btn-row">
-            <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Two-way union merge with Supabase cloud (never deletes local work)" style="flex:1;height:28px;">SYNC NOW</button>
-            <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to Supabase cloud" style="flex:1;height:28px;">PUSH ALL</button>
-          </div>
+      <div class="cloud-mode-bar">
+        <span class="lbl">MODE</span>
+        <div class="seg-group cloud-mode-seg" role="group" aria-label="Offline or Online mode">
+          <button type="button" class="btn" id="cloudModeOfflineBtn" data-tip="Pure local browser mode — zero network traffic, instant local saves">OFFLINE</button>
+          <button type="button" class="btn active" id="cloudModeOnlineBtn" data-tip="Enable optional Supabase cloud backup &amp; live multiplayer hangouts">ONLINE</button>
         </div>
       </div>
 
-      <div class="menu-div"></div>
+      <div class="cloud-offline-banner" id="cloudOfflineBanner" style="display:none;">
+        OFFLINE MODE ACTIVE — ZERO NETWORK TRAFFIC. ALL WORLDS &amp; SPRITES SAVE INSTANTLY TO THIS BROWSER. SWITCH TO ONLINE ANYTIME TO SYNC OR HANG OUT!
+      </div>
 
-      <div class="cloud-section">
-        <div class="lbl" style="color:var(--accent-light);">LIVE HANGOUT ROOM</div>
-        <div class="cloud-name-row">
-          <span class="lbl">NAME</span>
-          <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+      <div class="cloud-online-content" id="cloudOnlineContent">
+        <div class="cloud-section">
+          <div class="lbl" style="color:var(--accent-light);">CLOUD SAVES (OPTIONAL)</div>
+          <div class="cloud-view" id="cloudSignedOutView">
+            <div class="cloud-note">YOUR WORLDS ALWAYS SAVE INSTANTLY TO THIS BROWSER FIRST. SIGN IN TO SYNC ACROSS DEVICES.</div>
+            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL ADDRESS" autocomplete="email" spellcheck="false" aria-label="Email address">
+            <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:28px;">SIGN IN</button>
+              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">SIGN UP</button>
+            </div>
+            <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
+          </div>
+
+          <div class="cloud-view" id="cloudSignedInView" style="display:none;">
+            <div class="cloud-user-row">
+              <span class="cloud-user-email" id="cloudUserEmailEl">SIGNED IN</span>
+              <button type="button" class="btn" id="cloudSignOutBtn" style="height:24px;padding:0 8px;">SIGN OUT</button>
+            </div>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Two-way union merge with Supabase cloud (never deletes local work)" style="flex:1;height:28px;">SYNC NOW</button>
+              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to Supabase cloud" style="flex:1;height:28px;">PUSH ALL</button>
+            </div>
+          </div>
         </div>
 
-        <div class="cloud-view" id="cloudRoomJoinWrap">
-          <div class="cloud-btn-row">
-            <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
-            <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 10px;">JOIN</button>
-          </div>
-          <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a live Realtime hangout room so friends can walk, chat &amp; jam together" style="width:100%;height:28px;">HOST ROOM</button>
-        </div>
+        <div class="menu-div"></div>
 
-        <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
-          <div class="cloud-room-bar">
-            <span class="cloud-room-code" id="cloudRoomCodeBadge">ROOM: ------</span>
-            <button type="button" class="btn" id="cloudCopyRoomBtn" style="height:24px;padding:0 8px;">COPY</button>
-            <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 8px;">LEAVE</button>
+        <div class="cloud-section">
+          <div class="lbl" style="color:var(--accent-light);">LIVE HANGOUT ROOM</div>
+          <div class="cloud-name-row">
+            <span class="lbl">NAME</span>
+            <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
           </div>
-          <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+
+          <div class="cloud-view" id="cloudRoomJoinWrap">
+            <div class="cloud-btn-row">
+              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
+              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 10px;">JOIN</button>
+            </div>
+            <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a live Realtime hangout room so friends can walk, build, chat &amp; jam together" style="width:100%;height:28px;">HOST ROOM</button>
+          </div>
+
+          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
+            <div class="cloud-room-bar">
+              <span class="cloud-room-code" id="cloudRoomCodeBadge">ROOM: ------</span>
+              <button type="button" class="btn" id="cloudCopyRoomBtn" style="height:24px;padding:0 7px;">COPY</button>
+              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Send your current area &amp; sprites to everyone in this room" style="height:24px;padding:0 7px;">SHARE</button>
+              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 7px;">LEAVE</button>
+            </div>
+            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -965,9 +980,13 @@
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="2"/><rect x="4" y="2" width="1" height="2"/><rect x="11" y="2" width="1" height="2"/><rect x="2" y="3" width="2" height="11"/><rect x="12" y="3" width="2" height="11"/><rect x="2" y="13" width="12" height="2"/><rect x="5" y="6" width="6" height="1"/><rect x="5" y="8" width="6" height="1"/><rect x="5" y="10" width="4" height="1"/></svg>
         </button>
 
-        <button type="button" class="btn btn-icon" id="exportPngBtn" data-tip="Save this drawing as a PNG picture">
+        <button type="button" class="btn btn-icon" id="exportPngBtn" data-tip="Save current frame as a PNG picture">
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="7" y="2" width="2" height="7"/><rect x="5" y="7" width="6" height="1"/><rect x="6" y="8" width="4" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="2" y="10" width="2" height="4"/><rect x="12" y="10" width="2" height="4"/><rect x="2" y="13" width="12" height="2"/></svg>
         </button>
+
+        <button type="button" class="btn" id="exportSheetBtn" data-tip="Export all animation frames as a horizontal spritesheet PNG" style="height:28px;padding:0 7px;">SHEET</button>
+
+        <button type="button" class="btn" id="exportGifBtn" data-tip="Export this sprite as a crisp pixel-art animated GIF" style="height:28px;padding:0 7px;">GIF</button>
 
         <div class="sep"></div>
 
@@ -2094,6 +2113,51 @@
                 <option value="SOLID WHEN OFF">SOLID WHEN OFF</option>
               </select>
             </div>
+            <div class="light-opt-row" id="actCounterRow" style="display:none;">
+              <span class="lbl">TARGET</span>
+              <select class="light-opt-select" id="actTargetCountSelect" data-tip="How many wire pulses before this Counter turns ON">
+                <option value="1">1 PULSE</option>
+                <option value="2">2 PULSES</option>
+                <option value="3">3 PULSES</option>
+                <option value="4">4 PULSES</option>
+                <option value="5">5 PULSES</option>
+                <option value="8">8 PULSES</option>
+                <option value="10">10 PULSES</option>
+                <option value="15">15 PULSES</option>
+                <option value="20">20 PULSES</option>
+              </select>
+            </div>
+            <div class="light-opt-row" id="actAutoResetRow" style="display:none;justify-content:flex-start;">
+              <label class="light-opt-check" data-tip="Automatically reset count back to 0 on the pulse after reaching target">
+                <input type="checkbox" id="actAutoResetCheck">
+                <span>AUTO-RESET ON NEXT PULSE</span>
+              </label>
+            </div>
+            <div class="light-opt-row" id="actChanceRow" style="display:none;">
+              <span class="lbl">CHANCE</span>
+              <select class="light-opt-select" id="actChanceSelect" data-tip="Chance to turn ON each time an incoming wire triggers">
+                <option value="25">25% (RARE)</option>
+                <option value="50">50% (COIN FLIP)</option>
+                <option value="75">75% (LIKELY)</option>
+                <option value="90">90% (ALMOST ALWAYS)</option>
+              </select>
+            </div>
+            <div class="light-opt-row" id="actSpawnerItemRow" style="display:none;">
+              <span class="lbl">SPAWN</span>
+              <select class="light-opt-select" id="actSpawnSpriteSelect" data-tip="Which crate, ball, bomb, or critter this Spawner emits when powered">
+                <option value="">PICK SPRITE...</option>
+              </select>
+            </div>
+            <div class="light-opt-row" id="actMaxSpawnRow" style="display:none;">
+              <span class="lbl">MAX LIVE</span>
+              <select class="light-opt-select" id="actMaxSpawnSelect" data-tip="Maximum live spawned copies before recycling the oldest one">
+                <option value="1">1 LIVE</option>
+                <option value="2">2 LIVE</option>
+                <option value="3">3 LIVE</option>
+                <option value="5">5 LIVE</option>
+                <option value="8">8 LIVE</option>
+              </select>
+            </div>
           </div>
 
           <!-- LittleBigPlanet-Style Game / Movie Camera Options -->
@@ -3197,9 +3261,11 @@
           </button>
         </div>
         <button type="button" class="btn primary mus-play-btn" id="musPlayBtn" data-tip="Play or stop song loop (Space)">PLAY</button>
+        <button type="button" class="btn mus-rec-btn" id="musRecBtn" data-tip="Arm Live REC — play piano keys (A-K) or drum pads while playing to record straight into the grid (Shift+Space)">REC</button>
         <button type="button" class="btn mus-pat-btn" id="musLoopBarBtn" data-tip="Toggle SONG (all bars) vs PAT (loop current bar only) (L)">SONG</button>
         <button type="button" class="btn" id="musRandomBtn" data-tip="Roll a playful new song in this scale (R — Shift+Click for current track only)">DICE</button>
         <button type="button" class="btn" id="musClearBtn" data-tip="Clear active track in this bar (Del — Shift+Click clears all)">CLEAR</button>
+        <button type="button" class="btn" id="musExportWavBtn" data-tip="Render &amp; download this song as a stereo .WAV audio file">WAV</button>
         <button type="button" class="btn btn-icon" id="closeMusStudioX" data-tip="Back to the drawing editor (Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
         </button>
@@ -3264,20 +3330,31 @@
           <div class="mus-chan-pill chan-melody active" data-layer="melody">
             <button type="button" class="mus-chan-main" id="musLayerMelodyBtn" data-tip="Paint Lead melody (Key 1)"><span class="mus-chan-dot"></span>1 LEAD</button>
             <button type="button" class="mus-chan-mute" id="musMuteMelodyBtn" data-tip="Mute / unmute Lead (M)">M</button>
+            <button type="button" class="mus-chan-solo" id="musSoloMelodyBtn" data-tip="Solo Lead channel">S</button>
           </div>
           <div class="mus-chan-pill chan-harmony" data-layer="harmony">
             <button type="button" class="mus-chan-main" id="musLayerHarmonyBtn" data-tip="Paint Chords / Harmony (Key 2)"><span class="mus-chan-dot"></span>2 CHORDS</button>
             <button type="button" class="mus-chan-mute" id="musMuteHarmonyBtn" data-tip="Mute / unmute Chords">M</button>
+            <button type="button" class="mus-chan-solo" id="musSoloHarmonyBtn" data-tip="Solo Chords channel">S</button>
           </div>
           <div class="mus-chan-pill chan-bass" data-layer="bass">
             <button type="button" class="mus-chan-main" id="musLayerBassBtn" data-tip="Paint Bassline (Key 3)"><span class="mus-chan-dot"></span>3 BASS</button>
             <button type="button" class="mus-chan-mute" id="musMuteBassBtn" data-tip="Mute / unmute Bass">M</button>
+            <button type="button" class="mus-chan-solo" id="musSoloBassBtn" data-tip="Solo Bass channel">S</button>
           </div>
-          <button type="button" class="mus-drum-mute-pill" id="musMuteDrumsBtn" data-tip="Mute / unmute Drums"><span class="mus-chan-dot"></span>DRUMS</button>
+          <div class="mus-chan-pill chan-drums">
+            <button type="button" class="mus-drum-mute-pill" id="musMuteDrumsBtn" data-tip="Mute / unmute Drums"><span class="mus-chan-dot"></span>DRUMS</button>
+            <button type="button" class="mus-chan-solo" id="musSoloDrumsBtn" data-tip="Solo Drums channel">S</button>
+          </div>
         </div>
 
         <div class="mus-voice-tools">
-          <select class="light-opt-select" id="musActiveVoiceSelect" style="width:130px;" data-tip="Instrument voice for the active paint channel"></select>
+          <select class="light-opt-select" id="musActiveVoiceSelect" style="width:124px;" data-tip="Instrument voice for the active paint channel"></select>
+          <div class="mus-ctrl-group" data-tip="Mix volume for the active channel">
+            <span class="lbl">MIX</span>
+            <input type="range" class="snd-range" id="musChanVolSlider" min="0.2" max="1.3" step="0.05" value="1" style="width:52px;">
+            <span class="snd-val" id="musChanVolVal">100%</span>
+          </div>
           <button type="button" class="btn mus-mini-btn" id="musShiftDownBtn" data-tip="Shift active channel down 1 scale note (Down Arrow)">▼</button>
           <button type="button" class="btn mus-mini-btn" id="musShiftUpBtn" data-tip="Shift active channel up 1 scale note (Up Arrow)">▲</button>
         </div>
@@ -3301,7 +3378,7 @@
     </div>
 
     <div class="modal-footer studio-pop-foot">
-      <span class="lbl" id="musFootHint">DRAG RIGHT TO STRETCH NOTES · RIGHT-CLICK ERASE · 1-3 CHANNELS · SPACE PLAY · CTRL+Z/Y UNDO/REDO</span>
+      <span class="lbl" id="musFootHint">DRAG RIGHT TO STRETCH · RIGHT-CLICK ERASE · REC + KEYS A-K TO LIVE RECORD · 1-3 CHANNELS · SPACE PLAY · WAV EXPORT</span>
       <button type="button" class="btn ed-save-btn" id="closeMusStudioBtn">DONE</button>
     </div>
   </div>

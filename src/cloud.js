@@ -24,11 +24,13 @@ import {
   savePrefsNow,
   saveSpritesNow,
   saveWorldsNow,
+  scheduleWorldAutoSave,
   serializeSprite
 } from './storage.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
+import { eraseTileAt, placeTileAt, syncRuntimeEntities } from './world.js';
 
 /* =========================================================================
    OFFLINE-FIRST SUPABASE CLOUD SAVES & REALTIME LIVE HANGOUTS
@@ -40,6 +42,7 @@ export const SUPABASE_URL = 'https://nswppevmjjzcwtdlqimi.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_apiCYkWgtKKuma8RrGTMRQ_v48kxc9E';
 const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
+const ONLINE_MODE_KEY = 'spritelab_online_mode_v1';
 
 const PEER_COLORS = ['#7be098', '#6fd3ff', '#f09dc6', '#ffd48c', '#b79eff', '#ff9275'];
 
@@ -50,6 +53,7 @@ let supabaseClient = null;
 let loadClientPromise = null;
 let syncInFlight = null;
 let isApplyingCloud = false;
+let isApplyingRemoteTile = false;
 let autoSyncTimer = null;
 let dirtySprites = false;
 let dirtyWorlds = false;
@@ -58,11 +62,22 @@ let dirtyPrefs = false;
 let hangoutChannel = null;
 let lastBroadcastPosAt = 0;
 let lastBroadcastPayload = '';
+const roomSentSpriteIds = new Set();
+
+function loadOnlineModePref() {
+  try {
+    const v = localStorage.getItem(ONLINE_MODE_KEY);
+    if (v === 'offline') return false;
+    if (v === 'online') return true;
+  } catch (_) {}
+  return true;
+}
 
 export const cloudState = {
+  onlineMode: loadOnlineModePref(),
   ready: false,
-  status: 'local', // 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
-  statusText: 'SAVED LOCALLY',
+  status: loadOnlineModePref() ? 'local' : 'offline_mode', // 'offline_mode' | 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
+  statusText: loadOnlineModePref() ? 'SAVED LOCALLY' : 'OFFLINE MODE',
   user: null,
   displayName: loadLocalGuestName(),
   lastSyncedAt: 0,
@@ -73,6 +88,30 @@ export const cloudState = {
   roomStatus: 'idle', // 'idle' | 'joining' | 'live' | 'error'
   roomPeers: [] // [{ id, name, color, areaName }]
 };
+
+export async function setCloudOnlineMode(enabled) {
+  const next = Boolean(enabled);
+  if (cloudState.onlineMode === next) return next;
+  cloudState.onlineMode = next;
+  try {
+    localStorage.setItem(ONLINE_MODE_KEY, next ? 'online' : 'offline');
+  } catch (_) {}
+
+  if (!next) {
+    clearTimeout(autoSyncTimer);
+    await leaveHangoutRoom(true);
+    setCloudStatus('offline_mode', 'OFFLINE MODE');
+    showToast('OFFLINE MODE — LOCAL SAVES ONLY');
+  } else {
+    setCloudStatus('local', 'SAVED LOCALLY');
+    showToast('ONLINE MODE ENABLED');
+    const sb = await ensureSupabaseClient();
+    if (sb && cloudState.user) {
+      syncCloudNow({ silent: true });
+    }
+  }
+  return next;
+}
 
 function loadLocalGuestName() {
   try {
@@ -126,6 +165,7 @@ function formatSyncTime(ts) {
 }
 
 export function getCloudSummaryText() {
+  if (!cloudState.onlineMode) return 'OFFLINE MODE';
   if (!cloudState.user) return cloudState.statusText || 'SAVED LOCALLY';
   if (cloudState.status === 'synced' && cloudState.lastSyncedAt) {
     return `SYNCED ${formatSyncTime(cloudState.lastSyncedAt)} · ${cloudState.cloudSpriteCount}S / ${cloudState.cloudWorldCount}A`;
@@ -135,6 +175,7 @@ export function getCloudSummaryText() {
 
 /* Lazy, timeout-protected dynamic import of pinned @supabase/supabase-js */
 export async function ensureSupabaseClient() {
+  if (!cloudState.onlineMode) return null;
   if (supabaseClient) return supabaseClient;
   if (loadClientPromise) return loadClientPromise;
 
@@ -307,6 +348,7 @@ export async function syncCloudNow(opts = null) {
 }
 
 async function runSyncCloudNow(opts = null) {
+  if (!cloudState.onlineMode) return false;
   const silent = Boolean(opts && opts.silent);
   const forcePush = Boolean(opts && opts.forcePush);
   const sb = await ensureSupabaseClient();
@@ -512,7 +554,7 @@ async function runSyncCloudNow(opts = null) {
 }
 
 function scheduleBackgroundPush() {
-  if (isApplyingCloud || !cloudState.user) return;
+  if (!cloudState.onlineMode || isApplyingCloud || !cloudState.user) return;
   clearTimeout(autoSyncTimer);
   autoSyncTimer = setTimeout(async () => {
     if (!cloudState.user || isApplyingCloud) return;
@@ -774,6 +816,7 @@ export async function leaveHangoutRoom(silent = false) {
     } catch (_) {}
   }
   hangoutChannel = null;
+  roomSentSpriteIds.clear();
   cloudState.roomCode = '';
   cloudState.roomStatus = 'idle';
   cloudState.roomPeers = [];
@@ -783,6 +826,9 @@ export async function leaveHangoutRoom(silent = false) {
 }
 
 export async function joinHangoutRoom(rawCode) {
+  if (!cloudState.onlineMode) {
+    return { ok: false, message: 'SWITCH TO ONLINE MODE FIRST' };
+  }
   const code = normalizeRoomCode(rawCode);
   if (code.length < 3) {
     return { ok: false, message: 'ROOM CODE NEEDS 3+ CHARS' };
@@ -882,6 +928,96 @@ export async function joinHangoutRoom(rawCode) {
       }
     });
 
+    ch.on('broadcast', { event: 'tile' }, ({ payload }) => {
+      if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      if (payload.areaName !== getCurrentAreaTag()) return;
+      const tx = Math.round(Number(payload.tx));
+      const ty = Math.round(Number(payload.ty));
+      if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+
+      isApplyingRemoteTile = true;
+      try {
+        if (payload.action === 'place' && payload.spriteId) {
+          if (payload.spriteId !== STARTER_TILE_ID && !getSpriteById(payload.spriteId) && payload.spriteData) {
+            const hydrated = sanitizeSprite(payload.spriteData);
+            if (hydrated) {
+              state.sprites.push(hydrated);
+              rebuildSpriteIndex();
+              isApplyingCloud = true;
+              try { saveSpritesNow(); } finally { isApplyingCloud = false; }
+              renderSidebar();
+            }
+          }
+          if (payload.spriteId === STARTER_TILE_ID || getSpriteById(payload.spriteId)) {
+            placeTileAt(tx, ty, payload.spriteId, true, Number(payload.orient) || 0);
+            scheduleWorldAutoSave(false);
+          }
+        } else if (payload.action === 'erase') {
+          eraseTileAt(tx, ty, true);
+          scheduleWorldAutoSave(false);
+        }
+      } finally {
+        isApplyingRemoteTile = false;
+      }
+    });
+
+    ch.on('broadcast', { event: 'area_sync' }, ({ payload }) => {
+      if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      if (!payload.layers || typeof payload.layers !== 'object') return;
+      const world = getActiveWorld();
+      if (!world) return;
+
+      let addedSprites = 0;
+      if (Array.isArray(payload.sprites)) {
+        for (let i = 0; i < payload.sprites.length; i++) {
+          const rawSp = payload.sprites[i];
+          if (!rawSp || !rawSp.id || getSpriteById(rawSp.id)) continue;
+          const sp = sanitizeSprite(rawSp);
+          if (sp) {
+            state.sprites.push(sp);
+            addedSprites++;
+          }
+        }
+        if (addedSprites > 0) rebuildSpriteIndex();
+      }
+
+      isApplyingRemoteTile = true;
+      try {
+        world.layers = {
+          bg: { ...(payload.layers.bg || {}) },
+          main: { ...(payload.layers.main || {}) },
+          fg: { ...(payload.layers.fg || {}) }
+        };
+        world.orient = {
+          bg: { ...((payload.orient && payload.orient.bg) || {}) },
+          main: { ...((payload.orient && payload.orient.main) || {}) },
+          fg: { ...((payload.orient && payload.orient.fg) || {}) }
+        };
+        world.wires = Array.isArray(payload.wires) ? payload.wires.map(w => ({ ...w })) : [];
+        if (payload.spawn && Number.isFinite(payload.spawn.x) && Number.isFinite(payload.spawn.y)) {
+          world.spawn = { x: Math.round(payload.spawn.x), y: Math.round(payload.spawn.y) };
+        }
+        invalidateBgEffectIndex();
+        syncRuntimeEntities(world, true);
+        isApplyingCloud = true;
+        try {
+          if (addedSprites > 0) saveSpritesNow();
+          saveWorldsNow(false);
+        } finally {
+          isApplyingCloud = false;
+        }
+        if (addedSprites > 0) renderSidebar();
+        renderWorld(1);
+        const totalTiles =
+          Object.keys(world.layers.bg).length +
+          Object.keys(world.layers.main).length +
+          Object.keys(world.layers.fg).length;
+        showToast(`${String(payload.name || 'FRIEND').toUpperCase()} SYNCED AREA (${totalTiles} TILES)`);
+      } finally {
+        isApplyingRemoteTile = false;
+      }
+    });
+
     hangoutChannel = ch;
     ch.subscribe(async status => {
       if (status === 'SUBSCRIBED') {
@@ -907,6 +1043,59 @@ export async function joinHangoutRoom(rawCode) {
 
 export async function hostHangoutRoom() {
   return joinHangoutRoom(generateRoomCode());
+}
+
+export function shareActiveAreaToRoom() {
+  if (!cloudState.onlineMode || !hangoutChannel || cloudState.roomStatus !== 'live') {
+    return { ok: false, message: 'JOIN OR HOST A ROOM FIRST' };
+  }
+  const world = getActiveWorld();
+  if (!world) return { ok: false, message: 'NO ACTIVE WORLD' };
+
+  const usedIds = new Set();
+  for (const layerName of ['bg', 'main', 'fg']) {
+    const m = (world.layers && world.layers[layerName]) || {};
+    for (const k in m) {
+      const id = m[k];
+      if (id && id !== STARTER_TILE_ID) usedIds.add(id);
+    }
+  }
+  const bundledSprites = [];
+  let bytesBudget = 165000;
+  for (const id of usedIds) {
+    if (bundledSprites.length >= 28) break;
+    const sp = getSpriteById(id);
+    if (!sp) continue;
+    const ser = serializeSprite(sp);
+    const est = JSON.stringify(ser).length;
+    if (est <= bytesBudget) {
+      bundledSprites.push(ser);
+      bytesBudget -= est;
+      roomSentSpriteIds.add(id);
+    }
+  }
+
+  const totalTiles =
+    Object.keys((world.layers && world.layers.bg) || {}).length +
+    Object.keys((world.layers && world.layers.main) || {}).length +
+    Object.keys((world.layers && world.layers.fg) || {}).length;
+
+  hangoutChannel.send({
+    type: 'broadcast',
+    event: 'area_sync',
+    payload: {
+      peerId: clientPeerId,
+      name: cloudState.displayName || 'PLAYER',
+      areaName: getCurrentAreaTag(),
+      layers: world.layers,
+      orient: world.orient,
+      wires: world.wires || [],
+      spawn: world.spawn || { x: 0, y: 0 },
+      sprites: bundledSprites
+    }
+  });
+  showToast(`SHARED AREA TO ROOM (${totalTiles} TILES)`);
+  return { ok: true, totalTiles };
 }
 
 function broadcastMyPosition(force = false) {
@@ -1012,19 +1201,49 @@ export function initCloudSync() {
     }
   });
 
-  window.addEventListener('online', () => {
-    if (cloudState.user) syncCloudNow({ silent: true });
-  });
-  window.addEventListener('offline', () => {
-    if (cloudState.user) setCloudStatus('offline', 'OFFLINE — SAVED LOCALLY');
+  onWorldEvent('world:tile-changed', payload => {
+    if (isApplyingRemoteTile || !hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
+    let spriteData;
+    if (payload.action === 'place' && payload.spriteId && payload.spriteId !== STARTER_TILE_ID && !roomSentSpriteIds.has(payload.spriteId)) {
+      const sp = getSpriteById(payload.spriteId);
+      if (sp) {
+        const ser = serializeSprite(sp);
+        if (JSON.stringify(ser).length < 64000) {
+          spriteData = ser;
+          roomSentSpriteIds.add(payload.spriteId);
+        }
+      }
+    }
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'tile',
+      payload: {
+        peerId: clientPeerId,
+        name: cloudState.displayName || 'PLAYER',
+        areaName: getCurrentAreaTag(),
+        action: payload.action,
+        tx: payload.tx,
+        ty: payload.ty,
+        spriteId: payload.spriteId || null,
+        orient: payload.orient || 0,
+        spriteData
+      }
+    });
   });
 
-  // Only warm up Supabase automatically if the user has previously signed in on this browser
+  window.addEventListener('online', () => {
+    if (cloudState.onlineMode && cloudState.user) syncCloudNow({ silent: true });
+  });
+  window.addEventListener('offline', () => {
+    if (cloudState.onlineMode && cloudState.user) setCloudStatus('offline', 'OFFLINE — SAVED LOCALLY');
+  });
+
+  // Only warm up Supabase automatically if ONLINE mode is on AND user has previously signed in on this browser
   let hasStoredAuth = false;
   try {
     hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
   } catch (_) {}
-  if (hasStoredAuth) {
+  if (cloudState.onlineMode && hasStoredAuth) {
     setTimeout(() => { ensureSupabaseClient(); }, 350);
   }
 }

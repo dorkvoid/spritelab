@@ -27,6 +27,7 @@ import {
   isDynamicCompanion,
   isDynamicThingSubType,
   isEmergingHarmSubType,
+  isGearType,
   isMovingHarmSubType,
   isVeryBigThingSubType,
   LIGHT_GLOW_SIZE,
@@ -38,18 +39,28 @@ import {
 } from '../constants.js';
 import {
   actAttrNote,
+  actAutoResetCheck,
+  actAutoResetRow,
+  actChanceRow,
+  actChanceSelect,
   actChangeSolidRow,
   actChangeSolidSelect,
+  actCounterRow,
   actDelayRow,
   actDelaySelect,
   actDurationRow,
   actDurationSelect,
   actIntervalRow,
   actIntervalSelect,
+  actMaxSpawnRow,
+  actMaxSpawnSelect,
   actRangeRow,
   actRangeSelect,
+  actSpawnerItemRow,
+  actSpawnSpriteSelect,
   actSwitchModeRow,
   actSwitchModeSelect,
+  actTargetCountSelect,
   addFrameBtn,
   backAttrNote,
   backSmartFillCheck,
@@ -773,9 +784,12 @@ export function updateActOptionsUI() {
     'NOT GATE': 'Flips a wire signal (ON / OFF).',
     'AND GATE': 'Turns ON when all inputs are ON.',
     'OR / RELAY': 'Forwards any ON wire (optional delay).',
+    COUNTER: 'Counts rising wire pulses; turns ON when reaching Target!',
+    RANDOMIZER: 'Rolls a random ON/OFF output each time an input wire pulses!',
     DOOR: 'Opens when powered by a switch.',
     PISTON: 'Pushes blocks when powered.',
-    CHANGE: 'Switches frame when powered.'
+    CHANGE: 'Switches frame when powered.',
+    SPAWNER: 'Emits a live physics crate, bomb, ball, or critter on each wire pulse!'
   };
   if (actAttrNote) actAttrNote.textContent = notes[sub] || notes.SWITCH;
 
@@ -787,6 +801,11 @@ export function updateActOptionsUI() {
   if (actRangeRow) actRangeRow.style.display = sub === 'PROXIMITY' ? 'flex' : 'none';
   if (actDelayRow) actDelayRow.style.display = sub === 'OR / RELAY' ? 'flex' : 'none';
   if (actChangeSolidRow) actChangeSolidRow.style.display = sub === 'CHANGE' ? 'flex' : 'none';
+  if (actCounterRow) actCounterRow.style.display = sub === 'COUNTER' ? 'flex' : 'none';
+  if (actAutoResetRow) actAutoResetRow.style.display = sub === 'COUNTER' ? 'flex' : 'none';
+  if (actChanceRow) actChanceRow.style.display = sub === 'RANDOMIZER' ? 'flex' : 'none';
+  if (actSpawnerItemRow) actSpawnerItemRow.style.display = sub === 'SPAWNER' ? 'flex' : 'none';
+  if (actMaxSpawnRow) actMaxSpawnRow.style.display = sub === 'SPAWNER' ? 'flex' : 'none';
 
   if (actSwitchModeSelect) {
     actSwitchModeSelect.value = opts.switchMode || 'TOGGLE';
@@ -811,6 +830,44 @@ export function updateActOptionsUI() {
   if (actChangeSolidSelect) {
     actChangeSolidSelect.value = opts.changeSolid || 'PASSABLE';
     syncCustomSelect(actChangeSolidSelect);
+  }
+  if (actTargetCountSelect) {
+    actTargetCountSelect.value = String(opts.targetCount || 3);
+    syncCustomSelect(actTargetCountSelect);
+  }
+  if (actAutoResetCheck) {
+    actAutoResetCheck.checked = Boolean(opts.autoReset);
+  }
+  if (actChanceSelect) {
+    actChanceSelect.value = String(opts.chance || 50);
+    syncCustomSelect(actChanceSelect);
+  }
+  if (actSpawnSpriteSelect) {
+    const curVal = opts.spawnSpriteId || '';
+    actSpawnSpriteSelect.innerHTML = '';
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = 'PICK SPRITE...';
+    actSpawnSpriteSelect.appendChild(emptyOpt);
+    const candidates = state.sprites
+      .filter(sp => sp && !isGearType(sp.type) && sp.type !== 'LIGHT' && sp.type !== 'ENVIRONMENT' && sp.type !== 'FARBACK' && sp.id !== editor.editingId)
+      .sort((a, b) => {
+        const score = t => (t === 'PHYSICS' ? 0 : (t === 'LIVING' ? 1 : 2));
+        return score(a.type) - score(b.type);
+      });
+    for (let i = 0; i < candidates.length; i++) {
+      const sp = candidates[i];
+      const opt = document.createElement('option');
+      opt.value = sp.id;
+      opt.textContent = `${sp.name} (${sp.type})`;
+      actSpawnSpriteSelect.appendChild(opt);
+    }
+    actSpawnSpriteSelect.value = candidates.some(sp => sp.id === curVal) ? curVal : '';
+    syncCustomSelect(actSpawnSpriteSelect);
+  }
+  if (actMaxSpawnSelect) {
+    actMaxSpawnSelect.value = String(opts.maxSpawn || 3);
+    syncCustomSelect(actMaxSpawnSelect);
   }
 }
 

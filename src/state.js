@@ -85,8 +85,11 @@ export const runtime = {
   timerOn: new Set(),         // 'tx,ty' -> TIMER tiles currently high
   proxActive: new Set(),      // 'tx,ty' -> PROXIMITY sensors currently triggered
   switchTimers: new Map(),    // 'tx,ty' -> remaining seconds for TIMED / PULSE switches
-  gateOutputs: new Map(),     // 'tx,ty' -> boolean live output of NOT / AND / OR gates
+  gateOutputs: new Map(),     // 'tx,ty' -> boolean live output of NOT / AND / OR / COUNTER / RANDOMIZER gates
   relayTimers: new Map(),     // 'tx,ty' -> { target: boolean, timer: number, out: boolean } for delayed OR/RELAY
+  counterStates: new Map(),   // 'tx,ty' -> { count: number, prevIn: boolean, nextIn: boolean, out: boolean } for COUNTER
+  randomStates: new Map(),    // 'tx,ty' -> { prevIn: boolean, nextIn: boolean, out: boolean } for RANDOMIZER
+  spawnerCounts: new Map(),   // 'tx,ty' -> [runtimeKey, ...] live spawned objects per SPAWNER
   poweredWires: new Set(),    // wire index -> true when wire carries live signal (post-invert)
   wiredTargets: new Set(),    // 'tx,ty' -> true when tile has >=1 incoming Blueprint wire
   poweredTargets: new Set(),  // 'tx,ty' -> machine targets powered this physics step
@@ -130,8 +133,9 @@ export const runtime = {
   itemThrowers: [],           // [{ key, tx, ty, id, orient, timer }] cached CHANGING (ITEM THROWER)
   changingTouchOverlap: new Set(), // 'tx,ty' -> CHANGING ON TOUCH tiles currently overlapped by player
   actSources: [],             // [{ key, tx, ty, id, subType }] cached ACTIVATOR sources (60Hz zero-scan)
-  actLogic: [],               // [{ key, tx, ty, id, subType }] cached NOT / AND / OR-RELAY gates
+  actLogic: [],               // [{ key, tx, ty, id, subType }] cached NOT / AND / OR-RELAY / COUNTER / RANDOMIZER gates
   actPistons: [],             // [{ key, tx, ty, id, orient }] cached ACTIVATOR pistons
+  actSpawners: [],            // [{ key, tx, ty, id, orient }] cached ACTIVATOR object spawners
   actProxTargets: [],         // [{ key, tx, ty, id, type, subType }] cached unwired proximity targets
   machineOverlays: [],        // [{ key, tx, ty, id, type, subType, orient }] cached conveyor/piston/LED overlays
   abyssKillY: 16 * TILE,      // Cached O(1) abyss fall threshold (recomputed on syncRuntimeEntities)

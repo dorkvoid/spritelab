@@ -346,8 +346,8 @@ export const TYPE_DEFS = [
   },
   {
     id: 'ACTIVATOR', label: 'ACTIVATOR', layer: 'main',
-    subTypes: ['SWITCH', 'PRESSURE PLATE', 'TIMER', 'PROXIMITY', 'NOT GATE', 'AND GATE', 'OR / RELAY', 'DOOR', 'PISTON', 'CHANGE'],
-    desc: 'Switches, doors, and pistons you can wire together.',
+    subTypes: ['SWITCH', 'PRESSURE PLATE', 'TIMER', 'PROXIMITY', 'NOT GATE', 'AND GATE', 'OR / RELAY', 'COUNTER', 'RANDOMIZER', 'DOOR', 'PISTON', 'CHANGE', 'SPAWNER'],
+    desc: 'Switches, logic gates, counters, randomizers, spawners, doors & pistons you can wire together.',
     icon: '<path fill-rule="evenodd" d="M5 9h6v2h3v3H2v-3h3zM4 12h2v1H4z"/><rect x="8" y="7" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="10" y="3" width="2" height="2"/><rect x="11" y="2" width="3" height="3"/>'
   },
   {
@@ -1163,7 +1163,12 @@ export function defaultActOpts() {
     interval: 1.5,
     range: 4,
     delay: 0,
-    changeSolid: 'PASSABLE'
+    changeSolid: 'PASSABLE',
+    targetCount: 3,
+    autoReset: false,
+    chance: 50,
+    spawnSpriteId: '',
+    maxSpawn: 3
   };
 }
 
@@ -1174,19 +1179,33 @@ export function sanitizeActOpts(raw) {
   const intv = Number(raw.interval);
   const rng = Math.round(Number(raw.range));
   const dly = Number(raw.delay);
+  const tgt = Math.round(Number(raw.targetCount));
+  const chn = Math.round(Number(raw.chance));
+  const msp = Math.round(Number(raw.maxSpawn));
   return {
     switchMode: ACT_SWITCH_MODES.includes(raw.switchMode) ? raw.switchMode : base.switchMode,
     duration: Number.isFinite(dur) ? Math.max(0.5, Math.min(30, Math.round(dur * 2) / 2)) : base.duration,
     interval: Number.isFinite(intv) ? Math.max(0.4, Math.min(10, Math.round(intv * 10) / 10)) : base.interval,
     range: Number.isFinite(rng) ? Math.max(2, Math.min(8, rng)) : base.range,
     delay: Number.isFinite(dly) ? Math.max(0, Math.min(10, Math.round(dly * 2) / 2)) : base.delay,
-    changeSolid: ACT_CHANGE_SOLIDS.includes(raw.changeSolid) ? raw.changeSolid : base.changeSolid
+    changeSolid: ACT_CHANGE_SOLIDS.includes(raw.changeSolid) ? raw.changeSolid : base.changeSolid,
+    targetCount: Number.isFinite(tgt) ? Math.max(1, Math.min(20, tgt)) : base.targetCount,
+    autoReset: Boolean(raw.autoReset),
+    chance: Number.isFinite(chn) ? Math.max(10, Math.min(90, chn)) : base.chance,
+    spawnSpriteId: typeof raw.spawnSpriteId === 'string' ? raw.spawnSpriteId.trim() : '',
+    maxSpawn: Number.isFinite(msp) ? Math.max(1, Math.min(8, msp)) : base.maxSpawn
   };
 }
 
 export function isWireLogicInfo(info) {
   if (!info || info.type !== 'ACTIVATOR') return false;
-  return info.subType === 'NOT GATE' || info.subType === 'AND GATE' || info.subType === 'OR / RELAY';
+  return (
+    info.subType === 'NOT GATE' ||
+    info.subType === 'AND GATE' ||
+    info.subType === 'OR / RELAY' ||
+    info.subType === 'COUNTER' ||
+    info.subType === 'RANDOMIZER'
+  );
 }
 
 export function isWireSourceInfo(info) {
@@ -1254,12 +1273,14 @@ export function isWireTargetInfo(info) {
       info.subType === 'DOOR' ||
       info.subType === 'PISTON' ||
       info.subType === 'CHANGE' ||
+      info.subType === 'SPAWNER' ||
       isWireLogicInfo(info)
     );
   }
   if (info.type === 'PHYSICS') {
     return info.subType === 'THRUSTER' || info.subType === 'WHEEL' || info.subType === 'EXPLOSIVE';
   }
+  if (info.type === 'LIGHT') return true;
   if (info.type === 'CAMERA') return true;
   if (info.type === 'SOUND') return true;
   if (info.type === 'MUSIC') return true;
@@ -1404,11 +1425,16 @@ export function getWireNodeMeta(info) {
       'NOT GATE': 'NOT',
       'AND GATE': 'AND',
       'OR / RELAY': 'OR',
+      COUNTER: 'CNT',
+      RANDOMIZER: 'RND',
       DOOR: 'DR',
       PISTON: 'PST',
-      CHANGE: 'CHG'
+      CHANGE: 'CHG',
+      SPAWNER: 'SPW'
     };
     tag = map[info.subType] || 'ACT';
+  } else if (info.type === 'LIGHT') {
+    tag = 'LGT';
   } else if (info.type === 'PHYSICS') {
     const map = { THRUSTER: 'THR', WHEEL: 'WHL', EXPLOSIVE: 'TNT' };
     tag = map[info.subType] || 'PHY';

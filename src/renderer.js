@@ -55,6 +55,7 @@ import {
   getTileOrient,
   getWireCurvePoints,
   getWireEndpointWorldCenter,
+  getWireTileInfo,
   getWorldLineTiles,
   getWorldRectTiles,
   resolveTransformingBigCell,
@@ -307,6 +308,10 @@ export function drawLightGlowOverlay(ctx, glowCanvas, cx, cy, drawSize, opts, tN
   ctx.restore();
 }
 
+function isLightTileEnabled(key) {
+  return !runtime.wiredTargets.has(key) || runtime.poweredTargets.has(key);
+}
+
 export function drawBackgroundLights(world) {
   const bgIdx = getBgEffectIndex(world);
   const entries = bgIdx.bgLights;
@@ -363,6 +368,7 @@ export function drawBackgroundLights(world) {
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
+    if (!isLightTileEnabled(e.key)) continue;
     consider(e.sp, e.tx, e.ty, getBgEffectFadeIn(e.key));
   }
   for (let i = 0; i < worldFX.bgFadeOuts.length; i++) {
@@ -488,6 +494,7 @@ export function drawSurroundLights(world) {
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
+    if (!isLightTileEnabled(e.key)) continue;
     consider(e.sp, e.tx, e.ty, getBgEffectFadeIn(e.key));
   }
   for (let i = 0; i < worldFX.bgFadeOuts.length; i++) {
@@ -922,6 +929,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
   for (let i = 0; i < bgLights.length; i++) {
     const e = bgLights[i];
     if (!e.sp || e.sp.subType !== 'LIGHT') continue;
+    if (!isLightTileEnabled(e.key)) continue;
     if (e.tx < minTx - 7 || e.tx > maxTx + 7 || e.ty < minTy - 7 || e.ty > maxTy + 7) continue;
     const fade = getBgEffectFadeIn(e.key);
     if (fade <= 0.002) continue;
@@ -950,6 +958,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     const e = glows[i];
     if (e.tx < minTx - 3 || e.tx > maxTx + 3 || e.ty < minTy - 3 || e.ty > maxTy + 3) continue;
     if (!e.sp._glowCanvas) continue;
+    if (!isLightTileEnabled(e.key)) continue;
     const fade = getBgEffectFadeIn(e.key);
     if (fade <= 0.002) continue;
     wCtx.save();
@@ -2798,6 +2807,24 @@ export function drawMachinesAndLinks(world, alpha, minTx, maxTx, minTy, maxTy) {
             if (horiz) wCtx.fillRect(px + (dir.x > 0 ? pw - 1.5 : 0), py + 1, 1.5, ph - 2);
             else wCtx.fillRect(px + 1, py + (dir.y < 0 ? 0 : ph - 1.5), pw - 2, 1.5);
           }
+        } else if (m.subType === 'COUNTER') {
+          const sp = getSpriteById(m.id);
+          const tgt = Math.max(1, Math.min(20, Number(sp && sp.actOpts && sp.actOpts.targetCount) || 3));
+          const cSt = runtime.counterStates.get(key);
+          const cur = cSt ? cSt.count : 0;
+          const isOn = Boolean(cSt && cSt.out);
+          const frac = clamp(cur / tgt, 0, 1);
+          wCtx.fillStyle = '#0d0e11';
+          wCtx.fillRect(tx * TILE + 2, ty * TILE + 2, TILE - 4, 3);
+          wCtx.fillStyle = isOn ? '#66f2a8' : '#f28c38';
+          if (frac > 0) wCtx.fillRect(tx * TILE + 2.5, ty * TILE + 2.5, (TILE - 5) * frac, 2);
+        } else if (m.subType === 'SPAWNER') {
+          const isPow = runtime.poweredTargets.has(key);
+          const dir = transformOrientVec(0, -1, orient);
+          const cx = tx * TILE + TILE * 0.5 + dir.x * (TILE * 0.34);
+          const cy = ty * TILE + TILE * 0.5 + dir.y * (TILE * 0.34);
+          wCtx.fillStyle = isPow ? '#66f2a8' : '#58d4ff';
+          wCtx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
         } else {
           const isOn = Boolean(
             runtime.activators.get(key) ||
@@ -4854,7 +4881,7 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
   if (dragKey) {
     const dSep = dragKey.indexOf(',');
     if (dSep > 0) {
-      dragInfo = getMainTileInfo(world, parseInt(dragKey.slice(0, dSep), 10), parseInt(dragKey.slice(dSep + 1), 10));
+      dragInfo = getWireTileInfo(world, parseInt(dragKey.slice(0, dSep), 10), parseInt(dragKey.slice(dSep + 1), 10));
     }
   }
   const dragCanOut = isWireSourceInfo(dragInfo);
@@ -4866,6 +4893,7 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
 
   const mainMap = (world.layers && world.layers.main) || {};
   const visibleNodes = [];
+  const seenNodeKeys = new Set();
 
   for (const key in mainMap) {
     const id = mainMap[key];
@@ -4878,6 +4906,7 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
     const info = getMainTileInfo(world, tx, ty);
     const meta = getWireNodeMeta(info);
     if (!meta) continue;
+    seenNodeKeys.add(key);
 
     const dyn = runtime.dynamics.get(key);
     const nx = (dyn && !dyn.exploded) ? dyn.x : (tx * TILE);
@@ -4900,6 +4929,30 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
     const isHoverWireEnd = Boolean(hoverWire && (hoverWire.from === key || hoverWire.to === key));
 
     visibleNodes.push({ key, tx, ty, nx, ny, info, meta, outOn, inOn, isLit, isDragStart, isCompatTarget, isHoverWireEnd });
+  }
+
+  // Also expose wireable bg-layer LIGHT tiles in Blueprint mode!
+  const bgMap = (world.layers && world.layers.bg) || {};
+  for (const key in bgMap) {
+    if (seenNodeKeys.has(key)) continue;
+    const id = bgMap[key];
+    if (!id || id === STARTER_TILE_ID) continue;
+    const sp = getSpriteById(id);
+    if (!sp || sp.type !== 'LIGHT') continue;
+    const pt = parseTileKey(key);
+    if (!pt) continue;
+    const tx = pt.tx;
+    const ty = pt.ty;
+    if (tx < minTx - 2 || tx > maxTx + 2 || ty < minTy - 2 || ty > maxTy + 2) continue;
+    const info = { tx, ty, key, id, sp, type: 'LIGHT', subType: sp.subType || 'LIGHT', orient: getTileOrient(world, 'bg', key), layer: 'bg' };
+    const meta = getWireNodeMeta(info);
+    if (!meta) continue;
+    const inOn = runtime.poweredTargets.has(key);
+    const isLit = isLightTileEnabled(key);
+    const isDragStart = key === dragKey;
+    const isCompatTarget = Boolean(dragKey && key !== dragKey && dragCanOut && meta.canIn);
+    const isHoverWireEnd = Boolean(hoverWire && (hoverWire.from === key || hoverWire.to === key));
+    visibleNodes.push({ key, tx, ty, nx: tx * TILE, ny: ty * TILE, info, meta, outOn: false, inOn, isLit, isDragStart, isCompatTarget, isHoverWireEnd });
   }
 
   // Pass 3a: PROXIMITY sensor rings beneath nodes
@@ -5060,6 +5113,13 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
       if (n.info.type === 'ACTIVATOR' && n.info.subType === 'OR / RELAY') {
         const dly = n.info.sp && n.info.sp.actOpts && n.info.sp.actOpts.delay;
         if (dly > 0) label = `DLY ${dly}S`;
+      } else if (n.info.type === 'ACTIVATOR' && n.info.subType === 'COUNTER') {
+        const tgt = (n.info.sp && n.info.sp.actOpts && n.info.sp.actOpts.targetCount) || 3;
+        const cSt = runtime.counterStates.get(n.key);
+        label = `CNT ${cSt ? cSt.count : 0}/${tgt}`;
+      } else if (n.info.type === 'ACTIVATOR' && n.info.subType === 'RANDOMIZER') {
+        const ch = (n.info.sp && n.info.sp.actOpts && n.info.sp.actOpts.chance) || 50;
+        label = `RND ${ch}%`;
       }
       const pos = worldToScreen(n.nx + TILE * 0.5, n.ny);
       const tw = Math.ceil(wCtx.measureText(label).width) + 10;

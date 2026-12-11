@@ -235,6 +235,7 @@ export function defaultMusicOpts() {
     volume: 0.80,
     reverb: p.reverb,
     swing: p.swing,
+    chanVols: { melody: 1, harmony: 1, bass: 1, drums: 1 },
     melody: p.melody.map(x => x.slice()),
     harmony: p.harmony.map(x => x.slice()),
     bass: p.bass.map(x => x.slice()),
@@ -276,6 +277,12 @@ export function sanitizeMusicOpts(raw) {
     return out;
   };
 
+  const rawCv = (raw.chanVols && typeof raw.chanVols === 'object') ? raw.chanVols : {};
+  const cleanCv = k => {
+    const n = Number(rawCv[k]);
+    return Number.isFinite(n) ? Math.round(clamp(n, 0.2, 1.3) * 100) / 100 : 1;
+  };
+
   return {
     preset: typeof raw.preset === 'string' && raw.preset.trim() ? raw.preset.trim().toUpperCase().slice(0, 20) : 'CUSTOM',
     bpm: Math.round(clamp(Number(raw.bpm) || base.bpm, 60, 180)),
@@ -288,6 +295,12 @@ export function sanitizeMusicOpts(raw) {
     volume: Math.round(clamp(Number(raw.volume) || base.volume, 0.15, 1.0) * 100) / 100,
     reverb: Math.round(clamp(Number(raw.reverb) ?? base.reverb, 0, 1.0) * 100) / 100,
     swing: Math.round(clamp(Number(raw.swing) ?? base.swing, 0, 0.35) * 100) / 100,
+    chanVols: {
+      melody: cleanCv('melody'),
+      harmony: cleanCv('harmony'),
+      bass: cleanCv('bass'),
+      drums: cleanCv('drums')
+    },
     melody: Array.isArray(raw.melody) ? cleanNotes(raw.melody, 96, 36, true) : base.melody.map(x => x.slice()),
     harmony: Array.isArray(raw.harmony) ? cleanNotes(raw.harmony, 96, 36, true) : [],
     bass: Array.isArray(raw.bass) ? cleanNotes(raw.bass, 84, 24, true) : base.bass.map(x => x.slice()),
@@ -301,6 +314,7 @@ export function cloneMusicOpts(raw) {
   const o = sanitizeMusicOpts(raw);
   return {
     ...o,
+    chanVols: { ...(o.chanVols || { melody: 1, harmony: 1, bass: 1, drums: 1 }) },
     melody: o.melody.map(x => x.slice()),
     harmony: o.harmony.map(x => x.slice()),
     bass: o.bass.map(x => x.slice()),
@@ -755,6 +769,7 @@ export function createMusicSequencer(getAudioNodes) {
     if (!trackOpts) return;
     const o = trackOpts;
     const vol = clamp(o.volume || 0.8, 0.15, 1.0);
+    const cv = o.chanVols || { melody: 1, harmony: 1, bass: 1, drums: 1 };
     const rev = clamp(o.reverb ?? 0.35, 0, 1.0);
     const stepDur = (60 / clamp(o.bpm || 104, 60, 180)) * 0.25;
 
@@ -767,7 +782,7 @@ export function createMusicSequencer(getAudioNodes) {
             holdSec: clamp(stepDur * len * 1.18, 0.22, 3.0),
             brightness: 0.76,
             reverb: rev,
-            volume: vol * 0.85
+            volume: clamp(vol * 0.85 * (cv.melody ?? 1), 0.05, 1.0)
           }, when);
         }
       }
@@ -781,7 +796,7 @@ export function createMusicSequencer(getAudioNodes) {
             holdSec: clamp(stepDur * len * 1.25, 0.26, 3.2),
             brightness: 0.68,
             reverb: clamp(rev * 1.05, 0, 1),
-            volume: vol * 0.66
+            volume: clamp(vol * 0.66 * (cv.harmony ?? 1), 0.05, 1.0)
           }, when);
         }
       }
@@ -795,7 +810,7 @@ export function createMusicSequencer(getAudioNodes) {
             holdSec: clamp(stepDur * len * 1.22, 0.26, 3.0),
             brightness: 0.62,
             reverb: rev * 0.85,
-            volume: vol * 0.78
+            volume: clamp(vol * 0.78 * (cv.bass ?? 1), 0.05, 1.0)
           }, when);
         }
       }
@@ -803,7 +818,7 @@ export function createMusicSequencer(getAudioNodes) {
     if (!mutedChannels.drums) {
       for (let i = 0; i < o.drums.length; i++) {
         if (o.drums[i][0] === stepIdx) {
-          synthPlayDrumHit(ctx, dryDest, reverbDest, o.drums[i][1], when, vol * 0.88, rev * 0.55);
+          synthPlayDrumHit(ctx, dryDest, reverbDest, o.drums[i][1], when, clamp(vol * 0.88 * (cv.drums ?? 1), 0.05, 1.0), rev * 0.55);
         }
       }
     }
@@ -889,4 +904,170 @@ export function createMusicSequencer(getAudioNodes) {
     getTrackId() { return playing ? trackId : null; },
     getCurrentStep() { return playing ? curStep : -1; }
   };
+}
+
+/* =========================================================================
+   OFFLINE STEREO 16-BIT PCM .WAV RENDERER (EXACT TOYBOX SYNTH & ROOM REVERB)
+   ========================================================================= */
+function encodeAudioBufferToWavBlob(audioBuf) {
+  const numCh = Math.min(2, audioBuf.numberOfChannels || 1);
+  const sampleRate = audioBuf.sampleRate || 44100;
+  const numFrames = audioBuf.length;
+  const ch0 = audioBuf.getChannelData(0);
+  const ch1 = numCh > 1 ? audioBuf.getChannelData(1) : ch0;
+
+  let peak = 0;
+  for (let i = 0; i < numFrames; i++) {
+    const a = Math.abs(ch0[i]);
+    const b = Math.abs(ch1[i]);
+    if (a > peak) peak = a;
+    if (b > peak) peak = b;
+  }
+  const norm = peak > 0.94 ? (0.94 / peak) : 1;
+
+  const dataBytes = numFrames * numCh * 2;
+  const ab = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(ab);
+  const writeStr = (off, s) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numCh, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * numCh * 2, true);
+  view.setUint16(32, numCh * 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  let pos = 44;
+  for (let i = 0; i < numFrames; i++) {
+    const s0 = clamp(ch0[i] * norm, -1, 1);
+    view.setInt16(pos, s0 < 0 ? Math.round(s0 * 0x8000) : Math.round(s0 * 0x7fff), true);
+    pos += 2;
+    if (numCh > 1) {
+      const s1 = clamp(ch1[i] * norm, -1, 1);
+      view.setInt16(pos, s1 < 0 ? Math.round(s1 * 0x8000) : Math.round(s1 * 0x7fff), true);
+      pos += 2;
+    }
+  }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+export async function renderMusicToWavBlob(rawOpts, loops = 2, playConfig = null) {
+  const OffCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OffCtx) throw new Error('OfflineAudioContext unavailable');
+
+  const o = sanitizeMusicOpts(rawOpts);
+  const muted = (playConfig && playConfig.muted) || { melody: false, harmony: false, bass: false, drums: false };
+  const stepDur = (60 / clamp(o.bpm || 104, 60, 180)) * 0.25;
+  const swing = clamp(o.swing || 0, 0, 0.35);
+  const vol = clamp(o.volume || 0.8, 0.15, 1.0);
+  const cv = o.chanVols || { melody: 1, harmony: 1, bass: 1, drums: 1 };
+  const rev = clamp(o.reverb ?? 0.35, 0, 1.0);
+  const safeLoops = clamp(Math.round(loops) || 2, 1, 4);
+  const totalSteps = o.steps * safeLoops;
+  const tailSec = 1.9;
+  const totalSec = 0.04 + totalSteps * stepDur + tailSec;
+  const sr = 44100;
+
+  const offCtx = new OffCtx(2, Math.ceil(totalSec * sr), sr);
+  const master = offCtx.createGain();
+  master.gain.setValueAtTime(0.92, 0);
+
+  const comp = offCtx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-10, 0);
+  comp.ratio.setValueAtTime(3.2, 0);
+  comp.connect(master);
+  master.connect(offCtx.destination);
+
+  const dryBus = offCtx.createGain();
+  dryBus.gain.setValueAtTime(1.0, 0);
+  dryBus.connect(comp);
+
+  // Synthesize stereo studio reverb impulse matching live room sound
+  const irLen = Math.floor(sr * 1.45);
+  const irBuf = offCtx.createBuffer(2, irLen, sr);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = irBuf.getChannelData(ch);
+    for (let i = 0; i < irLen; i++) {
+      const env = Math.pow(1 - i / irLen, 2.7);
+      d[i] = (Math.random() * 2 - 1) * env * 0.45;
+    }
+  }
+  const conv = offCtx.createConvolver();
+  conv.buffer = irBuf;
+  const revLp = offCtx.createBiquadFilter();
+  revLp.type = 'lowpass';
+  revLp.frequency.setValueAtTime(4200, 0);
+  const revOut = offCtx.createGain();
+  revOut.gain.setValueAtTime(0.52, 0);
+  conv.connect(revLp);
+  revLp.connect(revOut);
+  revOut.connect(comp);
+
+  for (let lp = 0; lp < safeLoops; lp++) {
+    const loopBaseT = 0.04 + lp * o.steps * stepDur;
+    for (let stepIdx = 0; stepIdx < o.steps; stepIdx++) {
+      const swingOff = (stepIdx % 2 === 1) ? (stepDur * swing) : 0;
+      const when = loopBaseT + stepIdx * stepDur + swingOff;
+      if (!muted.melody) {
+        for (let i = 0; i < o.melody.length; i++) {
+          const n = o.melody[i];
+          if (n[0] === stepIdx) {
+            const len = Math.max(1, n[2] || 1);
+            synthPlayInstrumentNote(offCtx, dryBus, conv, o.melodyVoice, n[1], {
+              holdSec: clamp(stepDur * len * 1.18, 0.22, 3.0),
+              brightness: 0.76,
+              reverb: rev,
+              volume: clamp(vol * 0.85 * (cv.melody ?? 1), 0.05, 1.0)
+            }, when);
+          }
+        }
+      }
+      if (!muted.harmony && Array.isArray(o.harmony)) {
+        for (let i = 0; i < o.harmony.length; i++) {
+          const n = o.harmony[i];
+          if (n[0] === stepIdx) {
+            const len = Math.max(1, n[2] || 1);
+            synthPlayInstrumentNote(offCtx, dryBus, conv, o.harmonyVoice, n[1], {
+              holdSec: clamp(stepDur * len * 1.25, 0.26, 3.2),
+              brightness: 0.68,
+              reverb: clamp(rev * 1.05, 0, 1),
+              volume: clamp(vol * 0.66 * (cv.harmony ?? 1), 0.05, 1.0)
+            }, when);
+          }
+        }
+      }
+      if (!muted.bass) {
+        for (let i = 0; i < o.bass.length; i++) {
+          const n = o.bass[i];
+          if (n[0] === stepIdx) {
+            const len = Math.max(1, n[2] || 1);
+            synthPlayInstrumentNote(offCtx, dryBus, conv, o.bassVoice, n[1], {
+              holdSec: clamp(stepDur * len * 1.22, 0.26, 3.0),
+              brightness: 0.62,
+              reverb: rev * 0.85,
+              volume: clamp(vol * 0.78 * (cv.bass ?? 1), 0.05, 1.0)
+            }, when);
+          }
+        }
+      }
+      if (!muted.drums) {
+        for (let i = 0; i < o.drums.length; i++) {
+          if (o.drums[i][0] === stepIdx) {
+            synthPlayDrumHit(offCtx, dryBus, conv, o.drums[i][1], when, clamp(vol * 0.88 * (cv.drums ?? 1), 0.05, 1.0), rev * 0.55);
+          }
+        }
+      }
+    }
+  }
+
+  const rendered = await offCtx.startRendering();
+  return encodeAudioBufferToWavBlob(rendered);
 }
