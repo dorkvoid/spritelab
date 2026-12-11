@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { farbackHasArt, getTypeDef, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE } from '../constants.js';
+import { farbackHasArt, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
   emptyState,
@@ -16,11 +16,12 @@ import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentU
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
-import { captureCurrentCharVisual, triggerBodyAnim } from '../renderer.js';
+import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import {
   camera,
   clearAllWearables,
   getActiveWorld,
+  getEquippedWearableSprites,
   getSpriteById,
   invalidateBgEffectIndex,
   isWearableEquipped,
@@ -88,13 +89,39 @@ export function initSidebarUI() {
   wireframeResetBtn.addEventListener('click', () => {
     const hadBody = Boolean(state.equippedBodyId || state.activeMotionId);
     const prevVis = hadBody ? captureCurrentCharVisual() : null;
+    const prevWorn = getEquippedWearableSprites();
+    const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+    const prevComp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+    const prevCompVis = prevComp ? captureCompanionVisual(prevComp) : null;
+
     state.equippedBodyId = null;
     stopActiveMotion(true);
     clearAllWearables();
     state.equippedHoldableId = null;
     state.equippedDynamicId = null;
     runtime.companionDyn = null;
-    if (hadBody) triggerBodyAnim('unequip', prevVis);
+
+    let playedSfx = false;
+    if (hadBody) {
+      triggerBodyAnim('unequip', prevVis);
+      playedSfx = true;
+    }
+    for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+      const sk = WEARABLE_SLOTS[i];
+      if (prevWorn[sk]) {
+        triggerGearAnim(sk, 'unequip', { prevSprite: prevWorn[sk], silent: playedSfx });
+        playedSfx = true;
+      }
+    }
+    if (prevHold) {
+      triggerGearAnim('HOLD', 'unequip', { prevSprite: prevHold, silent: playedSfx });
+      playedSfx = true;
+    }
+    if (prevCompVis) {
+      triggerGearAnim('COMPANION', 'unequip', { prevVis: prevCompVis, silent: playedSfx });
+      playedSfx = true;
+    }
+
     savePrefsNow();
     emitWorldEvent('player:body-change', { bodyId: null });
     if (state.motionBarOpen) renderMotionBar();
@@ -170,8 +197,15 @@ export function duplicateSprite(spriteId) {
 }
 
 export function deleteSprite(spriteId) {
+  const delSp = getSpriteById(spriteId);
   const wasEquippedBody = state.equippedBodyId === spriteId || state.activeMotionId === spriteId;
   const prevVis = wasEquippedBody ? captureCurrentCharVisual() : null;
+  const wasEquippedWear = Boolean(delSp && delSp.type === 'WEARABLE' && isWearableEquipped(spriteId));
+  const delWearSlot = wasEquippedWear ? getWearableSlot(delSp) : null;
+  const wasEquippedHold = state.equippedHoldableId === spriteId;
+  const wasEquippedComp = state.equippedDynamicId === spriteId;
+  const prevCompVis = (wasEquippedComp && delSp) ? captureCompanionVisual(delSp) : null;
+
   state.sprites = state.sprites.filter(s => s.id !== spriteId);
   rebuildSpriteIndex();
   if (state.selectedSpriteId === spriteId) {
@@ -195,6 +229,9 @@ export function deleteSprite(spriteId) {
     }
   }
   if (wasEquippedBody) triggerBodyAnim('unequip', prevVis);
+  else if (wasEquippedWear && delWearSlot) triggerGearAnim(delWearSlot, 'unequip', { prevSprite: delSp });
+  else if (wasEquippedHold && delSp) triggerGearAnim('HOLD', 'unequip', { prevSprite: delSp });
+  else if (wasEquippedComp && prevCompVis) triggerGearAnim('COMPANION', 'unequip', { prevVis: prevCompVis });
   pruneMotionBars();
   savePrefsNow();
   // Clean references across saved worlds, wires, joints, runtime & undo history
@@ -453,7 +490,7 @@ export function renderSidebar() {
         } else if (state.equippedBodyId === sp.id) {
           state.equippedBodyId = null;
           stopActiveMotion(true);
-          triggerBodyAnim('unequip', prevVis);
+          triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp });
           savePrefsNow();
           emitWorldEvent('player:body-change', { bodyId: null });
           if (state.motionBarOpen) renderMotionBar();
@@ -462,7 +499,7 @@ export function renderSidebar() {
           const kind = state.equippedBodyId ? 'swap' : 'equip';
           state.equippedBodyId = sp.id;
           stopActiveMotion(true);
-          triggerBodyAnim(kind, prevVis);
+          triggerBodyAnim(kind, prevVis, 'body', { sprite: sp });
           savePrefsNow();
           emitWorldEvent('player:body-change', { bodyId: sp.id });
           if (state.motionBarOpen) renderMotionBar();
@@ -474,8 +511,15 @@ export function renderSidebar() {
       }
 
       if (sp.type === 'WEARABLE') {
+        const wSlot = getWearableSlot(sp);
+        const prevSlotId = state.equippedWearables && state.equippedWearables[wSlot];
+        const prevSlotSp = prevSlotId ? getSpriteById(prevSlotId) : null;
         const res = toggleWearableSprite(sp);
-        triggerBodyAnim(res.equipped ? 'equip' : 'unequip', null, 'wear');
+        const animKind = !res.equipped ? 'unequip' : (prevSlotSp && prevSlotSp.id !== sp.id ? 'swap' : 'equip');
+        triggerGearAnim(res.slot || wSlot, animKind, {
+          prevSprite: animKind === 'unequip' ? sp : (animKind === 'swap' ? prevSlotSp : null),
+          nextSprite: res.equipped ? sp : null
+        });
         savePrefsNow();
         emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? sp : null });
         updateTopUI();
@@ -485,9 +529,14 @@ export function renderSidebar() {
       }
 
       if (sp.type === 'HOLDABLE' || isHoldableInstrument(sp)) {
+        const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
         const equipping = state.equippedHoldableId !== sp.id;
         state.equippedHoldableId = equipping ? sp.id : null;
-        triggerBodyAnim(equipping ? 'equip' : 'unequip', null, 'hold');
+        const animKind = !equipping ? 'unequip' : (prevHold && prevHold.id !== sp.id ? 'swap' : 'equip');
+        triggerGearAnim('HOLD', animKind, {
+          prevSprite: animKind === 'unequip' ? (prevHold || sp) : (animKind === 'swap' ? prevHold : null),
+          nextSprite: equipping ? sp : null
+        });
         savePrefsNow();
         updateTopUI();
         renderSidebar();
@@ -498,10 +547,16 @@ export function renderSidebar() {
       }
 
       if (isDynamicCompanion(sp)) {
+        const prevComp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+        const prevCompVis = prevComp ? captureCompanionVisual(prevComp) : null;
         const equipping = state.equippedDynamicId !== sp.id;
         state.equippedDynamicId = equipping ? sp.id : null;
         runtime.companionDyn = null;
-        SFX.playBodyEquip(equipping ? 'equip' : 'unequip');
+        const animKind = !equipping ? 'unequip' : (prevComp && prevComp.id !== sp.id ? 'swap' : 'equip');
+        triggerGearAnim('COMPANION', animKind, {
+          prevVis: animKind === 'equip' ? null : prevCompVis,
+          nextSprite: equipping ? sp : null
+        });
         savePrefsNow();
         emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? sp : null });
         if (state.motionBarOpen) renderMotionBar();

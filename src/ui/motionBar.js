@@ -19,7 +19,7 @@ import {
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
-import { captureCurrentCharVisual, triggerBodyAnim } from '../renderer.js';
+import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import { getSpriteById, keys, player, runtime, state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
 import { renderSidebar } from './sidebar.js';
@@ -210,8 +210,9 @@ export function triggerPlayerMotion(spriteId, opts = null) {
 
   const toggleOff = Boolean(opts && opts.toggleIfActive);
   if (toggleOff && state.activeMotionId === sp.id) {
+    const prevVis = captureCurrentCharVisual();
     stopActiveMotion(true);
-    triggerBodyAnim('unequip', captureCurrentCharVisual());
+    triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp, isMotion: true });
     showToast('MOTION STOPPED');
     return true;
   }
@@ -239,13 +240,14 @@ export function triggerPlayerMotion(spriteId, opts = null) {
   };
 
   if (mOpts.renderMode !== 'OVERLAY') {
-    triggerBodyAnim('equip', prevVis);
+    triggerBodyAnim('equip', prevVis, 'body', { sprite: sp, isMotion: true });
+  } else {
+    SFX.playBodyEquip('equip');
   }
   spawnMotionParticleBurst(mOpts.particles, sp);
   if (mOpts.launchFx) {
     spawnMotionLaunchProjectile(sp);
   }
-  SFX.playBodyEquip('equip');
   emitWorldEvent('player:motion', { spriteId: sp.id, name: sp.name, sprite: sp });
   if (!(opts && opts.quietToast)) {
     showToast('MOTION: ' + sp.name);
@@ -481,10 +483,16 @@ function triggerSlotSprite(sp) {
     return ok;
   }
   if (isDynamicCompanion(sp)) {
+    const prevComp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+    const prevCompVis = prevComp ? captureCompanionVisual(prevComp) : null;
     const equipping = state.equippedDynamicId !== sp.id;
     state.equippedDynamicId = equipping ? sp.id : null;
     runtime.companionDyn = null;
-    SFX.playBodyEquip(equipping ? 'equip' : 'unequip');
+    const animKind = !equipping ? 'unequip' : (prevComp && prevComp.id !== sp.id ? 'swap' : 'equip');
+    triggerGearAnim('COMPANION', animKind, {
+      prevVis: animKind === 'equip' ? null : prevCompVis,
+      nextSprite: equipping ? sp : null
+    });
     savePrefsNow();
     emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? sp : null });
     updateTopUI();

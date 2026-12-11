@@ -2,6 +2,7 @@ import { SFX } from '../audio.js';
 import {
   defaultHolderOpts,
   getTypeDef,
+  getWearableSlot,
   HOLDER_PAGE_SIZE,
   isDynamicCompanion,
   isHoldableInstrument
@@ -22,7 +23,7 @@ import {
 import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
-import { triggerBodyAnim } from '../renderer.js';
+import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import {
   getSpriteById,
   isWearableEquipped,
@@ -118,8 +119,15 @@ function runItemAction(itemSp, action) {
     return;
   }
   if (action.kind === 'wear') {
+    const wSlot = getWearableSlot(itemSp);
+    const prevSlotId = state.equippedWearables && state.equippedWearables[wSlot];
+    const prevSlotSp = prevSlotId ? getSpriteById(prevSlotId) : null;
     const res = toggleWearableSprite(itemSp);
-    triggerBodyAnim(res.equipped ? 'equip' : 'unequip', null, 'wear');
+    const animKind = !res.equipped ? 'unequip' : (prevSlotSp && prevSlotSp.id !== itemSp.id ? 'swap' : 'equip');
+    triggerGearAnim(res.slot || wSlot, animKind, {
+      prevSprite: animKind === 'unequip' ? itemSp : (animKind === 'swap' ? prevSlotSp : null),
+      nextSprite: res.equipped ? itemSp : null
+    });
     savePrefsNow();
     emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? itemSp : null });
     updateTopUI();
@@ -129,9 +137,14 @@ function runItemAction(itemSp, action) {
     return;
   }
   if (action.kind === 'hold') {
+    const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
     const equipping = state.equippedHoldableId !== itemSp.id;
     state.equippedHoldableId = equipping ? itemSp.id : null;
-    triggerBodyAnim(equipping ? 'equip' : 'unequip', null, 'hold');
+    const animKind = !equipping ? 'unequip' : (prevHold && prevHold.id !== itemSp.id ? 'swap' : 'equip');
+    triggerGearAnim('HOLD', animKind, {
+      prevSprite: animKind === 'unequip' ? (prevHold || itemSp) : (animKind === 'swap' ? prevHold : null),
+      nextSprite: equipping ? itemSp : null
+    });
     savePrefsNow();
     emitWorldEvent('player:gear-change', { slot: 'HOLD', sprite: equipping ? itemSp : null });
     updateTopUI();
@@ -141,9 +154,11 @@ function runItemAction(itemSp, action) {
     return;
   }
   if (action.kind === 'body') {
+    const prevVis = captureCurrentCharVisual();
     const equipping = state.equippedBodyId !== itemSp.id;
+    const kind = !equipping ? 'unequip' : (state.equippedBodyId ? 'swap' : 'equip');
     state.equippedBodyId = equipping ? itemSp.id : null;
-    triggerBodyAnim(equipping ? 'equip' : 'unequip');
+    triggerBodyAnim(kind, prevVis, 'body', { sprite: itemSp });
     savePrefsNow();
     emitWorldEvent('player:body-change', { bodyId: state.equippedBodyId });
     updateTopUI();
@@ -153,10 +168,16 @@ function runItemAction(itemSp, action) {
     return;
   }
   if (action.kind === 'dyn') {
+    const prevComp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+    const prevCompVis = prevComp ? captureCompanionVisual(prevComp) : null;
     const equipping = state.equippedDynamicId !== itemSp.id;
     state.equippedDynamicId = equipping ? itemSp.id : null;
     runtime.companionDyn = null;
-    SFX.playBodyEquip(equipping ? 'equip' : 'unequip');
+    const animKind = !equipping ? 'unequip' : (prevComp && prevComp.id !== itemSp.id ? 'swap' : 'equip');
+    triggerGearAnim('COMPANION', animKind, {
+      prevVis: animKind === 'equip' ? null : prevCompVis,
+      nextSprite: equipping ? itemSp : null
+    });
     savePrefsNow();
     emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? itemSp : null });
     updateTopUI();

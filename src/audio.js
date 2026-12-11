@@ -2259,15 +2259,141 @@ export const SFX = (() => {
     playWoodBar(hiding ? 440 : 523.25, st, 0.062, 0.075, 0.18, 0, hiding ? 0.72 : 1.18);
   }
 
-  // Extra tactile toybox foley for Body Equip, Gatherables, Switches, Portals, Emitters
-  function playBodyEquip(equipping = true) {
+  // Extra tactile toybox foley for Body & Gear Equip / Swap / Unequip, Gatherables, Switches, Portals, Emitters
+  function playBodyEquip(kindOrBool = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = ctx.currentTime;
-    playFilteredNoise(true, t, 0.09, 800, equipping ? 1900 : 550, 1.2, 0.055, 0.16, 'bandpass', 0, 0.015);
-    const seq = equipping ? [392.00, 587.33, 739.99] : [587.33, 392.00];
+    const mode = typeof kindOrBool === 'string'
+      ? kindOrBool
+      : (kindOrBool ? 'equip' : 'unequip');
+    const isUnequip = mode === 'unequip';
+    const isSwap = mode === 'swap';
+    playFilteredNoise(
+      true,
+      t,
+      isSwap ? 0.13 : 0.11,
+      isUnequip ? 1350 : 620,
+      isUnequip ? 480 : (isSwap ? 2350 : 2050),
+      1.25,
+      0.058,
+      0.18,
+      'bandpass',
+      0,
+      0.018
+    );
+    const seq = isUnequip
+      ? [587.33, 440.00, 349.23]
+      : (isSwap ? [440.00, 587.33, 880.00] : [392.00, 587.33, 739.99]);
     seq.forEach((f, i) => {
-      playWoodBar(f, t + i * 0.042, 0.095, 0.17, 0.28, (i - 1) * 0.18, 1.0);
+      playWoodBar(f, t + i * (isSwap ? 0.036 : 0.044), isUnequip ? 0.08 : 0.095, 0.16, 0.28, (i - 1) * 0.18, isUnequip ? 0.94 : 1.04);
     });
+    if (!isUnequip) {
+      playCrystalBell(isSwap ? 1174.66 : 1108.73, t + 0.085, 0.055, 0.22, 0.34, 0.12);
+    }
+  }
+
+  function playGearEquip(slot = 'BODY', kind = 'equip') {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const t = ctx.currentTime;
+    const isUnequip = kind === 'unequip';
+    const isSwap = kind === 'swap';
+    const sk = String(slot || 'BODY').toUpperCase();
+
+    if (sk === 'HOLD') {
+      // Snappy unsheathe / flourish draw or tidy pocket tuck
+      playFilteredNoise(
+        false,
+        t,
+        isSwap ? 0.095 : 0.075,
+        isUnequip ? 1850 : 950,
+        isUnequip ? 620 : 2850,
+        1.7,
+        0.055,
+        0.12,
+        'bandpass',
+        0.12,
+        0.008
+      );
+      if (isUnequip) {
+        playWoodBar(523.25, t + 0.012, 0.072, 0.06, 0.14, 0.08, 0.78);
+        playWoodBar(349.23, t + 0.042, 0.065, 0.075, 0.16, -0.05, 0.85);
+      } else {
+        playWoodBar(isSwap ? 493.88 : 440.00, t + 0.01, 0.078, 0.055, 0.14, 0.08, 1.15);
+        playWoodBar(659.25, t + 0.042, 0.092, 0.11, 0.20, 0.14, 1.08);
+        playCrystalBell(1318.51, t + 0.056, 0.036, 0.14, 0.24, 0.18);
+      }
+      return;
+    }
+
+    if (sk === 'HAT') {
+      playFilteredNoise(true, t, 0.08, isUnequip ? 1100 : 1650, isUnequip ? 2100 : 880, 1.3, 0.045, 0.14, 'bandpass', 0, 0.012);
+      if (isUnequip) {
+        playWoodBar(659.25, t + 0.01, 0.075, 0.08, 0.18, -0.08, 0.84);
+        playWoodBar(493.88, t + 0.048, 0.065, 0.09, 0.18, 0.06, 0.88);
+      } else {
+        playWoodBar(523.25, t + 0.032, 0.085, 0.075, 0.18, 0, 1.18);
+        playWoodBar(783.99, t + 0.072, 0.092, 0.12, 0.24, 0.08, 1.04);
+      }
+      return;
+    }
+
+    if (sk === 'FACE') {
+      playFilteredNoise(false, t, 0.055, isUnequip ? 2200 : 1400, isUnequip ? 1100 : 2900, 2.0, 0.038, 0.12, 'bandpass', 0.05, 0.006);
+      if (isUnequip) {
+        playWoodBar(698.46, t + 0.01, 0.062, 0.065, 0.16, 0, 0.86);
+      } else {
+        playWoodBar(587.33, t + 0.012, 0.068, 0.065, 0.16, 0, 1.14);
+        playCrystalBell(1567.98, t + 0.048, 0.048, 0.18, 0.28, 0.1);
+      }
+      return;
+    }
+
+    if (sk === 'BACK') {
+      // Airy cape / wing unfurl swoosh
+      playFilteredNoise(true, t, 0.13, isUnequip ? 1500 : 520, isUnequip ? 520 : 1900, 1.1, 0.068, 0.22, 'bandpass', -0.1, 0.024);
+      if (isUnequip) {
+        playWoodBar(587.33, t + 0.015, 0.068, 0.09, 0.20, -0.1, 0.88);
+        playWoodBar(440.00, t + 0.058, 0.062, 0.10, 0.20, -0.15, 0.90);
+      } else {
+        playWoodBar(440.00, t + 0.02, 0.075, 0.10, 0.22, -0.12, 1.06);
+        playWoodBar(659.25, t + 0.062, 0.085, 0.14, 0.26, -0.06, 1.02);
+      }
+      return;
+    }
+
+    if (sk === 'COMPANION') {
+      playFilteredNoise(true, t, 0.10, isUnequip ? 1600 : 750, isUnequip ? 600 : 2400, 1.35, 0.048, 0.24, 'bandpass', -0.12, 0.016);
+      if (isUnequip) {
+        playCrystalBell(880.00, t + 0.008, 0.06, 0.16, 0.30, -0.12);
+        playCrystalBell(587.33, t + 0.052, 0.05, 0.18, 0.30, -0.18);
+      } else {
+        playCrystalBell(739.99, t + 0.01, 0.062, 0.18, 0.32, -0.14);
+        playCrystalBell(1108.73, t + 0.048, 0.072, 0.22, 0.36, 0.06);
+        playCrystalBell(1479.98, t + 0.092, 0.058, 0.24, 0.38, 0.18);
+      }
+      return;
+    }
+
+    if (sk === 'MOUNT') {
+      playFilteredNoise(true, t, 0.09, isUnequip ? 900 : 480, isUnequip ? 1850 : 1250, 1.15, 0.06, 0.16, 'bandpass', 0, 0.012);
+      if (isUnequip) {
+        playWoodBar(523.25, t + 0.01, 0.082, 0.08, 0.16, 0, 1.15);
+      } else {
+        playWoodBar(261.63, t + 0.015, 0.11, 0.09, 0.18, 0, 0.86);
+        playWoodBar(392.00, t + 0.052, 0.095, 0.11, 0.22, 0, 1.08);
+      }
+      return;
+    }
+
+    // Default BODY wearable (shirt / coat / armor): cozy cloth brush + snug pop
+    playFilteredNoise(true, t, 0.085, isUnequip ? 1450 : 680, isUnequip ? 540 : 1700, 1.25, 0.052, 0.16, 'bandpass', 0, 0.014);
+    if (isUnequip) {
+      playWoodBar(523.25, t + 0.012, 0.072, 0.08, 0.18, 0, 0.85);
+      playWoodBar(392.00, t + 0.048, 0.065, 0.09, 0.18, 0, 0.90);
+    } else {
+      playWoodBar(392.00, t + 0.018, 0.082, 0.09, 0.18, -0.05, 1.12);
+      playWoodBar(587.33, t + 0.054, 0.088, 0.12, 0.22, 0.06, 1.04);
+    }
   }
 
   function playCollect() {
@@ -3216,6 +3342,7 @@ export const SFX = (() => {
     playError,
     playMenuSwipe,
     playBodyEquip,
+    playGearEquip,
     playCollect,
     playSwitch,
     playPortal,

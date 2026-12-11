@@ -329,7 +329,9 @@ export const worldFX = {
   interactRings: [],          // [{ x, y, timer, maxTimer }]
   cursorPickup: null,         // { startUiTime, tx, ty, color }
   cursorDeselects: [],        // [{ startUiTime, wx, wy, canvas, color, sparks }]
-  bodyAnim: null              // { kind: 'equip'|'swap'|'unequip', startUiTime, duration, prev, sparks }
+  bodyAnim: null,             // { kind: 'equip'|'swap'|'unequip', startUiTime, duration, prev, sparks, colors }
+  gearAnims: [],              // [{ slot: 'HAT'|'FACE'|'BODY'|'BACK'|'HOLD'|'COMPANION'|'MOUNT', kind, startUiTime, duration, prev, next, sparks, colors, ... }]
+  charReact: null             // { slot, kind, startUiTime, duration, facing } — subtle character posture reaction on gear change
 };
 
 export const BG_FADE_IN_DUR = 0.42;

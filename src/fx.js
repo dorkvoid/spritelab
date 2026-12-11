@@ -1,10 +1,10 @@
 import { SFX } from './audio.js';
-import { isHoldableInstrument, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
+import { getWearableSlot, isHoldableInstrument, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
 import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
 import { HUB_HOME_DEST_TOKEN } from './hubworld.js';
 import { interactWithTile } from './interactingRuntime.js';
-import { triggerBodyAnim } from './renderer.js';
+import { triggerGearAnim } from './renderer.js';
 import {
   camera,
   equipWearableSprite,
@@ -152,11 +152,23 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
   }
 
   if (rewardSp.type === 'HOLDABLE') {
+    const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
     state.equippedHoldableId = rewardSp.id;
-    triggerBodyAnim('equip', null, 'hold');
+    triggerGearAnim('HOLD', prevHold && prevHold.id !== rewardSp.id ? 'swap' : 'equip', {
+      prevSprite: prevHold && prevHold.id !== rewardSp.id ? prevHold : null,
+      nextSprite: rewardSp,
+      silent: true
+    });
   } else {
+    const wSlot = getWearableSlot(rewardSp);
+    const prevWearId = state.equippedWearables && state.equippedWearables[wSlot];
+    const prevWear = prevWearId ? getSpriteById(prevWearId) : null;
     equipWearableSprite(rewardSp);
-    triggerBodyAnim('equip', null, 'wear');
+    triggerGearAnim(wSlot, prevWear && prevWear.id !== rewardSp.id ? 'swap' : 'equip', {
+      prevSprite: prevWear && prevWear.id !== rewardSp.id ? prevWear : null,
+      nextSprite: rewardSp,
+      silent: true
+    });
   }
   if (info.entry) info.entry.grantedCycle = info.cycleNum;
 
@@ -172,8 +184,13 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
 
 export function catchThrownHoldable(holdSp, wx, wy) {
   if (!holdSp || holdSp.type !== 'HOLDABLE') return false;
+  const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
   state.equippedHoldableId = holdSp.id;
-  triggerBodyAnim('equip', null, 'hold');
+  triggerGearAnim('HOLD', prevHold && prevHold.id !== holdSp.id ? 'swap' : 'equip', {
+    prevSprite: prevHold && prevHold.id !== holdSp.id ? prevHold : null,
+    nextSprite: holdSp,
+    silent: true
+  });
   const fxCols = getTileFxColors(holdSp, '#f28c38');
   spawnBurstParticles(wx, wy, fxCols.bright, 10, 56, fxCols.main);
   SFX.playCollect();
@@ -190,7 +207,7 @@ export function unequipHeldItem() {
   state.equippedHoldableId = null;
   runtime.swingLine = null;
   runtime.holdSwingTimer = 0;
-  triggerBodyAnim('unequip', null, 'hold');
+  triggerGearAnim('HOLD', 'unequip', { prevSprite: holdSp });
   savePrefsNow();
   updateTopUI();
   renderSidebar();
@@ -690,6 +707,7 @@ export function interactNearby() {
     const mSp = getSpriteById(runtime.mount.id);
     const mFx = getTileFxColors(mSp, '#f5e2cf');
     spawnBurstParticles(cx, cy, mFx.light, 6, 42, mFx.main);
+    triggerGearAnim('MOUNT', 'unequip', { prevSprite: mSp, wx: cx, wy: player.y + player.h });
     runtime.mount = null;
     player.vy = -110;
     showToast('DISMOUNTED');
@@ -847,6 +865,7 @@ export function interactNearby() {
       player.x = tx * TILE;
       player.y = ty * TILE;
       player.vy = 0;
+      triggerGearAnim('MOUNT', 'equip', { nextSprite: sp });
       spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, mFx.main, 8, 52, mFx.light);
       showToast('MOUNTED ' + sp.name);
       return;

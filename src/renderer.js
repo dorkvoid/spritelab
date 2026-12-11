@@ -2117,6 +2117,48 @@ function drawCompanionDynamic(world, alpha, behindPass) {
     name: 'Player',
     area: (world && world.name) || 'WORLD'
   });
+
+  // Elastic spring-in summon animation when a Dynamic Companion is newly equipped / swapped
+  const compAnim = getActiveGearAnim('COMPANION', false);
+  if (compAnim && (compAnim.kind === 'equip' || compAnim.kind === 'swap')) {
+    const p = clamp((state.uiTime - compAnim.startUiTime) / compAnim.duration, 0, 1);
+    const delay = compAnim.kind === 'swap' ? 0.14 : 0;
+    const q = clamp((p - delay) / Math.max(0.1, 1 - delay), 0, 1);
+    if (q <= 0.001) return;
+    const back = easeOutBackVal(q, 1.85);
+    const scX = clamp(0.18 + back * 0.82 + Math.sin(q * Math.PI) * 0.14, 0.12, 1.38);
+    const scY = clamp(0.24 + back * 0.76 - Math.sin(q * Math.PI) * 0.10, 0.12, 1.38);
+    const liftY = -Math.sin(q * Math.PI) * 6.5;
+    const rot = -facing * Math.pow(1 - q, 2) * 0.34 + facing * Math.sin(q * Math.PI * 1.5) * 0.08 * (1 - q);
+    wCtx.save();
+    wCtx.translate(fx, fy + liftY);
+    if (Math.abs(rot) > 0.002) wCtx.rotate(rot);
+    wCtx.scale(scX, scY);
+    wCtx.globalAlpha *= clamp(q * 3.2, 0, 1);
+    drawLayeredDynamic(wCtx, sp, evalRes, 0, 0, { facing });
+    wCtx.restore();
+
+    // Sprite-tinted pixel sparkles blooming around the summoned companion
+    if (compAnim.sparks && compAnim.sparks.length > 0) {
+      wCtx.save();
+      const cy = fy - (sp.size || 24) * 0.48;
+      for (let i = 0; i < compAnim.sparks.length; i++) {
+        const spk = compAnim.sparks[i];
+        const spP = clamp((q - (spk.delay || 0)) / Math.max(0.2, 1 - (spk.delay || 0)), 0, 1);
+        if (spP <= 0 || spP >= 1) continue;
+        const ease = 1 - Math.pow(1 - spP, 3);
+        const fade = (1 - spP) * (1 - spP);
+        const ang = spk.ang + ease * 0.55;
+        const mx = fx + Math.cos(ang) * spk.dist * ease;
+        const my = cy + Math.sin(ang) * spk.dist * 0.78 * ease + spk.rise * ease;
+        wCtx.globalAlpha = fade * 0.96;
+        drawPixelSparkle(wCtx, mx, my, spk.size * (1 - spP * 0.28), spk.color, spk.shape);
+      }
+      wCtx.restore();
+    }
+    return;
+  }
+
   drawLayeredDynamic(wCtx, sp, evalRes, fx, fy, { facing });
 }
 
@@ -3411,53 +3453,849 @@ function drawWireframeShadowSilhouette(ctx, facing, blinking, sitting = false, p
   }
 }
 
+function easeOutBackVal(t, overshoot = 1.7) {
+  const q = clamp(t, 0, 1);
+  const c3 = overshoot + 1;
+  return 1 + c3 * Math.pow(q - 1, 3) + overshoot * Math.pow(q - 1, 2);
+}
+
+function drawPixelSparkle(ctx, x, y, size, color, shape = 'dot') {
+  const s = Math.max(0.9, size || 1.4);
+  if (shape === 'plus') {
+    const arm = Math.max(1.3, s * 1.15);
+    const thick = Math.max(0.85, s * 0.52);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - arm, y - thick * 0.5, arm * 2, thick);
+    ctx.fillRect(x - thick * 0.5, y - arm, thick, arm * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - thick * 0.45, y - thick * 0.45, thick * 0.9, thick * 0.9);
+  } else {
+    ctx.fillStyle = color;
+    ctx.fillRect(x - s * 0.5, y - s * 0.5, s, s);
+  }
+}
+
+function buildEquipSparkPalette(kind, fxColors) {
+  if (kind === 'unequip') {
+    return [
+      '#eaf3ff',
+      (fxColors && fxColors.light) || '#b5d0ee',
+      '#8fb4de',
+      (fxColors && fxColors.main) || '#7c93b0'
+    ];
+  }
+  if (kind === 'swap') {
+    return [
+      '#fff7e6',
+      (fxColors && fxColors.bright) || '#ffd996',
+      (fxColors && fxColors.main) || '#f28c38',
+      '#9ad2ff'
+    ];
+  }
+  return [
+    '#fff7e6',
+    (fxColors && fxColors.bright) || '#ffd996',
+    (fxColors && fxColors.main) || '#f28c38',
+    (fxColors && fxColors.light) || '#ffe4b3'
+  ];
+}
+
+function createEquipSparks(kind, slotKey, count, fxColors) {
+  const cols = buildEquipSparkPalette(kind, fxColors);
+  const sk = String(slotKey || 'BODY').toUpperCase();
+  const isBody = sk === 'BODY_TRANSFORM';
+  const sparks = [];
+  for (let i = 0; i < count; i++) {
+    let ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.34;
+    let dist = (isBody ? 13 : 8.5) + Math.random() * (isBody ? 12 : 7.5);
+    let rise = kind === 'unequip' ? -(9 + Math.random() * 9) : -(3.5 + Math.random() * 7.5);
+
+    if (sk === 'HAT') {
+      // Lateral brim burst on equip, buoyant upward pop on unequip
+      ang = kind === 'unequip'
+        ? (-Math.PI * 0.5 + (Math.random() - 0.5) * 1.45)
+        : (i % 2 === 0 ? -0.25 + (Math.random() - 0.5) * 0.65 : Math.PI + 0.25 + (Math.random() - 0.5) * 0.65);
+      dist = 7 + Math.random() * 8;
+      rise = kind === 'unequip' ? -(8 + Math.random() * 6) : -(2 + Math.random() * 4);
+    } else if (sk === 'FACE') {
+      ang = -0.35 + (i / Math.max(1, count)) * 1.45 - 0.35;
+      dist = 5.5 + Math.random() * 6.5;
+      rise = -(2 + Math.random() * 3.5);
+    } else if (sk === 'BACK') {
+      // Sweeping ribbon trail behind the shoulders
+      ang = Math.PI + (Math.random() - 0.5) * 1.35;
+      dist = 9 + Math.random() * 9;
+      rise = -(2 + Math.random() * 6);
+    } else if (sk === 'HOLD') {
+      // Flick sparks off the blade / tool arc
+      ang = -0.85 + (i / Math.max(1, count)) * 1.7 + (Math.random() - 0.5) * 0.25;
+      dist = 7.5 + Math.random() * 8.5;
+      rise = kind === 'unequip' ? (2 + Math.random() * 4) : -(3 + Math.random() * 5);
+    } else if (sk === 'MOUNT') {
+      ang = i % 2 === 0 ? (Math.random() * 0.45 - 0.2) : (Math.PI - Math.random() * 0.45 + 0.2);
+      dist = 9 + Math.random() * 8;
+      rise = -(2 + Math.random() * 4);
+    }
+
+    sparks.push({
+      ang,
+      dist,
+      rise,
+      size: i % 3 === 0 ? 1.9 : 1.35,
+      shape: (i % 3 === 0 || (sk === 'FACE' && i % 2 === 0) || (sk === 'COMPANION' && i % 2 === 0)) ? 'plus' : 'dot',
+      delay: (i % 4) * 0.036,
+      color: cols[i % cols.length],
+      inward: isBody && kind === 'equip' && (i % 3 === 1)
+    });
+  }
+  return sparks;
+}
+
+export function captureSpriteVisual(sp) {
+  if (!sp || !sp._canvases || !sp._canvases[0]) return null;
+  const len = sp._canvases.length;
+  const idx = (sp.type === 'DYNAMIC' || len <= 1)
+    ? 0
+    : (Math.floor(state.uiTime * (sp.fps || 6)) % len);
+  return {
+    spriteId: sp.id,
+    canvas: sp._canvases[idx] || sp._canvases[0],
+    size: sp.size || TILE,
+    subType: sp.subType || '',
+    colors: getTileFxColors(sp, '#f28c38')
+  };
+}
+
+export function captureCompanionVisual(sp) {
+  const vis = captureSpriteVisual(sp);
+  if (!vis) return null;
+  const comp = runtime.companionDyn;
+  let wx;
+  let wy;
+  let facing = player.facing;
+  if (comp && comp.id === sp.id) {
+    if (sp.subType === 'ATTACHABLE') {
+      wx = player.x + player.w * 0.5;
+      wy = player.y + player.h;
+      facing = player.facing;
+    } else {
+      wx = comp.x;
+      wy = comp.y;
+      facing = comp.facing || player.facing;
+    }
+  } else {
+    wx = player.x + player.w * 0.5 + (sp.subType === 'ATTACHABLE' ? 0 : -player.facing * 20);
+    wy = player.y + player.h + (sp.subType === 'FOLLOWS' ? -12 : 0);
+  }
+  vis.wx = wx;
+  vis.wy = wy;
+  vis.facing = facing;
+  return vis;
+}
+
 export function captureCurrentCharVisual() {
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   if (bodySp) {
     const resolved = resolveBodyPose(bodySp);
     if (resolved && resolved.canvas) {
-      return { isWireframe: false, canvas: resolved.canvas, size: resolved.size };
+      return {
+        isWireframe: false,
+        canvas: resolved.canvas,
+        size: resolved.size,
+        colors: getTileFxColors(bodySp, '#f28c38')
+      };
     }
   }
-  return { isWireframe: true, canvas: null, size: TILE };
+  return {
+    isWireframe: true,
+    canvas: null,
+    size: TILE,
+    colors: { main: '#8ec8f6', light: '#d6ecff', bright: '#ffffff' }
+  };
 }
 
-export function triggerBodyAnim(kind, prevVis, slot = 'body') {
-  const isGear = slot === 'wear' || slot === 'hold';
-  const count = isGear ? 8 : 14;
-  const palettes = {
-    equip: ['#fff2de', '#ffd48c', '#f28c38'],
-    swap: ['#fff2de', '#f28c38', '#8ec8f6'],
-    unequip: ['#e2e9f5', '#a9c7e6', '#7a879e']
-  };
-  const cols = palettes[kind] || palettes.equip;
-  const sparks = [];
-  for (let i = 0; i < count; i++) {
-    const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.32;
-    const dist = (isGear ? 9 : 13) + Math.random() * (isGear ? 7 : 12);
-    sparks.push({
-      ang,
-      dist,
-      rise: kind === 'unequip' ? -(10 + Math.random() * 10) : -(4 + Math.random() * 8),
-      size: i % 3 === 0 ? 1.8 : 1.3,
-      delay: (i % 4) * 0.045,
-      color: cols[i % cols.length]
-    });
+function getActiveGearAnim(slotKey, prune = false) {
+  const list = worldFX.gearAnims;
+  if (!list || list.length === 0) return null;
+  const sk = String(slotKey || '').toUpperCase();
+  const now = state.uiTime;
+  let found = null;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const g = list[i];
+    const expired = (now - g.startUiTime) >= g.duration;
+    if (expired) {
+      if (prune) list.splice(i, 1);
+      continue;
+    }
+    if (!found && g.slot === sk) {
+      found = g;
+    }
   }
+  return found;
+}
+
+function pruneExpiredEquipAnims() {
+  const now = state.uiTime;
+  if (worldFX.bodyAnim && (now - worldFX.bodyAnim.startUiTime) >= worldFX.bodyAnim.duration) {
+    worldFX.bodyAnim = null;
+  }
+  if (worldFX.charReact && (now - worldFX.charReact.startUiTime) >= worldFX.charReact.duration) {
+    worldFX.charReact = null;
+  }
+  const list = worldFX.gearAnims;
+  if (list && list.length > 0) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      if ((now - list[i].startUiTime) >= list[i].duration) {
+        list.splice(i, 1);
+      }
+    }
+  }
+}
+
+export function triggerGearAnim(slot, kind = 'equip', opts = null) {
+  const sk = String(slot || 'BODY').toUpperCase();
+  const prevVis = (opts && opts.prevVis) || (opts && opts.prevSprite ? captureSpriteVisual(opts.prevSprite) : null);
+  const nextVis = (opts && opts.nextVis) || (opts && opts.nextSprite ? captureSpriteVisual(opts.nextSprite) : null);
+  const colors = (kind === 'unequip'
+    ? (prevVis && prevVis.colors)
+    : ((nextVis && nextVis.colors) || (prevVis && prevVis.colors))) || { main: '#f28c38', light: '#ffe0b0', bright: '#fff6e4' };
+
+  const durTable = {
+    HAT: { equip: 0.42, swap: 0.46, unequip: 0.34 },
+    FACE: { equip: 0.36, swap: 0.40, unequip: 0.30 },
+    BODY: { equip: 0.38, swap: 0.42, unequip: 0.32 },
+    BACK: { equip: 0.44, swap: 0.46, unequip: 0.36 },
+    HOLD: { equip: 0.36, swap: 0.40, unequip: 0.30 },
+    COMPANION: { equip: 0.46, swap: 0.48, unequip: 0.38 },
+    MOUNT: { equip: 0.40, swap: 0.40, unequip: 0.34 }
+  };
+  const slotDur = durTable[sk] || durTable.BODY;
+  const duration = slotDur[kind] || slotDur.equip;
+  const sparkCount = sk === 'COMPANION' ? 11 : (sk === 'FACE' ? 6 : 8);
+
+  if (!Array.isArray(worldFX.gearAnims)) worldFX.gearAnims = [];
+  // Replace only an existing animation on this same slot so other slots keep animating smoothly!
+  for (let i = worldFX.gearAnims.length - 1; i >= 0; i--) {
+    if (worldFX.gearAnims[i].slot === sk) {
+      worldFX.gearAnims.splice(i, 1);
+    }
+  }
+
+  const entry = {
+    slot: sk,
+    kind,
+    startUiTime: state.uiTime,
+    duration,
+    prev: prevVis,
+    next: nextVis,
+    colors,
+    sparks: createEquipSparks(kind, sk, sparkCount, colors),
+    wx: (opts && Number.isFinite(opts.wx)) ? opts.wx : (prevVis && Number.isFinite(prevVis.wx) ? prevVis.wx : (player.x + player.w * 0.5)),
+    wy: (opts && Number.isFinite(opts.wy)) ? opts.wy : (prevVis && Number.isFinite(prevVis.wy) ? prevVis.wy : (player.y + player.h)),
+    facing: (prevVis && prevVis.facing) || player.facing
+  };
+  worldFX.gearAnims.push(entry);
+
+  // Expressive whole-character posture reaction (unless a full Body transform is already driving posture)
+  if (!worldFX.bodyAnim) {
+    worldFX.charReact = {
+      slot: sk,
+      kind,
+      startUiTime: state.uiTime,
+      duration: Math.min(0.36, duration * 0.92),
+      facing: player.facing
+    };
+  }
+
+  if (!(opts && opts.silent)) {
+    SFX.playGearEquip(sk, kind);
+  }
+}
+
+export function triggerBodyAnim(kind, prevVis, slot = 'body', opts = null) {
+  const lowSlot = String(slot || 'body').toLowerCase();
+  if (lowSlot === 'wear' || lowSlot === 'hat' || lowSlot === 'face' || lowSlot === 'back' || lowSlot === 'hold' || lowSlot === 'companion' || lowSlot === 'mount') {
+    const mappedSlot = lowSlot === 'wear'
+      ? ((opts && opts.wearSlot) || 'BODY')
+      : lowSlot.toUpperCase();
+    triggerGearAnim(mappedSlot, kind, opts);
+    return;
+  }
+
+  const bodySp = (opts && opts.sprite) || (state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null);
+  const fxColors = (kind === 'unequip' && prevVis && prevVis.colors)
+    ? prevVis.colors
+    : (bodySp ? getTileFxColors(bodySp, '#f28c38') : ((prevVis && prevVis.colors) || { main: '#f28c38', light: '#ffe0b0', bright: '#fff6e4' }));
+  const isMotion = Boolean(opts && opts.isMotion);
+  const duration = isMotion
+    ? 0.30
+    : (kind === 'equip' ? 0.50 : (kind === 'swap' ? 0.48 : 0.46));
+
   worldFX.bodyAnim = {
     kind,
-    slot,
+    slot: 'body',
+    isMotion,
     startUiTime: state.uiTime,
-    duration: isGear ? 0.28 : (kind === 'equip' ? 0.42 : 0.38),
+    duration,
     prev: prevVis || null,
-    sparks
+    colors: fxColors,
+    sparks: createEquipSparks(kind, 'BODY_TRANSFORM', isMotion ? 10 : 16, fxColors)
   };
-  if (isGear) {
-    if (kind === 'unequip') SFX.playDeselect();
-    else SFX.playPickup();
-  } else {
-    SFX.playBodyEquip(kind !== 'unequip');
+  // Clear smaller gear react so the body transform owns character posture cleanly
+  worldFX.charReact = null;
+
+  if (!(opts && opts.silent)) {
+    SFX.playBodyEquip(kind);
   }
+}
+
+/* Shared character equip/unequip transform evaluator (keeps player sprite & stage drop-shadow in lockstep) */
+function evalCharEquipTransform() {
+  const res = {
+    scaleX: player.scaleX,
+    scaleY: player.scaleY,
+    liftY: 0,
+    tilt: 0,
+    alpha: 1,
+    tint: null,
+    equipBlink: false,
+    showPrevBody: false,
+    prevBodyAlpha: 0,
+    prevBodyLiftY: 0,
+    prevBodyTilt: 0,
+    prevBodyScaleX: 1,
+    prevBodyScaleY: 1,
+    prevBodyTint: null,
+    gearLiftY: 0,
+    gearScaleX: player.scaleX,
+    gearScaleY: player.scaleY,
+    gearTilt: 0,
+    ba: null,
+    animProg: 1
+  };
+
+  const now = state.uiTime;
+  const f = player.facing < 0 ? -1 : 1;
+
+  // 1. Full Body / Motion transformation choreography
+  const ba = worldFX.bodyAnim;
+  if (ba) {
+    const p = clamp((now - ba.startUiTime) / ba.duration, 0, 1);
+    if (p < 1) {
+      res.ba = ba;
+      res.animProg = p;
+
+      if (ba.kind === 'swap' && ba.prev) {
+        // Expressive spin-tuck hop swap (Phase 1: nimble tuck-hop 0..0.34; Phase 2: elastic bloom & land 0.34..1)
+        if (p < 0.34) {
+          const q = p / 0.34;
+          const tuck = Math.cos(q * Math.PI * 0.5);
+          res.showPrevBody = true;
+          res.prevBodyScaleX = Math.max(0.08, tuck);
+          res.prevBodyScaleY = 1 + Math.sin(q * Math.PI) * 0.16;
+          res.prevBodyLiftY = -Math.sin(q * Math.PI * 0.5) * 5.6;
+          res.prevBodyTilt = -f * Math.sin(q * Math.PI * 0.5) * 0.16;
+          res.prevBodyAlpha = 1;
+          res.prevBodyTint = q > 0.25 ? `rgba(255, 234, 188, ${clamp((q - 0.25) * 1.05, 0, 0.72)})` : null;
+          res.alpha = 0;
+          // Wearables & holdables stay smoothly riding the hop instead of blinking out!
+          res.gearLiftY = res.prevBodyLiftY;
+          res.gearTilt = res.prevBodyTilt * 0.7;
+          res.gearScaleX = player.scaleX * (0.86 + tuck * 0.14);
+          res.gearScaleY = player.scaleY * res.prevBodyScaleY;
+        } else {
+          const q = (p - 0.34) / 0.66;
+          const back = easeOutBackVal(q, 1.75);
+          const hop = Math.sin(Math.min(1, q * 1.18) * Math.PI);
+          const landSquash = q > 0.58 ? Math.sin(((q - 0.58) / 0.42) * Math.PI) : 0;
+          res.scaleX *= clamp(Math.max(0.14, back) + landSquash * 0.12, 0.14, 1.32);
+          res.scaleY *= clamp(1 + hop * 0.16 - landSquash * 0.11, 0.76, 1.32);
+          res.liftY = -Math.pow(1 - q, 1.65) * 6.4 - hop * 1.4;
+          res.tilt = f * Math.pow(1 - q, 2) * 0.14 - f * landSquash * 0.03;
+          if (q < 0.52) {
+            res.tint = `rgba(255, 232, 184, ${Math.pow(1 - q / 0.52, 2) * 0.68})`;
+          }
+          res.gearLiftY = res.liftY;
+          res.gearTilt = res.tilt;
+          res.gearScaleX = res.scaleX;
+          res.gearScaleY = res.scaleY;
+        }
+      } else if (ba.kind === 'equip') {
+        // Anticipation crouch-charge (0..0.26), then joyful spring hop & elastic settle (0.26..1)
+        if (p < 0.26 && ba.prev) {
+          const q = p / 0.26;
+          const ease = q * q;
+          res.showPrevBody = true;
+          res.prevBodyScaleX = 1 + ease * 0.24;
+          res.prevBodyScaleY = 1 - ease * 0.26;
+          res.prevBodyLiftY = 0;
+          res.prevBodyTilt = f * ease * 0.06;
+          res.prevBodyAlpha = 1 - ease * 0.18;
+          res.prevBodyTint = `rgba(255, 224, 158, ${0.18 + ease * 0.62})`;
+          res.alpha = 0;
+          res.equipBlink = q > 0.35;
+          res.gearLiftY = ease * 1.6;
+          res.gearScaleX = player.scaleX * res.prevBodyScaleX;
+          res.gearScaleY = player.scaleY * res.prevBodyScaleY;
+          res.gearTilt = res.prevBodyTilt;
+        } else {
+          const q = ba.prev ? (p - 0.26) / 0.74 : p;
+          const back = easeOutBackVal(q, 1.85);
+          const hop = Math.sin(Math.min(1, q * 1.25) * Math.PI);
+          const landSquash = q > 0.60 ? Math.sin(((q - 0.60) / 0.40) * Math.PI) : 0;
+          res.scaleX *= clamp(0.72 + back * 0.28 - hop * 0.10 + landSquash * 0.15, 0.58, 1.32);
+          res.scaleY *= clamp(1.18 - back * 0.18 + hop * 0.16 - landSquash * 0.14, 0.72, 1.34);
+          res.liftY = -hop * (ba.isMotion ? 4.2 : 7.4);
+          res.tilt = -f * Math.sin(q * Math.PI * 1.5) * 0.085 * (1 - q);
+          if (q < 0.58) {
+            res.tint = `rgba(255, 236, 190, ${Math.pow(1 - q / 0.58, 2) * 0.74})`;
+          }
+          res.gearLiftY = res.liftY;
+          res.gearTilt = res.tilt;
+          res.gearScaleX = res.scaleX;
+          res.gearScaleY = res.scaleY;
+        }
+      } else if (ba.kind === 'unequip') {
+        // Outgoing Body lifts gently upward like shedding a costume while wireframe blooms smoothly inside
+        if (p < 0.46 && ba.prev) {
+          const q = p / 0.46;
+          const ease = 1 - Math.pow(1 - q, 2.2);
+          res.showPrevBody = true;
+          res.prevBodyScaleX = 1 - ease * 0.22;
+          res.prevBodyScaleY = 1 + ease * 0.18;
+          res.prevBodyLiftY = -ease * 8.4;
+          res.prevBodyTilt = -f * ease * 0.11;
+          res.prevBodyAlpha = Math.pow(1 - q, 1.35);
+          res.prevBodyTint = `rgba(182, 218, 250, ${0.20 + q * 0.64})`;
+          res.alpha = clamp(0.18 + q * 0.68, 0, 0.86);
+          res.scaleX *= 0.86 + q * 0.14;
+          res.scaleY *= 1.12 - q * 0.12;
+          res.liftY = -Math.sin(q * Math.PI) * 2.2;
+          res.gearLiftY = res.liftY;
+          res.gearScaleX = res.scaleX;
+          res.gearScaleY = res.scaleY;
+        } else {
+          const q = ba.prev ? (p - 0.46) / 0.54 : p;
+          const pop = Math.sin(q * Math.PI);
+          res.alpha = 0.86 + q * 0.14;
+          res.scaleX *= 1 + pop * 0.11;
+          res.scaleY *= 1 - pop * 0.09;
+          res.tilt = f * Math.sin(q * Math.PI * 2) * 0.045 * (1 - q);
+          res.equipBlink = q > 0.22 && q < 0.58;
+          res.gearScaleX = res.scaleX;
+          res.gearScaleY = res.scaleY;
+          res.gearTilt = res.tilt;
+        }
+      }
+      return res;
+    }
+  }
+
+  // 2. Expressive slot-specific character posture reaction when equipping/unequipping gear
+  const cr = worldFX.charReact;
+  if (cr) {
+    const p = clamp((now - cr.startUiTime) / cr.duration, 0, 1);
+    if (p < 1) {
+      const sk = cr.slot;
+      const isUn = cr.kind === 'unequip';
+      const rf = cr.facing < 0 ? -1 : 1;
+
+      if (sk === 'HAT') {
+        if (isUn) {
+          // Brisk head flick
+          const flick = Math.sin(p * Math.PI * 1.5) * (1 - p);
+          res.tilt += -rf * flick * 0.11;
+          res.liftY += -Math.sin(p * Math.PI) * 1.4;
+          res.scaleX *= 1 - Math.sin(p * Math.PI) * 0.05;
+          res.scaleY *= 1 + Math.sin(p * Math.PI) * 0.06;
+        } else {
+          // Anticipation lift -> proud micro-nod & settle squash as hat touches down
+          const land = p > 0.28 ? Math.sin(((p - 0.28) / 0.72) * Math.PI) : 0;
+          const pre = p <= 0.28 ? Math.sin((p / 0.28) * Math.PI) : 0;
+          res.liftY += -pre * 1.8;
+          res.scaleX *= 1 - pre * 0.06 + land * 0.11;
+          res.scaleY *= 1 + pre * 0.07 - land * 0.10;
+          res.tilt += rf * (pre * -0.05 + land * 0.065);
+          res.equipBlink = p > 0.30 && p < 0.58;
+        }
+      } else if (sk === 'FACE') {
+        const nod = Math.sin(p * Math.PI) * (1 - p * 0.35);
+        res.tilt += (isUn ? -rf : rf) * nod * 0.085;
+        res.scaleX *= 1 + nod * (isUn ? 0.05 : -0.04);
+        res.scaleY *= 1 + nod * (isUn ? -0.04 : 0.05);
+        if (!isUn && p > 0.26 && p < 0.56) res.equipBlink = true;
+      } else if (sk === 'BODY') {
+        if (isUn) {
+          // Playful shoulder-shrug wiggle
+          res.tilt += rf * Math.sin(p * Math.PI * 3) * 0.085 * (1 - p);
+          res.scaleX *= 1 + Math.sin(p * Math.PI) * 0.09;
+          res.scaleY *= 1 - Math.sin(p * Math.PI) * 0.07;
+        } else {
+          // Snappy chest-puff micro-hop
+          const hop = Math.sin(p * Math.PI);
+          const settle = p > 0.52 ? Math.sin(((p - 0.52) / 0.48) * Math.PI) : 0;
+          res.liftY += -hop * 2.5;
+          res.scaleX *= 1 - hop * 0.10 + settle * 0.12;
+          res.scaleY *= 1 + hop * 0.12 - settle * 0.10;
+        }
+      } else if (sk === 'BACK') {
+        // Heroic lean-in then proud cape/wings unfurl
+        const arc = Math.sin(p * Math.PI);
+        res.liftY += isUn ? -arc * 1.0 : -arc * 2.1;
+        res.tilt += (isUn ? -rf : rf) * Math.sin(p * Math.PI * 1.35) * 0.095 * (1 - p * 0.35);
+        res.scaleX *= 1 + (isUn ? 0.06 : -0.07) * arc;
+        res.scaleY *= 1 + (isUn ? -0.05 : 0.09) * arc;
+      } else if (sk === 'HOLD') {
+        if (isUn) {
+          // Relaxed holster settle
+          const tuck = Math.sin(p * Math.PI);
+          res.tilt += -rf * tuck * 0.065;
+          res.scaleX *= 1 + tuck * 0.07;
+          res.scaleY *= 1 - tuck * 0.06;
+        } else {
+          // Ready-stance draw lean + snappy hop
+          const surge = Math.sin(Math.min(1, p * 1.35) * Math.PI);
+          res.liftY += -surge * 1.8;
+          res.tilt += rf * Math.sin(p * Math.PI * 1.3) * 0.11 * (1 - p * 0.35);
+          res.scaleX *= 1 - surge * 0.07 + (p > 0.55 ? Math.sin(((p - 0.55) / 0.45) * Math.PI) * 0.08 : 0);
+          res.scaleY *= 1 + surge * 0.09 - (p > 0.55 ? Math.sin(((p - 0.55) / 0.45) * Math.PI) * 0.07 : 0);
+        }
+      } else if (sk === 'COMPANION') {
+        const hop = Math.sin(p * Math.PI);
+        res.liftY += isUn ? -hop * 1.0 : -hop * 2.4;
+        res.tilt += -rf * hop * 0.075;
+        res.scaleX *= 1 - hop * 0.06;
+        res.scaleY *= 1 + hop * 0.07;
+      } else if (sk === 'MOUNT') {
+        if (isUn) {
+          const hop = Math.sin(p * Math.PI);
+          res.scaleX *= 1 - hop * 0.12;
+          res.scaleY *= 1 + hop * 0.14;
+        } else {
+          // Leap into saddle + cozy compression on landing
+          const land = p > 0.32 ? Math.sin(((p - 0.32) / 0.68) * Math.PI) : 0;
+          const jump = p <= 0.32 ? Math.sin((p / 0.32) * Math.PI) : 0;
+          res.liftY += -jump * 4.5;
+          res.scaleX *= 1 - jump * 0.09 + land * 0.15;
+          res.scaleY *= 1 + jump * 0.11 - land * 0.14;
+        }
+      }
+      res.gearLiftY = res.liftY;
+      res.gearTilt = res.tilt;
+      res.gearScaleX = res.scaleX;
+      res.gearScaleY = res.scaleY;
+    }
+  }
+
+  return res;
+}
+
+function getWearableBaseOffsetY(slotKey, drawDim, spSize) {
+  if (slotKey === 'HAT') return -(drawDim + spSize * 0.25);
+  if (slotKey === 'FACE') return -Math.round(drawDim * 0.96);
+  return -spSize;
+}
+
+function drawAnimatedWearableSlot(ctx, slotKey, wSp, drawDim, facing, anim, allowTint = true) {
+  if (!wSp || !wSp._canvases || !wSp._canvases[0]) return;
+  const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
+  const src = wSp._canvases[wIdx];
+  const sz = wSp.size || TILE;
+  const wyOff = getWearableBaseOffsetY(slotKey, drawDim, sz);
+
+  ctx.save();
+  if (facing < 0) ctx.scale(-1, 1);
+
+  if (anim && (anim.kind === 'equip' || anim.kind === 'swap')) {
+    const p = clamp((state.uiTime - anim.startUiTime) / anim.duration, 0, 1);
+    const delay = anim.kind === 'swap' ? 0.14 : 0;
+    const q = clamp((p - delay) / Math.max(0.1, 1 - delay), 0, 1);
+    if (q <= 0.001) {
+      ctx.restore();
+      return;
+    }
+    const back = easeOutBackVal(q, 1.75);
+    const cx = 0;
+    const cy = wyOff + sz * 0.5;
+    let dx = 0;
+    let dy = 0;
+    let rot = 0;
+    let scX = 1;
+    let scY = 1;
+    let alpha = clamp(q * 3.8, 0, 1);
+    let tint = null;
+
+    if (slotKey === 'HAT') {
+      // Drops in from above with jaunty angle, then squashes snugly onto head!
+      const drop = 1 - Math.min(1, q / 0.58);
+      const landP = q > 0.48 ? clamp((q - 0.48) / 0.52, 0, 1) : 0;
+      const squash = Math.sin(landP * Math.PI);
+      dy = -drop * drop * 14.5 + squash * 1.4;
+      dx = -drop * 2.5;
+      rot = -drop * 0.34 + Math.sin(landP * Math.PI * 1.3) * 0.09 * (1 - landP);
+      scX = clamp(0.84 + q * 0.16 + squash * 0.22, 0.7, 1.32);
+      scY = clamp(1.16 - q * 0.16 - squash * 0.20, 0.72, 1.28);
+      if (q > 0.36 && q < 0.82) {
+        const g = Math.sin(((q - 0.36) / 0.46) * Math.PI);
+        tint = `rgba(255, 240, 198, ${(g * 0.56).toFixed(3)})`;
+      }
+    } else if (slotKey === 'FACE') {
+      // Slides smoothly into place from front with a crisp glasses/mask glint!
+      const inv = 1 - back;
+      dx = inv * 8.5;
+      dy = -Math.max(0, 1 - q * 1.6) * 3.4;
+      rot = inv * 0.18;
+      scX = clamp(0.74 + back * 0.26, 0.5, 1.22);
+      scY = clamp(0.82 + back * 0.18, 0.5, 1.22);
+      if (q > 0.38 && q < 0.84) {
+        const g = Math.sin(((q - 0.38) / 0.46) * Math.PI);
+        tint = `rgba(255, 250, 224, ${(g * 0.68).toFixed(3)})`;
+      }
+    } else if (slotKey === 'BACK') {
+      // Unfurls heroically outward from behind shoulders like a cape or wings!
+      const inv = 1 - back;
+      dx = -Math.max(0, 1 - q * 1.35) * 9.0 + Math.sin(q * Math.PI) * 1.2;
+      dy = -Math.sin(q * Math.PI) * 2.4;
+      rot = -inv * 0.36;
+      scX = clamp(0.28 + back * 0.72, 0.22, 1.26);
+      scY = clamp(0.76 + back * 0.24, 0.5, 1.20);
+      if (q < 0.56) {
+        tint = `rgba(255, 236, 192, ${(Math.pow(1 - q / 0.56, 2) * 0.52).toFixed(3)})`;
+      }
+    } else {
+      // BODY wearable: zips & blooms snugly around torso
+      const settle = Math.sin(q * Math.PI);
+      dy = -(1 - Math.min(1, q * 1.6)) * 3.5;
+      scX = clamp(1.30 - back * 0.30 + settle * 0.08, 0.7, 1.36);
+      scY = clamp(0.68 + back * 0.32 - settle * 0.06, 0.6, 1.24);
+      if (q < 0.58) {
+        tint = `rgba(255, 236, 192, ${(Math.pow(1 - q / 0.58, 2) * 0.58).toFixed(3)})`;
+      }
+    }
+
+    ctx.globalAlpha *= alpha;
+    ctx.translate(cx + dx, cy + dy);
+    if (Math.abs(rot) > 0.002) ctx.rotate(rot);
+    ctx.scale(scX, scY);
+    if (allowTint && tint) {
+      drawSpriteWithOptionalTint(ctx, src, -sz * 0.5, -sz * 0.5, sz, sz, tint);
+    } else {
+      ctx.drawImage(src, -sz * 0.5, -sz * 0.5, sz, sz);
+    }
+  } else {
+    ctx.drawImage(src, -sz * 0.5, wyOff, sz, sz);
+  }
+  ctx.restore();
+}
+
+function drawOutgoingGearVisual(ctx, ga, drawDim, facing) {
+  if (!ga || !ga.prev || !ga.prev.canvas) return;
+  if (ga.kind !== 'unequip' && ga.kind !== 'swap') return;
+  const p = clamp((state.uiTime - ga.startUiTime) / ga.duration, 0, 1);
+  // During swap, outgoing completes cleanly in the first ~55% while incoming takes over
+  const outSpan = ga.kind === 'swap' ? 0.56 : 1.0;
+  if (p >= outSpan) return;
+  const q = clamp(p / outSpan, 0, 1);
+  const ease = 1 - Math.pow(1 - q, 2.2);
+  const fade = Math.pow(1 - q, 1.35);
+  if (fade <= 0.01) return;
+
+  const pv = ga.prev;
+  const sz = pv.size || TILE;
+  const sk = ga.slot;
+
+  ctx.save();
+  if (facing < 0) ctx.scale(-1, 1);
+  ctx.globalAlpha *= fade;
+
+  if (sk === 'HOLD') {
+    // Flip-up & tidy holster tuck back toward the hip/pocket
+    const baseX = drawDim * 0.34;
+    const baseY = -drawDim * 0.42;
+    const dx = -drawDim * 0.30 * ease;
+    const dy = -Math.sin(q * Math.PI) * 5.2 + q * q * 6.8;
+    const rot = -1.25 * ease;
+    const sc = clamp(1 - ease * 0.68, 0.22, 1.1);
+    const tint = `rgba(186, 220, 252, ${(0.14 + q * 0.52).toFixed(3)})`;
+    ctx.translate(baseX + dx, baseY + dy);
+    ctx.rotate(rot);
+    ctx.scale(sc, sc);
+    drawSpriteWithOptionalTint(ctx, pv.canvas, -sz * 0.35, -sz * 0.65, sz, sz, tint);
+    ctx.restore();
+    return;
+  }
+
+  const wyOff = getWearableBaseOffsetY(sk, drawDim, sz);
+  const cy = wyOff + sz * 0.5;
+  let dx = 0;
+  let dy = 0;
+  let rot = 0;
+  let scX = 1;
+  let scY = 1;
+  const tint = `rgba(186, 220, 252, ${(0.16 + q * 0.54).toFixed(3)})`;
+
+  if (sk === 'HAT') {
+    // Playful parabolic pop-off toss upward & slightly back
+    dx = -ease * 6.5;
+    dy = -Math.sin(q * Math.PI * 0.72) * 11.5 - ease * 4.5;
+    rot = -ease * 0.62;
+    scX = 1 - ease * 0.28;
+    scY = 1 - ease * 0.22;
+  } else if (sk === 'FACE') {
+    dx = ease * 9.0;
+    dy = -ease * 5.5;
+    rot = ease * 0.28;
+    scX = 1 - ease * 0.26;
+    scY = 1 - ease * 0.26;
+  } else if (sk === 'BACK') {
+    dx = -ease * 12.0;
+    dy = -ease * 6.0;
+    rot = -ease * 0.42;
+    scX = 1 - ease * 0.38;
+    scY = 1 - ease * 0.16;
+  } else {
+    // BODY wearable lifts & puffs outward cleanly
+    dy = -ease * 7.2;
+    scX = 1 + ease * 0.26;
+    scY = 1 - ease * 0.16;
+  }
+
+  ctx.translate(dx, cy + dy);
+  if (Math.abs(rot) > 0.002) ctx.rotate(rot);
+  ctx.scale(scX, scY);
+  drawSpriteWithOptionalTint(ctx, pv.canvas, -sz * 0.5, -sz * 0.5, sz, sz, tint);
+  ctx.restore();
+}
+
+function drawAnimatedHoldable(ctx, holdSp, drawDim, facing, anim, allowTint = true) {
+  if (!holdSp || !holdSp._canvases || !holdSp._canvases[0]) return;
+  const hIdx = Math.floor(state.uiTime * (holdSp.fps || 6)) % holdSp._canvases.length;
+  const src = holdSp._canvases[hIdx];
+  const sz = holdSp.size || TILE;
+  const swing = runtime.holdSwingTimer > 0 ? Math.sin((runtime.holdSwingTimer / 0.22) * Math.PI) * 0.85 : 0;
+
+  let drawX = drawDim * 0.34;
+  let drawY = -drawDim * 0.42;
+  let extraDx = 0;
+  let extraDy = 0;
+  let extraRot = 0;
+  let scX = 1;
+  let scY = 1;
+  let alpha = 1;
+  let tint = null;
+  let smearEcho = null;
+
+  if (anim && (anim.kind === 'equip' || anim.kind === 'swap')) {
+    const p = clamp((state.uiTime - anim.startUiTime) / anim.duration, 0, 1);
+    const delay = anim.kind === 'swap' ? 0.14 : 0;
+    const q = clamp((p - delay) / Math.max(0.1, 1 - delay), 0, 1);
+    if (q <= 0.001) return;
+    const back = easeOutBackVal(q, 1.85);
+    const inv = 1 - back;
+    // Whip-out flourish arc from hip/pocket into hand!
+    extraDx = -Math.max(0, 1 - q * 1.45) * (drawDim * 0.28) + Math.sin(q * Math.PI) * 2.2;
+    extraDy = (1 - Math.min(1, q * 1.55)) * 5.8 - Math.sin(q * Math.PI) * 3.4;
+    extraRot = -inv * 1.38;
+    scX = clamp(0.42 + back * 0.58, 0.3, 1.24);
+    scY = clamp(0.46 + back * 0.54, 0.3, 1.24);
+    alpha = clamp(q * 4.0, 0, 1);
+    if (q > 0.36 && q < 0.78) {
+      const g = Math.sin(((q - 0.36) / 0.42) * Math.PI);
+      tint = `rgba(255, 244, 206, ${(g * 0.64).toFixed(3)})`;
+    }
+    if (allowTint && q > 0.10 && q < 0.52) {
+      const eq = Math.max(0, q - 0.09);
+      const eBack = easeOutBackVal(eq, 1.85);
+      smearEcho = {
+        dx: -Math.max(0, 1 - eq * 1.45) * (drawDim * 0.28) + Math.sin(eq * Math.PI) * 2.2,
+        dy: (1 - Math.min(1, eq * 1.55)) * 5.8 - Math.sin(eq * Math.PI) * 3.4,
+        rot: -(1 - eBack) * 1.38,
+        sc: clamp(0.42 + eBack * 0.58, 0.3, 1.15),
+        alpha: Math.sin(((q - 0.10) / 0.42) * Math.PI) * 0.34
+      };
+    }
+  }
+
+  ctx.save();
+  const isAim = holdSp.subType === 'AIMABLE' && state.mode === 'PLAY' && pointer.inWorld;
+  let baseRot = swing;
+  let ox = -sz * 0.35;
+  let oy = -sz * 0.65;
+  if (isAim) {
+    const wp = screenToWorld(pointer.screenX, pointer.screenY);
+    const aimX = wp.wx - (player.x + player.w * 0.5);
+    const aimY = wp.wy - (player.y + player.h * 0.5);
+    const aimFlip = aimX < 0 ? -1 : 1;
+    const localAng = Math.atan2(aimY, Math.abs(aimX));
+    if (aimFlip < 0) ctx.scale(-1, 1);
+    baseRot = localAng - swing * 0.35;
+    oy = -sz * 0.5;
+  } else {
+    if (facing < 0) ctx.scale(-1, 1);
+  }
+
+  if (smearEcho && smearEcho.alpha > 0.02) {
+    ctx.save();
+    ctx.globalAlpha *= smearEcho.alpha;
+    ctx.translate(drawX + smearEcho.dx, drawY + smearEcho.dy);
+    ctx.rotate(baseRot + smearEcho.rot);
+    ctx.scale(smearEcho.sc, smearEcho.sc);
+    drawSpriteWithOptionalTint(ctx, src, ox, oy, sz, sz, 'rgba(255, 240, 198, 0.62)');
+    ctx.restore();
+  }
+
+  ctx.globalAlpha *= alpha;
+  ctx.translate(drawX + extraDx, drawY + extraDy);
+  if (Math.abs(baseRot + extraRot) > 0.002) ctx.rotate(baseRot + extraRot);
+  ctx.scale(scX, scY);
+  if (allowTint && tint) {
+    drawSpriteWithOptionalTint(ctx, src, ox, oy, sz, sz, tint);
+  } else {
+    ctx.drawImage(src, ox, oy, sz, sz);
+  }
+  ctx.restore();
+}
+
+function drawGearAnimSparks(ctx, ga, drawDim, facing) {
+  if (!ga || !ga.sparks || ga.sparks.length === 0) return;
+  if (ga.slot === 'COMPANION') return; // Drawn directly at companion world position
+  const p = clamp((state.uiTime - ga.startUiTime) / ga.duration, 0, 1);
+  if (p >= 1) return;
+
+  const f = facing < 0 ? -1 : 1;
+  let ox = 0;
+  let oy = -drawDim * 0.52;
+  if (ga.slot === 'HAT') {
+    oy = -(drawDim + 2);
+  } else if (ga.slot === 'FACE') {
+    ox = f * (drawDim * 0.24);
+    oy = -drawDim * 0.78;
+  } else if (ga.slot === 'BACK') {
+    ox = -f * (drawDim * 0.30);
+    oy = -drawDim * 0.52;
+  } else if (ga.slot === 'HOLD') {
+    ox = f * (drawDim * 0.44);
+    oy = -drawDim * 0.48;
+  } else if (ga.slot === 'MOUNT') {
+    oy = -3;
+  }
+
+  const startDelay = (ga.kind === 'equip' && ga.slot === 'HAT') ? 0.24 : (ga.kind === 'swap' ? 0.14 : 0.02);
+  ctx.save();
+  for (let i = 0; i < ga.sparks.length; i++) {
+    const spk = ga.sparks[i];
+    const spP = clamp((p - startDelay - (spk.delay || 0)) / Math.max(0.18, 1 - startDelay - (spk.delay || 0)), 0, 1);
+    if (spP <= 0 || spP >= 1) continue;
+    const ease = 1 - Math.pow(1 - spP, 3);
+    const fade = (1 - spP) * (1 - spP);
+    const dirX = Math.cos(spk.ang) * (ga.slot === 'BACK' || ga.slot === 'HOLD' || ga.slot === 'FACE' ? f : 1);
+    const dirY = Math.sin(spk.ang);
+    const mx = ox + dirX * spk.dist * ease;
+    const my = oy + dirY * spk.dist * 0.72 * ease + spk.rise * ease;
+    ctx.globalAlpha = fade * 0.96;
+    drawPixelSparkle(ctx, mx, my, spk.size * (1 - spP * 0.28), spk.color, spk.shape);
+  }
+  ctx.restore();
 }
 
 /* Reusable 80x80 logical-pixel scratch buffers for SMB3 / Mario Wonder backdrop-masked character shadow */
@@ -4183,6 +5021,14 @@ export function drawPlayerBackdropShadow(world, alpha) {
       }
     }
 
+    const shadowEquip = evalCharEquipTransform();
+    if (shadowEquip.liftY !== 0) charShadowCtx.translate(0, Math.round(shadowEquip.liftY));
+    if (Math.abs(shadowEquip.tilt) > 0.004) {
+      charShadowCtx.translate(0, -Math.floor(player.h * 0.5));
+      charShadowCtx.rotate(shadowEquip.tilt);
+      charShadowCtx.translate(0, Math.floor(player.h * 0.5));
+    }
+
     if (runtime.mount) {
       const mSp = getSpriteById(runtime.mount.id);
       if (mSp && mSp.type === 'MOUNTABLE' && mSp._canvases && mSp._canvases[0]) {
@@ -4195,15 +5041,10 @@ export function drawPlayerBackdropShadow(world, alpha) {
       }
     }
 
-    charShadowCtx.scale(player.scaleX, player.scaleY);
+    charShadowCtx.scale(shadowEquip.scaleX, shadowEquip.scaleY);
 
     if (wearSlots.BACK && wearSlots.BACK._canvases && wearSlots.BACK._canvases[0]) {
-      const wSp = wearSlots.BACK;
-      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
-      charShadowCtx.save();
-      if (player.facing < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(wSp._canvases[wIdx], -Math.floor(wSp.size * 0.5), -wSp.size, wSp.size, wSp.size);
-      charShadowCtx.restore();
+      drawAnimatedWearableSlot(charShadowCtx, 'BACK', wearSlots.BACK, drawDim, player.facing, getActiveGearAnim('BACK', false), false);
     }
 
     if (!(resolved && resolved.hideBaseBody)) {
@@ -4221,7 +5062,7 @@ export function drawPlayerBackdropShadow(world, alpha) {
         drawWireframeShadowSilhouette(
           charShadowCtx,
           player.facing,
-          player.laying || player.blinkDur > 0 || state.windowUnfocused,
+          player.laying || player.blinkDur > 0 || shadowEquip.equipBlink || state.windowUnfocused,
           player.sitting,
           { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
         );
@@ -4240,37 +5081,11 @@ export function drawPlayerBackdropShadow(world, alpha) {
     for (const slotKey of ['BODY', 'FACE', 'HAT']) {
       const wSp = wearSlots[slotKey];
       if (!wSp || !wSp._canvases || !wSp._canvases[0]) continue;
-      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
-      const wyOff = slotKey === 'HAT'
-        ? -(drawDim + wSp.size * 0.25)
-        : (slotKey === 'FACE' ? -Math.round(drawDim * 0.96) : -wSp.size);
-      charShadowCtx.save();
-      if (player.facing < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, wyOff, wSp.size, wSp.size);
-      charShadowCtx.restore();
+      drawAnimatedWearableSlot(charShadowCtx, slotKey, wSp, drawDim, player.facing, getActiveGearAnim(slotKey, false), false);
     }
 
     if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
-      const hIdx = Math.floor(state.uiTime * (holdSp.fps || 6)) % holdSp._canvases.length;
-      const swing = runtime.holdSwingTimer > 0 ? Math.sin((runtime.holdSwingTimer / 0.22) * Math.PI) * 0.85 : 0;
-      charShadowCtx.save();
-      if (holdSp.subType === 'AIMABLE' && state.mode === 'PLAY' && pointer.inWorld) {
-        const wp = screenToWorld(pointer.screenX, pointer.screenY);
-        const aimX = wp.wx - (player.x + player.w * 0.5);
-        const aimY = wp.wy - (player.y + player.h * 0.5);
-        const aimFlip = aimX < 0 ? -1 : 1;
-        const localAng = Math.atan2(aimY, Math.abs(aimX));
-        if (aimFlip < 0) charShadowCtx.scale(-1, 1);
-        charShadowCtx.translate(drawDim * 0.34, -drawDim * 0.42);
-        charShadowCtx.rotate(localAng - swing * 0.35);
-        charShadowCtx.drawImage(holdSp._canvases[hIdx], -holdSp.size * 0.35, -holdSp.size * 0.5, holdSp.size, holdSp.size);
-      } else {
-        if (player.facing < 0) charShadowCtx.scale(-1, 1);
-        charShadowCtx.translate(drawDim * 0.34, -drawDim * 0.42);
-        if (swing !== 0) charShadowCtx.rotate(swing);
-        charShadowCtx.drawImage(holdSp._canvases[hIdx], -holdSp.size * 0.35, -holdSp.size * 0.65, holdSp.size, holdSp.size);
-      }
-      charShadowCtx.restore();
+      drawAnimatedHoldable(charShadowCtx, holdSp, drawDim, player.facing, getActiveGearAnim('HOLD', false), false);
     }
   }
 
@@ -4366,114 +5181,43 @@ export function drawPlayer(alpha) {
     wCtx.globalAlpha = 0.78 + 0.16 * Math.sin(state.uiTime * 28);
   }
 
-  // Draw ridden MOUNTABLE underneath player
+  // Prune completed equip/unequip choreography once per player draw
+  pruneExpiredEquipAnims();
+
+  // Draw ridden MOUNTABLE underneath player (with juicy suspension squash-rebound when freshly mounted!)
+  const mountAnim = getActiveGearAnim('MOUNT', false);
   if (runtime.mount) {
     const mSp = getSpriteById(runtime.mount.id);
     if (mSp && mSp.type === 'MOUNTABLE' && mSp._canvases && mSp._canvases[0]) {
       const mIdx = Math.floor(state.simTime * (mSp.fps || 6)) % mSp._canvases.length;
+      let mScX = 1;
+      let mScY = 1;
+      let mTint = null;
+      if (mountAnim && mountAnim.kind === 'equip') {
+        const mp = clamp((state.uiTime - mountAnim.startUiTime) / mountAnim.duration, 0, 1);
+        const bounce = mp > 0.22 ? Math.sin(((mp - 0.22) / 0.78) * Math.PI * 1.4) * (1 - mp) : 0;
+        mScX = clamp(1 + bounce * 0.26, 0.82, 1.28);
+        mScY = clamp(1 - bounce * 0.24, 0.74, 1.18);
+        if (mp < 0.45) mTint = `rgba(255, 236, 192, ${(Math.pow(1 - mp / 0.45, 2) * 0.42).toFixed(3)})`;
+      }
       wCtx.save();
+      wCtx.scale(mScX, mScY);
       if (player.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(mSp._canvases[mIdx], -TILE * 0.5, -TILE, TILE, TILE);
+      drawSpriteWithOptionalTint(wCtx, mSp._canvases[mIdx], -TILE * 0.5, -TILE, TILE, TILE, mTint);
       wCtx.restore();
       wCtx.translate(0, -5);
     }
   }
 
-  // Body Equip / Swap / Unequip & Gear transformation choreography (real outgoing -> incoming transitions)
-  let animScaleX = player.scaleX;
-  let animScaleY = player.scaleY;
-  let animLiftY = 0;
-  let animAlpha = 1;
-  let animTint = null;
-  let showPrevBody = false;
-  let prevBodyAlpha = 0;
-  let prevBodyLiftY = 0;
-  let prevBodyScaleX = 1;
-  let prevBodyScaleY = 1;
-  let prevBodyTint = null;
-  let animProg = 1;
-  let ba = worldFX.bodyAnim;
-
-  if (ba) {
-    animProg = clamp((state.uiTime - ba.startUiTime) / ba.duration, 0, 1);
-    if (animProg >= 1) {
-      worldFX.bodyAnim = null;
-      ba = null;
-    } else if (ba.slot === 'wear' || ba.slot === 'hold') {
-      const pop = Math.sin(animProg * Math.PI);
-      animScaleX *= 1 + pop * (ba.kind === 'unequip' ? 0.08 : -0.07);
-      animScaleY *= 1 + pop * (ba.kind === 'unequip' ? -0.07 : 0.09);
-      animLiftY = -pop * 1.4;
-    } else if (ba.kind === 'swap' && ba.prev) {
-      // Crisp 3D horizontal card-flip swap: old body spins edge-on (0..0.38), new body spins out with overshoot (0.38..1)
-      if (animProg < 0.38) {
-        const q = animProg / 0.38;
-        showPrevBody = true;
-        prevBodyScaleX = Math.max(0.05, Math.cos(q * Math.PI * 0.5));
-        prevBodyScaleY = 1 + Math.sin(q * Math.PI) * 0.10;
-        prevBodyLiftY = -Math.sin(q * Math.PI * 0.5) * 2.8;
-        prevBodyAlpha = 1;
-        prevBodyTint = q > 0.3 ? `rgba(255, 232, 185, ${clamp((q - 0.3) * 1.1, 0, 0.72)})` : null;
-        animAlpha = 0;
-      } else {
-        const q = (animProg - 0.38) / 0.62;
-        const c1 = 1.65;
-        const c3 = c1 + 1;
-        const easeBack = 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
-        animScaleX *= Math.max(0.06, easeBack);
-        animScaleY *= 1 + Math.sin(q * Math.PI) * 0.12;
-        animLiftY = -(1 - q) * (1 - q) * 2.8;
-        if (q < 0.55) {
-          animTint = `rgba(255, 224, 168, ${Math.pow(1 - q / 0.55, 2) * 0.68})`;
-        }
-      }
-    } else if (ba.kind === 'equip') {
-      // Wireframe contracts into golden light (0..0.30), then new Body materializes with joyful elastic hop (0.30..1)
-      if (animProg < 0.30 && ba.prev) {
-        const q = animProg / 0.30;
-        showPrevBody = true;
-        prevBodyScaleX = 1 - q * 0.34;
-        prevBodyScaleY = 1 + q * 0.22;
-        prevBodyLiftY = -q * 1.8;
-        prevBodyAlpha = 1 - q * 0.25;
-        prevBodyTint = `rgba(255, 218, 148, ${0.25 + q * 0.55})`;
-        animAlpha = 0;
-      } else {
-        const q = ba.prev ? (animProg - 0.30) / 0.70 : animProg;
-        const c1 = 1.85;
-        const c3 = c1 + 1;
-        const easeBack = 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2);
-        const bounce = Math.sin(q * Math.PI);
-        animScaleX *= clamp(0.68 + easeBack * 0.32 + (q < 0.38 ? bounce * 0.14 : 0), 0.5, 1.32);
-        animScaleY *= clamp(1.22 - easeBack * 0.22 - (q < 0.38 ? bounce * 0.12 : 0), 0.74, 1.32);
-        animLiftY = -Math.sin(q * Math.PI) * 3.4;
-        if (q < 0.62) {
-          animTint = `rgba(255, 232, 185, ${Math.pow(1 - q / 0.62, 2) * 0.74})`;
-        }
-      }
-    } else if (ba.kind === 'unequip') {
-      // Outgoing Body dissolves cleanly upward into cool silvery pixel mist (0..0.46) while wireframe fades gently in
-      if (animProg < 0.46 && ba.prev) {
-        const q = animProg / 0.46;
-        const ease = 1 - Math.pow(1 - q, 2);
-        showPrevBody = true;
-        prevBodyScaleX = 1 - ease * 0.24;
-        prevBodyScaleY = 1 + ease * 0.16;
-        prevBodyLiftY = -ease * 6.0;
-        prevBodyAlpha = Math.pow(1 - q, 1.35);
-        prevBodyTint = `rgba(176, 212, 245, ${0.18 + q * 0.64})`;
-        animAlpha = clamp(q * 0.75, 0, 0.75);
-        animScaleX *= 0.90 + q * 0.10;
-        animScaleY *= 0.90 + q * 0.10;
-      } else {
-        const q = ba.prev ? (animProg - 0.46) / 0.54 : animProg;
-        const pop = Math.sin(q * Math.PI);
-        animAlpha = 0.75 + q * 0.25;
-        animScaleX *= 1 + pop * 0.08;
-        animScaleY *= 1 - pop * 0.07;
-      }
-    }
-  }
+  // Multi-channel Body Equip / Swap / Unequip & Gear transformation choreography
+  const charTr = evalCharEquipTransform();
+  const ba = charTr.ba;
+  const animProg = charTr.animProg;
+  const backAnim = getActiveGearAnim('BACK', false);
+  const bodyWearAnim = getActiveGearAnim('BODY', false);
+  const faceAnim = getActiveGearAnim('FACE', false);
+  const hatAnim = getActiveGearAnim('HAT', false);
+  const holdAnim = getActiveGearAnim('HOLD', false);
 
   // Pixel-masked golden respawn shimmer blended cleanly onto sprite pixels (zero square artifacts)
   let respawnTint = null;
@@ -4481,24 +5225,38 @@ export function drawPlayer(alpha) {
     const rp = clamp(1 - player.respawnTimer / 0.42, 0, 1);
     respawnTint = `rgba(255, 226, 168, ${Math.pow(1 - rp, 2) * 0.64})`;
   }
-  const effectiveCharTint = aliveFlashTint || animTint || respawnTint;
+  const effectiveCharTint = aliveFlashTint || charTr.tint || respawnTint;
+
+  // BACK wearables (incoming + outgoing) render behind the body and stay attached during Body swaps!
+  if (wearSlots.BACK || (backAnim && backAnim.prev)) {
+    wCtx.save();
+    if (charTr.gearLiftY !== 0) wCtx.translate(0, charTr.gearLiftY);
+    if (Math.abs(charTr.gearTilt) > 0.002) {
+      wCtx.translate(0, -player.h * 0.5);
+      wCtx.rotate(charTr.gearTilt);
+      wCtx.translate(0, player.h * 0.5);
+    }
+    wCtx.scale(charTr.gearScaleX, charTr.gearScaleY);
+    if (backAnim && backAnim.prev) {
+      drawOutgoingGearVisual(wCtx, backAnim, drawDim, player.facing);
+    }
+    if (wearSlots.BACK && wearSlots.BACK._canvases && wearSlots.BACK._canvases[0]) {
+      drawAnimatedWearableSlot(wCtx, 'BACK', wearSlots.BACK, drawDim, player.facing, backAnim, true);
+    }
+    wCtx.restore();
+  }
 
   // Draw current player body / wireframe (when visible during transform)
-  if (animAlpha > 0.01) {
+  if (charTr.alpha > 0.01) {
     wCtx.save();
-    if (animLiftY !== 0) wCtx.translate(0, animLiftY);
-    wCtx.scale(animScaleX, animScaleY);
-    if (animAlpha < 0.999) wCtx.globalAlpha *= animAlpha;
-
-    // BACK wearable renders behind character body (capes, wings, backpacks)
-    if (wearSlots.BACK && wearSlots.BACK._canvases && wearSlots.BACK._canvases[0]) {
-      const wSp = wearSlots.BACK;
-      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
-      wCtx.save();
-      if (player.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, -wSp.size, wSp.size, wSp.size);
-      wCtx.restore();
+    if (charTr.liftY !== 0) wCtx.translate(0, charTr.liftY);
+    if (Math.abs(charTr.tilt) > 0.002) {
+      wCtx.translate(0, -player.h * 0.5);
+      wCtx.rotate(charTr.tilt);
+      wCtx.translate(0, player.h * 0.5);
     }
+    wCtx.scale(charTr.scaleX, charTr.scaleY);
+    if (charTr.alpha < 0.999) wCtx.globalAlpha *= charTr.alpha;
 
     // Main Character Sprite or Bare Translucent Wireframe Fallback
     if (!(resolved && resolved.hideBaseBody)) {
@@ -4520,7 +5278,7 @@ export function drawPlayer(alpha) {
           TILE,
           TILE,
           player.facing,
-          player.laying || player.blinkDur > 0 || state.windowUnfocused,
+          player.laying || player.blinkDur > 0 || charTr.equipBlink || state.windowUnfocused,
           effectiveCharTint,
           player.sitting,
           { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
@@ -4539,64 +5297,66 @@ export function drawPlayer(alpha) {
       wCtx.restore();
     }
 
-    // Multi-slot wearables render cleanly in order: BODY OVER -> FACE -> HAT
-    for (const slotKey of ['BODY', 'FACE', 'HAT']) {
-      const wSp = wearSlots[slotKey];
-      if (!wSp || !wSp._canvases || !wSp._canvases[0]) continue;
-      const wIdx = Math.floor(state.uiTime * (wSp.fps || 6)) % wSp._canvases.length;
-      const wyOff = slotKey === 'HAT'
-        ? -(drawDim + wSp.size * 0.25)
-        : (slotKey === 'FACE' ? -Math.round(drawDim * 0.96) : -wSp.size);
-      wCtx.save();
-      if (player.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(wSp._canvases[wIdx], -wSp.size * 0.5, wyOff, wSp.size, wSp.size);
-      wCtx.restore();
-    }
-
-    // Equipped HOLDABLE tool in front hand (AIMABLE smoothly tracks mouse cursor!)
-    if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
-      const hIdx = Math.floor(state.uiTime * (holdSp.fps || 6)) % holdSp._canvases.length;
-      const swing = runtime.holdSwingTimer > 0 ? Math.sin((runtime.holdSwingTimer / 0.22) * Math.PI) * 0.85 : 0;
-      wCtx.save();
-      if (holdSp.subType === 'AIMABLE' && state.mode === 'PLAY' && pointer.inWorld) {
-        const wp = screenToWorld(pointer.screenX, pointer.screenY);
-        const aimX = wp.wx - (player.x + player.w * 0.5);
-        const aimY = wp.wy - (player.y + player.h * 0.5);
-        const aimFlip = aimX < 0 ? -1 : 1;
-        const localAng = Math.atan2(aimY, Math.abs(aimX));
-        if (aimFlip < 0) wCtx.scale(-1, 1);
-        wCtx.translate(drawDim * 0.34, -drawDim * 0.42);
-        wCtx.rotate(localAng - swing * 0.35);
-        wCtx.drawImage(holdSp._canvases[hIdx], -holdSp.size * 0.35, -holdSp.size * 0.5, holdSp.size, holdSp.size);
-      } else {
-        if (player.facing < 0) wCtx.scale(-1, 1);
-        wCtx.translate(drawDim * 0.34, -drawDim * 0.42);
-        if (swing !== 0) wCtx.rotate(swing);
-        wCtx.drawImage(holdSp._canvases[hIdx], -holdSp.size * 0.35, -holdSp.size * 0.65, holdSp.size, holdSp.size);
-      }
-      wCtx.restore();
-    }
-
     wCtx.restore();
   }
 
   // Draw outgoing previous body / wireframe cleanly during Phase 1 of equip / swap / unequip
-  if (showPrevBody && ba && ba.prev && prevBodyAlpha > 0.01) {
+  if (charTr.showPrevBody && ba && ba.prev && charTr.prevBodyAlpha > 0.01) {
     const pv = ba.prev;
     const pDim = pv.size || TILE;
     wCtx.save();
-    wCtx.globalAlpha *= prevBodyAlpha;
-    if (prevBodyLiftY !== 0) wCtx.translate(0, prevBodyLiftY);
-    wCtx.scale(prevBodyScaleX, prevBodyScaleY);
+    wCtx.globalAlpha *= charTr.prevBodyAlpha;
+    if (charTr.prevBodyLiftY !== 0) wCtx.translate(0, charTr.prevBodyLiftY);
+    if (Math.abs(charTr.prevBodyTilt) > 0.002) {
+      wCtx.translate(0, -player.h * 0.5);
+      wCtx.rotate(charTr.prevBodyTilt);
+      wCtx.translate(0, player.h * 0.5);
+    }
+    wCtx.scale(charTr.prevBodyScaleX, charTr.prevBodyScaleY);
     if (!pv.isWireframe && pv.canvas) {
       if (player.facing < 0) wCtx.scale(-1, 1);
-      drawSpriteWithOptionalTint(wCtx, pv.canvas, -pDim * 0.5, -pDim, pDim, pDim, prevBodyTint);
+      drawSpriteWithOptionalTint(wCtx, pv.canvas, -pDim * 0.5, -pDim, pDim, pDim, charTr.prevBodyTint);
     } else {
       wCtx.translate(-TILE * 0.5, -TILE);
-      drawDefaultWireframe(wCtx, TILE, TILE, player.facing, false, prevBodyTint);
+      drawDefaultWireframe(wCtx, TILE, TILE, player.facing, charTr.equipBlink, charTr.prevBodyTint);
     }
     wCtx.restore();
   }
+
+  // Front wearables (BODY -> FACE -> HAT) & HOLDABLE stay smoothly attached through Body swaps AND play independent item animations!
+  wCtx.save();
+  if (charTr.gearLiftY !== 0) wCtx.translate(0, charTr.gearLiftY);
+  if (Math.abs(charTr.gearTilt) > 0.002) {
+    wCtx.translate(0, -player.h * 0.5);
+    wCtx.rotate(charTr.gearTilt);
+    wCtx.translate(0, player.h * 0.5);
+  }
+  wCtx.scale(charTr.gearScaleX, charTr.gearScaleY);
+
+  const frontWearSpecs = [
+    ['BODY', bodyWearAnim],
+    ['FACE', faceAnim],
+    ['HAT', hatAnim]
+  ];
+  for (let i = 0; i < frontWearSpecs.length; i++) {
+    const [slotKey, wAnim] = frontWearSpecs[i];
+    if (wAnim && wAnim.prev) {
+      drawOutgoingGearVisual(wCtx, wAnim, drawDim, player.facing);
+    }
+    const wSp = wearSlots[slotKey];
+    if (wSp && wSp._canvases && wSp._canvases[0]) {
+      drawAnimatedWearableSlot(wCtx, slotKey, wSp, drawDim, player.facing, wAnim, true);
+    }
+  }
+
+  // Outgoing stowed / swapped HOLDABLE + active incoming / held HOLDABLE
+  if (holdAnim && holdAnim.prev) {
+    drawOutgoingGearVisual(wCtx, holdAnim, drawDim, player.facing);
+  }
+  if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
+    drawAnimatedHoldable(wCtx, holdSp, drawDim, player.facing, holdAnim, true);
+  }
+  wCtx.restore();
 
   // Crisp foot-level respawn ring + rising golden pixel motes on spawn / revival
   if (player.respawnTimer > 0) {
@@ -4622,49 +5382,67 @@ export function drawPlayer(alpha) {
     wCtx.restore();
   }
 
-  // Crisp ground ring & eased pixel motes for Body / Gear equip, swap, and unequip
+  // Crisp ground aura ring, charge motes & sprite-colored pixel `+` sparkles for Body transform
   if (ba) {
     const p = animProg;
     const isUnequip = ba.kind === 'unequip';
-    const isGear = ba.slot === 'wear' || ba.slot === 'hold';
-    const originY = ba.slot === 'hold'
-      ? -drawDim * 0.44
-      : (ba.slot === 'wear' && Boolean(wearSlots.HAT) ? -drawDim * 0.92 : -drawDim * 0.48);
-    const originX = ba.slot === 'hold' ? player.facing * drawDim * 0.34 : 0;
+    const originY = -drawDim * 0.52;
+    const accent = (ba.colors && ba.colors.main) || '#f28c38';
+    const bright = (ba.colors && ba.colors.bright) || '#fff4de';
 
     wCtx.save();
-    // Subtle ground aura pulse at the character's feet (body transitions only — zero harsh floating scanbar!)
-    if (!isGear) {
-      const ringP = ba.kind === 'equip' ? clamp((p - 0.24) / 0.76, 0, 1) : p;
-      if (ringP > 0 && ringP < 1) {
-        const rEase = 1 - Math.pow(1 - ringP, 3);
-        const rFade = (1 - ringP) * (1 - ringP);
-        const rw = 5 + rEase * (drawDim * 1.08);
-        wCtx.globalAlpha = rFade * 0.78;
-        wCtx.fillStyle = isUnequip ? '#a9c7e6' : '#f28c38';
-        wCtx.fillRect(-rw * 0.5, -1.2, rw, 1.4);
-        wCtx.fillStyle = isUnequip ? '#e2e9f5' : '#fff2de';
-        wCtx.fillRect(-rw * 0.25, -1.2, rw * 0.5, 1.0);
-      }
+    // Double expanding pixel dust / aura ring at feet on takeoff / reveal
+    const ringStart = ba.kind === 'equip' ? 0.24 : (ba.kind === 'swap' ? 0.30 : 0.04);
+    const ringP = clamp((p - ringStart) / Math.max(0.2, 1 - ringStart), 0, 1);
+    if (ringP > 0 && ringP < 1) {
+      const rEase = 1 - Math.pow(1 - ringP, 3);
+      const rFade = (1 - ringP) * (1 - ringP);
+      const rw = 6 + rEase * (drawDim * 1.24);
+      wCtx.globalAlpha = rFade * 0.82;
+      wCtx.fillStyle = isUnequip ? '#9cc2e8' : accent;
+      wCtx.fillRect(-rw * 0.5, -1.2, rw, 1.5);
+      wCtx.fillStyle = isUnequip ? '#eaf3ff' : bright;
+      wCtx.fillRect(-rw * 0.28, -1.2, rw * 0.56, 1.0);
+      // Tiny outward dust kicks on both sides of the feet
+      const dustX = 4 + rEase * (drawDim * 0.62);
+      const dustY = -1.5 - Math.sin(ringP * Math.PI) * 2.4;
+      wCtx.globalAlpha = rFade * 0.75;
+      wCtx.fillStyle = isUnequip ? '#d4e6fa' : bright;
+      wCtx.fillRect(-dustX - 0.7, dustY - 0.7, 1.4, 1.4);
+      wCtx.fillRect(dustX - 0.7, dustY - 0.7, 1.4, 1.4);
     }
 
-    // Eased pixel motes blossoming cleanly around the character silhouette
-    const moteStart = (ba.kind === 'equip' && ba.prev) ? 0.26 : (ba.kind === 'swap' ? 0.34 : 0.04);
+    // Eased pixel motes & `+` glints (with brief inward charge-gather during Phase 1 of equip!)
+    const moteStart = (ba.kind === 'equip' && ba.prev) ? 0.24 : (ba.kind === 'swap' ? 0.30 : 0.04);
     for (let i = 0; i < ba.sparks.length; i++) {
       const spk = ba.sparks[i];
+      if (spk.inward && ba.prev && p < 0.32) {
+        const ip = clamp(p / 0.28, 0, 1);
+        const rad = spk.dist * (1 - ip * ip);
+        const mx = Math.cos(spk.ang + ip * 0.7) * rad;
+        const my = originY + Math.sin(spk.ang + ip * 0.7) * rad * 0.75;
+        wCtx.globalAlpha = Math.sin(ip * Math.PI) * 0.85;
+        drawPixelSparkle(wCtx, mx, my, spk.size * 0.85, spk.color, 'dot');
+        continue;
+      }
       const spP = clamp((p - moteStart - (spk.delay || 0)) / Math.max(0.18, 1 - moteStart - (spk.delay || 0)), 0, 1);
       if (spP <= 0 || spP >= 1) continue;
       const ease = 1 - Math.pow(1 - spP, 3);
       const fade = (1 - spP) * (1 - spP);
-      const swirl = (ba.kind === 'swap' ? 0.45 : 0.18) * ease;
-      const mx = originX + Math.cos(spk.ang + swirl) * spk.dist * ease;
-      const my = originY + Math.sin(spk.ang + swirl) * spk.dist * 0.72 * ease + spk.rise * ease;
-      const sz = spk.size * (1 - spP * 0.35);
-      wCtx.globalAlpha = fade * 0.94;
-      wCtx.fillStyle = spk.color;
-      wCtx.fillRect(mx - sz * 0.5, my - sz * 0.5, sz, sz);
+      const swirl = (ba.kind === 'swap' ? 0.55 : 0.22) * ease;
+      const mx = Math.cos(spk.ang + swirl) * spk.dist * ease;
+      const my = originY + Math.sin(spk.ang + swirl) * spk.dist * 0.74 * ease + spk.rise * ease;
+      wCtx.globalAlpha = fade * 0.96;
+      drawPixelSparkle(wCtx, mx, my, spk.size * (1 - spP * 0.3), spk.color, spk.shape);
     }
     wCtx.restore();
+  }
+
+  // Independent per-slot gear sparkles (HAT, FACE, BODY, BACK, HOLD, MOUNT)
+  if (worldFX.gearAnims && worldFX.gearAnims.length > 0) {
+    for (let i = 0; i < worldFX.gearAnims.length; i++) {
+      drawGearAnimSparks(wCtx, worldFX.gearAnims[i], drawDim, player.facing);
+    }
   }
 
   wCtx.restore();
@@ -4689,6 +5467,70 @@ export function drawWorldFX() {
       wCtx.restore();
     }
     wCtx.restore();
+  }
+
+  // 0b. World-space outgoing Dynamic Companion dismiss & Mountable dismount spring-off visuals
+  if (worldFX.gearAnims && worldFX.gearAnims.length > 0) {
+    for (let i = 0; i < worldFX.gearAnims.length; i++) {
+      const ga = worldFX.gearAnims[i];
+      if (!ga || (ga.slot !== 'COMPANION' && ga.slot !== 'MOUNT')) continue;
+      if ((ga.kind !== 'unequip' && ga.kind !== 'swap') || !ga.prev || !ga.prev.canvas) continue;
+      const p = clamp((state.uiTime - ga.startUiTime) / ga.duration, 0, 1);
+      const outSpan = ga.kind === 'swap' ? 0.58 : 1.0;
+      if (p >= outSpan) continue;
+      const q = clamp(p / outSpan, 0, 1);
+      const ease = 1 - Math.pow(1 - q, 2.2);
+      const fade = Math.pow(1 - q, 1.35);
+      if (fade <= 0.01) continue;
+
+      const pv = ga.prev;
+      const sz = pv.size || TILE;
+      const wx = Number.isFinite(ga.wx) ? ga.wx : (player.x + player.w * 0.5);
+      const wy = Number.isFinite(ga.wy) ? ga.wy : (player.y + player.h);
+      const f = (ga.facing || 1) < 0 ? -1 : 1;
+
+      wCtx.save();
+      wCtx.imageSmoothingEnabled = false;
+      if (ga.slot === 'COMPANION') {
+        const liftY = -ease * 9.5;
+        const sc = clamp(1 - ease * 0.65, 0.2, 1.1);
+        const rot = f * ease * 0.75;
+        const tint = `rgba(186, 222, 255, ${(0.22 + q * 0.58).toFixed(3)})`;
+        wCtx.globalAlpha = fade;
+        wCtx.translate(wx, wy - sz * 0.5 + liftY);
+        wCtx.rotate(rot);
+        wCtx.scale(f * sc, sc);
+        drawSpriteWithOptionalTint(wCtx, pv.canvas, -sz * 0.5, -sz * 0.5, sz, sz, tint);
+        wCtx.restore();
+
+        // Swirling dismiss pixel sparkles at the companion's departure point
+        if (ga.sparks && ga.sparks.length > 0) {
+          wCtx.save();
+          for (let s = 0; s < ga.sparks.length; s++) {
+            const spk = ga.sparks[s];
+            const spP = clamp((q - (spk.delay || 0)) / Math.max(0.2, 1 - (spk.delay || 0)), 0, 1);
+            if (spP <= 0 || spP >= 1) continue;
+            const sEase = 1 - Math.pow(1 - spP, 3);
+            const sFade = (1 - spP) * (1 - spP);
+            const ang = spk.ang + sEase * 0.9;
+            const mx = wx + Math.cos(ang) * spk.dist * sEase;
+            const my = (wy - sz * 0.5) + Math.sin(ang) * spk.dist * 0.75 * sEase + spk.rise * sEase;
+            wCtx.globalAlpha = sFade * 0.94;
+            drawPixelSparkle(wCtx, mx, my, spk.size * (1 - spP * 0.3), spk.color, spk.shape);
+          }
+          wCtx.restore();
+        }
+      } else {
+        // Dismounted MOUNTABLE rebounds elastically and fades cleanly
+        const scX = 1 - Math.sin(q * Math.PI) * 0.14;
+        const scY = 1 + Math.sin(q * Math.PI) * 0.16;
+        wCtx.globalAlpha = fade * 0.85;
+        wCtx.translate(wx, wy);
+        wCtx.scale(f * scX, scY);
+        drawSpriteWithOptionalTint(wCtx, pv.canvas, -TILE * 0.5, -TILE, TILE, TILE, `rgba(216, 232, 250, ${(q * 0.45).toFixed(3)})`);
+        wCtx.restore();
+      }
+    }
   }
 
   // 1. Build dissolve & smooth Undo/Redo vanish tiles (crisp micro-tilt crumble + corner brackets, zero harsh border box)

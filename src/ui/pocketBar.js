@@ -2,7 +2,7 @@ import { SFX } from '../audio.js';
 import { isHoldableInstrument, WEARABLE_SLOTS } from '../constants.js';
 import { pocketBar, pocketBarSlots, pocketWornStrip, showToast } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
-import { triggerBodyAnim } from '../renderer.js';
+import { triggerGearAnim } from '../renderer.js';
 import {
   getEquippedWearableSprites,
   getSpriteById,
@@ -132,10 +132,15 @@ export function activatePocketSlot(index) {
   if (!slot) return false;
 
   if (slot.kind === 'holdable' && slot.sp) {
+    const prevHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
     const equipping = state.equippedHoldableId !== slot.sp.id;
     state.equippedHoldableId = equipping ? slot.sp.id : null;
     if (equipping) runtime.activePocketKey = null;
-    triggerBodyAnim(equipping ? 'equip' : 'unequip', null, 'hold');
+    const animKind = !equipping ? 'unequip' : (prevHold && prevHold.id !== slot.sp.id ? 'swap' : 'equip');
+    triggerGearAnim('HOLD', animKind, {
+      prevSprite: animKind === 'unequip' ? (prevHold || slot.sp) : (animKind === 'swap' ? prevHold : null),
+      nextSprite: equipping ? slot.sp : null
+    });
     savePrefsNow();
     updateTopUI();
     renderSidebar();
@@ -150,7 +155,9 @@ export function activatePocketSlot(index) {
     const selecting = runtime.activePocketKey !== slot.key || Boolean(state.equippedHoldableId);
     if (selecting) {
       if (state.equippedHoldableId) {
+        const prevHold = getSpriteById(state.equippedHoldableId);
         state.equippedHoldableId = null;
+        if (prevHold) triggerGearAnim('HOLD', 'unequip', { prevSprite: prevHold, silent: true });
         savePrefsNow();
         updateTopUI();
         renderSidebar();
@@ -267,7 +274,7 @@ export function renderPocketBar() {
         pill.appendChild(tag);
         pill.addEventListener('click', () => {
           unequipWearableSprite(w.sp.id);
-          triggerBodyAnim('unequip', null, 'wear');
+          triggerGearAnim(w.slot, 'unequip', { prevSprite: w.sp });
           savePrefsNow();
           updateTopUI();
           renderSidebar();
