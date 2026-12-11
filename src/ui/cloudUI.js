@@ -4,9 +4,11 @@ import {
   cloudCopyRoomBtn,
   cloudDisplayNameInput,
   cloudEmailInput,
+  cloudHangoutPane,
   cloudHostRoomBtn,
   cloudJoinRoomBtn,
   cloudLeaveRoomBtn,
+  cloudLiveBadge,
   cloudMenuBtn,
   cloudModeOfflineBtn,
   cloudModeOnlineBtn,
@@ -20,6 +22,7 @@ import {
   cloudRoomInput,
   cloudRoomJoinWrap,
   cloudRoomPeersList,
+  cloudSavesPane,
   cloudShareAreaBtn,
   cloudSignedInView,
   cloudSignedOutView,
@@ -29,6 +32,8 @@ import {
   cloudStatusDot,
   cloudStatusPill,
   cloudSyncNowBtn,
+  cloudTabHangoutBtn,
+  cloudTabSavesBtn,
   cloudUserEmailEl,
   showToast
 } from '../dom.js';
@@ -54,6 +59,34 @@ import { closeTopbarPopovers, positionTopbarPopover } from './topbar.js';
    CLOUD SAVES & LIVE HANGOUT POPOVER UI (OFFLINE-FIRST)
    ========================================================================= */
 let authBusy = false;
+let activeCloudTab = 'hangout'; // 'hangout' | 'saves'
+
+function setActiveCloudTab(tab) {
+  activeCloudTab = tab === 'saves' ? 'saves' : 'hangout';
+  if (cloudTabHangoutBtn) {
+    const on = activeCloudTab === 'hangout';
+    cloudTabHangoutBtn.classList.toggle('active', on);
+    cloudTabHangoutBtn.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  if (cloudTabSavesBtn) {
+    const on = activeCloudTab === 'saves';
+    cloudTabSavesBtn.classList.toggle('active', on);
+    cloudTabSavesBtn.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  if (cloudHangoutPane) cloudHangoutPane.style.display = activeCloudTab === 'hangout' ? 'flex' : 'none';
+  if (cloudSavesPane) cloudSavesPane.style.display = activeCloudTab === 'saves' ? 'flex' : 'none';
+}
+
+function buildRoomInviteText(code) {
+  try {
+    if (window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+      const u = new URL(window.location.href);
+      u.searchParams.set('room', code);
+      return { text: u.toString(), isLink: true };
+    }
+  } catch (_) {}
+  return { text: code, isLink: false };
+}
 
 function setAuthMessage(text, isError = false) {
   if (!cloudAuthMsg) return;
@@ -69,11 +102,18 @@ export function updateCloudUI() {
   const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
 
   cloudMenuBtn.classList.toggle('active', cloudPopover.classList.contains('open') || inRoom);
+  cloudMenuBtn.classList.toggle('is-live', inRoom);
+  if (cloudLiveBadge) {
+    const peerCount = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
+    cloudLiveBadge.style.display = inRoom ? 'inline' : 'none';
+    cloudLiveBadge.textContent = cloudState.roomStatus === 'joining' ? '...' : String(peerCount);
+  }
 
   if (cloudModeOfflineBtn) cloudModeOfflineBtn.classList.toggle('active', !isOnline);
   if (cloudModeOnlineBtn) cloudModeOnlineBtn.classList.toggle('active', isOnline);
   if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
   if (cloudOnlineContent) cloudOnlineContent.style.display = isOnline ? 'flex' : 'none';
+  setActiveCloudTab(activeCloudTab);
 
   if (cloudStatusDot) {
     cloudStatusDot.className = 'cloud-status-dot';
@@ -111,7 +151,7 @@ export function updateCloudUI() {
   if (cloudRoomCodeBadge) {
     cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
       ? `JOINING ${cloudState.roomCode}...`
-      : `ROOM: ${cloudState.roomCode}`;
+      : `CODE: ${cloudState.roomCode}`;
   }
 
   if (cloudRoomPeersList) {
@@ -120,7 +160,7 @@ export function updateCloudUI() {
     if (peers.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
-      em.textContent = 'SHARE THIS CODE SO FRIENDS CAN JOIN!';
+      em.textContent = 'CLICK INVITE TO BRING FRIENDS!';
       cloudRoomPeersList.appendChild(em);
     } else {
       for (let i = 0; i < peers.length; i++) {
@@ -172,6 +212,8 @@ export function initCloudUI() {
       setCloudOnlineMode(true);
     });
   }
+  if (cloudTabHangoutBtn) cloudTabHangoutBtn.addEventListener('click', () => setActiveCloudTab('hangout'));
+  if (cloudTabSavesBtn) cloudTabSavesBtn.addEventListener('click', () => setActiveCloudTab('saves'));
 
   cloudPopover.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
@@ -284,9 +326,10 @@ export function initCloudUI() {
   if (cloudCopyRoomBtn) {
     cloudCopyRoomBtn.addEventListener('click', async () => {
       if (!cloudState.roomCode) return;
+      const inv = buildRoomInviteText(cloudState.roomCode);
       try {
-        await navigator.clipboard.writeText(cloudState.roomCode);
-        showToast(`COPIED ROOM: ${cloudState.roomCode}`);
+        await navigator.clipboard.writeText(inv.text);
+        showToast(inv.isLink ? `INVITE LINK COPIED (${cloudState.roomCode})` : `CODE COPIED: ${cloudState.roomCode}`);
       } catch (_) {
         showToast(`ROOM CODE: ${cloudState.roomCode}`);
       }

@@ -101,8 +101,8 @@
 
 .px-select-top {
   height: 30px;
-  min-width: 152px;
-  max-width: 248px;
+  min-width: 132px;
+  max-width: 196px;
 }
 
 .px-select-compact {
@@ -3288,7 +3288,7 @@
 /* Pop-Out Music Toybox Studio (BeepBox + FL Studio Toy Sequencer) */
 .mus-studio-modal {
   width: min(1060px, 96vw);
-  height: min(678px, 92vh);
+  height: min(664px, calc(100vh - 24px));
 }
 
 .mus-play-btn {
@@ -3601,7 +3601,132 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: 22px;
+  height: 20px;
+}
+
+.mus-scale-keys-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.mus-scale-keys-bar.rec-armed {
+  border-color: #ef5a5a;
+  box-shadow: inset 0 0 0 1px rgba(239, 90, 90, 0.35);
+}
+
+.mus-keys-tag {
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 68px;
+}
+
+.mus-scale-keys-bar.rec-armed .mus-keys-tag {
+  color: #ff9c9c;
+}
+
+.mus-scale-keys {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+
+.mus-skey-btn {
+  height: 28px;
+  padding: 0 3px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  color: var(--text-main);
+  font-family: var(--font-px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.05s ease, transform 0.05s ease, border-color 0.06s ease;
+}
+
+.mus-skey-btn.root {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(242, 140, 56, 0.55);
+}
+
+.mus-skey-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+
+.mus-scale-keys-bar.layer-melody .mus-skey-btn.active {
+  background: #f28c38;
+  border-color: #ffd48c;
+  color: #111215;
+  transform: translateY(1px);
+}
+
+.mus-scale-keys-bar.layer-harmony .mus-skey-btn.active {
+  background: #58b8f2;
+  border-color: #bde6ff;
+  color: #111215;
+  transform: translateY(1px);
+}
+
+.mus-scale-keys-bar.layer-bass .mus-skey-btn.active {
+  background: #a47ef2;
+  border-color: #d9c4ff;
+  color: #111215;
+  transform: translateY(1px);
+}
+
+.mus-skey-kbd {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.mus-skey-btn.active .mus-skey-kbd {
+  color: rgba(17, 18, 21, 0.72);
+}
+
+.mus-skey-note {
+  font-size: 14px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.mus-key-hints {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mus-kchip {
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.mus-kchip b {
+  color: var(--text-main);
+  font-weight: normal;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+  padding: 1px 4px;
+  margin-right: 3px;
 }
 
 .mus-row-lbl {

@@ -42,6 +42,7 @@ import {
   musExportWavBtn,
   musHidePlayCheck,
   musKeySelect,
+  musKeysTag,
   musLayerBassBtn,
   musLayerHarmonyBtn,
   musLayerMelodyBtn,
@@ -57,6 +58,8 @@ import {
   musRedoBtn,
   musRevSlider,
   musRollGrid,
+  musScaleKeys,
+  musScaleKeysBar,
   musScaleSelect,
   musShiftDownBtn,
   musShiftUpBtn,
@@ -440,8 +443,8 @@ export function updateInstrumentOptionsUI() {
 
   if (instAttrNote) {
     instAttrNote.textContent = editor.subType === 'HOLDABLE'
-      ? 'Holdable instrument! Click in sidebar to hold in hand & press Space anywhere to jam!'
-      : 'Placeable instrument! Place in the world & press Space nearby to jam on your keyboard.';
+      ? 'Equip in sidebar, press Space to jam.'
+      : 'Place in world, press Space to jam.';
   }
   if (instInspectorSummary) {
     instInspectorSummary.textContent = `${vMeta.label} | OCT ${o.octave}`;
@@ -620,14 +623,82 @@ function stopStudioMusicPreview() {
   if (musRecBtn) {
     musRecBtn.classList.remove('recording');
   }
+  if (musScaleKeysBar) musScaleKeysBar.classList.remove('rec-armed');
+  if (musKeysTag) musKeysTag.textContent = 'JAM KEYS';
+}
+
+const SCALE_PLAY_KEYS = [
+  { kbd: 'A', code: 'KeyA' },
+  { kbd: 'S', code: 'KeyS' },
+  { kbd: 'D', code: 'KeyD' },
+  { kbd: 'F', code: 'KeyF' },
+  { kbd: 'G', code: 'KeyG' },
+  { kbd: 'H', code: 'KeyH' },
+  { kbd: 'J', code: 'KeyJ' },
+  { kbd: 'K', code: 'KeyK' },
+  { kbd: 'L', code: 'KeyL' },
+  { kbd: ';', code: 'Semicolon' },
+  { kbd: "'", code: 'Quote' }
+];
+
+function renderMusicScaleKeyStrip(o) {
+  if (!musScaleKeys || !musScaleKeysBar) return;
+  const rootMidi = activeMusicLayer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
+  const rowsAsc = getScaleRows(o.scale, rootMidi).slice().reverse();
+  const count = Math.min(SCALE_PLAY_KEYS.length, rowsAsc.length);
+
+  musScaleKeysBar.className = `mus-scale-keys-bar layer-${activeMusicLayer}` + (musicRecArmed ? ' rec-armed' : '');
+  if (musKeysTag) musKeysTag.textContent = musicRecArmed ? 'REC KEYS' : 'JAM KEYS';
+
+  musScaleKeys.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const row = rowsAsc[i];
+    const binding = SCALE_PLAY_KEYS[i];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mus-skey-btn' + (row.isRoot ? ' root' : '');
+    btn.dataset.code = binding.code;
+    btn.dataset.midi = String(row.midi);
+    btn.title = `${row.name} (${binding.kbd})`;
+
+    const kSpan = document.createElement('span');
+    kSpan.className = 'mus-skey-kbd';
+    kSpan.textContent = binding.kbd;
+    const nSpan = document.createElement('span');
+    nSpan.className = 'mus-skey-note';
+    nSpan.textContent = row.name;
+    btn.appendChild(kSpan);
+    btn.appendChild(nSpan);
+
+    btn.addEventListener('pointerdown', e => {
+      if (e.button === 2) return;
+      e.preventDefault();
+      btn.classList.add('active');
+      setTimeout(() => btn.classList.remove('active'), 160);
+      recordOrAuditionKeyMidi(row.midi);
+    });
+    musScaleKeys.appendChild(btn);
+  }
+}
+
+function flashScaleKeyButtonByCode(code) {
+  if (!musScaleKeys || !code) return null;
+  const btn = musScaleKeys.querySelector(`button[data-code="${code}"]`);
+  if (!btn) return null;
+  btn.classList.add('active');
+  setTimeout(() => btn.classList.remove('active'), 160);
+  const midi = parseInt(btn.dataset.midi, 10);
+  return Number.isFinite(midi) ? midi : null;
 }
 
 function toggleMusicRecArmed() {
   musicRecArmed = !musicRecArmed;
   if (musRecBtn) musRecBtn.classList.toggle('recording', musicRecArmed);
+  if (musScaleKeysBar) musScaleKeysBar.classList.toggle('rec-armed', musicRecArmed);
+  if (musKeysTag) musKeysTag.textContent = musicRecArmed ? 'REC KEYS' : 'JAM KEYS';
   if (musicRecArmed) {
     if (!musicPlayingInStudio) toggleStudioMusicPreview();
-    setEditorMsg('REC ARMED — PLAY KEYS A-K OR DRUM PADS!');
+    setEditorMsg('REC ON — TAP KEYS BELOW TO RECORD!');
   } else {
     setEditorMsg('REC OFF');
   }
@@ -1298,21 +1369,21 @@ export function handleMusicStudioKeydown(e) {
   }
   if (e.repeat) return false;
 
-  // Live Keyboard Jam / REC (A W S E D F T G Y H U J K O L P ; ')
-  const pianoMatch = PIANO_KEY_MAP.find(k => k.code === e.code);
-  if (pianoMatch && (musicRecArmed || e.code !== 'KeyL')) {
-    e.preventDefault();
-    const o = sanitizeMusicOpts(editor.musicOpts);
-    const baseMidi = activeMusicLayer === 'bass' ? (o.rootMidi - 12) : o.rootMidi;
-    recordOrAuditionKeyMidi(baseMidi + pianoMatch.semi);
-    return true;
+  // In-Key Scale Keyboard Jam / Live REC (A S D F G H J K L ; ') — every key stays in tune!
+  if (!e.shiftKey) {
+    const scaleMidi = flashScaleKeyButtonByCode(e.code);
+    if (Number.isFinite(scaleMidi)) {
+      e.preventDefault();
+      recordOrAuditionKeyMidi(scaleMidi);
+      return true;
+    }
   }
 
   if (e.key === '1') { e.preventDefault(); setActiveMusicLayer('melody'); SFX.playButton('soft'); return true; }
   if (e.key === '2') { e.preventDefault(); setActiveMusicLayer('harmony'); SFX.playButton('soft'); return true; }
   if (e.key === '3') { e.preventDefault(); setActiveMusicLayer('bass'); SFX.playButton('soft'); return true; }
   if (e.code === 'KeyM') { e.preventDefault(); toggleChannelMute(activeMusicLayer); return true; }
-  if (e.code === 'KeyL') {
+  if (e.code === 'KeyL' && e.shiftKey) {
     e.preventDefault();
     loopCurrentBarOnly = !loopCurrentBarOnly;
     updateMusicOptionsUI();
@@ -1376,9 +1447,9 @@ export function updateMusicOptionsUI() {
   const barCount = Math.max(1, Math.floor(o.steps / 16));
 
   if (musicAttrNote) {
-    if (isAuto) musicAttrNote.textContent = 'Loops smoothly when you walk nearby in PLAY mode! Also works with /plays.';
-    else if (editor.subType === 'WIRE') musicAttrNote.textContent = 'Wire from any Switch or Sensor to start/stop your custom song!';
-    else musicAttrNote.textContent = 'Press Space nearby to play/stop, or trigger via /plays & /stops in Interactings!';
+    if (isAuto) musicAttrNote.textContent = 'Auto-loops when players walk nearby.';
+    else if (editor.subType === 'WIRE') musicAttrNote.textContent = 'Wire to any switch to start/stop.';
+    else musicAttrNote.textContent = 'Press Space nearby to play/stop.';
   }
   if (musicInspectorSummary) {
     musicInspectorSummary.textContent = `${o.preset} | ${o.bpm} BPM | ${barCount}B`;
@@ -1402,7 +1473,7 @@ export function updateMusicOptionsUI() {
     musStudioMetaPill.textContent = `${o.bpm} BPM · ${barCount} BAR${barCount === 1 ? '' : 'S'}`;
   }
   if (musLoopBarBtn) {
-    musLoopBarBtn.textContent = loopCurrentBarOnly ? 'PAT' : 'SONG';
+    musLoopBarBtn.textContent = loopCurrentBarOnly ? 'LOOP: BAR' : 'LOOP: ALL';
     musLoopBarBtn.classList.toggle('pat-active', loopCurrentBarOnly);
   }
   musHistory.syncButtons(musUndoBtn, musRedoBtn);
@@ -1471,6 +1542,7 @@ export function updateMusicOptionsUI() {
   }
 
   renderMusicSequencerGrid();
+  renderMusicScaleKeyStrip(o);
 }
 
 export function initInstrumentAndMusicStudioUI() {
@@ -1571,7 +1643,7 @@ export function initInstrumentAndMusicStudioUI() {
         setEditorMsg('WAV EXPORT FAILED');
       } finally {
         musExportWavBtn.disabled = false;
-        musExportWavBtn.textContent = 'WAV';
+        musExportWavBtn.textContent = 'SAVE WAV';
       }
     });
   }

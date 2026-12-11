@@ -235,35 +235,70 @@
     </div>
   </div>
 
-  <!-- CLOUD SAVES & REALTIME LIVE HANGOUT POPOVER (OFFLINE-FIRST) -->
-  <div class="cloud-popover" id="cloudPopover" role="dialog" aria-label="Cloud Saves and Live Hangout">
+  <!-- ONLINE PLAY & CLOUD SAVES POPOVER (OFFLINE-FIRST) -->
+  <div class="cloud-popover" id="cloudPopover" role="dialog" aria-label="Online Play and Cloud Saves">
     <div class="audio-pop-head">
-      <span>CLOUD &amp; HANGOUT</span>
-      <span class="cloud-status-pill" id="cloudStatusPill">SAVED LOCALLY</span>
+      <span>ONLINE PLAY</span>
+      <span class="cloud-status-pill" id="cloudStatusPill">LOCAL ONLY</span>
     </div>
     <div class="audio-pop-body">
       <div class="cloud-mode-bar">
         <span class="lbl">MODE</span>
         <div class="seg-group cloud-mode-seg" role="group" aria-label="Offline or Online mode">
-          <button type="button" class="btn" id="cloudModeOfflineBtn" data-tip="Pure local browser mode — zero network traffic, instant local saves">OFFLINE</button>
-          <button type="button" class="btn active" id="cloudModeOnlineBtn" data-tip="Enable optional Supabase cloud backup &amp; live multiplayer hangouts">ONLINE</button>
+          <button type="button" class="btn" id="cloudModeOfflineBtn" data-tip="Local browser only — zero network">OFFLINE</button>
+          <button type="button" class="btn active" id="cloudModeOnlineBtn" data-tip="Hang out with friends &amp; optional cloud backup">ONLINE</button>
         </div>
       </div>
 
       <div class="cloud-offline-banner" id="cloudOfflineBanner" style="display:none;">
-        OFFLINE MODE ACTIVE — ZERO NETWORK TRAFFIC. ALL WORLDS &amp; SPRITES SAVE INSTANTLY TO THIS BROWSER. SWITCH TO ONLINE ANYTIME TO SYNC OR HANG OUT!
+        LOCAL ONLY · SAVED IN THIS BROWSER
       </div>
 
       <div class="cloud-online-content" id="cloudOnlineContent">
-        <div class="cloud-section">
-          <div class="lbl" style="color:var(--accent-light);">CLOUD SAVES (OPTIONAL)</div>
+        <div class="seg-group cloud-subtabs" role="tablist" aria-label="Online sections">
+          <button type="button" class="btn active" id="cloudTabHangoutBtn" role="tab" aria-selected="true">HANGOUT</button>
+          <button type="button" class="btn" id="cloudTabSavesBtn" role="tab" aria-selected="false">CLOUD SAVE</button>
+        </div>
+
+        <!-- TAB 1: INSTANT LIVE HANGOUT ROOMS (NO ACCOUNT NEEDED) -->
+        <div class="cloud-section" id="cloudHangoutPane">
+          <div class="cloud-name-row">
+            <span class="lbl">NAME</span>
+            <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+          </div>
+
+          <div class="cloud-view" id="cloudRoomJoinWrap">
+            <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a room and invite friends with a link or code" style="width:100%;height:30px;">CREATE ROOM</button>
+            <div class="cloud-btn-row">
+              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ENTER CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
+              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 12px;">JOIN</button>
+            </div>
+            <div class="cloud-caps-strip">WALK · CHAT · BUILD · JAM LIVE</div>
+          </div>
+
+          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
+            <div class="cloud-room-bar">
+              <span class="cloud-room-code" id="cloudRoomCodeBadge">CODE: ------</span>
+              <button type="button" class="btn primary" id="cloudCopyRoomBtn" data-tip="Copy clickable invite link for friends" style="height:24px;padding:0 8px;">INVITE</button>
+            </div>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Send your current map &amp; sprites to friends in this room" style="flex:1;height:26px;">SEND MAP</button>
+              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:26px;padding:0 10px;">LEAVE</button>
+            </div>
+            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+            <div class="cloud-caps-strip">WALK · CHAT · BUILD · JAM LIVE</div>
+          </div>
+        </div>
+
+        <!-- TAB 2: OPTIONAL CLOUD SAVE BACKUP -->
+        <div class="cloud-section" id="cloudSavesPane" style="display:none;">
           <div class="cloud-view" id="cloudSignedOutView">
-            <div class="cloud-note">YOUR WORLDS ALWAYS SAVE INSTANTLY TO THIS BROWSER FIRST. SIGN IN TO SYNC ACROSS DEVICES.</div>
-            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL ADDRESS" autocomplete="email" spellcheck="false" aria-label="Email address">
+            <div class="cloud-caps-strip">OPTIONAL · SYNC ACROSS DEVICES</div>
+            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL" autocomplete="email" spellcheck="false" aria-label="Email address">
             <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
             <div class="cloud-btn-row">
               <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:28px;">SIGN IN</button>
-              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">SIGN UP</button>
+              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:28px;">NEW ACCOUNT</button>
             </div>
             <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
           </div>
@@ -274,37 +309,9 @@
               <button type="button" class="btn" id="cloudSignOutBtn" style="height:24px;padding:0 8px;">SIGN OUT</button>
             </div>
             <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Two-way union merge with Supabase cloud (never deletes local work)" style="flex:1;height:28px;">SYNC NOW</button>
-              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to Supabase cloud" style="flex:1;height:28px;">PUSH ALL</button>
+              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge local &amp; cloud saves safely" style="flex:1;height:28px;">SYNC</button>
+              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to cloud" style="flex:1;height:28px;">UPLOAD ALL</button>
             </div>
-          </div>
-        </div>
-
-        <div class="menu-div"></div>
-
-        <div class="cloud-section">
-          <div class="lbl" style="color:var(--accent-light);">LIVE HANGOUT ROOM</div>
-          <div class="cloud-name-row">
-            <span class="lbl">NAME</span>
-            <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="PLAYER" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
-          </div>
-
-          <div class="cloud-view" id="cloudRoomJoinWrap">
-            <div class="cloud-btn-row">
-              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
-              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 10px;">JOIN</button>
-            </div>
-            <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a live Realtime hangout room so friends can walk, build, chat &amp; jam together" style="width:100%;height:28px;">HOST ROOM</button>
-          </div>
-
-          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
-            <div class="cloud-room-bar">
-              <span class="cloud-room-code" id="cloudRoomCodeBadge">ROOM: ------</span>
-              <button type="button" class="btn" id="cloudCopyRoomBtn" style="height:24px;padding:0 7px;">COPY</button>
-              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Send your current area &amp; sprites to everyone in this room" style="height:24px;padding:0 7px;">SHARE</button>
-              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 7px;">LEAVE</button>
-            </div>
-            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
           </div>
         </div>
       </div>
@@ -373,8 +380,9 @@
       <button class="btn btn-icon" id="openMapBtn" data-tip="World Map - view live world preview &amp; click anywhere to teleport (M)" aria-label="World Map">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
       </button>
-      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Cloud Saves &amp; Live Hangout Rooms (offline-first)" aria-label="Cloud Saves and Live Hangout">
+      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Online Play — live rooms &amp; cloud saves" aria-label="Online Play and Cloud Saves">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="2" width="4" height="2"/><rect x="2" y="4" width="8" height="2"/><rect x="1" y="6" width="10" height="3"/><rect x="2" y="9" width="8" height="1"/></svg>
+        <span class="cloud-live-badge" id="cloudLiveBadge" style="display:none;">LIVE</span>
         <span class="cloud-status-dot" id="cloudStatusDot" aria-hidden="true"></span>
       </button>
       <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound effects, weather audio &amp; music" aria-label="Sound and Music">
@@ -1484,6 +1492,7 @@
 
           <!-- Manyland Light Subtype Options -->
           <div class="light-opts-panel" id="editorLightOptsWrap">
+            <div class="light-opt-note" id="lightWireHint">Wireable to switches in Blueprint (6).</div>
             <div class="light-opt-row" id="lightColorInfoRow">
               <div class="light-color-pill" data-tip="The very 1st swatch in your palette sets the light's glow color">
                 <span class="light-color-chip" id="lightColorChip"></span>
@@ -1987,7 +1996,7 @@
 
           <!-- Compact Playable Instrument Launcher (Opens Pop-Out Instrument Studio) -->
           <div class="light-opts-panel dyn-studio-panel" id="editorInstrumentOptsWrap">
-            <div class="light-opt-note" id="instAttrNote">Playable musical instrument! Press Space nearby in PLAY mode to jam on your keyboard.</div>
+            <div class="light-opt-note" id="instAttrNote">Press Space in PLAY mode to jam live.</div>
             <div class="light-opt-row" style="gap:5px;">
               <div class="dyn-inspector-summary" id="instInspectorSummary" style="flex:1;min-width:0;">FELT PIANO | OCT 4</div>
               <button type="button" class="btn btn-icon" id="instInspectorTestBtn" style="width:28px;height:28px;flex-shrink:0;" data-tip="Hear a sample chord on this instrument" aria-label="Test instrument">
@@ -2002,7 +2011,7 @@
 
           <!-- Compact Music Track Launcher (Opens Pop-Out Music Sequencer Studio) -->
           <div class="light-opts-panel dyn-studio-panel" id="editorMusicOptsWrap">
-            <div class="light-opt-note" id="musicAttrNote">Compose a multi-track song to loop in the world, wire up, or trigger with /plays!</div>
+            <div class="light-opt-note" id="musicAttrNote">Press Space or wire to play your song.</div>
             <div class="light-opt-row" style="gap:5px;">
               <div class="dyn-inspector-summary" id="musicInspectorSummary" style="flex:1;min-width:0;">COZY VILLAGE | 104 BPM</div>
               <button type="button" class="btn btn-icon" id="musicInspectorTestBtn" style="width:28px;height:28px;flex-shrink:0;" data-tip="Play or stop a quick preview of this song" aria-label="Preview song">
@@ -2107,10 +2116,10 @@
             </div>
             <div class="light-opt-row" id="actChangeSolidRow" style="display:none;">
               <span class="lbl">COLLIDE</span>
-              <select class="light-opt-select" id="actChangeSolidSelect" data-tip="Make this block solid only when ON or OFF (great for secret bridges)">
-                <option value="PASSABLE">PASSABLE (ART ONLY)</option>
-                <option value="SOLID WHEN ON">SOLID WHEN ON</option>
-                <option value="SOLID WHEN OFF">SOLID WHEN OFF</option>
+              <select class="light-opt-select" id="actChangeSolidSelect" data-tip="Solid when ON or OFF">
+                <option value="PASSABLE">PASSABLE</option>
+                <option value="SOLID WHEN ON">SOLID (ON)</option>
+                <option value="SOLID WHEN OFF">SOLID (OFF)</option>
               </select>
             </div>
             <div class="light-opt-row" id="actCounterRow" style="display:none;">
@@ -3260,12 +3269,12 @@
             <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
           </button>
         </div>
-        <button type="button" class="btn primary mus-play-btn" id="musPlayBtn" data-tip="Play or stop song loop (Space)">PLAY</button>
-        <button type="button" class="btn mus-rec-btn" id="musRecBtn" data-tip="Arm Live REC — play piano keys (A-K) or drum pads while playing to record straight into the grid (Shift+Space)">REC</button>
-        <button type="button" class="btn mus-pat-btn" id="musLoopBarBtn" data-tip="Toggle SONG (all bars) vs PAT (loop current bar only) (L)">SONG</button>
-        <button type="button" class="btn" id="musRandomBtn" data-tip="Roll a playful new song in this scale (R — Shift+Click for current track only)">DICE</button>
-        <button type="button" class="btn" id="musClearBtn" data-tip="Clear active track in this bar (Del — Shift+Click clears all)">CLEAR</button>
-        <button type="button" class="btn" id="musExportWavBtn" data-tip="Render &amp; download this song as a stereo .WAV audio file">WAV</button>
+        <button type="button" class="btn primary mus-play-btn" id="musPlayBtn" data-tip="Play / Stop (Space)">PLAY</button>
+        <button type="button" class="btn mus-rec-btn" id="musRecBtn" data-tip="Record notes live while playing (Shift+Space)">REC</button>
+        <button type="button" class="btn mus-pat-btn" id="musLoopBarBtn" data-tip="Loop whole song or current bar (Shift+L)">LOOP: ALL</button>
+        <button type="button" class="btn" id="musRandomBtn" data-tip="Generate a random song (Shift+Click: this track)">RANDOM</button>
+        <button type="button" class="btn" id="musClearBtn" data-tip="Clear active track (Shift+Click: clear all)">CLEAR</button>
+        <button type="button" class="btn" id="musExportWavBtn" data-tip="Download song as .WAV audio">SAVE WAV</button>
         <button type="button" class="btn btn-icon" id="closeMusStudioX" data-tip="Back to the drawing editor (Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
         </button>
@@ -3277,14 +3286,14 @@
       <div class="mus-top-bar">
         <div class="mus-preset-row" id="musPresetRow"></div>
         <div class="mus-controls-row">
-          <div class="mus-ctrl-group">
-            <span class="lbl">BPM</span>
-            <input type="range" class="snd-range" id="musBpmSlider" min="60" max="180" step="2" value="104" style="width:76px;">
+          <div class="mus-ctrl-group" data-tip="Song tempo (BPM)">
+            <span class="lbl">SPEED</span>
+            <input type="range" class="snd-range" id="musBpmSlider" min="60" max="180" step="2" value="104" style="width:74px;">
             <span class="snd-val" id="musBpmVal">104</span>
           </div>
-          <div class="mus-ctrl-group">
+          <div class="mus-ctrl-group" data-tip="Musical key">
             <span class="lbl">KEY</span>
-            <select class="light-opt-select" id="musKeySelect" style="width:54px;">
+            <select class="light-opt-select" id="musKeySelect" style="width:52px;">
               <option value="60">C</option>
               <option value="61">C#</option>
               <option value="62">D</option>
@@ -3299,25 +3308,25 @@
               <option value="59">B</option>
             </select>
           </div>
-          <div class="mus-ctrl-group">
+          <div class="mus-ctrl-group" data-tip="Scale notes (all keys stay in tune)">
             <span class="lbl">SCALE</span>
-            <select class="light-opt-select" id="musScaleSelect" style="width:136px;">
-              <option value="PENTATONIC">PENTATONIC (EASY)</option>
-              <option value="MAJOR">MAJOR (HAPPY)</option>
-              <option value="MINOR">MINOR (MOODY)</option>
-              <option value="CHROMATIC">CHROMATIC (ALL)</option>
+            <select class="light-opt-select" id="musScaleSelect" style="width:142px;">
+              <option value="PENTATONIC">EASY (PENTATONIC)</option>
+              <option value="MAJOR">HAPPY (MAJOR)</option>
+              <option value="MINOR">MOODY (MINOR)</option>
+              <option value="CHROMATIC">ALL NOTES</option>
             </select>
           </div>
-          <div class="mus-ctrl-group" data-tip="Add bouncy shuffle groove to off-beats">
-            <span class="lbl">GROOVE</span>
-            <input type="range" class="snd-range" id="musSwingSlider" min="0" max="0.32" step="0.02" value="0.08" style="width:58px;">
+          <div class="mus-ctrl-group" data-tip="Bouncy off-beat rhythm">
+            <span class="lbl">SWING</span>
+            <input type="range" class="snd-range" id="musSwingSlider" min="0" max="0.32" step="0.02" value="0.08" style="width:56px;">
             <span class="snd-val" id="musSwingVal">8%</span>
           </div>
-          <div class="mus-ctrl-group">
+          <div class="mus-ctrl-group" data-tip="Room reverb echo">
             <span class="lbl">ECHO</span>
-            <input type="range" class="snd-range" id="musRevSlider" min="0" max="1" step="0.05" value="0.36" style="width:54px;">
+            <input type="range" class="snd-range" id="musRevSlider" min="0" max="1" step="0.05" value="0.36" style="width:52px;">
           </div>
-          <label class="light-opt-check" style="margin-left:auto;" data-tip="Hide this music block in PLAY mode">
+          <label class="light-opt-check" style="margin-left:auto;" data-tip="Hide block while playing">
             <input type="checkbox" id="musHidePlayCheck">
             <span>HIDE</span>
           </label>
@@ -3372,13 +3381,25 @@
       <div class="mus-grid-wrap">
         <div class="mus-beat-ruler" id="musBeatRuler"></div>
         <div class="mus-roll-grid" id="musRollGrid"></div>
-        <div class="mus-drum-divider"><span>TOY DRUM PADS</span><span class="mus-drum-hint">CLICK PAD NAME TO TEST · RIGHT-CLICK TO ERASE</span></div>
+        <div class="mus-drum-divider"><span>DRUMS</span><span class="mus-drum-hint">CLICK NAME TO PLAY · R-CLICK ERASE</span></div>
         <div class="mus-drum-grid" id="musDrumGrid"></div>
+      </div>
+
+      <!-- Built-In In-Key Clickable Scale Keyboard (Always In Tune — Tap or Press A-K to Jam / Live REC) -->
+      <div class="mus-scale-keys-bar layer-melody" id="musScaleKeysBar">
+        <span class="mus-keys-tag" id="musKeysTag">JAM KEYS</span>
+        <div class="mus-scale-keys" id="musScaleKeys"></div>
       </div>
     </div>
 
     <div class="modal-footer studio-pop-foot">
-      <span class="lbl" id="musFootHint">DRAG RIGHT TO STRETCH · RIGHT-CLICK ERASE · REC + KEYS A-K TO LIVE RECORD · 1-3 CHANNELS · SPACE PLAY · WAV EXPORT</span>
+      <div class="mus-key-hints" id="musFootHint">
+        <span class="mus-kchip"><b>CLICK</b> ADD</span>
+        <span class="mus-kchip"><b>DRAG →</b> HOLD</span>
+        <span class="mus-kchip"><b>R-CLICK</b> ERASE</span>
+        <span class="mus-kchip"><b>SPACE</b> PLAY</span>
+        <span class="mus-kchip"><b>1-3</b> TRACK</span>
+      </div>
       <button type="button" class="btn ed-save-btn" id="closeMusStudioBtn">DONE</button>
     </div>
   </div>
@@ -3396,10 +3417,10 @@
       <span class="inst-dock-seq" id="instDockSeq"></span>
     </div>
     <div class="inst-dock-controls">
-      <button type="button" class="btn inst-dock-mini" id="instDockOctDownBtn" data-tip="Octave down (L-Shift or Z — tap to lock, hold to peek)">OCT -</button>
-      <button type="button" class="btn inst-dock-mini" id="instDockOctUpBtn" data-tip="Octave up (R-Shift or X — tap to lock, hold to peek)">OCT +</button>
-      <button type="button" class="btn inst-dock-mini active" id="instDockLabelsBtn" data-tip="Toggle note names (Right-click any key)">NOTES</button>
-      <button type="button" class="btn inst-dock-mini" id="instDockCloseBtn" data-tip="Stop playing instrument (Esc)">ESC</button>
+      <button type="button" class="btn inst-dock-mini" id="instDockOctDownBtn" data-tip="Lower octave (Z)">OCT -</button>
+      <button type="button" class="btn inst-dock-mini" id="instDockOctUpBtn" data-tip="Higher octave (X)">OCT +</button>
+      <button type="button" class="btn inst-dock-mini active" id="instDockLabelsBtn" data-tip="Show note names">NOTES</button>
+      <button type="button" class="btn inst-dock-mini" id="instDockCloseBtn" data-tip="Close keyboard (Esc)">CLOSE</button>
     </div>
   </div>
   <div class="piano-deck inst-dock-piano" id="instDockPiano"></div>

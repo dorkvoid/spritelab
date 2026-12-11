@@ -2204,6 +2204,41 @@
   position: relative;
 }
 
+.cloud-menu-btn.is-live {
+  width: auto;
+  padding: 0 7px;
+  gap: 5px;
+  border-color: rgba(111, 211, 255, 0.7);
+}
+
+.cloud-live-badge {
+  font-size: 16px;
+  line-height: 1;
+  color: #111215;
+  pointer-events: none;
+}
+
+.cloud-subtabs {
+  width: 100%;
+  display: flex;
+}
+
+.cloud-subtabs .btn {
+  flex: 1 1 0;
+  height: 26px;
+  font-size: 16px;
+  padding: 0 6px;
+}
+
+.cloud-caps-strip {
+  font-size: 14px;
+  line-height: 16px;
+  letter-spacing: 0.4px;
+  color: var(--text-dim);
+  text-align: center;
+  padding-top: 2px;
+}
+
 .cloud-status-dot {
   position: absolute;
   right: 3px;

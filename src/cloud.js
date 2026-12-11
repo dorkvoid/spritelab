@@ -165,12 +165,16 @@ function formatSyncTime(ts) {
 }
 
 export function getCloudSummaryText() {
-  if (!cloudState.onlineMode) return 'OFFLINE MODE';
-  if (!cloudState.user) return cloudState.statusText || 'SAVED LOCALLY';
-  if (cloudState.status === 'synced' && cloudState.lastSyncedAt) {
-    return `SYNCED ${formatSyncTime(cloudState.lastSyncedAt)} · ${cloudState.cloudSpriteCount}S / ${cloudState.cloudWorldCount}A`;
+  if (!cloudState.onlineMode) return 'OFFLINE';
+  if (cloudState.roomStatus === 'live') {
+    const cnt = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
+    return `LIVE · ${cnt}`;
   }
-  return cloudState.statusText || 'CLOUD READY';
+  if (!cloudState.user) return 'LOCAL ONLY';
+  if (cloudState.status === 'synced' && cloudState.lastSyncedAt) {
+    return `SYNCED ${formatSyncTime(cloudState.lastSyncedAt)}`;
+  }
+  return cloudState.statusText || 'ONLINE';
 }
 
 /* Lazy, timeout-protected dynamic import of pinned @supabase/supabase-js */
@@ -1246,4 +1250,19 @@ export function initCloudSync() {
   if (cloudState.onlineMode && hasStoredAuth) {
     setTimeout(() => { ensureSupabaseClient(); }, 350);
   }
+
+  // 1-click Invite Link support (?room=ABCDEF): auto-join room cleanly!
+  try {
+    const url = new URL(window.location.href);
+    const inviteCode = normalizeRoomCode(url.searchParams.get('room') || '');
+    if (inviteCode.length >= 3) {
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      setTimeout(async () => {
+        if (!cloudState.onlineMode) await setCloudOnlineMode(true);
+        showToast(`JOINING ROOM ${inviteCode}...`);
+        joinHangoutRoom(inviteCode);
+      }, 650);
+    }
+  } catch (_) {}
 }

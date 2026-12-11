@@ -777,19 +777,19 @@ export function updateActOptionsUI() {
   const sub = editor.subType || 'SWITCH';
   const opts = editor.actOpts || defaultActOpts();
   const notes = {
-    SWITCH: 'Click or press Space to toggle wires.',
+    SWITCH: 'Space or click to toggle wires.',
     'PRESSURE PLATE': 'Triggers when stepped on.',
-    TIMER: 'Pulses on and off automatically.',
+    TIMER: 'Pulses ON / OFF automatically.',
     PROXIMITY: 'Detects nearby player or crates.',
-    'NOT GATE': 'Flips a wire signal (ON / OFF).',
-    'AND GATE': 'Turns ON when all inputs are ON.',
-    'OR / RELAY': 'Forwards any ON wire (optional delay).',
-    COUNTER: 'Counts rising wire pulses; turns ON when reaching Target!',
-    RANDOMIZER: 'Rolls a random ON/OFF output each time an input wire pulses!',
-    DOOR: 'Opens when powered by a switch.',
+    'NOT GATE': 'Flips ON / OFF wire signal.',
+    'AND GATE': 'ON when all inputs are ON.',
+    'OR / RELAY': 'Forwards any ON wire (+ delay).',
+    COUNTER: 'ON after Target wire pulses.',
+    RANDOMIZER: 'Random ON / OFF per wire pulse.',
+    DOOR: 'Opens when powered.',
     PISTON: 'Pushes blocks when powered.',
-    CHANGE: 'Switches frame when powered.',
-    SPAWNER: 'Emits a live physics crate, bomb, ball, or critter on each wire pulse!'
+    CHANGE: 'Swaps frame when powered.',
+    SPAWNER: 'Spawns a prop on each pulse.'
   };
   if (actAttrNote) actAttrNote.textContent = notes[sub] || notes.SWITCH;
 
