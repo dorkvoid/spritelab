@@ -13,7 +13,6 @@ import {
   showToast,
   warpFadeLabel,
   warpFadeOverlay,
-  warpFadeTag,
   worldsCountBadge,
   worldSearchClearBtn,
   worldSearchInput,
@@ -656,22 +655,15 @@ export function renderWorldPreviewCanvas(world, canvas) {
   }
 }
 
-const VEIL_FADE_IN_MS = 240;
-const VEIL_MIN_HOLD_MS = 260;
+const VEIL_FADE_IN_MS = 260;
+const VEIL_MIN_HOLD_MS = 460;
 
 function waitMs(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function getTransitionKicker(target, isPortalWarp = false) {
-  if (isHubWorld(target)) return 'PUBLIC PLAZA';
-  if (isVisitingWorld(target)) return 'VISITING';
-  return isPortalWarp ? 'WARPING TO' : 'ENTERING';
-}
-
-async function openWorldVeil(kicker, title) {
-  if (warpFadeTag) warpFadeTag.textContent = String(kicker || 'ENTERING').toUpperCase();
-  if (warpFadeLabel) warpFadeLabel.textContent = String(title || 'WORLD').toUpperCase();
+async function openWorldVeil(title) {
+  if (warpFadeLabel) warpFadeLabel.textContent = String(title || '').toUpperCase();
   if (warpFadeOverlay) {
     warpFadeOverlay.classList.remove('open');
     void warpFadeOverlay.offsetWidth;
@@ -707,7 +699,7 @@ export async function switchWorld(worldId) {
   closeWorldsModal();
   try {
     SFX.playPortal();
-    const veilReadyAt = await openWorldVeil(getTransitionKicker(target, false), getWorldDisplayName(target));
+    const veilReadyAt = await openWorldVeil(getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
     if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
@@ -824,9 +816,8 @@ export async function warpToWorld(worldId, opts = null) {
   closeWorldsModal();
 
   try {
-    const isPortalWarp = Boolean(o.portalId || o.landmark || Number.isFinite(o.tx));
     SFX.playPortal();
-    const veilReadyAt = await openWorldVeil(getTransitionKicker(target, isPortalWarp), getWorldDisplayName(target));
+    const veilReadyAt = await openWorldVeil(getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
     if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
