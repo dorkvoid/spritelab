@@ -197,6 +197,7 @@ export const mapHoverCoord = document.getElementById('mapHoverCoord');
 export const mapHoverDesc = document.getElementById('mapHoverDesc');
 export const mapFootStatus = document.getElementById('mapFootStatus');
 export const warpFadeOverlay = document.getElementById('warpFadeOverlay');
+export const warpFadeTag = document.getElementById('warpFadeTag');
 export const warpFadeLabel = document.getElementById('warpFadeLabel');
 
 export const editorModal = document.getElementById('editorModal');

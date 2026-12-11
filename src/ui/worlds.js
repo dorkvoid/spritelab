@@ -13,6 +13,7 @@ import {
   showToast,
   warpFadeLabel,
   warpFadeOverlay,
+  warpFadeTag,
   worldsCountBadge,
   worldSearchClearBtn,
   worldSearchInput,
@@ -655,6 +656,39 @@ export function renderWorldPreviewCanvas(world, canvas) {
   }
 }
 
+const VEIL_FADE_IN_MS = 240;
+const VEIL_MIN_HOLD_MS = 260;
+
+function waitMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function getTransitionKicker(target, isPortalWarp = false) {
+  if (isHubWorld(target)) return 'PUBLIC PLAZA';
+  if (isVisitingWorld(target)) return 'VISITING';
+  return isPortalWarp ? 'WARPING TO' : 'ENTERING';
+}
+
+async function openWorldVeil(kicker, title) {
+  if (warpFadeTag) warpFadeTag.textContent = String(kicker || 'ENTERING').toUpperCase();
+  if (warpFadeLabel) warpFadeLabel.textContent = String(title || 'WORLD').toUpperCase();
+  if (warpFadeOverlay) {
+    warpFadeOverlay.classList.remove('open');
+    void warpFadeOverlay.offsetWidth;
+    warpFadeOverlay.classList.add('open');
+  }
+  await waitMs(VEIL_FADE_IN_MS);
+  return performance.now();
+}
+
+async function settleAndCloseWorldVeil(veilReadyAt) {
+  const elapsed = performance.now() - veilReadyAt;
+  const rem = VEIL_MIN_HOLD_MS - elapsed;
+  if (rem > 0) await waitMs(rem);
+  await yieldFrame();
+  if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+}
+
 export async function switchWorld(worldId) {
   if (isSwitchingWorld) return;
   if (isHubWorld(worldId) && !isBrowserOnline()) {
@@ -671,17 +705,14 @@ export async function switchWorld(worldId) {
 
   isSwitchingWorld = true;
   closeWorldsModal();
-  showLoadingScreen(`OPENING ${target.name}...`, 8);
   try {
-    await yieldFrame();
+    SFX.playPortal();
+    const veilReadyAt = await openWorldVeil(getTransitionKicker(target, false), getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
     if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
-    setLoadingProgress(22, prevWorld ? `SAVING ${prevWorld.name}...` : 'SAVING CURRENT WORLD...');
     saveWorldsNow(false);
-    await yieldFrame();
 
-    setLoadingProgress(45, `PREPARING ${target.name}...`);
     state.activeWorldId = target.id;
     if (!isHubWorld(target) && !isVisitingWorld(target)) state.lastPersonalWorldId = target.id;
     if ((isHubWorld(target) || isVisitingWorld(target)) && state.mode === 'BUILD') setMode('PLAY', false);
@@ -691,28 +722,18 @@ export async function switchWorld(worldId) {
     worldFX.bounceTimers.clear();
     worldFX.buildPops.clear();
     worldFX.particles.length = 0;
-    await yieldFrame();
 
-    const tileCount = countWorldTiles(target);
-    setLoadingProgress(
-      72,
-      tileCount > 0 ? `SYNCING ${tileCount} TILES & ENTITIES...` : `SYNCING ${target.name}...`
-    );
     loadWorldPlayerPos(target);
     savePrefsNow();
     updateTopUI();
-    await yieldFrame();
-
-    setLoadingProgress(92, `RENDERING ${target.name}...`);
     renderWorld(1);
     renderWorldsModal();
-    setLoadingProgress(100, 'READY');
-    await yieldFrame();
-
-    hideLoadingScreen(false);
     emitWorldEvent('world:changed', { worldId: target.id });
+
+    await settleAndCloseWorldVeil(veilReadyAt);
     showToast('LOADED ' + getWorldDisplayName(target));
   } finally {
+    if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
     isSwitchingWorld = false;
   }
 }
@@ -803,10 +824,9 @@ export async function warpToWorld(worldId, opts = null) {
   closeWorldsModal();
 
   try {
-    if (warpFadeLabel) warpFadeLabel.textContent = getWorldDisplayName(target);
-    if (warpFadeOverlay) warpFadeOverlay.classList.add('open');
+    const isPortalWarp = Boolean(o.portalId || o.landmark || Number.isFinite(o.tx));
     SFX.playPortal();
-    await new Promise(r => setTimeout(r, 120));
+    const veilReadyAt = await openWorldVeil(getTransitionKicker(target, isPortalWarp), getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
     if (prevWorld && !isHubWorld(prevWorld) && !isVisitingWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
@@ -880,8 +900,7 @@ export async function warpToWorld(worldId, opts = null) {
     worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.36 });
     emitWorldEvent('world:changed', { worldId: target.id });
 
-    await yieldFrame();
-    if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+    await settleAndCloseWorldVeil(veilReadyAt);
     showToast(o.toast || `ENTERED ${arrivalLabel}`);
     return true;
   } finally {

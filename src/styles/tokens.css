@@ -86,26 +86,29 @@ img.px-art {
   inset: 0;
   z-index: 155;
   background: var(--bg-abyss);
-  display: none;
+  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 14px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   user-select: none;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.28s;
 }
 
 .loading-screen.open {
-  display: flex;
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.22s ease, visibility 0s;
 }
 
 .loading-screen.fading {
   opacity: 0;
   pointer-events: none;
+  transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .loading-logo-row {

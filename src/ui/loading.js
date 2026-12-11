@@ -52,5 +52,5 @@ export function hideLoadingScreen(immediate = false) {
   hideTimer = setTimeout(() => {
     hideTimer = null;
     loadingScreen.classList.remove('open', 'fading');
-  }, 200);
+  }, 320);
 }

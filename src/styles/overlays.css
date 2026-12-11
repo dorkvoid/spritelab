@@ -1846,47 +1846,102 @@
   text-overflow: ellipsis;
 }
 
-/* Snappy Cross-Area / Subarea Portal Warp Overlay */
+/* Smooth Dark-Studio World / Hub / Portal Transition Veil */
 .warp-fade-overlay {
   position: fixed;
   inset: 0;
   z-index: 145;
-  background: rgba(8, 9, 12, 0.94);
+  background: radial-gradient(circle at 50% 46%, rgba(28, 31, 42, 0.96) 0%, rgba(10, 11, 15, 0.985) 68%);
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.14s ease;
+  transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.3s;
 }
 
 .warp-fade-overlay.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
 }
 
 .warp-fade-card {
+  min-width: 240px;
+  max-width: min(380px, calc(100vw - 32px));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 22px;
+  gap: 8px;
+  padding: 16px 26px 14px;
   background: var(--bg-panel);
-  border: 1px solid var(--accent);
-  box-shadow: var(--shadow-float);
+  border: 1px solid rgba(242, 140, 56, 0.62);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(242, 140, 56, 0.14) inset;
+  opacity: 0;
+  transform: translateY(8px) scale(0.97);
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.warp-fade-overlay.open .warp-fade-card {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.warp-fade-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.warp-fade-gem {
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  opacity: 0.85;
 }
 
 .warp-fade-tag {
   font-size: 16px;
   line-height: 1;
   color: var(--text-muted);
+  letter-spacing: 1px;
 }
 
 .warp-fade-label {
-  font-size: 16px;
-  line-height: 1.1;
+  font-size: 18px;
+  line-height: 1.15;
   color: var(--accent-light);
-  letter-spacing: 1px;
+  letter-spacing: 1.2px;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warp-fade-bar {
+  width: 164px;
+  height: 4px;
+  margin-top: 2px;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+  position: relative;
+}
+
+.warp-fade-bar-fill {
+  position: absolute;
+  inset: 0;
+  width: 0%;
+  background: linear-gradient(90deg, #d97626, #f28c38, #ffd48c);
+  transition: width 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.warp-fade-overlay.open .warp-fade-bar-fill {
+  width: 100%;
 }
 
 @media (max-width: 820px) {
