@@ -6,6 +6,7 @@ import {
   cloudEmailInput,
   cloudHangoutPane,
   cloudHostRoomBtn,
+  cloudJoinHubBtn,
   cloudJoinRoomBtn,
   cloudLeaveRoomBtn,
   cloudLiveBadge,
@@ -15,6 +16,9 @@ import {
   cloudOfflineBanner,
   cloudOnlineContent,
   cloudPasswordInput,
+  cloudPolicyBuildBtn,
+  cloudPolicySeg,
+  cloudPolicyViewBtn,
   cloudPopover,
   cloudPushAllBtn,
   cloudRoomActiveWrap,
@@ -22,6 +26,8 @@ import {
   cloudRoomInput,
   cloudRoomJoinWrap,
   cloudRoomPeersList,
+  cloudRoomPolicyBadge,
+  cloudRoomPolicyRow,
   cloudSavesPane,
   cloudShareAreaBtn,
   cloudSignedInView,
@@ -47,8 +53,10 @@ import {
   getCloudSummaryText,
   hostHangoutRoom,
   joinHangoutRoom,
+  joinPublicHubRoom,
   leaveHangoutRoom,
   setCloudOnlineMode,
+  setRoomBuildMode,
   shareActiveAreaToRoom,
   syncCloudNow
 } from '../cloud.js';
@@ -149,9 +157,39 @@ export function updateCloudUI() {
   if (cloudRoomJoinWrap) cloudRoomJoinWrap.style.display = inRoom ? 'none' : 'flex';
   if (cloudRoomActiveWrap) cloudRoomActiveWrap.style.display = inRoom ? 'flex' : 'none';
   if (cloudRoomCodeBadge) {
-    cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
-      ? `JOINING ${cloudState.roomCode}...`
-      : `CODE: ${cloudState.roomCode}`;
+    if (cloudState.isPublicHub) {
+      cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
+        ? 'JOINING PUBLIC HUB...'
+        : 'PUBLIC HUB · LIVE';
+    } else {
+      cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
+        ? `JOINING ${cloudState.roomCode}...`
+        : `CODE: ${cloudState.roomCode}`;
+    }
+  }
+  if (cloudRoomPolicyRow) {
+    const isHub = Boolean(cloudState.isPublicHub);
+    const isHost = Boolean(cloudState.isRoomHost) && !isHub;
+    const canBuild = cloudState.roomBuildMode === 'build' && !isHub;
+    if (cloudPolicySeg) cloudPolicySeg.style.display = isHost ? 'flex' : 'none';
+    if (cloudPolicyViewBtn) cloudPolicyViewBtn.classList.toggle('active', !canBuild);
+    if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.classList.toggle('active', canBuild);
+    if (cloudRoomPolicyBadge) {
+      cloudRoomPolicyBadge.style.display = isHost ? 'none' : 'inline-flex';
+      if (isHub) {
+        cloudRoomPolicyBadge.textContent = 'PROTECTED PLAZA';
+        cloudRoomPolicyBadge.className = 'cloud-policy-badge is-hub';
+      } else if (canBuild) {
+        cloudRoomPolicyBadge.textContent = 'CO-OP BUILD';
+        cloudRoomPolicyBadge.className = 'cloud-policy-badge is-build';
+      } else {
+        cloudRoomPolicyBadge.textContent = 'VIEW ONLY';
+        cloudRoomPolicyBadge.className = 'cloud-policy-badge is-view';
+      }
+    }
+    if (cloudShareAreaBtn) {
+      cloudShareAreaBtn.style.display = (isHub || (!isHost && !canBuild)) ? 'none' : '';
+    }
   }
 
   if (cloudRoomPeersList) {
@@ -297,6 +335,21 @@ export function initCloudUI() {
     });
   }
 
+  if (cloudJoinHubBtn) {
+    cloudJoinHubBtn.addEventListener('click', async () => {
+      const res = await joinPublicHubRoom();
+      if (!res.ok) {
+        SFX.playError();
+        showToast(res.message || 'COULD NOT JOIN HUB');
+      }
+    });
+  }
+  if (cloudPolicyViewBtn) {
+    cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
+  }
+  if (cloudPolicyBuildBtn) {
+    cloudPolicyBuildBtn.addEventListener('click', () => setRoomBuildMode('build'));
+  }
   if (cloudHostRoomBtn) {
     cloudHostRoomBtn.addEventListener('click', async () => {
       const res = await hostHangoutRoom();

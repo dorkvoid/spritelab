@@ -21,6 +21,7 @@ import {
   worldSortSelect
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { getHubWorld, HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
 import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
@@ -30,6 +31,7 @@ import {
   findLandmarkByName,
   findPortalsInWorld,
   getActiveWorld,
+  getHomePersonalWorld,
   getRootWorld,
   getSpriteById,
   getSubareasOf,
@@ -58,7 +60,7 @@ import {
 import { hideLoadingScreen, setLoadingProgress, showLoadingScreen, yieldFrame } from './loading.js';
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 import { renderSidebar } from './sidebar.js';
-import { updateTopUI } from './topbar.js';
+import { setMode, updateTopUI } from './topbar.js';
 import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, generateUniqueName, hexToRgb, orientToTransform, resolveLightBlendBucket, starterTileCanvas, transformOrientVec } from '../utils.js';
 import { clearWorldHistory, findSafeTeleportTile, getTileOrient } from '../world.js';
 
@@ -657,7 +659,7 @@ export async function switchWorld(worldId) {
     closeWorldsModal();
     return;
   }
-  const target = state.worlds.find(w => w.id === worldId);
+  const target = getWorldById(worldId);
   if (!target) return;
 
   isSwitchingWorld = true;
@@ -667,12 +669,15 @@ export async function switchWorld(worldId) {
     await yieldFrame();
 
     const prevWorld = getActiveWorld();
+    if (prevWorld && !isHubWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
     setLoadingProgress(22, prevWorld ? `SAVING ${prevWorld.name}...` : 'SAVING CURRENT WORLD...');
     saveWorldsNow(false);
     await yieldFrame();
 
     setLoadingProgress(45, `PREPARING ${target.name}...`);
     state.activeWorldId = target.id;
+    if (!isHubWorld(target)) state.lastPersonalWorldId = target.id;
+    if (isHubWorld(target) && state.mode === 'BUILD') setMode('PLAY', false);
     clearWorldHistory();
     invalidateBgEffectIndex();
     worldFX.tileTriggers.clear();
@@ -791,8 +796,12 @@ export async function warpToWorld(worldId, opts = null) {
     SFX.playPortal();
     await new Promise(r => setTimeout(r, 120));
 
+    const prevWorld = getActiveWorld();
+    if (prevWorld && !isHubWorld(prevWorld)) state.lastPersonalWorldId = prevWorld.id;
     saveWorldsNow(false);
     state.activeWorldId = target.id;
+    if (!isHubWorld(target)) state.lastPersonalWorldId = target.id;
+    if (isHubWorld(target) && state.mode === 'BUILD') setMode('PLAY', false);
     clearWorldHistory();
     invalidateBgEffectIndex();
     worldFX.tileTriggers.clear();
@@ -983,6 +992,86 @@ export function renderWorldsModal() {
   }
 
   worldsList.innerHTML = '';
+
+  // Featured built-in Spritelab Hub town plaza banner
+  const hubWorld = getHubWorld();
+  const hubMatchesSearch = !qLower || 'spritelab hub town plaza public'.includes(qLower);
+  if (hubWorld && hubMatchesSearch) {
+    const inHub = state.activeWorldId === HUB_WORLD_ID;
+    const hubBanner = document.createElement('div');
+    hubBanner.className = 'world-hub-banner' + (inHub ? ' active' : '');
+
+    const hubPreviewWrap = document.createElement('div');
+    hubPreviewWrap.className = 'world-hub-preview';
+    const hubCanvas = document.createElement('canvas');
+    hubCanvas.className = 'world-preview-canvas';
+    renderWorldPreviewCanvas(hubWorld, hubCanvas);
+    hubPreviewWrap.appendChild(hubCanvas);
+    if (inHub) {
+      const b = document.createElement('span');
+      b.className = 'world-badge-active';
+      b.textContent = 'HERE';
+      hubPreviewWrap.appendChild(b);
+    }
+
+    const hubInfo = document.createElement('div');
+    hubInfo.className = 'world-hub-info';
+    const hubHead = document.createElement('div');
+    hubHead.className = 'world-hub-head';
+    const hubTitle = document.createElement('span');
+    hubTitle.className = 'world-hub-title';
+    hubTitle.textContent = 'SPRITELAB HUB';
+    const hubTag = document.createElement('span');
+    hubTag.className = 'world-hub-tag';
+    hubTag.textContent = 'PROTECTED PLAZA';
+    hubHead.appendChild(hubTitle);
+    hubHead.appendChild(hubTag);
+
+    const hubSub = document.createElement('div');
+    hubSub.className = 'world-hub-sub';
+    hubSub.textContent = 'TOWN SQUARE · POND · JAM PIANO · /HUB & /HOME';
+    hubInfo.appendChild(hubHead);
+    hubInfo.appendChild(hubSub);
+
+    const hubActs = document.createElement('div');
+    hubActs.className = 'world-hub-acts';
+
+    const hubMapBtn = document.createElement('button');
+    hubMapBtn.type = 'button';
+    hubMapBtn.className = 'btn';
+    hubMapBtn.textContent = 'MAP';
+    hubMapBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      closeWorldsModal();
+      emitWorldEvent('world:open-map', { worldId: HUB_WORLD_ID });
+    });
+
+    const hubGoBtn = document.createElement('button');
+    hubGoBtn.type = 'button';
+    hubGoBtn.className = 'btn primary';
+    hubGoBtn.textContent = inHub ? 'GO HOME' : 'ENTER HUB';
+    hubGoBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (inHub) {
+        const home = getHomePersonalWorld();
+        if (home) warpToWorld(home.id, { toast: `RETURNED HOME · ${home.name}` });
+      } else {
+        warpToWorld(HUB_WORLD_ID, { useSpawn: true, toast: 'WELCOME TO SPRITELAB HUB' });
+      }
+    });
+
+    hubActs.appendChild(hubMapBtn);
+    hubActs.appendChild(hubGoBtn);
+
+    hubBanner.appendChild(hubPreviewWrap);
+    hubBanner.appendChild(hubInfo);
+    hubBanner.appendChild(hubActs);
+    hubBanner.addEventListener('click', () => {
+      if (inHub) closeWorldsModal();
+      else warpToWorld(HUB_WORLD_ID, { useSpawn: true, toast: 'WELCOME TO SPRITELAB HUB' });
+    });
+    worldsList.appendChild(hubBanner);
+  }
 
   if (visible.length === 0) {
     const empty = document.createElement('div');
@@ -1573,6 +1662,11 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
 
 export function initWorldsUI() {
   onWorldEvent('world:warp-request', payload => {
+    if (payload && payload.worldId) {
+      warpToWorld(payload.worldId, payload);
+    }
+  });
+  onWorldEvent('world:switch-request', payload => {
     if (payload && payload.worldId) {
       warpToWorld(payload.worldId, payload);
     }

@@ -1,7 +1,8 @@
 import { SFX } from '../audio.js';
 import { chatBar, chatInput, chatSendBtn, isAnyModalOpen } from '../dom.js';
 import { emitWorldEvent } from '../events.js';
-import { keys, player, runtime, state } from '../state.js';
+import { HUB_WORLD_ID } from '../hubworld.js';
+import { getHomePersonalWorld, keys, player, runtime, state } from '../state.js';
 import { clamp } from '../utils.js';
 
 let bubbleSeq = 1;
@@ -84,6 +85,25 @@ export function pushSpeechBubble(opts) {
 export function speakPlayerMessage(rawText) {
   const text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (!text) return false;
+  const cmd = text.toLowerCase();
+  if (cmd === '/hub' || cmd === '/plaza') {
+    emitWorldEvent('world:warp-request', {
+      worldId: HUB_WORLD_ID,
+      useSpawn: true,
+      toast: 'WELCOME TO SPRITELAB HUB'
+    });
+    return true;
+  }
+  if (cmd === '/home') {
+    const home = getHomePersonalWorld();
+    if (home) {
+      emitWorldEvent('world:warp-request', {
+        worldId: home.id,
+        toast: `RETURNED HOME · ${home.name}`
+      });
+    }
+    return true;
+  }
   pushSpeechBubble({
     target: 'player',
     key: '__player__',

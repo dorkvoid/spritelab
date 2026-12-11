@@ -21,15 +21,17 @@ import {
 } from '../dom.js';
 import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
 import { triggerBodyAnim } from '../renderer.js';
 import {
   getSpriteById,
   isWearableEquipped,
+  rebuildSpriteIndex,
   runtime,
   state,
   toggleWearableSprite
 } from '../state.js';
-import { savePrefsNow } from '../storage.js';
+import { sanitizeSprite, savePrefsNow, saveSpritesNow, serializeSprite } from '../storage.js';
 import { openViewable, showDialogue } from '../world.js';
 import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';
@@ -197,6 +199,9 @@ export function renderHolderModal() {
     holderNextPageBtn.disabled = lockedSinglePage || currentPage >= totalPages;
     holderNextPageBtn.style.opacity = holderNextPageBtn.disabled ? '0.4' : '1';
   }
+  if (holderEditBtn) {
+    holderEditBtn.style.display = canEditSprite(holderSp) ? '' : 'none';
+  }
 
   holderModalGrid.innerHTML = '';
   if (items.length === 0) {
@@ -247,6 +252,14 @@ export function renderHolderModal() {
     card.appendChild(nameEl);
     card.appendChild(typeEl);
 
+    const foreign = !isOwnedByCurrentUser(sp);
+    if (foreign) {
+      const creditEl = document.createElement('div');
+      creditEl.className = 'holder-card-credit' + (sp.allowClone ? ' cloneable' : '');
+      creditEl.textContent = `BY ${getSpriteCreatorLabel(sp)} · ${sp.allowClone ? 'CLONEABLE' : 'LOCKED'}`;
+      card.appendChild(creditEl);
+    }
+
     if (action) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -254,6 +267,34 @@ export function renderHolderModal() {
       btn.textContent = action.label;
       btn.addEventListener('click', () => runItemAction(sp, action));
       card.appendChild(btn);
+    }
+
+    if (foreign && canCloneSprite(sp) && !state.sprites.some(s => s && (s.id === sp.id || s.originId === sp.id))) {
+      const cloneBtn = document.createElement('button');
+      cloneBtn.type = 'button';
+      cloneBtn.className = 'btn holder-card-act';
+      cloneBtn.textContent = 'CLONE';
+      cloneBtn.addEventListener('click', () => {
+        const serialized = serializeSprite(sp);
+        const copy = sanitizeSprite({
+          ...serialized,
+          id: `sp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
+          createdAt: Date.now(),
+          originId: sp.originId || sp.id,
+          creatorId: sp.creatorId || '',
+          creatorName: sp.creatorName || '',
+          allowClone: true
+        });
+        if (!copy) return;
+        state.sprites.push(copy);
+        rebuildSpriteIndex();
+        saveSpritesNow();
+        renderSidebar();
+        renderHolderModal();
+        SFX.playCreateSuccess();
+        showToast(`CLONED ${sp.name} · BY ${getSpriteCreatorLabel(sp)}`);
+      });
+      card.appendChild(cloneBtn);
     }
 
     holderModalGrid.appendChild(card);

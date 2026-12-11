@@ -738,6 +738,7 @@
 }
 
 .sprite-thumb-box {
+  position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
   background-color: #13151a;
@@ -851,4 +852,45 @@
   width: auto;
   padding: 0 6px;
   font-size: 16px;
+}
+
+.mini-act.is-locked-act {
+  color: var(--text-dim);
+  opacity: 0.65;
+}
+
+.clone-badge {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  background: rgba(13, 18, 16, 0.9);
+  border: 1px solid rgba(110, 224, 154, 0.55);
+  color: #82ebb0;
+  pointer-events: none;
+}
+
+.sprite-creator-tag {
+  font-size: 16px;
+  line-height: 1;
+  color: #9be0ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.holder-card-credit {
+  font-size: 16px;
+  line-height: 16px;
+  color: var(--accent-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+
+.holder-card-credit.cloneable {
+  color: #82ebb0;
 }

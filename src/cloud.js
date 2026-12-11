@@ -2,6 +2,8 @@ import { SFX } from './audio.js';
 import { STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
+import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
+import { getCurrentCreatorId, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { loadWorldPlayerPos } from './physics.js';
 import { renderWorld } from './renderer.js';
 import {
@@ -86,8 +88,19 @@ export const cloudState = {
   pendingConfirmEmail: '',
   roomCode: '',
   roomStatus: 'idle', // 'idle' | 'joining' | 'live' | 'error'
+  isRoomHost: false,
+  isPublicHub: false,
+  roomBuildMode: 'view', // 'view' | 'build' (Hub is always 'view')
   roomPeers: [] // [{ id, name, color, areaName }]
 };
+
+setIntegrityIdentity('', cloudState.displayName);
+setRoomEditGuard(() => {
+  if (cloudState.roomStatus === 'live' && !cloudState.isRoomHost && cloudState.roomBuildMode !== 'build') {
+    return { ok: false, reason: 'ROOM IS VIEW ONLY' };
+  }
+  return { ok: true, reason: '' };
+});
 
 export async function setCloudOnlineMode(enabled) {
   const next = Boolean(enabled);
@@ -207,6 +220,7 @@ export async function ensureSupabaseClient() {
         const prevId = cloudState.user ? cloudState.user.id : null;
         const nextId = nextUser ? nextUser.id : null;
         cloudState.user = nextUser;
+        setIntegrityIdentity(nextUser ? nextUser.id : '', cloudState.displayName);
         if (nextUser) {
           cloudState.pendingConfirmEmail = '';
           if (nextId !== prevId) {
@@ -228,6 +242,7 @@ export async function ensureSupabaseClient() {
       const { data } = await supabaseClient.auth.getSession();
       if (data && data.session && data.session.user) {
         cloudState.user = data.session.user;
+        setIntegrityIdentity(data.session.user.id, cloudState.displayName);
         await syncCloudNow({ silent: true });
       } else {
         setCloudStatus('local', 'SAVED LOCALLY');
@@ -319,6 +334,10 @@ async function upsertSpritesBatch(sb, userId, spritesList) {
         name: sp.name || 'SPRITE',
         type: sp.type || 'SOLID',
         data: ser,
+        creator_id: sp.creatorId || userId,
+        creator_name: sp.creatorName || cloudState.displayName || 'PLAYER',
+        allow_clone: Boolean(sp.allowClone),
+        origin_id: sp.originId || null,
         client_updated_at: Number(sp.updatedAt || sp.createdAt) || Date.now()
       };
     });
@@ -704,6 +723,7 @@ export async function cloudUpdateDisplayName(rawName) {
   const clean = String(rawName || '').trim().toUpperCase().slice(0, 20);
   if (!clean) return false;
   cloudState.displayName = clean;
+  setIntegrityIdentity(cloudState.user ? cloudState.user.id : '', clean);
   saveLocalGuestName(clean);
   if (cloudState.user) {
     dirtyPrefs = true;
@@ -753,11 +773,15 @@ function refreshRoomPeerListFromPresence() {
     if (!Array.isArray(arr) || arr.length === 0) continue;
     const latest = arr[arr.length - 1];
     if (!latest || !latest.peerId) continue;
+    if (latest.isHost && !cloudState.isRoomHost && !cloudState.isPublicHub && (latest.buildMode === 'view' || latest.buildMode === 'build')) {
+      cloudState.roomBuildMode = latest.buildMode;
+    }
     list.push({
       id: latest.peerId,
       name: String(latest.name || 'PLAYER').slice(0, 20),
       color: latest.color || '#7be098',
       areaName: String(latest.areaName || 'WORLD 1').slice(0, 32),
+      isHost: Boolean(latest.isHost),
       isSelf: latest.peerId === clientPeerId
     });
     if (latest.peerId !== clientPeerId) {
@@ -807,6 +831,8 @@ async function trackHangoutPresence() {
       name: cloudState.displayName || 'PLAYER',
       color: clientColor,
       areaName: getCurrentAreaTag(),
+      isHost: Boolean(cloudState.isRoomHost),
+      buildMode: cloudState.isPublicHub ? 'view' : cloudState.roomBuildMode,
       onlineAt: Date.now()
     });
   } catch (_) {}
@@ -823,13 +849,17 @@ export async function leaveHangoutRoom(silent = false) {
   roomSentSpriteIds.clear();
   cloudState.roomCode = '';
   cloudState.roomStatus = 'idle';
+  cloudState.isRoomHost = false;
+  cloudState.isPublicHub = false;
+  cloudState.roomBuildMode = 'view';
   cloudState.roomPeers = [];
   runtime.remotePeers.clear();
+  if (runtime.remoteSprites) runtime.remoteSprites.clear();
   notifyCloudUI();
   if (!silent) showToast('LEFT HANGOUT ROOM');
 }
 
-export async function joinHangoutRoom(rawCode) {
+export async function joinHangoutRoom(rawCode, opts = null) {
   if (!cloudState.onlineMode) {
     return { ok: false, message: 'SWITCH TO ONLINE MODE FIRST' };
   }
@@ -838,8 +868,12 @@ export async function joinHangoutRoom(rawCode) {
     return { ok: false, message: 'ROOM CODE NEEDS 3+ CHARS' };
   }
   await leaveHangoutRoom(true);
+  const isHubRoom = code === HUB_ROOM_CODE;
   cloudState.roomCode = code;
   cloudState.roomStatus = 'joining';
+  cloudState.isPublicHub = isHubRoom;
+  cloudState.isRoomHost = Boolean(opts && opts.asHost) && !isHubRoom;
+  cloudState.roomBuildMode = 'view';
   notifyCloudUI();
 
   const sb = await ensureSupabaseClient();
@@ -932,9 +966,22 @@ export async function joinHangoutRoom(rawCode) {
       }
     });
 
+    ch.on('broadcast', { event: 'room_policy' }, ({ payload }) => {
+      if (!payload || cloudState.isPublicHub) return;
+      if (payload.buildMode === 'view' || payload.buildMode === 'build') {
+        cloudState.roomBuildMode = payload.buildMode;
+        notifyCloudUI();
+        showToast(payload.buildMode === 'build' ? 'HOST ALLOWED CO-OP BUILDING' : 'HOST SET ROOM TO VIEW ONLY');
+      }
+    });
+
     ch.on('broadcast', { event: 'tile' }, ({ payload }) => {
       if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
       if (payload.areaName !== getCurrentAreaTag()) return;
+      const world = getActiveWorld();
+      if (!world || isHubWorld(world) || cloudState.isPublicHub) return;
+      // Enforce Creator/Host room integrity: ignore guest build writes when room is VIEW ONLY!
+      if (cloudState.isRoomHost && cloudState.roomBuildMode !== 'build') return;
       const tx = Math.round(Number(payload.tx));
       const ty = Math.round(Number(payload.ty));
       if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
@@ -942,22 +989,21 @@ export async function joinHangoutRoom(rawCode) {
       isApplyingRemoteTile = true;
       try {
         if (payload.action === 'place' && payload.spriteId) {
-          if (payload.spriteId !== STARTER_TILE_ID && !getSpriteById(payload.spriteId) && payload.spriteData) {
+          if (payload.spriteId !== STARTER_TILE_ID && !isBuiltinHubSpriteId(payload.spriteId) && !getSpriteById(payload.spriteId) && payload.spriteData) {
             const hydrated = sanitizeSprite(payload.spriteData);
             if (hydrated) {
-              state.sprites.push(hydrated);
-              rebuildSpriteIndex();
-              isApplyingCloud = true;
-              try { saveSpritesNow(); } finally { isApplyingCloud = false; }
-              renderSidebar();
+              // Keep foreign peer creations strictly ephemeral in runtime.remoteSprites (NEVER copied to local library!)
+              hydrated._remoteLocked = !hydrated.allowClone;
+              hydrated._fromRoom = true;
+              runtime.remoteSprites.set(hydrated.id, hydrated);
             }
           }
           if (payload.spriteId === STARTER_TILE_ID || getSpriteById(payload.spriteId)) {
-            placeTileAt(tx, ty, payload.spriteId, true, Number(payload.orient) || 0);
+            placeTileAt(tx, ty, payload.spriteId, true, Number(payload.orient) || 0, true);
             scheduleWorldAutoSave(false);
           }
         } else if (payload.action === 'erase') {
-          eraseTileAt(tx, ty, true);
+          eraseTileAt(tx, ty, true, true);
           scheduleWorldAutoSave(false);
         }
       } finally {
@@ -969,20 +1015,20 @@ export async function joinHangoutRoom(rawCode) {
       if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
       if (!payload.layers || typeof payload.layers !== 'object') return;
       const world = getActiveWorld();
-      if (!world) return;
+      if (!world || isHubWorld(world) || cloudState.isPublicHub) return;
 
-      let addedSprites = 0;
+      // Hydrate all shared sprites into ephemeral runtime.remoteSprites — protects locked creations from theft!
       if (Array.isArray(payload.sprites)) {
         for (let i = 0; i < payload.sprites.length; i++) {
           const rawSp = payload.sprites[i];
-          if (!rawSp || !rawSp.id || getSpriteById(rawSp.id)) continue;
+          if (!rawSp || !rawSp.id || isBuiltinHubSpriteId(rawSp.id) || state.sprites.some(s => s && s.id === rawSp.id)) continue;
           const sp = sanitizeSprite(rawSp);
           if (sp) {
-            state.sprites.push(sp);
-            addedSprites++;
+            sp._remoteLocked = !sp.allowClone;
+            sp._fromRoom = true;
+            runtime.remoteSprites.set(sp.id, sp);
           }
         }
-        if (addedSprites > 0) rebuildSpriteIndex();
       }
 
       isApplyingRemoteTile = true;
@@ -1003,20 +1049,12 @@ export async function joinHangoutRoom(rawCode) {
         }
         invalidateBgEffectIndex();
         syncRuntimeEntities(world, true);
-        isApplyingCloud = true;
-        try {
-          if (addedSprites > 0) saveSpritesNow();
-          saveWorldsNow(false);
-        } finally {
-          isApplyingCloud = false;
-        }
-        if (addedSprites > 0) renderSidebar();
         renderWorld(1);
         const totalTiles =
           Object.keys(world.layers.bg).length +
           Object.keys(world.layers.main).length +
           Object.keys(world.layers.fg).length;
-        showToast(`${String(payload.name || 'FRIEND').toUpperCase()} SYNCED AREA (${totalTiles} TILES)`);
+        showToast(`${String(payload.name || 'FRIEND').toUpperCase()} SENT MAP (${totalTiles} TILES)`);
       } finally {
         isApplyingRemoteTile = false;
       }
@@ -1046,7 +1084,33 @@ export async function joinHangoutRoom(rawCode) {
 }
 
 export async function hostHangoutRoom() {
-  return joinHangoutRoom(generateRoomCode());
+  return joinHangoutRoom(generateRoomCode(), { asHost: true });
+}
+
+export async function joinPublicHubRoom() {
+  if (!cloudState.onlineMode) {
+    await setCloudOnlineMode(true);
+  }
+  emitWorldEvent('world:switch-request', { worldId: HUB_WORLD_ID, toast: 'ENTERED SPRITELAB HUB' });
+  return joinHangoutRoom(HUB_ROOM_CODE, { asHost: false });
+}
+
+export function setRoomBuildMode(mode) {
+  if (!cloudState.isRoomHost || cloudState.isPublicHub) return false;
+  const next = mode === 'build' ? 'build' : 'view';
+  if (cloudState.roomBuildMode === next) return true;
+  cloudState.roomBuildMode = next;
+  if (hangoutChannel && cloudState.roomStatus === 'live') {
+    trackHangoutPresence();
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'room_policy',
+      payload: { hostPeerId: clientPeerId, buildMode: next }
+    });
+  }
+  notifyCloudUI();
+  showToast(next === 'build' ? 'VISITORS CAN BUILD' : 'VISITORS: VIEW ONLY');
+  return true;
 }
 
 export function shareActiveAreaToRoom() {
@@ -1055,6 +1119,9 @@ export function shareActiveAreaToRoom() {
   }
   const world = getActiveWorld();
   if (!world) return { ok: false, message: 'NO ACTIVE WORLD' };
+  if (isHubWorld(world) || cloudState.isPublicHub) {
+    return { ok: false, message: 'EVERYONE ALREADY SHARES HUB' };
+  }
 
   const usedIds = new Set();
   for (const layerName of ['bg', 'main', 'fg']) {
@@ -1069,8 +1136,10 @@ export function shareActiveAreaToRoom() {
   for (const id of usedIds) {
     if (bundledSprites.length >= 28) break;
     const sp = getSpriteById(id);
-    if (!sp) continue;
+    if (!sp || isBuiltinHubSpriteId(id)) continue;
     const ser = serializeSprite(sp);
+    if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
+    if (!ser.creatorName) ser.creatorName = cloudState.displayName || 'PLAYER';
     const est = JSON.stringify(ser).length;
     if (est <= bytesBudget) {
       bundledSprites.push(ser);
@@ -1207,11 +1276,14 @@ export function initCloudSync() {
 
   onWorldEvent('world:tile-changed', payload => {
     if (isApplyingRemoteTile || !hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
+    if (cloudState.isPublicHub || isHubWorld(getActiveWorld())) return;
     let spriteData;
-    if (payload.action === 'place' && payload.spriteId && payload.spriteId !== STARTER_TILE_ID && !roomSentSpriteIds.has(payload.spriteId)) {
+    if (payload.action === 'place' && payload.spriteId && payload.spriteId !== STARTER_TILE_ID && !isBuiltinHubSpriteId(payload.spriteId) && !roomSentSpriteIds.has(payload.spriteId)) {
       const sp = getSpriteById(payload.spriteId);
       if (sp) {
         const ser = serializeSprite(sp);
+        if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
+        if (!ser.creatorName) ser.creatorName = cloudState.displayName || 'PLAYER';
         if (JSON.stringify(ser).length < 64000) {
           spriteData = ser;
           roomSentSpriteIds.add(payload.spriteId);

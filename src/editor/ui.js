@@ -67,6 +67,7 @@ import {
   dupFrameBtn,
   bodyGhostBtn,
   edGridBtn,
+  edRightsBtn,
   editorCustomTextInput,
   portalDestQuickSelect,
   editorModal,
@@ -268,8 +269,14 @@ import {
   syncActiveFramesFromState,
   syncLightGlowBuffers,
   updateBodyStateTabDots,
+  updateEditorRightsUI,
   updateEditorSaveControls
 } from './state.js';
+import {
+  canExportSprite,
+  getCurrentCreatorId,
+  getSpriteCreatorLabel
+} from '../integrity.js';
 import {
   applyEditorPanTransform,
   doRedo,
@@ -289,7 +296,7 @@ import {
 } from './tools.js';
 import { closeOpenCustomSelect, initCustomSelects, syncCustomSelect } from '../ui/selects.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
-import { state } from '../state.js';
+import { getSpriteById, state } from '../state.js';
 import { clamp, createEmptyPixels, createWheelStepper, normalizeHex, normalizeWheelDelta, pixelsToCanvas } from '../utils.js';
 import { closeViewable, hideDialogue } from '../world.js';
 
@@ -1566,7 +1573,35 @@ export function initEditorStaticUI() {
     }
   });
 
+  if (edRightsBtn) {
+    edRightsBtn.addEventListener('click', () => {
+      const isOwner = !editor.creatorId || editor.creatorId === getCurrentCreatorId();
+      if (!isOwner) {
+        SFX.playError();
+        setEditorMsg(`CREDIT LOCKED TO ${(editor.creatorName || 'CREATOR').toUpperCase()}`);
+        return;
+      }
+      editor.allowClone = !editor.allowClone;
+      updateEditorRightsUI();
+      markEditorDirty();
+      setEditorMsg(editor.allowClone ? 'CLONEABLE (CREDIT KEPT)' : 'LOCKED (PROTECTED)');
+    });
+  }
+
+  const guardEditorExport = () => {
+    const curSp = editor.editingId
+      ? getSpriteById(editor.editingId)
+      : { creatorId: editor.creatorId, creatorName: editor.creatorName, allowClone: editor.allowClone };
+    if (!canExportSprite(curSp)) {
+      SFX.playError();
+      setEditorMsg(`EXPORT LOCKED BY ${getSpriteCreatorLabel(curSp)}`);
+      return false;
+    }
+    return true;
+  };
+
   exportPngBtn.addEventListener('click', () => {
+    if (!guardEditorExport()) return;
     const c = pixelsToCanvas(getCompositeFramePixels(), editor.size);
     const url = c.toDataURL('image/png');
     const a = document.createElement('a');
@@ -1581,6 +1616,7 @@ export function initEditorStaticUI() {
 
   if (exportSheetBtn) {
     exportSheetBtn.addEventListener('click', () => {
+      if (!guardEditorExport()) return;
       const frames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));
       const sz = editor.size;
       const sheet = document.createElement('canvas');
@@ -1607,6 +1643,7 @@ export function initEditorStaticUI() {
 
   if (exportGifBtn) {
     exportGifBtn.addEventListener('click', async () => {
+      if (!guardEditorExport()) return;
       try {
         const { encodePixelFramesToGifBlob } = await import('./gifEncoder.js');
         const baseFrames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));

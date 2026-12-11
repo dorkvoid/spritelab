@@ -1,4 +1,5 @@
 import { getWearableSlot, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { getBuiltinHubSprite, getHubWorld, HUB_WORLD_ID, isHubWorld } from './hubworld.js';
 import { createStarterWorld } from './storage.js';
 import { clamp } from './utils.js';
 import { tileKey } from './world.js';
@@ -19,6 +20,7 @@ export const state = {
   sprites: [],                // [{ id, name, type, subType, customText, size, fps, stateFps, animMode, frames, states, _canvases, _stateCanvases }]
   worlds: [],                 // [{ id, name, updatedAt, spawn:{x,y}, playerPos:{x,y}, layers:{bg,main,fg} }]
   activeWorldId: null,
+  lastPersonalWorldId: null,
   mode: 'PLAY',               // 'PLAY' | 'BUILD'
   buildTool: 'STAMP',         // 'STAMP' | 'RECT' | 'LINE' | 'ERASE' | 'SPAWN' | 'WIRE' | 'LINK'
   jointKind: 'ROPE',          // 'ROPE' | 'ROD' | 'SPRING' for LINK physics joint tool
@@ -158,7 +160,8 @@ export const runtime = {
   dynamicTriggers: new Map(), // 'tx,ty' -> { startTime, active, lastSoundKey, lastSayKey } for STARTS ON TOUCH Dynamics
   speechBubbles: [],          // [{ id, target, key, wx, wy, text, style, createdAt, duration }]
   motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
-  remotePeers: new Map()      // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
+  remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
+  remoteSprites: new Map()    // Ephemeral in-room peer sprites (never persisted to localStorage so locked creations stay protected!)
 };
 
 /* Player kinematic body (19x19 hitbox aligned with tile grid) */
@@ -446,7 +449,7 @@ export function getSpriteById(id) {
   if (spriteMapSyncedLen !== state.sprites.length) {
     rebuildSpriteIndex();
   }
-  return spriteByIdMap.get(id) || null;
+  return spriteByIdMap.get(id) || getBuiltinHubSprite(id) || (runtime.remoteSprites && runtime.remoteSprites.get(id)) || null;
 }
 
 export function syncLegacyWearableId() {
@@ -613,7 +616,23 @@ export function getBgEffectIndex(world) {
   return bgEffectCache;
 }
 
+export function getHomePersonalWorld() {
+  if (state.lastPersonalWorldId && !isHubWorld(state.lastPersonalWorldId)) {
+    const prev = state.worlds.find(item => item && item.id === state.lastPersonalWorldId && !isHubWorld(item));
+    if (prev) return prev;
+  }
+  const root = state.worlds.find(item => item && !item.parentWorldId && !isHubWorld(item));
+  if (root) return root;
+  if (state.worlds.length > 0 && !isHubWorld(state.worlds[0])) return state.worlds[0];
+  const created = createStarterWorld('WORLD 1');
+  state.worlds.push(created);
+  return created;
+}
+
 export function getActiveWorld() {
+  if (state.activeWorldId === HUB_WORLD_ID) {
+    return getHubWorld();
+  }
   let w = state.worlds.find(item => item.id === state.activeWorldId);
   if (!w) {
     if (state.worlds.length === 0) {
@@ -624,11 +643,15 @@ export function getActiveWorld() {
     }
     state.activeWorldId = w.id;
   }
+  if (!isHubWorld(w)) {
+    state.lastPersonalWorldId = w.id;
+  }
   return w;
 }
 
 export function getWorldById(worldId) {
   if (!worldId) return null;
+  if (worldId === HUB_WORLD_ID) return getHubWorld();
   for (let i = 0; i < state.worlds.length; i++) {
     if (state.worlds[i] && state.worlds[i].id === worldId) return state.worlds[i];
   }
@@ -756,6 +779,13 @@ export function resolveWarpDestination(rawTarget, currentWorld = getActiveWorld(
   }
 
   const areaLower = areaPart.toLowerCase();
+  if (areaLower === 'hub' || areaLower === 'spritelab hub') {
+    return { world: getHubWorld(), landmark };
+  }
+  if (areaLower === 'home') {
+    const home = getHomePersonalWorld();
+    return home ? { world: home, landmark } : null;
+  }
   if (areaLower === 'parent' || areaLower === 'up' || areaLower === '..') {
     const root = getRootWorld(currentWorld);
     return root ? { world: root, landmark } : null;

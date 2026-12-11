@@ -44,6 +44,7 @@ import {
 } from './constants.js';
 import { compileDynamicProgram, legacyDynamicSubtypeToScript } from './dynamicEngine.js';
 import { emitWorldEvent } from './events.js';
+import { HUB_WORLD_ID, isHubWorld } from './hubworld.js';
 import { compileInteractingProgram } from './interactingEngine.js';
 import {
   appRoot,
@@ -936,7 +937,11 @@ export function sanitizeSprite(raw) {
     musicOpts,
     holderOpts,
     surfaceSound,
-    poseAction
+    poseAction,
+    creatorId: typeof raw.creatorId === 'string' && raw.creatorId.trim() ? raw.creatorId.trim().slice(0, 64) : undefined,
+    creatorName: typeof raw.creatorName === 'string' && raw.creatorName.trim() ? raw.creatorName.trim().toUpperCase().slice(0, 20) : undefined,
+    allowClone: Boolean(raw.allowClone),
+    originId: typeof raw.originId === 'string' && raw.originId.trim() ? raw.originId.trim().slice(0, 64) : undefined
   };
   rebuildSpriteCanvases(sp);
   return sp;
@@ -1127,7 +1132,11 @@ export function serializeSprite(sp) {
     musicOpts: sp.type === 'MUSIC' ? sp.musicOpts : undefined,
     holderOpts: sp.type === 'HOLDER' ? sp.holderOpts : undefined,
     surfaceSound: (supportsSurfaceSound(sp.type) && sp.surfaceSound && sp.surfaceSound !== 'DEFAULT') ? sp.surfaceSound : undefined,
-    poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined
+    poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined,
+    creatorId: sp.creatorId || undefined,
+    creatorName: sp.creatorName || undefined,
+    allowClone: Boolean(sp.allowClone) || undefined,
+    originId: sp.originId || undefined
   };
 }
 
@@ -1151,9 +1160,12 @@ export function saveWorldsNow(flash = true) {
   if (!sessionGuard.isOwner()) return;
   try {
     const active = getActiveWorld();
-    active.playerPos = { x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10 };
-    active.updatedAt = Date.now();
-    localStorage.setItem(KEY_WORLDS, JSON.stringify(state.worlds));
+    if (active && !isHubWorld(active)) {
+      active.playerPos = { x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10 };
+      active.updatedAt = Date.now();
+    }
+    const personalWorlds = state.worlds.filter(w => w && !isHubWorld(w));
+    localStorage.setItem(KEY_WORLDS, JSON.stringify(personalWorlds));
     if (flash) flashSavedDot();
     emitWorldEvent('storage:worlds-saved');
   } catch (err) {
@@ -1173,6 +1185,7 @@ export function savePrefsNow() {
   try {
     localStorage.setItem(KEY_PREFS, JSON.stringify({
       activeWorldId: state.activeWorldId,
+      lastPersonalWorldId: state.lastPersonalWorldId,
       mode: state.mode,
       equippedBodyId: state.equippedBodyId,
       equippedWearableId: state.equippedWearableId,
@@ -1206,7 +1219,10 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
     if (rawPrefs) {
       const p = JSON.parse(rawPrefs);
       if (p && typeof p === 'object') {
-        if (p.activeWorldId && state.worlds.some(w => w.id === p.activeWorldId)) {
+        if (p.lastPersonalWorldId && state.worlds.some(w => w.id === p.lastPersonalWorldId)) {
+          state.lastPersonalWorldId = p.lastPersonalWorldId;
+        }
+        if (p.activeWorldId && (p.activeWorldId === HUB_WORLD_ID || state.worlds.some(w => w.id === p.activeWorldId))) {
           state.activeWorldId = p.activeWorldId;
         }
         if (p.mode === 'BUILD' || p.mode === 'PLAY') {

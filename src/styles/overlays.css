@@ -2535,3 +2535,155 @@
   text-align: center;
   padding: 6px 4px;
 }
+
+/* Topbar Hub button */
+.hub-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+}
+
+.hub-top-btn.active {
+  border-color: var(--accent);
+  color: var(--accent-light);
+  background: var(--accent-dim);
+}
+
+/* Host room visitor permissions row */
+.cloud-policy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cloud-policy-seg {
+  display: flex;
+  flex: 1;
+}
+
+.cloud-policy-seg .btn {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 16px;
+}
+
+.cloud-policy-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 16px;
+  line-height: 1;
+  background: var(--bg-well);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.cloud-policy-badge.is-hub {
+  border-color: rgba(242, 140, 56, 0.58);
+  color: var(--accent-light);
+}
+
+.cloud-policy-badge.is-view {
+  border-color: rgba(111, 211, 255, 0.45);
+  color: #9be0ff;
+}
+
+.cloud-policy-badge.is-build {
+  border-color: rgba(110, 224, 154, 0.55);
+  color: #82ebb0;
+}
+
+/* Featured Spritelab Hub banner in Worlds modal */
+.world-hub-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  background: linear-gradient(90deg, rgba(242, 140, 56, 0.12), rgba(20, 23, 30, 0.96) 55%);
+  border: 1px solid rgba(242, 140, 56, 0.52);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.world-hub-banner:hover {
+  border-color: var(--accent-light);
+}
+
+.world-hub-banner.active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px rgba(242, 140, 56, 0.35);
+}
+
+.world-hub-preview {
+  position: relative;
+  width: 112px;
+  height: 62px;
+  flex-shrink: 0;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
+}
+
+.world-hub-preview canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.world-hub-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.world-hub-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.world-hub-title {
+  font-size: 16px;
+  color: var(--text-main);
+  letter-spacing: 0.04em;
+}
+
+.world-hub-tag {
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  background: rgba(242, 140, 56, 0.18);
+  border: 1px solid rgba(242, 140, 56, 0.52);
+  color: var(--accent-light);
+}
+
+.world-hub-sub {
+  font-size: 16px;
+  line-height: 18px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-hub-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.world-hub-acts .btn {
+  height: 28px;
+  padding: 0 10px;
+}

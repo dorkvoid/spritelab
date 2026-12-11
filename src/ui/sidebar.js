@@ -12,6 +12,7 @@ import {
   wireframeResetBtn
 } from '../dom.js';
 import { openEditor } from '../editor/io.js';
+import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
@@ -106,6 +107,12 @@ export function initSidebarUI() {
 export function duplicateSprite(spriteId) {
   const src = getSpriteById(spriteId);
   if (!src) return;
+  if (!canCloneSprite(src)) {
+    SFX.playError();
+    showToast(`LOCKED BY ${getSpriteCreatorLabel(src)}`);
+    return;
+  }
+  const owned = isOwnedByCurrentUser(src);
   const nextName = generateUniqueName(src.name, state.sprites.map(s => s.name), 20, false);
   let maxCreatedAt = 0;
   for (let i = 0; i < state.sprites.length; i++) {
@@ -116,6 +123,10 @@ export function duplicateSprite(spriteId) {
   const copy = sanitizeSprite({
     id: 'sp_' + createdAt + '_' + Math.floor(Math.random() * 9999),
     createdAt,
+    creatorId: src.creatorId || undefined,
+    creatorName: src.creatorName || undefined,
+    originId: owned ? (src.originId || undefined) : (src.originId || src.id),
+    allowClone: Boolean(src.allowClone),
     name: nextName,
     type: src.type,
     subType: src.subType,
@@ -326,6 +337,13 @@ export function renderSidebar() {
       }
     }
     thumbBox.appendChild(thumbCanvas);
+    if (sp.allowClone) {
+      const cl = document.createElement('span');
+      cl.className = 'clone-badge';
+      cl.textContent = 'CLONE';
+      cl.title = 'Cloneable creation (others can clone with credit)';
+      thumbBox.appendChild(cl);
+    }
 
     const meta = document.createElement('div');
     meta.className = 'sprite-meta';
@@ -352,16 +370,29 @@ export function renderSidebar() {
     }
 
     meta.appendChild(nameEl);
+    if (!isOwnedByCurrentUser(sp)) {
+      const byEl = document.createElement('div');
+      byEl.className = 'sprite-creator-tag';
+      byEl.textContent = `BY ${getSpriteCreatorLabel(sp)}`;
+      meta.appendChild(byEl);
+    }
     meta.appendChild(tagsEl);
 
     const acts = document.createElement('div');
     acts.className = 'card-actions';
 
+    const editable = canEditSprite(sp);
+    const cloneable = canCloneSprite(sp);
+
     const editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'mini-act';
-    editBtn.title = 'Edit Sprite';
-    editBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>';
+    editBtn.className = 'mini-act' + (!editable && !cloneable ? ' is-locked-act' : '');
+    editBtn.title = editable
+      ? 'Edit Sprite'
+      : (cloneable ? `Clone & Remix (by ${getSpriteCreatorLabel(sp)})` : `Locked by ${getSpriteCreatorLabel(sp)}`);
+    editBtn.innerHTML = !editable && !cloneable
+      ? '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="3"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/></svg>'
+      : '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>';
     editBtn.addEventListener('click', e => {
       e.stopPropagation();
       openEditor(sp.id);
@@ -369,8 +400,8 @@ export function renderSidebar() {
 
     const dupBtn = document.createElement('button');
     dupBtn.type = 'button';
-    dupBtn.className = 'mini-act';
-    dupBtn.title = 'Duplicate Sprite';
+    dupBtn.className = 'mini-act' + (!cloneable ? ' is-locked-act' : '');
+    dupBtn.title = cloneable ? 'Duplicate Sprite' : `Locked by ${getSpriteCreatorLabel(sp)}`;
     dupBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="1" y="1" width="6" height="6"/><rect x="5" y="5" width="6" height="6"/></svg>';
     dupBtn.addEventListener('click', e => {
       e.stopPropagation();

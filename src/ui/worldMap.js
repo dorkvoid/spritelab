@@ -27,6 +27,7 @@ import {
   worldMapModal
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { HUB_HOME_DEST_TOKEN, isHubWorld } from '../hubworld.js';
 import { sampleWorldSkyColor } from '../farback.js';
 import { teleportPlayerToTile } from '../fx.js';
 import {
@@ -68,6 +69,12 @@ const view = {
   height: 460,
   dpr: 1
 };
+
+function formatPortalDestLabel(raw) {
+  const s = String(raw || '').replace(/\r?\n/g, ' ').trim();
+  if (!s) return '';
+  return s === HUB_HOME_DEST_TOKEN ? 'HOME WORLD' : s.toUpperCase();
+}
 
 function getPreviewWorld() {
   return getWorldById(previewWorldId) || getActiveWorld();
@@ -125,7 +132,7 @@ function buildMapSnapshot(world) {
       lookup.set(e.key, 'STARTER BLOCK');
     } else if (e.sp) {
       if (e.sp.type === 'TRANSPORTING') {
-        const dest = String(e.sp.customText || '').replace(/\r?\n/g, ' ').trim().toUpperCase();
+        const dest = formatPortalDestLabel(e.sp.customText);
         lookup.set(e.key, dest ? `PORTAL → ${dest}` : `${e.sp.name} (PORTAL)`);
       } else {
         lookup.set(e.key, e.sp.name);
@@ -505,7 +512,8 @@ export function renderWorldMapCanvas() {
       ctx.fillRect(-1.5, -1.5, 3, 3);
       ctx.restore();
 
-      const tag = p.dest ? `→ ${p.dest.toUpperCase().slice(0, 16)}` : '';
+      const destLabel = formatPortalDestLabel(p.dest);
+      const tag = destLabel ? `→ ${destLabel.slice(0, 16)}` : '';
       if (tag && tPx >= 5) {
         drawMapPill(ctx, px, py - 9, tag, '#4caad6', 'rgba(12, 20, 26, 0.92)', '#bcecff', placedPills);
       }
@@ -625,10 +633,18 @@ function renderMapRail() {
   if (mapCenterPlayerBtn) {
     mapCenterPlayerBtn.style.display = (world.id === activeWorld.id) ? 'inline-flex' : 'none';
   }
+  const hubReadonly = isHubWorld(world);
+  if (mapAddSubareaBtn) {
+    mapAddSubareaBtn.style.display = hubReadonly ? 'none' : '';
+  }
   if (mapFootStatus) {
-    mapFootStatus.textContent = world.id === activeWorld.id
-      ? 'CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE'
-      : `PREVIEWING ${world.name} · CLICK ANY SPOT TO WARP STRAIGHT THERE · DRAG TO PAN`;
+    if (hubReadonly) {
+      mapFootStatus.textContent = 'PROTECTED HUB PLAZA · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
+    } else {
+      mapFootStatus.textContent = world.id === activeWorld.id
+        ? 'CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE'
+        : `PREVIEWING ${world.name} · CLICK ANY SPOT TO WARP STRAIGHT THERE · DRAG TO PAN`;
+    }
   }
 
   // 1. Areas & Subareas list
@@ -706,7 +722,8 @@ function renderMapRail() {
     }
     for (let i = 0; i < cachedSnap.portals.length; i++) {
       const p = cachedSnap.portals[i];
-      const destTxt = p.dest ? `→ ${p.dest.toUpperCase()}` : `PORTAL · X:${p.tx} Y:${p.ty}`;
+      const destLabel = formatPortalDestLabel(p.dest);
+      const destTxt = destLabel ? `→ ${destLabel}` : `PORTAL · X:${p.tx} Y:${p.ty}`;
       items.push({ kind: 'portal', name: p.sp.name, sub: destTxt, tx: p.tx, ty: p.ty, toast: `WARPED TO ${p.sp.name}` });
     }
 
@@ -883,6 +900,7 @@ export function initWorldMapUI() {
   if (mapAddSubareaBtn) {
     mapAddSubareaBtn.addEventListener('click', () => {
       const cur = getPreviewWorld();
+      if (isHubWorld(cur)) return;
       const root = getRootWorld(cur);
       if (!root) return;
       const created = createSubareaForWorld(root);
@@ -897,6 +915,12 @@ export function initWorldMapUI() {
     mapBgmSelect.addEventListener('change', () => {
       const w = getPreviewWorld();
       if (!w) return;
+      if (isHubWorld(w)) {
+        SFX.playError();
+        showToast('HUB MUSIC IS PROTECTED');
+        renderMapRail();
+        return;
+      }
       const val = mapBgmSelect.value || null;
       w.bgmSpriteId = val;
       w.updatedAt = Date.now();

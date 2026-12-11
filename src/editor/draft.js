@@ -56,8 +56,10 @@ import {
   setEditorMsg,
   setEditorPreviewTileMode,
   syncLightGlowBuffers,
+  updateEditorRightsUI,
   updateEditorSaveControls
 } from './state.js';
+import { getCurrentCreatorId, getCurrentCreatorName } from '../integrity.js';
 import { setEditorTool, updateBrushUI, updateShapeFillBtnUI, updateSymmetryUI } from './tools.js';
 import { getSpriteById, state } from '../state.js';
 import { decodeFrame, encodeFrame, sessionGuard } from '../storage.js';
@@ -129,6 +131,10 @@ export function buildEditorDraftPayload() {
     version: 3,
     savedAt: Date.now(),
     editingId: editor.editingId || null,
+    allowClone: Boolean(editor.allowClone),
+    creatorId: editor.creatorId || '',
+    creatorName: editor.creatorName || '',
+    originId: editor.originId || '',
     name: rawName || 'UNTITLED',
     type: editor.type,
     subType: editor.subType,
@@ -327,6 +333,10 @@ export function openEditorFromDraft() {
   }
   editor.surfaceSound = sanitizeSurfaceSound(draft.surfaceSound);
   editor.poseAction = sanitizePoseAction(draft.poseAction);
+  editor.allowClone = Boolean(draft.allowClone);
+  editor.creatorId = typeof draft.creatorId === 'string' && draft.creatorId.trim() ? draft.creatorId.trim() : getCurrentCreatorId();
+  editor.creatorName = typeof draft.creatorName === 'string' && draft.creatorName.trim() ? draft.creatorName.trim() : getCurrentCreatorName();
+  editor.originId = typeof draft.originId === 'string' ? draft.originId.trim() : '';
   editor.soundTouched = editor.surfaceSound !== 'DEFAULT';
   editor.poseTouched = editor.poseAction !== 'NONE';
   editor.animMode = TILE_ANIM_MODES.includes(draft.animMode) ? draft.animMode : 'LOOP';
@@ -404,6 +414,7 @@ export function openEditorFromDraft() {
   setEditorPreviewTileMode('1x1');
   updatePreviewHeaderUI();
   updateEditorSaveControls();
+  updateEditorRightsUI();
 
   // Keep draft marked dirty so closing again without saving preserves the resumed work
   editor.dirty = true;

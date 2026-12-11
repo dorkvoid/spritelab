@@ -30,6 +30,8 @@ import {
   musicPlayToggleBtn,
   musicVolSlider,
   musicVolVal,
+  openHubBtn,
+  openHubLabel,
   physGravGroup,
   physMenuBtn,
   physPopover,
@@ -61,6 +63,7 @@ import {
   camera,
   getActiveWorld,
   getEquippedWearableIds,
+  getHomePersonalWorld,
   getSpriteById,
   getWorldDisplayName,
   pointer,
@@ -68,6 +71,7 @@ import {
   state,
   worldHistory
 } from '../state.js';
+import { HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
@@ -479,6 +483,12 @@ export function initAudioUI() {
     audioAreaBgmSelect.addEventListener('change', () => {
       const world = getActiveWorld();
       if (!world) return;
+      if (isHubWorld(world)) {
+        SFX.playError();
+        showToast('HUB MUSIC IS PROTECTED');
+        syncAudioAreaBgmSelect();
+        return;
+      }
       const val = audioAreaBgmSelect.value || null;
       world.bgmSpriteId = val;
       world.updatedAt = Date.now();
@@ -498,7 +508,17 @@ export function initAudioUI() {
 
 export function updateTopUI() {
   const world = getActiveWorld();
+  const inHub = isHubWorld(world);
   topWorldName.textContent = getWorldDisplayName(world);
+  if (openHubBtn) {
+    openHubBtn.classList.toggle('active', inHub);
+    openHubBtn.dataset.tip = inHub
+      ? 'Return Home to your personal world'
+      : 'Visit Spritelab Hub — town plaza & jam stage';
+  }
+  if (openHubLabel) {
+    openHubLabel.textContent = inHub ? 'HOME' : 'HUB';
+  }
   syncAudioAreaBgmSelect();
   const hasGear = Boolean(
     state.equippedBodyId ||
@@ -537,6 +557,26 @@ export function updatePhysUI() {
 export function initTopbarUI() {
   modePlayBtn.addEventListener('click', () => setMode('PLAY'));
   modeBuildBtn.addEventListener('click', () => setMode('BUILD'));
+  if (openHubBtn) {
+    openHubBtn.addEventListener('click', () => {
+      closeTopbarPopovers();
+      if (isHubWorld(getActiveWorld())) {
+        const home = getHomePersonalWorld();
+        if (home) {
+          emitWorldEvent('world:warp-request', {
+            worldId: home.id,
+            toast: `RETURNED HOME · ${home.name}`
+          });
+        }
+      } else {
+        emitWorldEvent('world:warp-request', {
+          worldId: HUB_WORLD_ID,
+          useSpawn: true,
+          toast: 'WELCOME TO SPRITELAB HUB'
+        });
+      }
+    });
+  }
   toolStampBtn.addEventListener('click', () => setBuildTool('STAMP'));
   toolRectBtn.addEventListener('click', () => setBuildTool('RECT'));
   toolLineBtn.addEventListener('click', () => setBuildTool('LINE'));

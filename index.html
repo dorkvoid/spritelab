@@ -268,12 +268,15 @@
           </div>
 
           <div class="cloud-view" id="cloudRoomJoinWrap">
-            <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a room and invite friends with a link or code" style="width:100%;height:30px;">CREATE ROOM</button>
+            <div class="cloud-btn-row">
+              <button type="button" class="btn primary" id="cloudJoinHubBtn" data-tip="Enter the shared Spritelab Hub town plaza live" style="flex:1;height:30px;">PUBLIC HUB</button>
+              <button type="button" class="btn" id="cloudHostRoomBtn" data-tip="Start a private room and invite friends" style="flex:1;height:30px;">CREATE ROOM</button>
+            </div>
             <div class="cloud-btn-row">
               <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ENTER CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
               <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 12px;">JOIN</button>
             </div>
-            <div class="cloud-caps-strip">WALK · CHAT · BUILD · JAM LIVE</div>
+            <div class="cloud-caps-strip">WALK · CHAT · JAM · ART PROTECTED</div>
           </div>
 
           <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
@@ -281,12 +284,20 @@
               <span class="cloud-room-code" id="cloudRoomCodeBadge">CODE: ------</span>
               <button type="button" class="btn primary" id="cloudCopyRoomBtn" data-tip="Copy clickable invite link for friends" style="height:24px;padding:0 8px;">INVITE</button>
             </div>
+            <div class="cloud-policy-row" id="cloudRoomPolicyRow">
+              <span class="lbl">VISITORS</span>
+              <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="Visitor build permissions">
+                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="Visitors can explore &amp; chat without editing your map">VIEW</button>
+                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Allow visitors to place &amp; erase blocks in this room">BUILD</button>
+              </div>
+              <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">VIEW ONLY</span>
+            </div>
             <div class="cloud-btn-row">
               <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Send your current map &amp; sprites to friends in this room" style="flex:1;height:26px;">SEND MAP</button>
               <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:26px;padding:0 10px;">LEAVE</button>
             </div>
             <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
-            <div class="cloud-caps-strip">WALK · CHAT · BUILD · JAM LIVE</div>
+            <div class="cloud-caps-strip">LOCKED ART CANNOT BE CLONED</div>
           </div>
         </div>
 
@@ -373,6 +384,10 @@
 
     <div class="topbar-group">
       <span class="save-dot" id="saveDot">SAVED</span>
+      <button class="btn hub-top-btn" id="openHubBtn" data-tip="Spritelab Hub — town plaza &amp; home toggle" aria-label="Spritelab Hub">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="2"/><rect x="2" y="3" width="8" height="2"/><rect x="1" y="5" width="3" height="6"/><rect x="8" y="5" width="3" height="6"/><rect x="4" y="5" width="4" height="2"/></svg>
+        <span id="openHubLabel">HUB</span>
+      </button>
       <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Switch worlds, manage subareas, or back up saves">
         <span class="world-tag" id="topWorldName">WORLD 1</span>
         <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
@@ -2311,9 +2326,14 @@
       </div>
     </div>
 
-    <!-- Footer: Status + Cancel / Save as Copy / Save -->
+    <!-- Footer: Rights + Status + Cancel / Save as Copy / Save -->
     <div class="ed-footer">
       <div class="row-inline" style="gap:8px;min-width:0;">
+        <button type="button" class="btn ed-rights-btn is-locked" id="edRightsBtn" data-tip="Locked — others can see this online, never clone or export. Click to allow cloning.">
+          <svg class="px-ico px-ico-12" id="edRightsIco" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="3"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/></svg>
+          <span id="edRightsLabel">LOCKED</span>
+        </button>
+        <span class="ed-creator-stamp" id="edCreatorStamp">BY YOU</span>
         <span class="ed-placed-badge" id="edPlacedBadge"></span>
         <span class="editor-msg" id="editorMsg"></span>
       </div>

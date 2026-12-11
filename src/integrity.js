@@ -1,0 +1,96 @@
+import { isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
+
+/* =========================================================================
+   CREATION INTEGRITY, ATTRIBUTION & ROOM PERMISSIONS (MANYLAND / PICTORBIT)
+   - Every creation is stamped with creatorId + creatorName at creation time.
+   - Creations are LOCKED by default (allowClone: false): only the creator can
+     edit, clone, or export them unless the creator explicitly toggles CLONEABLE.
+   - Foreign locked creations received in online rooms stay strictly ephemeral
+     in runtime.remoteSprites and are NEVER saved into another user's library.
+   ========================================================================= */
+const LOCAL_CREATOR_ID_KEY = 'spritelab_creator_id_v1';
+const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
+
+let activeCloudUserId = '';
+let activeDisplayName = '';
+let activeRoomEditGuard = null; // () => { ok, reason }
+
+function getOrCreateLocalCreatorId() {
+  try {
+    const existing = localStorage.getItem(LOCAL_CREATOR_ID_KEY);
+    if (existing && existing.trim()) return existing.trim();
+    const fresh = 'cr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
+    localStorage.setItem(LOCAL_CREATOR_ID_KEY, fresh);
+    return fresh;
+  } catch (_) {
+    return 'cr_local';
+  }
+}
+
+const localCreatorId = getOrCreateLocalCreatorId();
+
+export function setIntegrityIdentity(cloudUserId = '', displayName = '') {
+  activeCloudUserId = typeof cloudUserId === 'string' ? cloudUserId.trim() : '';
+  activeDisplayName = typeof displayName === 'string' ? displayName.trim().toUpperCase().slice(0, 20) : '';
+}
+
+export function setRoomEditGuard(fn) {
+  activeRoomEditGuard = typeof fn === 'function' ? fn : null;
+}
+
+export function getCurrentCreatorId() {
+  return activeCloudUserId || localCreatorId;
+}
+
+export function getCurrentCreatorName() {
+  if (activeDisplayName) return activeDisplayName;
+  try {
+    const saved = localStorage.getItem(GUEST_NAME_KEY);
+    if (saved && saved.trim()) return saved.trim().toUpperCase().slice(0, 20);
+  } catch (_) {}
+  return 'PLAYER';
+}
+
+export function isOwnedByCurrentUser(sp) {
+  if (!sp) return false;
+  if (sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
+  if (sp._remoteLocked) return false;
+  const cid = typeof sp.creatorId === 'string' ? sp.creatorId.trim() : '';
+  if (!cid) return true; // Legacy local creations before attribution belong to this user
+  return cid === localCreatorId || (Boolean(activeCloudUserId) && cid === activeCloudUserId);
+}
+
+export function canEditSprite(sp) {
+  return isOwnedByCurrentUser(sp);
+}
+
+export function canCloneSprite(sp) {
+  if (!sp || sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
+  if (isOwnedByCurrentUser(sp)) return true;
+  return Boolean(sp.allowClone);
+}
+
+export function canExportSprite(sp) {
+  if (!sp || sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
+  if (isOwnedByCurrentUser(sp)) return true;
+  return Boolean(sp.allowClone);
+}
+
+export function getSpriteCreatorLabel(sp) {
+  if (!sp) return '';
+  if (sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return 'SPRITELAB';
+  const name = typeof sp.creatorName === 'string' ? sp.creatorName.trim().toUpperCase().slice(0, 20) : '';
+  return name || (isOwnedByCurrentUser(sp) ? getCurrentCreatorName() : 'CREATOR');
+}
+
+export function canEditWorldNow(world) {
+  if (!world) return { ok: false, reason: 'NO ACTIVE WORLD' };
+  if (isHubWorld(world)) {
+    return { ok: false, reason: 'HUB IS PROTECTED (PLAY ONLY)' };
+  }
+  if (activeRoomEditGuard) {
+    const res = activeRoomEditGuard(world);
+    if (res && res.ok === false) return res;
+  }
+  return { ok: true, reason: '' };
+}

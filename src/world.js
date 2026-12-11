@@ -31,6 +31,8 @@ import {
   viewableTitle
 } from './dom.js';
 import { emitWorldEvent } from './events.js';
+import { isBuiltinHubSpriteId } from './hubworld.js';
+import { canEditWorldNow, getSpriteCreatorLabel, isOwnedByCurrentUser } from './integrity.js';
 import {
   camera,
   getActiveWorld,
@@ -40,6 +42,7 @@ import {
   keys,
   player,
   pointer,
+  rebuildSpriteIndex,
   runtime,
   startBgEffectFadeIn,
   startBgEffectFadeOut,
@@ -49,7 +52,7 @@ import {
   worldFX,
   worldHistory
 } from './state.js';
-import { scheduleWorldAutoSave } from './storage.js';
+import { sanitizeSprite, saveSpritesNow, scheduleWorldAutoSave, serializeSprite } from './storage.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { notifyPixoEvent } from './ui/pixo.js';
 import { flashBuildTransportIcon, setBuildTool, syncWorldToolCursorClass } from './ui/topbar.js';
@@ -1982,10 +1985,26 @@ export function updateCoordReadout() {
   }
 }
 
-export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brushOrient) {
+let lastEditGuardToastAt = -10;
+
+function notifyWorldEditBlocked(reason) {
+  if (state.uiTime - lastEditGuardToastAt < 0.75) return;
+  lastEditGuardToastAt = state.uiTime;
+  SFX.playError();
+  showToast(reason || 'WORLD IS PROTECTED');
+}
+
+export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brushOrient, allowProtected = false) {
+  const world = getActiveWorld();
+  if (!allowProtected) {
+    const guard = canEditWorldNow(world);
+    if (!guard.allowed) {
+      if (withFx) notifyWorldEditBlocked(guard.reason);
+      return false;
+    }
+  }
   const meta = getTileMeta(spriteId);
   if (!meta || !meta.layer) return false;
-  const world = getActiveWorld();
   const key = tileKey(tx, ty);
   const prevId = world.layers[meta.layer][key] || null;
   const prevOrient = getTileOrient(world, meta.layer, key);
@@ -2056,8 +2075,15 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
   return true;
 }
 
-export function eraseTileAt(tx, ty, withFx = true) {
+export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
   const world = getActiveWorld();
+  if (!allowProtected) {
+    const guard = canEditWorldNow(world);
+    if (!guard.allowed) {
+      if (withFx) notifyWorldEditBlocked(guard.reason);
+      return false;
+    }
+  }
   const key = tileKey(tx, ty);
   let targetLayer = null;
   if (world.layers.fg[key]) targetLayer = 'fg';
@@ -2213,8 +2239,47 @@ export function pickupTileAt(tx, ty, worldPos = null) {
     showToast('CANNOT PICK UP STARTER TILE');
     return false;
   }
-  const sp = getSpriteById(pickedId);
+  let sp = getSpriteById(pickedId);
   if (!sp || isGearType(sp.type) || isDynamicCompanion(sp)) return false;
+
+  if (isBuiltinHubSpriteId(sp.id)) {
+    SFX.playError();
+    showToast('HUB DECOR IS PROTECTED');
+    return false;
+  }
+
+  let clonedForeign = false;
+  if (!isOwnedByCurrentUser(sp)) {
+    if (sp._remoteLocked || !sp.allowClone) {
+      SFX.playError();
+      showToast(`LOCKED BY ${getSpriteCreatorLabel(sp)}`);
+      return false;
+    }
+    const existingLocal = state.sprites.find(
+      s => s && (s.id === sp.id || (sp.originId && s.originId === sp.originId) || s.originId === sp.id)
+    );
+    if (existingLocal) {
+      sp = existingLocal;
+    } else if (runtime.remoteSprites.has(sp.id)) {
+      const serialized = serializeSprite(sp);
+      const copy = sanitizeSprite({
+        ...serialized,
+        id: `sp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
+        createdAt: Date.now(),
+        originId: sp.originId || sp.id,
+        creatorId: sp.creatorId || '',
+        creatorName: sp.creatorName || '',
+        allowClone: true
+      });
+      if (copy) {
+        state.sprites.push(copy);
+        rebuildSpriteIndex();
+        saveSpritesNow();
+        sp = copy;
+        clonedForeign = true;
+      }
+    }
+  }
 
   state.selectedSpriteId = sp.id;
   resetBrushOrient(pickedOrient, pickedOrient !== 0);
@@ -2226,7 +2291,11 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   worldFX.cursorPickup = { startUiTime: state.uiTime, tx: fxTx, ty: fxTy, color: spFx.main };
   SFX.playPickup();
   renderSidebar();
-  showToast('PICKED ' + sp.name + (pickedOrient !== 0 ? ' (' + orientLabel(pickedOrient) + ')' : ''));
+  if (clonedForeign) {
+    showToast(`CLONED ${sp.name} · BY ${getSpriteCreatorLabel(sp)}`);
+  } else {
+    showToast('PICKED ' + sp.name + (pickedOrient !== 0 ? ' (' + orientLabel(pickedOrient) + ')' : ''));
+  }
   return true;
 }
 

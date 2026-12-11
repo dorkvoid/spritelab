@@ -34,9 +34,13 @@ import {
 import {
   blinkGuideHint,
   bodyStateTabs,
+  edCreatorStamp,
   editorCanvas,
   editorMsg,
   edPlacedBadge,
+  edRightsBtn,
+  edRightsIco,
+  edRightsLabel,
   previewTile1Btn,
   previewTile3Btn,
   saveCopySpriteBtn,
@@ -44,6 +48,7 @@ import {
   sizeValInput,
   sizeValInput2
 } from '../dom.js';
+import { getCurrentCreatorId, getCurrentCreatorName } from '../integrity.js';
 import { markEditorDirty } from './draft.js';
 import { refreshEditorAll, renderEditorPreview, updatePreviewHeaderUI } from './render.js';
 import { clearEditorSelection, getCompositeFramePixels } from './selection.js';
@@ -56,6 +61,10 @@ import { clamp, createEmptyPixels, hasAnyPixel, stripHexAlpha } from '../utils.j
    ========================================================================= */
 export const editor = {
   editingId: null,
+  allowClone: false,
+  creatorId: '',
+  creatorName: '',
+  originId: '',
   size: 19,
   type: 'SOLID',
   subType: 'SOLID',
@@ -263,6 +272,35 @@ export function updateEditorSaveControls() {
     edPlacedBadge.classList.remove('placed', 'warn');
     saveSpriteBtn.dataset.tip = 'Save changes to this creation';
     saveCopySpriteBtn.dataset.tip = 'Save as a separate new copy without changing the original';
+  }
+}
+
+const LOCKED_SVG = '<rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="3"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/>';
+const UNLOCKED_SVG = '<rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="2"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/>';
+
+export function updateEditorRightsUI() {
+  const isOwner = !editor.creatorId || editor.creatorId === getCurrentCreatorId();
+  const cloneable = Boolean(editor.allowClone);
+  if (edRightsBtn) {
+    edRightsBtn.classList.toggle('is-locked', !cloneable);
+    edRightsBtn.classList.toggle('is-cloneable', cloneable);
+    edRightsBtn.classList.toggle('is-foreign', !isOwner);
+    edRightsBtn.dataset.tip = !isOwner
+      ? 'Cloned art — original creator credit stays locked on this copy'
+      : (cloneable
+        ? 'Cloneable — others can clone with your name stamped on it. Click to lock.'
+        : 'Locked — others can see this online, never clone or export. Click to allow cloning.');
+  }
+  if (edRightsIco) {
+    edRightsIco.innerHTML = cloneable ? UNLOCKED_SVG : LOCKED_SVG;
+  }
+  if (edRightsLabel) {
+    edRightsLabel.textContent = cloneable ? 'CLONEABLE' : 'LOCKED';
+  }
+  if (edCreatorStamp) {
+    const label = (editor.creatorName || getCurrentCreatorName() || 'CREATOR').toUpperCase().slice(0, 14);
+    edCreatorStamp.textContent = `BY ${label}`;
+    edCreatorStamp.classList.toggle('is-foreign', !isOwner);
   }
 }
 

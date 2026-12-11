@@ -3950,3 +3950,43 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Creation Rights / Ownership Integrity Footer Controls */
+.ed-rights-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.ed-rights-btn.is-locked {
+  background: rgba(242, 140, 56, 0.14);
+  border-color: rgba(242, 140, 56, 0.55);
+  color: var(--accent-light);
+}
+
+.ed-rights-btn.is-cloneable {
+  background: rgba(110, 224, 154, 0.14);
+  border-color: rgba(110, 224, 154, 0.55);
+  color: #82ebb0;
+}
+
+.ed-rights-btn.is-foreign {
+  opacity: 0.82;
+  cursor: default;
+}
+
+.ed-creator-stamp {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ed-creator-stamp.is-foreign {
+  color: #9be0ff;
+}

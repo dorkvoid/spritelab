@@ -2,6 +2,7 @@ import { SFX } from './audio.js';
 import { isHoldableInstrument, STARTER_TILE_ID, SURFACE_PARTICLE_COLORS, TILE } from './constants.js';
 import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
+import { HUB_HOME_DEST_TOKEN } from './hubworld.js';
 import { interactWithTile } from './interactingRuntime.js';
 import { triggerBodyAnim } from './renderer.js';
 import {
@@ -9,6 +10,7 @@ import {
   equipWearableSprite,
   findLandmarkByName,
   getActiveWorld,
+  getHomePersonalWorld,
   getSpriteById,
   isWearableEquipped,
   keys,
@@ -483,6 +485,23 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
   const portalSp = getSpriteById(portalId);
   const pFx = getTileFxColors(portalSp, '#f28c38');
   const rawDest = String((portalSp && portalSp.customText) || '').replace(/\r?\n/g, ' ').trim();
+
+  // Built-in Hubworld "Home Portal" returns the player to their latest personal world
+  if (rawDest === HUB_HOME_DEST_TOKEN) {
+    const home = getHomePersonalWorld();
+    if (home) {
+      runtime.teleportCd = 0.85;
+      spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.main, 12, 68, pFx.light);
+      emitWorldEvent('world:warp-request', {
+        worldId: home.id,
+        fromWorldId: world.id,
+        fromWorldName: world.name,
+        fxColors: pFx,
+        toast: `RETURNED HOME · ${home.name}`
+      });
+      return true;
+    }
+  }
 
   // Cross-area / Subarea / Named Landmark destination via customText
   if (rawDest) {

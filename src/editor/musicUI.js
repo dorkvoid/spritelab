@@ -1,4 +1,6 @@
 import { SFX } from '../audio.js';
+import { canExportSprite, getSpriteCreatorLabel } from '../integrity.js';
+import { getSpriteById } from '../state.js';
 import {
   closeInstStudioBtn,
   closeInstStudioX,
@@ -1619,6 +1621,14 @@ export function initInstrumentAndMusicStudioUI() {
   if (musRecBtn) musRecBtn.addEventListener('click', () => toggleMusicRecArmed());
   if (musExportWavBtn) {
     musExportWavBtn.addEventListener('click', async () => {
+      const curSp = editor.editingId
+        ? getSpriteById(editor.editingId)
+        : { creatorId: editor.creatorId, creatorName: editor.creatorName, allowClone: editor.allowClone };
+      if (!canExportSprite(curSp)) {
+        SFX.playError();
+        setEditorMsg(`EXPORT LOCKED BY ${getSpriteCreatorLabel(curSp)}`);
+        return;
+      }
       if (!editor.musicOpts) editor.musicOpts = defaultMusicOpts();
       musExportWavBtn.disabled = true;
       musExportWavBtn.textContent = '...';

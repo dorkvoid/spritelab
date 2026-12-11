@@ -1,5 +1,6 @@
 import { SFX } from '../audio.js';
 import { getWireNodeMeta, JOINT_KINDS, KEY_EDITOR_DRAFT, PHYS, TILE } from '../constants.js';
+import { canEditWorldNow } from '../integrity.js';
 import {
   dialogueBox,
   editorModal,
@@ -489,6 +490,12 @@ export function initWorldPointerEvents() {
       }
       if (state.buildTool === 'WIRE') {
         const w = getActiveWorld();
+        const guard = canEditWorldNow(w);
+        if (!guard.allowed) {
+          SFX.playError();
+          showToast(guard.reason);
+          return;
+        }
         const wPos = screenToWorld(pointer.screenX, pointer.screenY);
         const hIdx = findWireNearWorldPos(w, wPos.wx, wPos.wy, 7 / Math.max(0.75, camera.zoom * 0.45));
         if (hIdx >= 0) {
@@ -526,11 +533,24 @@ export function initWorldPointerEvents() {
     // Ctrl + Left click: clears joints in LINK mode, clears wires in WIRE mode, or erases tiles
     if (e.ctrlKey || e.metaKey) {
       if (state.buildTool === 'LINK') {
-        clearTileJoints(getActiveWorld(), tileKey(pointer.tileX, pointer.tileY));
+        const w = getActiveWorld();
+        const guard = canEditWorldNow(w);
+        if (!guard.allowed) {
+          SFX.playError();
+          showToast(guard.reason);
+          return;
+        }
+        clearTileJoints(w, tileKey(pointer.tileX, pointer.tileY));
         return;
       }
       if (state.buildTool === 'WIRE') {
         const w = getActiveWorld();
+        const guard = canEditWorldNow(w);
+        if (!guard.allowed) {
+          SFX.playError();
+          showToast(guard.reason);
+          return;
+        }
         const wPos = screenToWorld(pointer.screenX, pointer.screenY);
         const hIdx = findWireNearWorldPos(w, wPos.wx, wPos.wy, 7 / Math.max(0.75, camera.zoom * 0.45));
         if (hIdx >= 0) {
@@ -574,6 +594,12 @@ export function initWorldPointerEvents() {
     recordLeftClickSnapshot(world, tx, ty, now, pointer.screenX, pointer.screenY);
 
     if (state.buildTool === 'SPAWN') {
+      const guard = canEditWorldNow(world);
+      if (!guard.allowed) {
+        SFX.playError();
+        showToast(guard.reason);
+        return;
+      }
       world.spawn = { x: tx, y: ty };
       scheduleWorldAutoSave();
       showToast(`SPAWN SET ${tx}, ${ty}`);
@@ -581,6 +607,12 @@ export function initWorldPointerEvents() {
     }
 
     if (state.buildTool === 'WIRE') {
+      const guard = canEditWorldNow(world);
+      if (!guard.allowed) {
+        SFX.playError();
+        showToast(guard.reason);
+        return;
+      }
       const nodeInfo = getWireTileInfo(world, tx, ty);
       if (getWireNodeMeta(nodeInfo)) {
         pointer.action = 'wire';
@@ -607,6 +639,12 @@ export function initWorldPointerEvents() {
     }
 
     if (state.buildTool === 'LINK') {
+      const guard = canEditWorldNow(world);
+      if (!guard.allowed) {
+        SFX.playError();
+        showToast(guard.reason);
+        return;
+      }
       pointer.action = 'joint';
       pointer.jointStartKey = tileKey(tx, ty);
       try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
