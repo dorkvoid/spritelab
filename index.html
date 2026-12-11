@@ -117,6 +117,11 @@
         </button>
       </div>
 
+      <div class="lbl" style="margin-top:2px;">AREA BGM (THIS AREA)</div>
+      <select class="light-opt-select" id="audioAreaBgmSelect" data-tip="Assign one of your custom MUSIC songs as this world or subarea's soundtrack">
+        <option value="">DEFAULT AMBIENT</option>
+      </select>
+
       <div class="audio-status-bar">
         <span class="audio-live-dot" id="audioLiveDot"></span>
         <span id="audioStatusText" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">CLICK ANYWHERE TO START</span>
@@ -225,7 +230,7 @@
         <strong>DBL-CLICK</strong> PICK BLOCK | <strong>Q</strong> PUT AWAY<br>
         <strong>R / X / RMB</strong> TURN | <strong>CTRL+CLICK</strong> ERASE<br>
         <strong>SPACE+DRAG</strong> PAN | <strong>+/-</strong> ZOOM | <strong>TAB</strong> HIDE UI<br>
-        <strong>ENTER</strong> CHAT | <strong>S</strong> POSES
+        <strong>ENTER</strong> CHAT | <strong>S</strong> POSES | <strong>M</strong> WORLD MAP
       </div>
     </div>
   </div>
@@ -285,9 +290,12 @@
 
     <div class="topbar-group">
       <span class="save-dot" id="saveDot">SAVED</span>
-      <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Switch worlds, make a new one, or back up saves">
+      <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Switch worlds, manage subareas, or back up saves">
         <span class="world-tag" id="topWorldName">WORLD 1</span>
         <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+      </button>
+      <button class="btn btn-icon" id="openMapBtn" data-tip="World Map - view live world preview &amp; click anywhere to teleport (M)" aria-label="World Map">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
       </button>
       <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound effects, weather audio &amp; music" aria-label="Sound and Music">
         <svg class="px-ico" id="audioMenuIco" viewBox="0 0 12 12"><rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/></svg>
@@ -461,9 +469,95 @@
     </div>
 
     <div class="modal-footer">
-      <span class="lbl">CLICK A WORLD TO ENTER · EXP ON A CARD EXPORTS THAT WORLD</span>
+      <span class="lbl">CLICK A WORLD OR SUBAREA TO ENTER · + SUB ADDS A SUBAREA · EXP EXPORTS WORLD PACK</span>
       <button class="btn" id="closeWorldsBtn">CLOSE</button>
     </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     INTERACTIVE WORLD MAP MODAL (MANYLAND / PICTORBIT PREVIEW & TELEPORT)
+     ========================================================================= -->
+<div class="modal-backdrop" id="worldMapModal" role="dialog" aria-modal="true" aria-label="World Map">
+  <div class="modal-box world-map-modal">
+    <div class="modal-header">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#1e2128"/><rect x="5" y="5" width="2" height="2" fill="#1e2128"/><rect x="9" y="3" width="1" height="4" fill="#1e2128"/></svg>
+        <span class="modal-title">WORLD MAP</span>
+        <span class="worlds-count-pill map-area-crumb" id="mapAreaBreadcrumb">WORLD 1</span>
+      </div>
+      <div class="row-inline" style="gap:5px;">
+        <div class="seg-group" aria-label="Map Zoom">
+          <button type="button" class="btn btn-icon" id="mapZoomOutBtn" data-tip="Zoom map out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
+          <button type="button" class="btn map-zoom-readout" id="mapZoomLabel" data-tip="Fit entire area in view">FIT</button>
+          <button type="button" class="btn btn-icon" id="mapZoomInBtn" data-tip="Zoom map in" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+        </div>
+        <button type="button" class="btn" id="mapFitBtn" data-tip="Frame the entire world on the map" style="height:26px;padding:0 8px;">FIT</button>
+        <button type="button" class="btn" id="mapCenterPlayerBtn" data-tip="Center map on your character" style="height:26px;padding:0 8px;">ME</button>
+        <button type="button" class="btn active" id="mapTogglePinsBtn" data-tip="Show or hide Places &amp; Portal pins on the map" style="height:26px;padding:0 8px;">PINS</button>
+        <button type="button" class="btn btn-icon" id="closeWorldMapX" title="Close (M / Esc)">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="world-map-layout">
+      <aside class="world-map-rail">
+        <div class="map-rail-section">
+          <div class="map-rail-head">
+            <span class="lbl">AREAS &amp; SUBAREAS</span>
+            <button type="button" class="btn map-mini-btn" id="mapAddSubareaBtn" data-tip="Create a new subarea linked under this world">+ SUB</button>
+          </div>
+          <div class="map-area-list" id="mapAreaList"></div>
+        </div>
+
+        <div class="map-rail-section map-bgm-section">
+          <div class="map-rail-head">
+            <span class="lbl">AREA BGM</span>
+          </div>
+          <select class="light-opt-select" id="mapBgmSelect" data-tip="Pick a custom MUSIC song to auto-play in this area">
+            <option value="">DEFAULT AMBIENT</option>
+          </select>
+        </div>
+
+        <div class="map-rail-section map-waypoints-section">
+          <div class="map-rail-head">
+            <span class="lbl">PLACES &amp; PORTALS</span>
+            <span class="lbl" id="mapWaypointCount">0</span>
+          </div>
+          <div class="map-waypoint-list" id="mapWaypointList"></div>
+        </div>
+
+        <div class="map-rail-foot">
+          <button type="button" class="btn" id="mapOpenWorldsBtn" style="width:100%;justify-content:center;height:28px;">ALL WORLDS...</button>
+        </div>
+      </aside>
+
+      <div class="world-map-stage" id="mapCanvasStage">
+        <canvas class="world-map-canvas" id="worldMapCanvas"></canvas>
+        <div class="map-stage-top-right">
+          <button type="button" class="btn primary map-enter-area-btn" id="mapEnterAreaBtn" style="display:none;">ENTER AREA</button>
+        </div>
+        <div class="map-hover-hud" id="mapHoverHud">
+          <span class="map-hover-coord" id="mapHoverCoord">X:0 Y:0</span>
+          <span class="map-hover-sep">·</span>
+          <span class="map-hover-desc" id="mapHoverDesc">CLICK ANY SPOT TO TELEPORT</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <span class="lbl" id="mapFootStatus">CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE</span>
+      <button type="button" class="btn" id="closeWorldMapBtn">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- SNAPPY CROSS-AREA PORTAL / SUBAREA WARP VEIL -->
+<div class="warp-fade-overlay" id="warpFadeOverlay" aria-hidden="true">
+  <div class="warp-fade-card">
+    <span class="warp-fade-tag">WARPING TO</span>
+    <span class="warp-fade-label" id="warpFadeLabel">WORLD 1</span>
   </div>
 </div>
 
@@ -1334,13 +1428,22 @@
             </div>
           </div>
 
-          <!-- Optional Custom Text for TEXTUAL, PLACES, VIEWABLE (with spacious Pop-Out Writer) -->
+          <!-- Optional Custom Text for TEXTUAL, PLACES, VIEWABLE, TRANSPORTING -->
           <div id="editorCustomTextWrap" style="display:none;margin-top:4px;">
             <div class="light-opt-row" style="margin-bottom:4px;">
               <div class="lbl" id="editorCustomTextLbl">SIGN TEXT</div>
               <button type="button" class="btn" id="openTextStudioBtn" style="height:24px;padding:0 8px;" data-tip="Open the bigger sign writer with a live preview">POP OUT</button>
             </div>
             <input type="text" class="ed-text-input" id="editorCustomTextInput" maxlength="240" placeholder="ENTER TEXT..." data-tip="What players read when they inspect or walk past this">
+            <div id="portalDestQuickWrap" style="display:none;margin-top:5px;">
+              <div class="light-opt-row" style="margin-bottom:3px;">
+                <span class="lbl">QUICK PICK</span>
+                <select class="light-opt-select" id="portalDestQuickSelect" data-tip="Pick a Subarea, World, or Place landmark to link this portal to">
+                  <option value="">SAME-WORLD PORTALS</option>
+                </select>
+              </div>
+              <div class="light-opt-note" style="font-size:16px;">LEAVE BLANK FOR PAIRED PORTALS, OR TYPE SUBAREA / @PLACE. WIRE TO LOCK.</div>
+            </div>
           </div>
 
           <!-- Physics Environmental Options (1 attribute per object) -->

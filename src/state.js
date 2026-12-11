@@ -523,3 +523,198 @@ export function getActiveWorld() {
   }
   return w;
 }
+
+export function getWorldById(worldId) {
+  if (!worldId) return null;
+  for (let i = 0; i < state.worlds.length; i++) {
+    if (state.worlds[i] && state.worlds[i].id === worldId) return state.worlds[i];
+  }
+  return null;
+}
+
+export function getRootWorld(world) {
+  if (!world) return null;
+  if (world.parentWorldId) {
+    const parent = getWorldById(world.parentWorldId);
+    if (parent && parent.id !== world.id) return parent;
+  }
+  return world;
+}
+
+export function getSubareasOf(rootWorldId) {
+  if (!rootWorldId) return [];
+  const out = [];
+  for (let i = 0; i < state.worlds.length; i++) {
+    const w = state.worlds[i];
+    if (w && w.parentWorldId === rootWorldId) out.push(w);
+  }
+  return out;
+}
+
+export function getWorldFamily(world) {
+  const root = getRootWorld(world);
+  if (!root) return [];
+  return [root, ...getSubareasOf(root.id)];
+}
+
+export function getWorldDisplayName(world) {
+  if (!world) return 'WORLD';
+  if (world.parentWorldId) {
+    const parent = getWorldById(world.parentWorldId);
+    if (parent) return `${parent.name} / ${world.name}`;
+  }
+  return world.name || 'WORLD';
+}
+
+export function findPlaceLandmarks(world) {
+  const out = [];
+  const bg = world && world.layers && world.layers.bg;
+  if (!bg) return out;
+  for (const key in bg) {
+    const id = bg[key];
+    if (!id || id === STARTER_TILE_ID) continue;
+    const sp = getSpriteById(id);
+    if (!sp || sp.type !== 'PLACES') continue;
+    const comma = key.indexOf(',');
+    if (comma <= 0) continue;
+    const tx = parseInt(key.slice(0, comma), 10);
+    const ty = parseInt(key.slice(comma + 1), 10);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+    const rawLabel = (sp.customText || sp.name || 'PLACE').replace(/\r?\n/g, ' ').trim();
+    out.push({
+      key,
+      tx,
+      ty,
+      id,
+      sp,
+      name: (rawLabel || sp.name || 'PLACE').toUpperCase()
+    });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name) || (a.tx - b.tx) || (a.ty - b.ty));
+  return out;
+}
+
+export function findPortalsInWorld(world) {
+  const out = [];
+  const main = world && world.layers && world.layers.main;
+  if (!main) return out;
+  for (const key in main) {
+    const id = main[key];
+    if (!id || id === STARTER_TILE_ID) continue;
+    const sp = getSpriteById(id);
+    if (!sp || sp.type !== 'TRANSPORTING') continue;
+    const comma = key.indexOf(',');
+    if (comma <= 0) continue;
+    const tx = parseInt(key.slice(0, comma), 10);
+    const ty = parseInt(key.slice(comma + 1), 10);
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+    out.push({
+      key,
+      tx,
+      ty,
+      id,
+      sp,
+      subType: sp.subType || 'PORTAL',
+      dest: String(sp.customText || '').replace(/\r?\n/g, ' ').trim()
+    });
+  }
+  out.sort((a, b) => (a.tx - b.tx) || (a.ty - b.ty));
+  return out;
+}
+
+export function findLandmarkByName(world, landmarkName) {
+  const needle = String(landmarkName || '').trim().toLowerCase();
+  if (!needle || !world) return null;
+  const list = findPlaceLandmarks(world);
+  const exact = list.find(l => l.name.toLowerCase() === needle || (l.sp && l.sp.name.toLowerCase() === needle));
+  if (exact) return exact;
+  return list.find(l => l.name.toLowerCase().includes(needle)) || null;
+}
+
+/* Resolve cross-area / landmark destinations:
+   Supports: "@ LANDMARK", "PARENT", "SUBAREA", "WORLD / SUBAREA", "SUBAREA @ LANDMARK" */
+export function resolveWarpDestination(rawTarget, currentWorld = getActiveWorld()) {
+  const raw = String(rawTarget || '').replace(/\r?\n/g, ' ').trim();
+  if (!raw) return null;
+
+  // Same-world landmark shorthand: "@ MARKET" or "# MARKET"
+  if (raw.startsWith('@') || raw.startsWith('#')) {
+    const lmName = raw.slice(1).trim();
+    if (!lmName) return null;
+    return { world: currentWorld, landmark: lmName, sameWorldOnly: true };
+  }
+
+  let areaPart = raw;
+  let landmark = '';
+  const atMatch = raw.match(/^(.+?)\s*[@#]\s*(.+)$/);
+  if (atMatch) {
+    areaPart = atMatch[1].trim();
+    landmark = atMatch[2].trim();
+  }
+
+  const areaLower = areaPart.toLowerCase();
+  if (areaLower === 'parent' || areaLower === 'up' || areaLower === '..') {
+    const root = getRootWorld(currentWorld);
+    return root ? { world: root, landmark } : null;
+  }
+
+  // Explicit "PARENT / SUBAREA" or "PARENT : SUBAREA"
+  const slashMatch = areaPart.match(/^(.+?)\s*[/:\u203A>]\s*(.+)$/);
+  if (slashMatch) {
+    const pNeedle = slashMatch[1].trim().toLowerCase();
+    const sNeedle = slashMatch[2].trim().toLowerCase();
+    for (let i = 0; i < state.worlds.length; i++) {
+      const w = state.worlds[i];
+      if (!w || !w.parentWorldId) continue;
+      const p = getWorldById(w.parentWorldId);
+      if (p && p.name.toLowerCase() === pNeedle && w.name.toLowerCase() === sNeedle) {
+        return { world: w, landmark };
+      }
+    }
+    for (let i = 0; i < state.worlds.length; i++) {
+      const w = state.worlds[i];
+      if (!w || !w.parentWorldId) continue;
+      const p = getWorldById(w.parentWorldId);
+      if (p && p.name.toLowerCase().includes(pNeedle) && w.name.toLowerCase().includes(sNeedle)) {
+        return { world: w, landmark };
+      }
+    }
+  }
+
+  // 1. Prefer exact match inside current world family (parent + sibling subareas)
+  const family = getWorldFamily(currentWorld);
+  for (let i = 0; i < family.length; i++) {
+    if (family[i] && family[i].name.toLowerCase() === areaLower) {
+      return { world: family[i], landmark };
+    }
+  }
+
+  // 2. Exact match across all worlds & subareas
+  for (let i = 0; i < state.worlds.length; i++) {
+    const w = state.worlds[i];
+    if (w && w.name.toLowerCase() === areaLower) {
+      return { world: w, landmark };
+    }
+  }
+
+  // 3. Partial match inside current family, then globally
+  for (let i = 0; i < family.length; i++) {
+    if (family[i] && family[i].name.toLowerCase().includes(areaLower)) {
+      return { world: family[i], landmark };
+    }
+  }
+  for (let i = 0; i < state.worlds.length; i++) {
+    const w = state.worlds[i];
+    if (w && w.name.toLowerCase().includes(areaLower)) {
+      return { world: w, landmark };
+    }
+  }
+
+  // 4. Fallback: maybe they typed a PLACES landmark name directly in the current world without '@'
+  if (!landmark && currentWorld) {
+    const lm = findLandmarkByName(currentWorld, areaPart);
+    if (lm) return { world: currentWorld, landmark: lm.name, sameWorldOnly: true };
+  }
+
+  return null;
+}

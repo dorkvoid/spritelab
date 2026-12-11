@@ -62,6 +62,7 @@ import {
   dupFrameBtn,
   edGridBtn,
   editorCustomTextInput,
+  portalDestQuickSelect,
   editorModal,
   editorStageScroll,
   editorSubTypeSelect,
@@ -930,6 +931,15 @@ export function initEditorStaticUI() {
     editor.customText = editorCustomTextInput.value;
     markEditorDirty();
   });
+
+  if (portalDestQuickSelect) {
+    portalDestQuickSelect.addEventListener('change', () => {
+      const val = portalDestQuickSelect.value || '';
+      editor.customText = val;
+      if (editorCustomTextInput) editorCustomTextInput.value = val;
+      markEditorDirty();
+    });
+  }
 
   // Viewable modal & Dialogue close controls
   closeViewableX.addEventListener('click', closeViewable);

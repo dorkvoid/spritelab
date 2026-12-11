@@ -33,6 +33,7 @@ export const coordPill = document.getElementById('coordPill');
 export const saveDot = document.getElementById('saveDot');
 export const topWorldName = document.getElementById('topWorldName');
 export const openWorldsBtn = document.getElementById('openWorldsBtn');
+export const openMapBtn = document.getElementById('openMapBtn');
 export const zoomOutTopBtn = document.getElementById('zoomOutTopBtn');
 export const zoomInTopBtn = document.getElementById('zoomInTopBtn');
 export const physMenuBtn = document.getElementById('physMenuBtn');
@@ -52,6 +53,7 @@ export const musicMuteBtn = document.getElementById('musicMuteBtn');
 export const musicVolSlider = document.getElementById('musicVolSlider');
 export const musicVolVal = document.getElementById('musicVolVal');
 export const audioTrackList = document.getElementById('audioTrackList');
+export const audioAreaBgmSelect = document.getElementById('audioAreaBgmSelect');
 export const audioLiveDot = document.getElementById('audioLiveDot');
 export const audioStatusText = document.getElementById('audioStatusText');
 export const pixoMenuBtn = document.getElementById('pixoMenuBtn');
@@ -114,6 +116,32 @@ export const importFileInput = document.getElementById('importFileInput');
 export const importWorldBtn = document.getElementById('importWorldBtn');
 export const importWorldFileInput = document.getElementById('importWorldFileInput');
 export const worldsList = document.getElementById('worldsList');
+
+export const worldMapModal = document.getElementById('worldMapModal');
+export const mapAreaBreadcrumb = document.getElementById('mapAreaBreadcrumb');
+export const mapZoomOutBtn = document.getElementById('mapZoomOutBtn');
+export const mapZoomLabel = document.getElementById('mapZoomLabel');
+export const mapZoomInBtn = document.getElementById('mapZoomInBtn');
+export const mapFitBtn = document.getElementById('mapFitBtn');
+export const mapCenterPlayerBtn = document.getElementById('mapCenterPlayerBtn');
+export const mapTogglePinsBtn = document.getElementById('mapTogglePinsBtn');
+export const closeWorldMapX = document.getElementById('closeWorldMapX');
+export const closeWorldMapBtn = document.getElementById('closeWorldMapBtn');
+export const mapAddSubareaBtn = document.getElementById('mapAddSubareaBtn');
+export const mapAreaList = document.getElementById('mapAreaList');
+export const mapBgmSelect = document.getElementById('mapBgmSelect');
+export const mapWaypointCount = document.getElementById('mapWaypointCount');
+export const mapWaypointList = document.getElementById('mapWaypointList');
+export const mapOpenWorldsBtn = document.getElementById('mapOpenWorldsBtn');
+export const mapCanvasStage = document.getElementById('mapCanvasStage');
+export const worldMapCanvas = document.getElementById('worldMapCanvas');
+export const mapEnterAreaBtn = document.getElementById('mapEnterAreaBtn');
+export const mapHoverHud = document.getElementById('mapHoverHud');
+export const mapHoverCoord = document.getElementById('mapHoverCoord');
+export const mapHoverDesc = document.getElementById('mapHoverDesc');
+export const mapFootStatus = document.getElementById('mapFootStatus');
+export const warpFadeOverlay = document.getElementById('warpFadeOverlay');
+export const warpFadeLabel = document.getElementById('warpFadeLabel');
 
 export const editorModal = document.getElementById('editorModal');
 export const spriteNameInput = document.getElementById('spriteNameInput');
@@ -272,6 +300,8 @@ export const lightGlowStyleSelect = document.getElementById('lightGlowStyleSelec
 export const editorCustomTextWrap = document.getElementById('editorCustomTextWrap');
 export const editorCustomTextLbl = document.getElementById('editorCustomTextLbl');
 export const editorCustomTextInput = document.getElementById('editorCustomTextInput');
+export const portalDestQuickWrap = document.getElementById('portalDestQuickWrap');
+export const portalDestQuickSelect = document.getElementById('portalDestQuickSelect');
 
 export const editorEnvOptsWrap = document.getElementById('editorEnvOptsWrap');
 export const envAttrNote = document.getElementById('envAttrNote');
@@ -866,6 +896,7 @@ export function isAnyModalOpen() {
     (musicStudioModal && musicStudioModal.classList.contains('open')) ||
     (textStudioModal && textStudioModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
+    (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||
     viewableModal.classList.contains('open')

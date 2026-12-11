@@ -165,13 +165,13 @@
 }
 
 .world-pill-btn {
-  max-width: 176px;
+  max-width: 226px;
   gap: 6px;
 }
 
 .world-pill-btn .world-tag {
   color: var(--text-main);
-  max-width: 132px;
+  max-width: 186px;
 }
 
 .world-pill-btn:hover .world-tag {

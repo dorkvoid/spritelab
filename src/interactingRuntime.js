@@ -6,15 +6,24 @@ import {
   TILE
 } from './constants.js';
 import { showToast } from './dom.js';
-import { onWorldEvent } from './events.js';
-import { spawnBurstParticles } from './fx.js';
+import { emitWorldEvent, onWorldEvent } from './events.js';
+import { spawnBurstParticles, teleportPlayerToTile } from './fx.js';
 import {
   compileInteractingProgram,
   createInteractingMemory,
   evaluateInteractingEvent,
   resolveTextPlaceholders
 } from './interactingEngine.js';
-import { getActiveWorld, getSpriteById, player, runtime, state } from './state.js';
+import {
+  findLandmarkByName,
+  getActiveWorld,
+  getRootWorld,
+  getSpriteById,
+  player,
+  resolveWarpDestination,
+  runtime,
+  state
+} from './state.js';
 import { savePrefsNow } from './storage.js';
 import { pushSpeechBubble } from './ui/chat.js';
 import { triggerPlayerMotion } from './ui/motionBar.js';
@@ -84,10 +93,12 @@ function buildLiveWorldCtx(world) {
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   const mountSp = runtime.mount ? getSpriteById(runtime.mount.id) : null;
   const dynSp = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+  const rootW = getRootWorld(world);
   return {
     now: state.simTime,
     playerName: 'Player',
     areaName: (world && world.name) || 'WORLD',
+    mainAreaName: (rootW && rootW.name) || (world && world.name) || 'WORLD',
     playerStates: runtime.playerStates,
     playerNumbers: runtime.playerNumbers,
     possessions: runtime.playerPossessions,
@@ -550,6 +561,46 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         const motSp = resolveRefSprite(sp, act.motion);
         if (motSp && motSp.type === 'BODY' && motSp.subType === 'MOTION') {
           triggerPlayerMotion(motSp.id);
+        }
+        break;
+      }
+      case 'to-area': {
+        if (runtime.teleportCd > 0) break;
+        const resolved = resolveWarpDestination(act.target, world);
+        if (!resolved || !resolved.world) {
+          SFX.playError();
+          showToast(`AREA NOT FOUND: ${String(act.target || '').toUpperCase().slice(0, 20)}`);
+          break;
+        }
+        if (resolved.world.id === world.id) {
+          if (resolved.landmark) {
+            const lm = findLandmarkByName(world, resolved.landmark);
+            if (lm) {
+              teleportPlayerToTile(world, lm.tx, lm.ty, {
+                color: fx.main,
+                light: fx.light,
+                toast: `WARPED TO ${lm.name}`
+              });
+            } else {
+              SFX.playError();
+              showToast(`PLACE NOT FOUND: ${resolved.landmark.toUpperCase().slice(0, 20)}`);
+            }
+          } else {
+            teleportPlayerToTile(world, world.spawn.x, world.spawn.y, {
+              color: fx.main,
+              light: fx.light,
+              toast: `WARPED TO ${world.name}`
+            });
+          }
+        } else {
+          runtime.teleportCd = 0.85;
+          emitWorldEvent('world:warp-request', {
+            worldId: resolved.world.id,
+            landmark: resolved.landmark || '',
+            fromWorldId: world.id,
+            fromWorldName: world.name,
+            fxColors: fx
+          });
         }
         break;
       }

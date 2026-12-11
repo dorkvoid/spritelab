@@ -41,6 +41,7 @@ import {
   updateTopUI
 } from './ui/topbar.js';
 import { initWorldsUI } from './ui/worlds.js';
+import { initWorldMapUI, tickWorldMap } from './ui/worldMap.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
 import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
@@ -116,6 +117,7 @@ function mainLoop(now) {
     updateDockThumbAnimations();
   }
   tickSceneryStudioPreview(frameDt);
+  tickWorldMap();
   // Auto-clear brief on-canvas brush size indicator after timeout
   if (editorModal.classList.contains('open') && editor.brushPreviewUntil > 0 && state.uiTime >= editor.brushPreviewUntil) {
     editor.brushPreviewUntil = 0;
@@ -323,6 +325,7 @@ async function init() {
     }
     initEditorStaticUI();
     initWorldsUI();
+    initWorldMapUI();
     initSceneryUI();
     initChatUI();
     initInstrumentPlayUI();

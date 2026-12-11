@@ -14,6 +14,7 @@ import {
   viewableModal,
   welcomeOverlay,
   worldCanvas,
+  worldMapModal,
   worldSearchInput,
   worldsModal,
   worldStage
@@ -84,6 +85,7 @@ import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotion
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
+import { closeWorldMap, toggleWorldMap } from './worldMap.js';
 import { closeWorldsModal } from './worlds.js';
 import { clamp, normalizeWheelDelta } from '../utils.js';
 import {
@@ -996,6 +998,17 @@ export function initGlobalInputEvents() {
       return;
     }
 
+    if (worldMapModal && worldMapModal.classList.contains('open')) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape' || (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey && !inTextField)) {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        closeWorldMap();
+        return;
+      }
+      return;
+    }
+
     if (worldsModal.classList.contains('open')) {
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape') {
@@ -1109,6 +1122,13 @@ export function initGlobalInputEvents() {
     if (e.code === 'KeyB' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (!e.repeat) setMode(state.mode === 'PLAY' ? 'BUILD' : 'PLAY');
+      return;
+    }
+
+    // Interactive World Map & Click-to-Teleport (M)
+    if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (!e.repeat) toggleWorldMap();
       return;
     }
 

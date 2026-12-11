@@ -1046,7 +1046,8 @@ export function resolveTextPlaceholders(rawText, memory, worldCtx) {
     const low = expr.toLowerCase();
 
     if (low === 'name' || low === 'someone') return worldCtx.playerName || 'PLAYER';
-    if (low === 'area' || low === 'main area') return worldCtx.areaName || 'WORLD';
+    if (low === 'area') return worldCtx.areaName || 'WORLD';
+    if (low === 'main area') return worldCtx.mainAreaName || worldCtx.areaName || 'WORLD';
     if (low === 'heard') return memory.lastHeard || '';
     if (low === 'received') return memory.lastReceived || '';
     if (low === 'people') return '1';
@@ -1278,7 +1279,10 @@ function evalAtom(atom, memory, event, worldCtx) {
       return atom.neg ? !ok : ok;
     }
     case 'in-area': {
-      const ok = matchesTextNeedle(worldCtx.areaName || '', atom.value, atom.exact);
+      const curName = worldCtx.areaName || '';
+      const mainName = worldCtx.mainAreaName || '';
+      const ok = matchesTextNeedle(curName, atom.value, atom.exact)
+        || (Boolean(mainName) && matchesTextNeedle(mainName, atom.value, atom.exact));
       return atom.neg ? !ok : ok;
     }
     case 'chance': {

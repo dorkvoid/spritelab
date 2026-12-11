@@ -333,9 +333,9 @@ export const TYPE_DEFS = [
     icon: '<rect x="12" y="2" width="2" height="12"/><rect x="10" y="4" width="2" height="10"/><rect x="8" y="6" width="2" height="8"/><rect x="6" y="8" width="2" height="6"/><rect x="4" y="10" width="2" height="4"/><rect x="2" y="12" width="2" height="2"/>'
   },
   {
-    id: 'TRANSPORTING', label: 'TRANSPORTING', layer: 'main',
+    id: 'TRANSPORTING', label: 'TRANSPORTING', layer: 'main', hasText: true, textLabel: 'DESTINATION (OPTIONAL)',
     subTypes: ['PORTAL', 'ON TOUCH', 'DIRECTIONAL'],
-    desc: 'Portal that teleports you to another portal.',
+    desc: 'Portal that teleports you to another portal, landmark, or subarea.',
     icon: '<rect x="2" y="3" width="2" height="1"/><rect x="1" y="4" width="1" height="8"/><rect x="4" y="4" width="1" height="8"/><rect x="2" y="12" width="2" height="1"/><rect x="12" y="3" width="2" height="1"/><rect x="11" y="4" width="1" height="8"/><rect x="14" y="4" width="1" height="8"/><rect x="12" y="12" width="2" height="1"/><rect x="6" y="7" width="2" height="2"/><rect x="8" y="6" width="1" height="4"/><rect x="9" y="7" width="1" height="2"/>'
   },
   {
@@ -1224,6 +1224,7 @@ export function isWireTargetInfo(info) {
   if (info.type === 'MOVING') return true;
   if (info.type === 'CHANGING' && info.subType === 'ITEM THROWER') return true;
   if (info.type === 'PUSHING') return true;
+  if (info.type === 'TRANSPORTING') return true;
   return false;
 }
 
@@ -1383,6 +1384,8 @@ export function getWireNodeMeta(info) {
     tag = 'THW';
   } else if (info.type === 'INTERACTING') {
     tag = 'INT';
+  } else if (info.type === 'TRANSPORTING') {
+    tag = 'PRT';
   }
   const role = (canIn && canOut) ? 'GATE' : (canOut ? 'SRC' : 'DST');
   return { tag, role, canOut, canIn };

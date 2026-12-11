@@ -55,6 +55,12 @@
   overflow: hidden;
 }
 
+.world-map-modal {
+  max-width: 1180px;
+  width: min(1180px, calc(100vw - 24px));
+  height: min(740px, calc(100vh - 24px));
+}
+
 .modal-header {
   height: 40px;
   min-height: 40px;

@@ -5,11 +5,14 @@ import { emitWorldEvent } from './events.js';
 import { interactWithTile } from './interactingRuntime.js';
 import { triggerBodyAnim } from './renderer.js';
 import {
+  camera,
+  findLandmarkByName,
   getActiveWorld,
   getSpriteById,
   keys,
   player,
   pointer,
+  resolveWarpDestination,
   runtime,
   state,
   worldFX
@@ -21,6 +24,7 @@ import { updateTopUI } from './ui/topbar.js';
 import { clamp, getTileFxColors, orientToTransform, transformOrientVec } from './utils.js';
 import {
   findNearbySeat,
+  findSafeTeleportTile,
   getMainTileInfo,
   getMainTileType,
   getTileOrient,
@@ -428,7 +432,99 @@ export function spawnLiquidSplash(x, y, exiting = false, impact = 0.65, mode = '
   }
 }
 
+export function teleportPlayerToTile(world, rawTx, rawTy, opts = null) {
+  if (!world) return false;
+  const safe = (opts && opts.exact) ? { tx: Math.round(rawTx), ty: Math.round(rawTy) } : findSafeTeleportTile(world, rawTx, rawTy);
+  const fxColor = (opts && opts.color) || '#f28c38';
+  const fxLight = (opts && opts.light) || '#ffd7a8';
+
+  spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxColor, 10, 62, fxLight);
+  player.x = safe.tx * TILE;
+  player.y = safe.ty * TILE;
+  player.prevX = player.x;
+  player.prevY = player.y;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  player.climbing = false;
+  player.sitting = false;
+  player.laying = false;
+  player.fallTimer = 0;
+  player.lastSafePos = { x: player.x, y: player.y, valid: true };
+  runtime.swingLine = null;
+  runtime.seated = null;
+  runtime.teleportCd = 0.65;
+  world.playerPos = { x: player.x, y: player.y };
+
+  camera.x = player.x + player.w * 0.5;
+  camera.y = player.y + player.h * 0.5;
+  camera.lookAheadX = 0;
+  camera.buildRecenter = false;
+
+  if (!opts || opts.playSfx !== false) SFX.playPortal();
+  spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxLight, 12, 74, fxColor);
+  worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.34 });
+  if (opts && opts.toast) showToast(opts.toast);
+  return true;
+}
+
 export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'PORTAL') {
+  const srcKey = tileKey(srcTx, srcTy);
+  // Wireable TRANSPORTING portals stay locked until powered when wired
+  if (runtime.wiredTargets && runtime.wiredTargets.has(srcKey) && !runtime.poweredTargets.has(srcKey)) {
+    runtime.teleportCd = 0.45;
+    SFX.playError();
+    showToast('PORTAL LOCKED (NEEDS POWER)');
+    return false;
+  }
+
+  const portalSp = getSpriteById(portalId);
+  const pFx = getTileFxColors(portalSp, '#f28c38');
+  const rawDest = String((portalSp && portalSp.customText) || '').replace(/\r?\n/g, ' ').trim();
+
+  // Cross-area / Subarea / Named Landmark destination via customText
+  if (rawDest) {
+    const resolved = resolveWarpDestination(rawDest, world);
+    if (!resolved || !resolved.world) {
+      runtime.teleportCd = 0.5;
+      SFX.playError();
+      showToast(`DESTINATION NOT FOUND: ${rawDest.toUpperCase().slice(0, 22)}`);
+      return false;
+    }
+
+    if (resolved.world.id === world.id) {
+      if (resolved.landmark) {
+        const lm = findLandmarkByName(world, resolved.landmark);
+        if (!lm) {
+          runtime.teleportCd = 0.5;
+          SFX.playError();
+          showToast(`PLACE NOT FOUND: ${resolved.landmark.toUpperCase().slice(0, 22)}`);
+          return false;
+        }
+        teleportPlayerToTile(world, lm.tx, lm.ty, {
+          color: pFx.main,
+          light: pFx.light,
+          toast: `WARPED TO ${lm.name}`
+        });
+        return true;
+      }
+      // Same world with no landmark falls through to paired portal linking below
+    } else {
+      runtime.teleportCd = 0.85;
+      spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.main, 12, 68, pFx.light);
+      emitWorldEvent('world:warp-request', {
+        worldId: resolved.world.id,
+        landmark: resolved.landmark || '',
+        portalId,
+        subType,
+        fromWorldId: world.id,
+        fromWorldName: world.name,
+        fxColors: pFx
+      });
+      return true;
+    }
+  }
+
   const portals = [];
   for (const k in world.layers.main) {
     if (world.layers.main[k] === portalId) {
@@ -442,7 +538,7 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
   }
   if (portals.length < 2) {
     SFX.playError();
-    showToast('PLACE 2+ PORTALS TO LINK');
+    showToast('PLACE 2+ PORTALS OR SET DESTINATION');
     return false;
   }
 
@@ -463,8 +559,6 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
     dest = portals[(idx + 1) % portals.length];
   }
 
-  const portalSp = getSpriteById(portalId);
-  const pFx = getTileFxColors(portalSp, '#f28c38');
   spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.main, 10, 62, pFx.light);
   player.x = dest.tx * TILE;
   player.y = dest.ty * TILE;

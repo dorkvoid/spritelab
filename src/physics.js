@@ -2843,14 +2843,32 @@ export function updateRuntimeObjects(world, dt) {
     }
   }
 
-  // 10. Custom MUSIC objects (erased-tile guard, closest AUTO LOOP zone, Blueprint WIRE control & floating note sparkles)
-  const activeMusId = SFX.isCustomMusicPlaying() ? SFX.getCustomMusicId() : null;
+  // 10. Custom MUSIC objects & Area BGM (erased-tile guard, closest AUTO LOOP zone, Blueprint WIRE control & floating note sparkles)
+  const areaBgmKey = world ? ('__area_bgm_' + world.id) : null;
+  const areaBgmSp = (world && world.bgmSpriteId) ? getSpriteById(world.bgmSpriteId) : null;
+  const validAreaBgm = Boolean(
+    areaBgmSp &&
+    areaBgmSp.type === 'MUSIC' &&
+    areaBgmSp.musicOpts &&
+    SFX.cfg.musicEnabled &&
+    !SFX.cfg.musicMuted
+  );
+
+  let activeMusId = SFX.isCustomMusicPlaying() ? SFX.getCustomMusicId() : null;
+  const isAreaBgmPlaying = Boolean(activeMusId && activeMusId.startsWith('__area_bgm_'));
+  if (isAreaBgmPlaying && (!validAreaBgm || activeMusId !== areaBgmKey)) {
+    SFX.stopCustomMusic();
+    if (runtime.activeWorldMusicKey === activeMusId) runtime.activeWorldMusicKey = null;
+    activeMusId = null;
+  }
+
   const isWorldMusicKey = Boolean(activeMusId && !activeMusId.startsWith('__') && !activeMusId.startsWith('int_'));
   if (isWorldMusicKey) {
     const stillExists = runtime.musicTiles && runtime.musicTiles.some(mt => mt.key === activeMusId);
     if (!stillExists) {
       SFX.stopCustomMusic();
       if (runtime.activeWorldMusicKey === activeMusId) runtime.activeWorldMusicKey = null;
+      activeMusId = null;
     }
   }
 
@@ -2911,13 +2929,23 @@ export function updateRuntimeObjects(world, dt) {
 
     if (bestAuto) {
       const curId = SFX.getCustomMusicId();
-      if (!SFX.isCustomMusicPlaying() || (curAutoTile && curId !== bestAuto.mt.key)) {
+      const canOverride = !SFX.isCustomMusicPlaying()
+        || (curAutoTile && curId !== bestAuto.mt.key)
+        || (curId && curId.startsWith('__area_bgm_'));
+      if (canOverride) {
         SFX.startCustomMusic(bestAuto.sp.musicOpts, bestAuto.mt.key);
         runtime.activeWorldMusicKey = bestAuto.mt.key;
       }
     } else if (curAutoTile && curAutoTile.distTiles > curAutoTile.rng + 2) {
       SFX.stopCustomMusic();
       if (runtime.activeWorldMusicKey === curAutoTile.mt.key) runtime.activeWorldMusicKey = null;
+    }
+  }
+
+  // Fallback to Area BGM when no local MUSIC tile / Interacting song is playing
+  if (validAreaBgm && !player.dead && !SFX.isCustomMusicPlaying()) {
+    if (SFX.startCustomMusic(areaBgmSp.musicOpts, areaBgmKey)) {
+      runtime.activeWorldMusicKey = areaBgmKey;
     }
   }
 }

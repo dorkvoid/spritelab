@@ -99,6 +99,8 @@ import {
   editorCustomTextInput,
   editorCustomTextLbl,
   editorCustomTextWrap,
+  portalDestQuickSelect,
+  portalDestQuickWrap,
   editorEnvOptsWrap,
   editorFarbackOptsWrap,
   editorHarmOptsWrap,
@@ -233,9 +235,54 @@ import { fitEditorZoom, getBrushOffsets, getEffectiveEditorTool, updateSymmetryU
 import { envSys } from '../environment.js';
 import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComposite } from '../farback.js';
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
-import { getActiveWorld, state } from '../state.js';
+import { findPlaceLandmarks, getActiveWorld, getWorldDisplayName, getWorldFamily, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
 import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas, stripHexAlpha } from '../utils.js';
+
+export function updatePortalDestQuickUI() {
+  if (!portalDestQuickWrap || !portalDestQuickSelect) return;
+  const isPortal = editor.type === 'TRANSPORTING';
+  portalDestQuickWrap.style.display = isPortal ? 'block' : 'none';
+  if (!isPortal) return;
+
+  const activeWorld = getActiveWorld();
+  const family = getWorldFamily(activeWorld);
+  const familyIds = new Set(family.map(w => w.id));
+  const otherWorlds = state.worlds.filter(w => w && !familyIds.has(w.id));
+  const landmarks = findPlaceLandmarks(activeWorld);
+
+  portalDestQuickSelect.innerHTML = '';
+  const addOpt = (val, label) => {
+    const o = document.createElement('option');
+    o.value = val;
+    o.textContent = label;
+    portalDestQuickSelect.appendChild(o);
+  };
+
+  addOpt('', 'SAME-WORLD PORTALS');
+  if (activeWorld && activeWorld.parentWorldId) {
+    addOpt('PARENT', '↑ PARENT WORLD');
+  }
+  for (let i = 0; i < family.length; i++) {
+    const w = family[i];
+    if (!w || w.id === activeWorld.id) continue;
+    addOpt(w.name, w.parentWorldId ? `SUBAREA: ${w.name}` : `WORLD: ${w.name}`);
+  }
+  for (let i = 0; i < otherWorlds.length; i++) {
+    const w = otherWorlds[i];
+    const disp = getWorldDisplayName(w);
+    addOpt(disp, `WORLD: ${disp}`);
+  }
+  for (let i = 0; i < landmarks.length; i++) {
+    const lm = landmarks[i];
+    addOpt(`@${lm.name}`, `PLACE: @${lm.name}`);
+  }
+
+  const curVal = String(editor.customText || '').trim();
+  const match = Array.from(portalDestQuickSelect.options).find(o => o.value.toLowerCase() === curVal.toLowerCase());
+  portalDestQuickSelect.value = match ? match.value : '';
+  syncCustomSelect(portalDestQuickSelect);
+}
 
 export function updateLightOptionsUI() {
   const isLight = editor.type === 'LIGHT';
@@ -1075,7 +1122,11 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   if (def.hasText) {
     editorCustomTextLbl.textContent = def.textLabel || 'TEXT';
     editorCustomTextInput.value = (editor.customText || '').replace(/\r?\n/g, ' / ');
+    editorCustomTextInput.placeholder = def.id === 'TRANSPORTING'
+      ? 'SUBAREA, WORLD, OR @PLACE...'
+      : 'ENTER TEXT...';
   }
+  updatePortalDestQuickUI();
   if (!editor.hydrating && prevType !== def.id) {
     setEditorMsg('');
   }

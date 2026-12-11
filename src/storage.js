@@ -653,7 +653,7 @@ export const sessionGuard = (() => {
   };
 })();
 
-export function createStarterWorld(name) {
+export function createStarterWorld(name, parentWorldId = null) {
   const main = {};
   for (let tx = -5; tx <= 5; tx++) {
     main[tileKey(tx, 2)] = STARTER_TILE_ID;
@@ -661,6 +661,8 @@ export function createStarterWorld(name) {
   return {
     id: 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
     name: (name || 'WORLD 1').toUpperCase().slice(0, 24),
+    parentWorldId: (typeof parentWorldId === 'string' && parentWorldId.trim()) ? parentWorldId.trim() : null,
+    bgmSpriteId: null,
     updatedAt: Date.now(),
     spawn: { x: 0, y: 0 },
     playerPos: { x: 0, y: 0 },
@@ -1018,11 +1020,22 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
     }
   }
 
+  const worldId = (typeof raw.id === 'string' && raw.id.trim())
+    ? raw.id.trim()
+    : ('w_' + Date.now() + '_' + Math.floor(Math.random() * 9999));
+  const rawParent = (typeof raw.parentWorldId === 'string' && raw.parentWorldId.trim())
+    ? raw.parentWorldId.trim()
+    : null;
+  const parentWorldId = (rawParent && rawParent !== worldId) ? rawParent : null;
+  const rawBgm = (typeof raw.bgmSpriteId === 'string' && raw.bgmSpriteId.trim())
+    ? raw.bgmSpriteId.trim()
+    : null;
+
   return {
-    id: (typeof raw.id === 'string' && raw.id.trim())
-      ? raw.id.trim()
-      : ('w_' + Date.now() + '_' + Math.floor(Math.random() * 9999)),
+    id: worldId,
     name: (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : ('WORLD ' + fallbackIdx)).toUpperCase().slice(0, 24),
+    parentWorldId,
+    bgmSpriteId: rawBgm,
     updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
     spawn: { x: spawnX, y: spawnY },
     playerPos: { x: playerX, y: playerY },
@@ -1036,6 +1049,37 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
     joints,
     scenery: { layers: sceneryLayers }
   };
+}
+
+/* Guarantee clean 2-level World -> Subareas hierarchy & valid BGM references */
+export function normalizeWorldHierarchy(worlds = state.worlds) {
+  if (!Array.isArray(worlds)) return;
+  const byId = new Map();
+  for (let i = 0; i < worlds.length; i++) {
+    const w = worlds[i];
+    if (w && w.id) byId.set(w.id, w);
+  }
+  for (let i = 0; i < worlds.length; i++) {
+    const w = worlds[i];
+    if (!w) continue;
+    if (w.parentWorldId) {
+      let cur = byId.get(w.parentWorldId);
+      const seen = new Set([w.id]);
+      while (cur && cur.parentWorldId && !seen.has(cur.id)) {
+        seen.add(cur.id);
+        cur = byId.get(cur.parentWorldId);
+      }
+      w.parentWorldId = (cur && cur.id !== w.id) ? cur.id : null;
+    } else {
+      w.parentWorldId = null;
+    }
+    if (w.bgmSpriteId) {
+      const sp = getSpriteById(w.bgmSpriteId);
+      if (!sp || sp.type !== 'MUSIC') w.bgmSpriteId = null;
+    } else {
+      w.bgmSpriteId = null;
+    }
+  }
 }
 
 export function serializeSprite(sp) {
@@ -1258,6 +1302,7 @@ export function loadAllFromStorage() {
   if (state.worlds.length === 0) {
     state.worlds.push(createStarterWorld('WORLD 1'));
   }
+  normalizeWorldHierarchy(state.worlds);
 
   try {
     rawPrefs = localStorage.getItem(KEY_PREFS);
@@ -1334,6 +1379,7 @@ export async function loadAllFromStorageAsync(onProgress, yieldFn) {
   if (state.worlds.length === 0) {
     state.worlds.push(createStarterWorld('WORLD 1'));
   }
+  normalizeWorldHierarchy(state.worlds);
 
   report(70, 'APPLYING PREFERENCES...');
   try {

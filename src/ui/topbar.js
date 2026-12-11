@@ -1,6 +1,7 @@
 import { SFX } from '../audio.js';
 import {
   appRoot,
+  audioAreaBgmSelect,
   audioLiveDot,
   audioMenuBtn,
   audioMenuIco,
@@ -57,12 +58,16 @@ import {
 import {
   camera,
   getActiveWorld,
+  getSpriteById,
+  getWorldDisplayName,
   pointer,
   runtime,
   state,
   worldHistory
 } from '../state.js';
-import { savePrefsNow } from '../storage.js';
+import { onWorldEvent } from '../events.js';
+import { savePrefsNow, saveWorldsNow } from '../storage.js';
+import { syncCustomSelect } from './selects.js';
 import { closeChatBar } from './chat.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { closeMotionBar } from './motionBar.js';
@@ -331,6 +336,30 @@ export function updateAudioUI() {
   audioMenuIco.innerHTML = allMuted
     ? '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="2"/><rect x="8" y="7" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/>'
     : '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/>';
+  syncAudioAreaBgmSelect();
+}
+
+export function syncAudioAreaBgmSelect() {
+  if (!audioAreaBgmSelect) return;
+  const world = getActiveWorld();
+  const musicSprites = state.sprites.filter(sp => sp && sp.type === 'MUSIC');
+  const desiredVal = (world && world.bgmSpriteId && musicSprites.some(m => m.id === world.bgmSpriteId))
+    ? world.bgmSpriteId
+    : '';
+  audioAreaBgmSelect.innerHTML = '';
+  const defOpt = document.createElement('option');
+  defOpt.value = '';
+  defOpt.textContent = 'DEFAULT AMBIENT';
+  audioAreaBgmSelect.appendChild(defOpt);
+  for (let i = 0; i < musicSprites.length; i++) {
+    const m = musicSprites[i];
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = `♪ ${m.name}`;
+    audioAreaBgmSelect.appendChild(opt);
+  }
+  audioAreaBgmSelect.value = desiredVal;
+  syncCustomSelect(audioAreaBgmSelect);
 }
 
 export function initAudioUI() {
@@ -348,15 +377,16 @@ export function initAudioUI() {
 
   document.addEventListener('pointerdown', e => {
     SFX.unlock();
-    if (audioPopover.classList.contains('open') && !audioPopover.contains(e.target) && !audioMenuBtn.contains(e.target)) {
+    const inSelectMenu = Boolean(e.target && e.target.closest && e.target.closest('.px-select-menu'));
+    if (!inSelectMenu && audioPopover.classList.contains('open') && !audioPopover.contains(e.target) && !audioMenuBtn.contains(e.target)) {
       audioPopover.classList.remove('open');
       updateAudioUI();
     }
-    if (physPopover && physPopover.classList.contains('open') && !physPopover.contains(e.target) && (!physMenuBtn || !physMenuBtn.contains(e.target))) {
+    if (!inSelectMenu && physPopover && physPopover.classList.contains('open') && !physPopover.contains(e.target) && (!physMenuBtn || !physMenuBtn.contains(e.target))) {
       physPopover.classList.remove('open');
       updatePhysUI();
     }
-    if (buildMorePopover && buildMorePopover.classList.contains('open') && !buildMorePopover.contains(e.target) && (!buildMoreBtn || !buildMoreBtn.contains(e.target))) {
+    if (!inSelectMenu && buildMorePopover && buildMorePopover.classList.contains('open') && !buildMorePopover.contains(e.target) && (!buildMoreBtn || !buildMoreBtn.contains(e.target))) {
       buildMorePopover.classList.remove('open');
     }
   });
@@ -419,12 +449,31 @@ export function initAudioUI() {
     savePrefsNow();
   });
 
+  if (audioAreaBgmSelect) {
+    audioAreaBgmSelect.addEventListener('change', () => {
+      const world = getActiveWorld();
+      if (!world) return;
+      const val = audioAreaBgmSelect.value || null;
+      world.bgmSpriteId = val;
+      world.updatedAt = Date.now();
+      saveWorldsNow(true);
+      const curId = SFX.getCustomMusicId();
+      if (curId && curId.startsWith('__area_bgm_')) SFX.stopCustomMusic();
+      const sp = val ? getSpriteById(val) : null;
+      showToast(sp ? `AREA BGM: ${sp.name}` : 'AREA BGM: DEFAULT AMBIENT');
+    });
+  }
+
+  onWorldEvent('world:bgm-changed', () => syncAudioAreaBgmSelect());
+  onWorldEvent('world:changed', () => syncAudioAreaBgmSelect());
+
   updateAudioUI();
 }
 
 export function updateTopUI() {
   const world = getActiveWorld();
-  topWorldName.textContent = world.name;
+  topWorldName.textContent = getWorldDisplayName(world);
+  syncAudioAreaBgmSelect();
   const hasGear = Boolean(
     state.equippedBodyId ||
     state.activeMotionId ||

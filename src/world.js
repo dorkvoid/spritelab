@@ -206,10 +206,18 @@ export function cleanupRuntimeSpriteRefs(spriteId, spriteAfter = null) {
     state.equippedDynamicId = null;
     runtime.companionDyn = null;
   }
+  if (!spriteAfter || spriteAfter.type !== 'MUSIC') {
+    for (let i = 0; i < state.worlds.length; i++) {
+      const w = state.worlds[i];
+      if (w && w.bgmSpriteId === spriteId) w.bgmSpriteId = null;
+    }
+  }
   if (SFX.isCustomMusicPlaying()) {
     const curMusId = SFX.getCustomMusicId();
     const matchMt = runtime.musicTiles && runtime.musicTiles.find(mt => mt.key === curMusId && mt.id === spriteId);
-    if (matchMt && (!spriteAfter || spriteAfter.type !== 'MUSIC')) {
+    const activeWorld = getActiveWorld();
+    const matchAreaBgm = Boolean(activeWorld && curMusId === '__area_bgm_' + activeWorld.id && (!activeWorld.bgmSpriteId || activeWorld.bgmSpriteId === spriteId));
+    if ((matchMt || matchAreaBgm) && (!spriteAfter || spriteAfter.type !== 'MUSIC')) {
       SFX.stopCustomMusic();
       if (runtime.activeWorldMusicKey === curMusId) runtime.activeWorldMusicKey = null;
     }
@@ -607,6 +615,44 @@ export function isFullSolidAt(world, tx, ty) {
     return true;
   }
   return false;
+}
+
+/* Find the nearest non-solid landing tile for map click-to-teleport & cross-area warps */
+export function findSafeTeleportTile(world, rawTx, rawTy) {
+  const tx = Math.round(Number(rawTx) || 0);
+  const ty = Math.round(Number(rawTy) || 0);
+  if (!world) return { tx, ty };
+
+  if (!isFullSolidAt(world, tx, ty)) {
+    return { tx, ty };
+  }
+  // Clicking on a floor/roof/platform snaps cleanly right on top of it
+  for (let up = 1; up <= 4; up++) {
+    if (!isFullSolidAt(world, tx, ty - up)) {
+      return { tx, ty: ty - up };
+    }
+  }
+  // Otherwise spiral outward, preferring open air with solid support underneath
+  let best = null;
+  let bestScore = Infinity;
+  for (let r = 1; r <= 6; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const cx = tx + dx;
+        const cy = ty + dy;
+        if (isFullSolidAt(world, cx, cy)) continue;
+        const hasFloor = isFullSolidAt(world, cx, cy + 1);
+        const score = Math.hypot(dx, dy) + (hasFloor ? 0 : 1.8) + (dy > 0 ? 0.5 : 0);
+        if (score < bestScore) {
+          bestScore = score;
+          best = { tx: cx, ty: cy };
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { tx, ty };
 }
 
 export function getOneWayNormalAt(world, tx, ty) {

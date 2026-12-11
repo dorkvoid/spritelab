@@ -11,6 +11,8 @@ import {
   newWorldBtn,
   openWorldsBtn,
   showToast,
+  warpFadeLabel,
+  warpFadeOverlay,
   worldsCountBadge,
   worldSearchClearBtn,
   worldSearchInput,
@@ -18,13 +20,33 @@ import {
   worldsModal,
   worldSortSelect
 } from '../dom.js';
+import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
 import { renderWorld } from '../renderer.js';
-import { getActiveWorld, getSpriteById, invalidateBgEffectIndex, rebuildSpriteIndex, state, worldFX } from '../state.js';
+import {
+  camera,
+  findLandmarkByName,
+  findPortalsInWorld,
+  getActiveWorld,
+  getRootWorld,
+  getSpriteById,
+  getSubareasOf,
+  getWorldById,
+  getWorldDisplayName,
+  invalidateBgEffectIndex,
+  player,
+  rebuildSpriteIndex,
+  resolveWarpDestination,
+  runtime,
+  state,
+  worldFX
+} from '../state.js';
 import {
   createStarterWorld,
   migrateLegacyWorldSceneryToFarbacks,
+  normalizeWorldHierarchy,
   sanitizeSprite,
   sanitizeWorld,
   savePrefsNow,
@@ -37,8 +59,8 @@ import { hideLoadingScreen, setLoadingProgress, showLoadingScreen, yieldFrame } 
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';
-import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, generateUniqueName, hexToRgb, orientToTransform, resolveLightBlendBucket, starterTileCanvas } from '../utils.js';
-import { clearWorldHistory, getTileOrient } from '../world.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, generateUniqueName, hexToRgb, orientToTransform, resolveLightBlendBucket, starterTileCanvas, transformOrientVec } from '../utils.js';
+import { clearWorldHistory, findSafeTeleportTile, getTileOrient } from '../world.js';
 
 /* =========================================================================
    SAVED WORLDS GALLERY & LIVE PIXEL-ART WORLD PREVIEW RENDERER
@@ -676,36 +698,222 @@ export async function switchWorld(worldId) {
     await yieldFrame();
 
     hideLoadingScreen(false);
-    showToast('LOADED ' + target.name);
+    emitWorldEvent('world:changed', { worldId: target.id });
+    showToast('LOADED ' + getWorldDisplayName(target));
   } finally {
     isSwitchingWorld = false;
   }
 }
 
-function getFilteredSortedWorlds() {
+export function createSubareaForWorld(parentWorld, customName = '') {
+  const root = getRootWorld(parentWorld);
+  if (!root) return null;
+  saveWorldsNow(false);
+  const siblings = getSubareasOf(root.id).map(s => s.name);
+  const base = String(customName || '').trim().toUpperCase().slice(0, 24);
+  const nextName = base
+    ? (siblings.includes(base) ? generateUniqueName(base, siblings, 24, false) : base)
+    : generateUniqueName('SUBAREA', siblings, 24, true);
+  const created = createStarterWorld(nextName, root.id);
+  state.worlds.push(created);
+  root.updatedAt = Date.now();
+  saveWorldsNow(true);
+  updateTopUI();
+  return created;
+}
+
+function findReturnPortalInWorld(targetWorld, portalId, fromWorldId, fromWorldName) {
+  const portals = findPortalsInWorld(targetWorld);
+  if (portals.length === 0) return null;
+  // 1. Prefer a portal explicitly pointing back to the departing area (or PARENT when returning to root)
+  const fromLower = String(fromWorldName || '').trim().toLowerCase();
+  for (let i = 0; i < portals.length; i++) {
+    const p = portals[i];
+    if (!p.dest) continue;
+    const res = resolveWarpDestination(p.dest, targetWorld);
+    if (res && res.world && res.world.id === fromWorldId) return p;
+    if (fromLower && p.dest.toLowerCase() === fromLower) return p;
+  }
+  // 2. Fallback: a portal using the exact same portal sprite ID
+  if (portalId) {
+    const sameSprite = portals.find(p => p.id === portalId);
+    if (sameSprite) return sameSprite;
+  }
+  return null;
+}
+
+/* Snappy cross-area / subarea / map-click warp with dark-studio veil transition */
+export async function warpToWorld(worldId, opts = null) {
+  const target = getWorldById(worldId);
+  if (!target) return false;
+  const o = opts || {};
+
+  // Same-world instant warp
+  if (target.id === state.activeWorldId) {
+    if (o.landmark) {
+      const lm = findLandmarkByName(target, o.landmark);
+      if (lm) {
+        teleportPlayerToTile(target, lm.tx, lm.ty, {
+          color: o.fxColors && o.fxColors.main,
+          light: o.fxColors && o.fxColors.light,
+          toast: o.toast || `WARPED TO ${lm.name}`
+        });
+        saveWorldsNow(false);
+        return true;
+      }
+    }
+    if (Number.isFinite(o.tx) && Number.isFinite(o.ty)) {
+      teleportPlayerToTile(target, o.tx, o.ty, {
+        color: o.fxColors && o.fxColors.main,
+        light: o.fxColors && o.fxColors.light,
+        toast: o.toast || `WARPED TO (${o.tx}, ${o.ty})`
+      });
+      saveWorldsNow(false);
+      return true;
+    }
+    if (o.useSpawn) {
+      teleportPlayerToTile(target, target.spawn.x, target.spawn.y, {
+        toast: o.toast || `WARPED TO ${target.name} SPAWN`
+      });
+      saveWorldsNow(false);
+      return true;
+    }
+    return true;
+  }
+
+  if (isSwitchingWorld) return false;
+  isSwitchingWorld = true;
+  closeWorldsModal();
+
+  try {
+    if (warpFadeLabel) warpFadeLabel.textContent = getWorldDisplayName(target);
+    if (warpFadeOverlay) warpFadeOverlay.classList.add('open');
+    SFX.playPortal();
+    await new Promise(r => setTimeout(r, 120));
+
+    saveWorldsNow(false);
+    state.activeWorldId = target.id;
+    clearWorldHistory();
+    invalidateBgEffectIndex();
+    worldFX.tileTriggers.clear();
+    worldFX.bounceTimers.clear();
+    worldFX.buildPops.clear();
+    worldFX.particles.length = 0;
+
+    loadWorldPlayerPos(target);
+
+    // Choose exact arrival tile (landmark > explicit map coords > paired return portal > spawn)
+    let destTx = target.spawn.x;
+    let destTy = target.spawn.y;
+    let landedPortal = null;
+    let arrivalLabel = getWorldDisplayName(target);
+
+    if (o.landmark) {
+      const lm = findLandmarkByName(target, o.landmark);
+      if (lm) {
+        destTx = lm.tx;
+        destTy = lm.ty;
+        arrivalLabel = `${target.name} @ ${lm.name}`;
+      }
+    } else if (Number.isFinite(o.tx) && Number.isFinite(o.ty)) {
+      destTx = Math.round(o.tx);
+      destTy = Math.round(o.ty);
+    } else if (!o.useSpawn && (o.portalId || o.fromWorldId)) {
+      landedPortal = findReturnPortalInWorld(target, o.portalId, o.fromWorldId, o.fromWorldName);
+      if (landedPortal) {
+        destTx = landedPortal.tx;
+        destTy = landedPortal.ty;
+      }
+    }
+
+    const safe = findSafeTeleportTile(target, destTx, destTy);
+    player.x = safe.tx * TILE;
+    player.y = safe.ty * TILE;
+    player.prevX = player.x;
+    player.prevY = player.y;
+    player.lastSafePos = { x: player.x, y: player.y, valid: true };
+    target.playerPos = { x: player.x, y: player.y };
+    camera.x = player.x + player.w * 0.5;
+    camera.y = player.y + player.h * 0.5;
+    camera.lookAheadX = 0;
+    camera.buildRecenter = false;
+    runtime.teleportCd = 0.85;
+
+    if (landedPortal && o.subType === 'DIRECTIONAL') {
+      const destOrient = getTileOrient(target, 'main', landedPortal.key);
+      const launch = transformOrientVec(0, -1, destOrient);
+      player.vx = launch.x * 245;
+      player.vy = launch.y !== 0 ? launch.y * 245 : -68;
+      player.grounded = false;
+    }
+
+    savePrefsNow();
+    saveWorldsNow(false);
+    updateTopUI();
+    renderWorld(1);
+    if (worldsModal.classList.contains('open')) renderWorldsModal();
+
+    const fxMain = (o.fxColors && o.fxColors.main) || '#f28c38';
+    const fxLight = (o.fxColors && o.fxColors.light) || '#ffd7a8';
+    spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxLight, 14, 78, fxMain);
+    worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.36 });
+    emitWorldEvent('world:changed', { worldId: target.id });
+
+    await yieldFrame();
+    if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+    showToast(o.toast || `ENTERED ${arrivalLabel}`);
+    return true;
+  } finally {
+    if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+    isSwitchingWorld = false;
+  }
+}
+
+function getFilteredSortedRootWorlds() {
   const q = worldSearchQuery.trim().toLowerCase();
-  const list = state.worlds.filter(w => {
+  const activeRoot = getRootWorld(getActiveWorld());
+  const roots = state.worlds.filter(w => w && !w.parentWorldId);
+
+  const list = roots.filter(w => {
     if (!q) return true;
-    return String(w.name || '').toLowerCase().includes(q);
+    if (String(w.name || '').toLowerCase().includes(q)) return true;
+    const subs = getSubareasOf(w.id);
+    return subs.some(s => String(s.name || '').toLowerCase().includes(q));
   });
+
+  const totalFamilyTiles = w => {
+    let t = countWorldTiles(w);
+    const subs = getSubareasOf(w.id);
+    for (let i = 0; i < subs.length; i++) t += countWorldTiles(subs[i]);
+    return t;
+  };
+  const latestFamilyTime = w => {
+    let ts = w.updatedAt || 0;
+    const subs = getSubareasOf(w.id);
+    for (let i = 0; i < subs.length; i++) {
+      if ((subs[i].updatedAt || 0) > ts) ts = subs[i].updatedAt || 0;
+    }
+    return ts;
+  };
 
   const sorted = [...list];
   if (worldSortMode === 'NAME') {
     sorted.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true }));
   } else if (worldSortMode === 'TILES') {
     sorted.sort((a, b) => {
-      const diff = countWorldTiles(b) - countWorldTiles(a);
+      const diff = totalFamilyTiles(b) - totalFamilyTiles(a);
       if (diff !== 0) return diff;
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
+      return latestFamilyTime(b) - latestFamilyTime(a);
     });
   } else if (worldSortMode === 'OLDEST') {
     sorted.sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0));
   } else {
-    // RECENT: most recently edited first (active world naturally rises to top when open)
     sorted.sort((a, b) => {
-      if (a.id === state.activeWorldId && b.id !== state.activeWorldId) return -1;
-      if (b.id === state.activeWorldId && a.id !== state.activeWorldId) return 1;
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
+      const aActive = Boolean(activeRoot && a.id === activeRoot.id);
+      const bActive = Boolean(activeRoot && b.id === activeRoot.id);
+      if (aActive && !bActive) return -1;
+      if (bActive && !aActive) return 1;
+      return latestFamilyTime(b) - latestFamilyTime(a);
     });
   }
   return sorted;
@@ -756,14 +964,18 @@ function startInlineWorldRename(w, nameEl) {
 }
 
 export function renderWorldsModal() {
-  const total = state.worlds.length;
-  const visible = getFilteredSortedWorlds();
+  const allRoots = state.worlds.filter(w => w && !w.parentWorldId);
+  const subCount = state.worlds.length - allRoots.length;
+  const visible = getFilteredSortedRootWorlds();
+  const qLower = worldSearchQuery.trim().toLowerCase();
 
   if (worldsCountBadge) {
-    if (worldSearchQuery.trim()) {
-      worldsCountBadge.textContent = `${visible.length} / ${total}`;
+    if (qLower) {
+      worldsCountBadge.textContent = `${visible.length} / ${allRoots.length}`;
+    } else if (subCount > 0) {
+      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'WORLD' : 'WORLDS'} · ${subCount} ${subCount === 1 ? 'SUBAREA' : 'SUBAREAS'}`;
     } else {
-      worldsCountBadge.textContent = `${total} ${total === 1 ? 'WORLD' : 'WORLDS'}`;
+      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'WORLD' : 'WORLDS'}`;
     }
   }
   if (worldSearchClearBtn) {
@@ -794,8 +1006,12 @@ export function renderWorldsModal() {
   }
 
   for (const w of visible) {
-    const isActive = w.id === state.activeWorldId;
+    const subs = getSubareasOf(w.id);
+    const isDirectActive = w.id === state.activeWorldId;
+    const activeSub = subs.find(s => s.id === state.activeWorldId) || null;
+    const isActive = isDirectActive || Boolean(activeSub);
     const tiles = countWorldTiles(w);
+    const bgmSp = w.bgmSpriteId ? getSpriteById(w.bgmSpriteId) : null;
 
     const card = document.createElement('div');
     card.className = 'world-card' + (isActive ? ' active' : '');
@@ -813,14 +1029,21 @@ export function renderWorldsModal() {
     if (isActive) {
       const activeBadge = document.createElement('span');
       activeBadge.className = 'world-badge-active';
-      activeBadge.textContent = 'ACTIVE';
+      activeBadge.textContent = activeSub ? `IN: ${activeSub.name.slice(0, 10)}` : 'ACTIVE';
       stage.appendChild(activeBadge);
     }
 
     const openBadge = document.createElement('span');
     openBadge.className = 'world-badge-open';
-    openBadge.textContent = isActive ? 'RESUME' : 'ENTER';
+    openBadge.textContent = isDirectActive ? 'RESUME' : 'ENTER';
     stage.appendChild(openBadge);
+
+    if (bgmSp && bgmSp.type === 'MUSIC') {
+      const bgmBadge = document.createElement('span');
+      bgmBadge.className = 'world-badge-bgm';
+      bgmBadge.textContent = `♪ ${bgmSp.name}`;
+      stage.appendChild(bgmBadge);
+    }
 
     const tileBadge = document.createElement('span');
     tileBadge.className = 'world-badge-tiles';
@@ -853,6 +1076,17 @@ export function renderWorldsModal() {
     const acts = document.createElement('div');
     acts.className = 'world-card-actions';
 
+    const mapBtn = document.createElement('button');
+    mapBtn.type = 'button';
+    mapBtn.className = 'btn world-act-btn';
+    mapBtn.textContent = 'MAP';
+    mapBtn.dataset.tip = 'Open interactive World Map & click-to-teleport';
+    mapBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      closeWorldsModal();
+      emitWorldEvent('world:open-map', { worldId: w.id });
+    });
+
     const renBtn = document.createElement('button');
     renBtn.type = 'button';
     renBtn.className = 'btn world-act-btn';
@@ -867,17 +1101,28 @@ export function renderWorldsModal() {
     dupBtn.type = 'button';
     dupBtn.className = 'btn world-act-btn';
     dupBtn.textContent = 'DUP';
-    dupBtn.dataset.tip = 'Duplicate world';
+    dupBtn.dataset.tip = 'Duplicate world (and its subareas)';
     dupBtn.addEventListener('click', e => {
       e.stopPropagation();
       const copyName = generateUniqueName(w.name, state.worlds.map(item => item.name), 24, false);
+      const copyId = 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
       const copy = sanitizeWorld({
         ...JSON.parse(JSON.stringify(w)),
-        id: 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+        id: copyId,
+        parentWorldId: null,
         name: copyName,
         updatedAt: Date.now()
       }, state.worlds.length + 1);
       state.worlds.push(copy);
+      for (let si = 0; si < subs.length; si++) {
+        const subCopy = sanitizeWorld({
+          ...JSON.parse(JSON.stringify(subs[si])),
+          id: 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999) + '_' + si,
+          parentWorldId: copyId,
+          updatedAt: Date.now()
+        }, state.worlds.length + 1);
+        state.worlds.push(subCopy);
+      }
       saveWorldsNow(true);
       renderWorldsModal();
       showToast('COPIED ' + copy.name);
@@ -887,7 +1132,7 @@ export function renderWorldsModal() {
     expBtn.type = 'button';
     expBtn.className = 'btn world-act-btn';
     expBtn.textContent = 'EXP';
-    expBtn.dataset.tip = 'Export this individual world + its sprites as JSON';
+    expBtn.dataset.tip = 'Export this world (with subareas & sprites) as JSON';
     expBtn.addEventListener('click', e => {
       e.stopPropagation();
       exportSingleWorld(w);
@@ -897,24 +1142,26 @@ export function renderWorldsModal() {
     delBtn.type = 'button';
     delBtn.className = 'btn world-act-btn';
     delBtn.textContent = 'DEL';
-    delBtn.dataset.tip = 'Delete world (click twice)';
-    if (state.worlds.length <= 1) {
+    delBtn.dataset.tip = subs.length > 0 ? `Delete world + ${subs.length} subarea(s) (click twice)` : 'Delete world (click twice)';
+    if (allRoots.length <= 1) {
       delBtn.style.opacity = '0.38';
       delBtn.classList.add('disabled-soft');
       delBtn.dataset.tip = 'Keep at least 1 world';
     }
     delBtn.addEventListener('click', e => {
       e.stopPropagation();
-      if (state.worlds.length <= 1) {
+      if (allRoots.length <= 1) {
         SFX.playError();
         showToast('CANNOT DELETE LAST WORLD');
         return;
       }
       if (delBtn.dataset.armed === '1') {
-        const wasActive = w.id === state.activeWorldId;
-        state.worlds = state.worlds.filter(item => item.id !== w.id);
+        const dropIds = new Set([w.id, ...subs.map(s => s.id)]);
+        const wasActive = dropIds.has(state.activeWorldId);
+        state.worlds = state.worlds.filter(item => !dropIds.has(item.id));
         if (wasActive) {
-          state.activeWorldId = state.worlds[0].id;
+          const fallback = state.worlds.find(item => !item.parentWorldId) || state.worlds[0];
+          state.activeWorldId = fallback.id;
           clearWorldHistory();
           loadWorldPlayerPos(getActiveWorld());
         }
@@ -922,11 +1169,11 @@ export function renderWorldsModal() {
         savePrefsNow();
         updateTopUI();
         renderWorldsModal();
-        showToast('DELETED WORLD');
+        showToast(subs.length > 0 ? `DELETED WORLD + ${subs.length} SUBAREAS` : 'DELETED WORLD');
       } else {
         delBtn.dataset.armed = '1';
         delBtn.classList.add('danger-confirm');
-        delBtn.textContent = 'SURE?';
+        delBtn.textContent = subs.length > 0 ? `+${subs.length}?` : 'SURE?';
         setTimeout(() => {
           if (delBtn.isConnected && delBtn.dataset.armed === '1') {
             delBtn.dataset.armed = '';
@@ -937,6 +1184,7 @@ export function renderWorldsModal() {
       }
     });
 
+    acts.appendChild(mapBtn);
     acts.appendChild(renBtn);
     acts.appendChild(dupBtn);
     acts.appendChild(expBtn);
@@ -945,8 +1193,98 @@ export function renderWorldsModal() {
     footer.appendChild(head);
     footer.appendChild(acts);
 
+    // Attached Subareas Strip (always visible with + SUB button)
+    const subStrip = document.createElement('div');
+    subStrip.className = 'world-subareas-strip';
+    subStrip.addEventListener('click', e => e.stopPropagation());
+
+    const subHead = document.createElement('div');
+    subHead.className = 'world-subareas-head';
+    const subLbl = document.createElement('span');
+    subLbl.className = 'world-subareas-lbl';
+    subLbl.textContent = subs.length > 0 ? `SUBAREAS (${subs.length})` : 'SUBAREAS';
+
+    const addSubBtn = document.createElement('button');
+    addSubBtn.type = 'button';
+    addSubBtn.className = 'btn world-add-sub-btn';
+    addSubBtn.textContent = '+ SUB';
+    addSubBtn.dataset.tip = `Create a subarea inside ${w.name} (like an interior, cave, or secret room)`;
+    addSubBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const created = createSubareaForWorld(w);
+      if (created) {
+        renderWorldsModal();
+        showToast(`ADDED ${w.name} / ${created.name}`);
+      }
+    });
+    subHead.appendChild(subLbl);
+    subHead.appendChild(addSubBtn);
+    subStrip.appendChild(subHead);
+
+    if (subs.length > 0) {
+      const chipsWrap = document.createElement('div');
+      chipsWrap.className = 'world-subareas-chips';
+      for (let si = 0; si < subs.length; si++) {
+        const sub = subs[si];
+        const isSubActive = sub.id === state.activeWorldId;
+        const isHit = Boolean(qLower && sub.name.toLowerCase().includes(qLower));
+        const chip = document.createElement('div');
+        chip.className = 'world-subarea-chip' + (isSubActive ? ' active' : '') + (isHit ? ' search-hit' : '');
+        chip.title = `Click to enter ${w.name} / ${sub.name} (double-click name to rename)`;
+
+        const sName = document.createElement('span');
+        sName.className = 'world-subarea-name';
+        sName.textContent = sub.name;
+        sName.addEventListener('dblclick', ev => {
+          ev.stopPropagation();
+          startInlineWorldRename(sub, sName);
+        });
+
+        const sDel = document.createElement('button');
+        sDel.type = 'button';
+        sDel.className = 'world-subarea-del';
+        sDel.textContent = '×';
+        sDel.title = `Delete subarea ${sub.name} (click twice)`;
+        sDel.addEventListener('click', ev => {
+          ev.stopPropagation();
+          if (sDel.dataset.armed === '1') {
+            const wasSubActive = sub.id === state.activeWorldId;
+            state.worlds = state.worlds.filter(item => item.id !== sub.id);
+            if (wasSubActive) {
+              state.activeWorldId = w.id;
+              clearWorldHistory();
+              loadWorldPlayerPos(w);
+            }
+            saveWorldsNow(true);
+            savePrefsNow();
+            updateTopUI();
+            renderWorldsModal();
+            showToast(`DELETED SUBAREA ${sub.name}`);
+          } else {
+            sDel.dataset.armed = '1';
+            sDel.classList.add('armed');
+            sDel.textContent = '?';
+            setTimeout(() => {
+              if (sDel.isConnected && sDel.dataset.armed === '1') {
+                sDel.dataset.armed = '';
+                sDel.classList.remove('armed');
+                sDel.textContent = '×';
+              }
+            }, 2200);
+          }
+        });
+
+        chip.appendChild(sName);
+        chip.appendChild(sDel);
+        chip.addEventListener('click', () => switchWorld(sub.id));
+        chipsWrap.appendChild(chip);
+      }
+      subStrip.appendChild(chipsWrap);
+    }
+
     card.appendChild(stage);
     card.appendChild(footer);
+    card.appendChild(subStrip);
     card.addEventListener('click', () => switchWorld(w.id));
     worldsList.appendChild(card);
   }
@@ -975,7 +1313,7 @@ export function closeWorldsModal() {
    references from Item Throwers & Transforming Big Things) and merges cleanly
    into existing libraries on import without overwriting existing worlds.
    ========================================================================= */
-function collectReferencedSpritesForWorld(world) {
+function collectReferencedSpritesForWorlds(worldList) {
   const seenIds = new Set();
   const queue = [];
   const enqueue = id => {
@@ -984,11 +1322,16 @@ function collectReferencedSpritesForWorld(world) {
     queue.push(id);
   };
 
-  if (world && world.layers) {
-    for (const layerName of ['bg', 'main', 'fg']) {
-      const map = world.layers[layerName];
-      if (!map) continue;
-      for (const k in map) enqueue(map[k]);
+  for (let wi = 0; wi < worldList.length; wi++) {
+    const world = worldList[wi];
+    if (!world) continue;
+    if (world.bgmSpriteId) enqueue(world.bgmSpriteId);
+    if (world.layers) {
+      for (const layerName of ['bg', 'main', 'fg']) {
+        const map = world.layers[layerName];
+        if (!map) continue;
+        for (const k in map) enqueue(map[k]);
+      }
     }
   }
 
@@ -1002,6 +1345,11 @@ function collectReferencedSpritesForWorld(world) {
     }
     if (sp.bigOpts && sp.bigOpts.giveItemId) {
       enqueue(sp.bigOpts.giveItemId);
+    }
+    if (sp.interactOpts && Array.isArray(sp.interactOpts.refs)) {
+      for (let ri = 0; ri < sp.interactOpts.refs.length; ri++) {
+        enqueue(sp.interactOpts.refs[ri] && sp.interactOpts.refs[ri].id);
+      }
     }
   }
   return out;
@@ -1026,12 +1374,15 @@ function makeWorldExportFilename(name) {
 export function exportSingleWorld(world) {
   if (!world) return;
   saveWorldsNow(false);
-  const bundledSprites = collectReferencedSpritesForWorld(world);
+  const subs = !world.parentWorldId ? getSubareasOf(world.id) : [];
+  const bundleList = [world, ...subs];
+  const bundledSprites = collectReferencedSpritesForWorlds(bundleList);
   const payload = {
     format: 'spritelab_world',
     version: 3,
     exportedAt: new Date().toISOString(),
     world: JSON.parse(JSON.stringify(world)),
+    subareas: subs.length > 0 ? JSON.parse(JSON.stringify(subs)) : undefined,
     sprites: bundledSprites
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1043,7 +1394,8 @@ export function exportSingleWorld(world) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  showToast(`EXPORTED ${world.name} (${bundledSprites.length} ${bundledSprites.length === 1 ? 'SPRITE' : 'SPRITES'})`);
+  const subNote = subs.length > 0 ? ` + ${subs.length} SUB` : '';
+  showToast(`EXPORTED ${world.name}${subNote} (${bundledSprites.length} ${bundledSprites.length === 1 ? 'SPRITE' : 'SPRITES'})`);
 }
 
 function isSingleWorldExportPayload(data) {
@@ -1117,9 +1469,11 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
   rebuildSpriteIndex();
 
   const existingWorldIds = new Set(state.worlds.map(w => w.id));
+  const worldIdRemap = new Map();
   const importedWorlds = [];
   for (let i = 0; i < rawWorlds.length; i++) {
     const clone = JSON.parse(JSON.stringify(rawWorlds[i] || {}));
+    const origWorldId = (typeof clone.id === 'string' && clone.id.trim()) ? clone.id.trim() : '';
     if (idRemap.size > 0 && clone.layers && typeof clone.layers === 'object') {
       for (const layerName of ['bg', 'main', 'fg']) {
         const map = clone.layers[layerName];
@@ -1129,8 +1483,11 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
         }
       }
     }
+    if (idRemap.size > 0 && clone.bgmSpriteId && idRemap.has(clone.bgmSpriteId)) {
+      clone.bgmSpriteId = idRemap.get(clone.bgmSpriteId);
+    }
 
-    let wId = (typeof clone.id === 'string' && clone.id.trim()) ? clone.id.trim() : '';
+    let wId = origWorldId;
     if (!wId || existingWorldIds.has(wId)) {
       let guard = 0;
       do {
@@ -1138,11 +1495,16 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
       } while (existingWorldIds.has(wId));
     }
     existingWorldIds.add(wId);
+    if (origWorldId) worldIdRemap.set(origWorldId, wId);
     clone.id = wId;
 
     const rawName = (typeof clone.name === 'string' && clone.name.trim()) ? clone.name.trim().toUpperCase().slice(0, 24) : `WORLD ${state.worlds.length + 1}`;
-    const takenNames = state.worlds.map(item => item.name);
-    clone.name = takenNames.includes(rawName) ? generateUniqueName(rawName, takenNames, 24, false) : rawName;
+    if (!clone.parentWorldId) {
+      const takenNames = state.worlds.filter(item => !item.parentWorldId).map(item => item.name);
+      clone.name = takenNames.includes(rawName) ? generateUniqueName(rawName, takenNames, 24, false) : rawName;
+    } else {
+      clone.name = rawName;
+    }
     clone.updatedAt = Date.now();
 
     const sanitized = sanitizeWorld(clone, state.worlds.length + 1);
@@ -1152,6 +1514,14 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
     setLoadingProgress(56 + Math.round(((i + 1) / Math.max(1, rawWorlds.length)) * 22), `IMPORTING ${sanitized.name}...`);
     await yieldFrame();
   }
+
+  for (let i = 0; i < importedWorlds.length; i++) {
+    const iw = importedWorlds[i];
+    if (iw.parentWorldId && worldIdRemap.has(iw.parentWorldId)) {
+      iw.parentWorldId = worldIdRemap.get(iw.parentWorldId);
+    }
+  }
+  normalizeWorldHierarchy(state.worlds);
 
   if (importedWorlds.length === 0) {
     hideLoadingScreen(true);
@@ -1189,6 +1559,12 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
 }
 
 export function initWorldsUI() {
+  onWorldEvent('world:warp-request', payload => {
+    if (payload && payload.worldId) {
+      warpToWorld(payload.worldId, payload);
+    }
+  });
+
   openWorldsBtn.addEventListener('click', openWorldsModal);
   closeWorldsX.addEventListener('click', closeWorldsModal);
   closeWorldsBtn.addEventListener('click', closeWorldsModal);
@@ -1272,7 +1648,8 @@ export function initWorldsUI() {
         try {
           const data = JSON.parse(String(reader.result || '{}'));
           if (isSingleWorldExportPayload(data)) {
-            await importWorldsAdditive([data.world], data.sprites || []);
+            const pack = [data.world, ...(Array.isArray(data.subareas) ? data.subareas : [])];
+            await importWorldsAdditive(pack, data.sprites || []);
           } else if (Array.isArray(data.worlds) && data.worlds.length > 0) {
             await importWorldsAdditive(data.worlds, data.sprites || []);
           } else if (data && typeof data === 'object' && data.layers && typeof data.layers === 'object') {
@@ -1304,7 +1681,8 @@ export function initWorldsUI() {
       try {
         const data = JSON.parse(String(reader.result || '{}'));
         if (isSingleWorldExportPayload(data)) {
-          await importWorldsAdditive([data.world], data.sprites || []);
+          const pack = [data.world, ...(Array.isArray(data.subareas) ? data.subareas : [])];
+          await importWorldsAdditive(pack, data.sprites || []);
           return;
         }
         closeWorldsModal();
@@ -1335,7 +1713,9 @@ export function initWorldsUI() {
             await yieldFrame();
           }
           state.worlds = importedWorlds;
-          state.activeWorldId = state.worlds[0].id;
+          normalizeWorldHierarchy(state.worlds);
+          const firstRoot = state.worlds.find(w => !w.parentWorldId) || state.worlds[0];
+          state.activeWorldId = firstRoot.id;
         }
         migrateLegacyWorldSceneryToFarbacks();
         setLoadingProgress(82, 'SYNCING IMPORTED WORLD...');
