@@ -697,11 +697,19 @@ function renderMapRail() {
   // 2. Area BGM Picker
   if (mapBgmSelect) {
     const musicSprites = state.sprites.filter(sp => sp && sp.type === 'MUSIC');
+    const activeBgmSp = (world && world.bgmSpriteId) ? getSpriteById(world.bgmSpriteId) : null;
+    const isBuiltinBgm = Boolean(activeBgmSp && activeBgmSp.type === 'MUSIC' && !musicSprites.some(m => m.id === activeBgmSp.id));
     mapBgmSelect.innerHTML = '';
     const defOpt = document.createElement('option');
     defOpt.value = '';
     defOpt.textContent = 'DEFAULT AMBIENT';
     mapBgmSelect.appendChild(defOpt);
+    if (isBuiltinBgm) {
+      const bOpt = document.createElement('option');
+      bOpt.value = activeBgmSp.id;
+      bOpt.textContent = `♪ ${activeBgmSp.name}`;
+      mapBgmSelect.appendChild(bOpt);
+    }
     for (let i = 0; i < musicSprites.length; i++) {
       const m = musicSprites[i];
       const opt = document.createElement('option');
@@ -709,7 +717,7 @@ function renderMapRail() {
       opt.textContent = `♪ ${m.name}`;
       mapBgmSelect.appendChild(opt);
     }
-    mapBgmSelect.value = world.bgmSpriteId && musicSprites.some(m => m.id === world.bgmSpriteId) ? world.bgmSpriteId : '';
+    mapBgmSelect.value = (activeBgmSp && activeBgmSp.type === 'MUSIC') ? activeBgmSp.id : '';
     syncCustomSelect(mapBgmSelect);
   }
 

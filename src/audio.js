@@ -31,13 +31,18 @@ export const SFX = (() => {
   let masterTone = null;
   let sfxGain = null;
   let musicGain = null;
+  let areaBgmGain = null;
   let sfxReverb = null;
   let sfxReverbGain = null;
   let musicReverb = null;
   let musicReverbGain = null;
+  let areaBgmReverb = null;
+  let areaBgmReverbGain = null;
   let musicDelayL = null;
   let musicDelayR = null;
   let musicDelayIn = null;
+  let customMusicDuck = false;
+  let activeCustomTrackId = '';
   let whiteBuf = null;
   let pinkBuf = null;
   let unlocked = false;
@@ -182,6 +187,10 @@ export const SFX = (() => {
     musicGain.gain.value = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol;
     musicGain.connect(masterTone);
 
+    areaBgmGain = ctx.createGain();
+    areaBgmGain.gain.value = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : clamp(cfg.musicVol * 2.1, 0, 1.0);
+    areaBgmGain.connect(masterTone);
+
     // Tight warm wooden-room reverb for tactile SFX foley (0.68s)
     sfxReverb = ctx.createConvolver();
     sfxReverb.buffer = buildImpulseResponse(0.68, 2.7, 0.34, 0.12, 0.006);
@@ -197,6 +206,14 @@ export const SFX = (() => {
     musicReverbGain.gain.value = 0.46;
     musicReverb.connect(musicReverbGain);
     musicReverbGain.connect(musicGain);
+
+    // Warm studio hall reverb dedicated to Area BGM & Spritelab Hub theme
+    areaBgmReverb = ctx.createConvolver();
+    areaBgmReverb.buffer = buildImpulseResponse(1.85, 2.5, 0.3, 0.09, 0.012);
+    areaBgmReverbGain = ctx.createGain();
+    areaBgmReverbGain.gain.value = 0.42;
+    areaBgmReverb.connect(areaBgmReverbGain);
+    areaBgmReverbGain.connect(areaBgmGain);
 
     // Tempo-synced warm stereo ping-pong tape echo (76 BPM -> 8th = 0.395s, dotted-8th = 0.592s)
     musicDelayIn = ctx.createGain();
@@ -397,7 +414,9 @@ export const SFX = (() => {
     if (!audio) return;
     cancelFileFade();
     const muted = Boolean(cfg.musicMuted || !cfg.musicEnabled);
-    const target = muted ? 0 : clamp(cfg.musicVol, 0, 1);
+    const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
+    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
+    const target = muted ? 0 : clamp(cfg.musicVol * duckScale, 0, 1);
     audio.muted = muted;
     if (immediate || !fileState.playing || muted) {
       audio.volume = target;
@@ -427,9 +446,15 @@ export const SFX = (() => {
     if (sfxGain && ctx) {
       sfxGain.gain.setTargetAtTime(cfg.sfxMuted ? 0 : cfg.sfxVol, now, 0.02);
     }
+    const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
+    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
     if (musicGain && ctx) {
-      const mTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol;
+      const mTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol * duckScale;
       musicGain.gain.setTargetAtTime(mTarget, now, 0.08);
+    }
+    if (areaBgmGain && ctx) {
+      const aTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : clamp(cfg.musicVol * 2.1, 0, 1.0);
+      areaBgmGain.gain.setTargetAtTime(aTarget, now, 0.06);
     }
     syncFileVolume(immediateFile);
   }
@@ -2973,9 +2998,14 @@ export const SFX = (() => {
     synthPlayDrumHit(ctx, sfxGain, sfxReverb, lane, null, vol, reverbAmt);
   }
 
-  // Dedicated custom MUSIC track sequencer (gently ducks ambient background music while playing!)
-  let customMusicDuck = false;
+  // Dedicated custom MUSIC track sequencer (Area BGM routes through BGM bus & cleanly silences ambient!)
   const customSequencer = createMusicSequencer(() => {
+    const isArea = activeCustomTrackId.startsWith('__area_bgm_');
+    if (isArea) {
+      if (cfg.musicMuted || !cfg.musicEnabled) return null;
+      if (!ensureContext() || !areaBgmGain) return null;
+      return { ctx, dryDest: areaBgmGain, reverbDest: areaBgmReverb };
+    }
     if (cfg.sfxMuted) return null;
     if (!ensureContext() || !sfxGain) return null;
     return { ctx, dryDest: sfxGain, reverbDest: sfxReverb };
@@ -2983,23 +3013,30 @@ export const SFX = (() => {
 
   function applyCustomMusicDuck(ducking) {
     customMusicDuck = Boolean(ducking);
+    const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
+    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
     if (musicGain && ctx) {
-      const target = (cfg.musicMuted || !cfg.musicEnabled) ? 0.0001 : Math.max(0.0001, cfg.musicVol * (customMusicDuck ? 0.14 : 1.0));
+      const target = (cfg.musicMuted || !cfg.musicEnabled) ? 0.0001 : Math.max(0.0001, cfg.musicVol * duckScale);
       try {
         musicGain.gain.setTargetAtTime(target, ctx.currentTime, 0.22);
       } catch (_) {}
     }
-    if (fileState.el && !fileState.el.paused) {
-      const targetVol = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol * (customMusicDuck ? 0.14 : 1.0);
-      fileState.el.volume = clamp(targetVol, 0, 1);
+    if (fileState.audio && !fileState.audio.paused) {
+      syncFileVolume(false);
     }
   }
 
   function startCustomMusic(musicOpts, trackId = null, onStep = null, playConfig = null) {
     unlock(false);
     if (!ensureContext() || !sfxGain) return false;
+    activeCustomTrackId = typeof trackId === 'string' ? trackId : '';
     const ok = customSequencer.start(musicOpts, trackId, onStep, playConfig);
-    if (ok) applyCustomMusicDuck(true);
+    if (ok) {
+      applyCustomMusicDuck(true);
+      notifyUI();
+    } else {
+      activeCustomTrackId = '';
+    }
     return ok;
   }
 
@@ -3011,7 +3048,9 @@ export const SFX = (() => {
     if (customSequencer.isPlaying()) {
       customSequencer.stop();
     }
+    activeCustomTrackId = '';
     if (customMusicDuck) applyCustomMusicDuck(false);
+    notifyUI();
   }
 
   function isCustomMusicPlaying() {
@@ -3034,6 +3073,15 @@ export const SFX = (() => {
       const active = unlocked || Boolean(ctx && ctx.state === 'running');
       if (!musicAllowed) return { playing: false, text: 'STARTS ON PLAY' };
       if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'AMBIENT PAUSED' };
+      if (customSequencer.isPlaying()) {
+        const tid = customSequencer.getTrackId() || '';
+        if (tid === '__area_bgm___spritelab_hub__') {
+          return { playing: true, text: 'HUB THEME: LANTERN PLAZA' };
+        }
+        if (tid.startsWith('__area_bgm_')) {
+          return { playing: true, text: 'PLAYING: AREA BGM' };
+        }
+      }
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
       if (cfg.trackId === 'synth') {
         if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };

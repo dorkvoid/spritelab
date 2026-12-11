@@ -6,6 +6,7 @@ import {
   defaultLiquidOpts,
   defaultThingOpts,
   LIGHT_GLOW_SIZE,
+  sanitizeMusicOpts,
   TILE
 } from './constants.js';
 import { createEmptyPixels, pixelsToCanvas } from './utils.js';
@@ -74,6 +75,7 @@ function registerHubSprite(def) {
     backOpts: def.backOpts || undefined,
     thingOpts: def.thingOpts || undefined,
     instrumentOpts: def.instrumentOpts || undefined,
+    musicOpts: def.musicOpts || undefined,
     surfaceSound: def.surfaceSound || undefined,
     poseAction: def.poseAction || undefined,
     creatorId: '__spritelab__',
@@ -399,22 +401,132 @@ function buildHubSpritesOnce() {
     pixels: signPixels
   });
 
-  // 14. Interactive Swaying Courtyard Flowers (FURRY THING!)
+  // 14. Interactive Swaying Courtyard Flowers (FURRY CLUSTER!)
   registerHubSprite({
     id: '__hub_flower__',
     name: 'HUB FLOWERS',
     type: 'THING',
     subType: 'FURRY',
-    thingOpts: { ...defaultThingOpts(), style: 'NORMAL', layout: 'NORMAL' },
+    thingOpts: { ...defaultThingOpts(), style: 'NORMAL', layout: 'CLUSTER', ripMode: 'FLOAT' },
+    fxColors: { main: '#f29cb8', light: '#ffe694', secondary: '#5eb37f' },
     pixels: makePixels(TILE, (put, rect) => {
-      rect(5, 13, 1, 6, '#489668');
-      rect(12, 12, 1, 7, '#489668');
-      rect(8, 15, 1, 4, '#5eb37f');
-      rect(4, 11, 3, 2, '#f29cb8');
-      put(5, 12, '#ffe694');
-      rect(11, 10, 3, 2, '#ffd478');
-      put(12, 11, '#fff8e2');
-      put(8, 14, '#7fd4ff');
+      rect(5, 12, 1, 7, '#489668');
+      rect(12, 11, 1, 8, '#489668');
+      rect(8, 14, 1, 5, '#5eb37f');
+      put(4, 15, '#5eb37f');
+      put(13, 15, '#5eb37f');
+      rect(4, 10, 3, 2, '#f29cb8');
+      put(5, 11, '#ffe694');
+      rect(11, 9, 3, 2, '#ffd478');
+      put(12, 10, '#fff8e2');
+      rect(7, 13, 3, 2, '#7fd4ff');
+      put(8, 13, '#e8f9ff');
+    })
+  });
+
+  // 14b. Hanging Terracotta & Gold Plaza Banners (CLOTHY THING!)
+  registerHubSprite({
+    id: '__hub_banner__',
+    name: 'HUB BANNER',
+    type: 'THING',
+    subType: 'CLOTHY',
+    thingOpts: { ...defaultThingOpts(), layout: 'SINGLE', lightweight: true },
+    fxColors: { main: '#c95c3c', light: '#ffd48c', secondary: '#8f3923' },
+    pixels: makePixels(TILE, (put, rect) => {
+      // Wooden rod & top trim
+      rect(3, 0, 13, 2, '#5e3c25');
+      rect(4, 1, 11, 1, '#ffd48c');
+      // Terracotta cloth body
+      rect(4, 2, 11, 11, '#b84f34');
+      rect(5, 3, 9, 9, '#cf6244');
+      // Gold pixel diamond emblem in center
+      put(9, 5, '#ffe49e');
+      rect(8, 6, 3, 1, '#ffd48c');
+      rect(7, 7, 5, 1, '#ffe49e');
+      rect(8, 8, 3, 1, '#ffd48c');
+      put(9, 9, '#ffe49e');
+      // Swallowtail hem + gold tassels
+      rect(4, 13, 4, 2, '#9e4028');
+      rect(11, 13, 4, 2, '#9e4028');
+      rect(5, 15, 2, 2, '#ffd48c');
+      rect(12, 15, 2, 2, '#ffd48c');
+      put(9, 13, '#ffd48c');
+    })
+  });
+
+  // 14c. Glowing Twilight Pond Wisps (DRIFTY THING!)
+  registerHubSprite({
+    id: '__hub_wisp__',
+    name: 'PLAZA WISP',
+    type: 'THING',
+    subType: 'DRIFTY',
+    thingOpts: { ...defaultThingOpts(), lightweight: true, driftyParticles: true },
+    fxColors: { main: '#8ae8ff', light: '#fff6d1', secondary: '#55b8d9' },
+    pixels: makePixels(TILE, (put, rect) => {
+      // Soft ethereal twilight firefly-mist orb
+      rect(7, 5, 5, 1, '#78d5f566');
+      rect(6, 6, 7, 5, '#8ae8ff88');
+      rect(7, 7, 5, 3, '#c8f6ffbb');
+      rect(8, 7, 3, 2, '#fff7d6ee');
+      put(9, 8, '#ffffff');
+      rect(7, 11, 4, 1, '#78d5f555');
+      put(5, 9, '#ffd888aa');
+      put(13, 7, '#a6ecffaa');
+      put(11, 12, '#8ae8ff66');
+    })
+  });
+
+  // 14d. Built-in Original Spritelab Hub Theme ("LANTERN PLAZA", 4-bar cozy acoustic loop in C Major)
+  registerHubSprite({
+    id: '__hub_theme__',
+    name: 'HUB THEME · LANTERN PLAZA',
+    type: 'MUSIC',
+    subType: 'AUTO LOOP',
+    pixels: createEmptyPixels(TILE),
+    musicOpts: sanitizeMusicOpts({
+      preset: 'HUB_PLAZA',
+      bpm: 94,
+      steps: 64,
+      scale: 'MAJOR',
+      rootMidi: 60,
+      melodyVoice: 'KALIMBA',
+      harmonyVoice: 'FELT_PIANO',
+      bassVoice: 'GUITAR',
+      volume: 0.72,
+      reverb: 0.48,
+      swing: 0.08,
+      chanVols: { melody: 0.92, harmony: 0.76, bass: 0.88, drums: 0.44 },
+      hideInPlay: true,
+      range: 20,
+      // 4-bar twilight plaza chord journey: Fmaj7 -> G6 -> Em7/Am9 -> Dm9/G9sus4
+      melody: [
+        // Bar 1 (Fmaj7)
+        [0, 72, 3], [3, 76, 3], [6, 74, 2], [8, 72, 4], [12, 69, 2], [14, 72, 2],
+        // Bar 2 (G6)
+        [16, 74, 3], [19, 76, 3], [22, 79, 4], [26, 76, 2], [28, 74, 4],
+        // Bar 3 (Em7 -> Am9)
+        [32, 76, 3], [35, 74, 3], [38, 72, 2], [40, 71, 4], [44, 69, 2], [46, 72, 2],
+        // Bar 4 (Dm9 -> G9sus4)
+        [48, 74, 3], [51, 72, 3], [54, 69, 2], [56, 72, 3], [59, 74, 3], [62, 76, 2]
+      ],
+      harmony: [
+        [0, 64, 6], [0, 69, 6], [8, 65, 6], [8, 69, 6],
+        [16, 67, 6], [16, 71, 6], [24, 64, 6], [24, 67, 6],
+        [32, 67, 6], [32, 71, 6], [40, 64, 6], [40, 71, 6],
+        [48, 65, 6], [48, 69, 6], [56, 65, 6], [56, 67, 6]
+      ],
+      bass: [
+        [0, 53, 4], [4, 60, 3], [8, 57, 4], [12, 60, 3],
+        [16, 55, 4], [20, 62, 3], [24, 59, 4], [28, 62, 3],
+        [32, 52, 4], [36, 59, 3], [40, 45, 4], [44, 52, 3],
+        [48, 50, 4], [52, 57, 3], [56, 43, 4], [60, 50, 3]
+      ],
+      drums: [
+        [0, 0], [6, 2], [8, 3], [14, 2],
+        [16, 0], [22, 2], [24, 3], [30, 2],
+        [32, 0], [38, 2], [40, 3], [46, 2],
+        [48, 0], [54, 2], [56, 3], [62, 2]
+      ]
     })
   });
 
@@ -471,8 +583,13 @@ export function getHubWorld() {
   for (let tx = -12; tx <= -8; tx++) setMain(tx, -3, '__hub_roof__');
   setMain(-10, 0, '__hub_portal_home__');
   setBg(-10, -2, '__hub_place_portal__');
+  setBg(-11, -2, '__hub_banner__');
+  setBg(-9, -2, '__hub_banner__');
+  setBg(-14, 0, '__hub_flower__');
   setBg(-13, 0, '__hub_flower__');
   setBg(-7, 0, '__hub_flower__');
+  setBg(-6, 0, '__hub_flower__');
+  setBg(-11, -1, '__hub_wisp__');
   setBg(-9, -1, '__hub_lantern__');
 
   // Center Town Square Pavilion (tx = -5 .. 6)
@@ -492,6 +609,8 @@ export function getHubWorld() {
   setBg(-4, 0, '__hub_lantern__');
   setBg(5, 0, '__hub_lantern__');
   setBg(0, -2, '__hub_lantern__');
+  setBg(-2, -2, '__hub_banner__');
+  setBg(3, -2, '__hub_banner__');
   setBg(-2, 0, '__hub_bench__');
   setBg(3, 0, '__hub_bench__');
   setMain(-1, 0, '__hub_sign_welcome__');
@@ -508,6 +627,8 @@ export function getHubWorld() {
   }
   setBg(8, -1, '__hub_lantern__');
   setBg(12, -1, '__hub_lantern__');
+  setBg(9, -1, '__hub_banner__');
+  setBg(11, -1, '__hub_banner__');
   setMain(10, -1, '__hub_piano__');
   setBg(10, -3, '__hub_place_stage__');
 
@@ -520,6 +641,9 @@ export function getHubWorld() {
     setMain(tx, 2, '__hub_water__');
     setMain(tx, 3, '__hub_stone__');
   }
+  setBg(15, 0, '__hub_wisp__');
+  setBg(17, 0, '__hub_wisp__');
+  setBg(18, -1, '__hub_wisp__');
   setMain(19, 1, '__hub_grass__');
   setMain(19, 2, '__hub_stone__');
   setMain(20, 0, '__hub_stone__');
@@ -532,7 +656,7 @@ export function getHubWorld() {
     id: HUB_WORLD_ID,
     name: 'SPRITELAB HUB',
     parentWorldId: null,
-    bgmSpriteId: null,
+    bgmSpriteId: '__hub_theme__',
     isHub: true,
     updatedAt: 1,
     spawn: { x: 0, y: 0 },

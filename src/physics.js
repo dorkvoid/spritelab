@@ -103,8 +103,15 @@ function ensureThingMotion(mKey, sub, layer, tKey) {
       pushVy: 0,
       ripple: 0,
       rippleVel: 0,
+      squash: 0,
+      squashVel: 0,
+      partX: 0,
+      partVel: 0,
+      tilt: 0,
+      tiltVel: 0,
       energy: 0,
-      ripCd: 0
+      ripCd: 0,
+      burstCd: 0
     };
     runtime.thingMotion.set(mKey, m);
   }
@@ -198,83 +205,156 @@ function disturbThingsNearActor(world, ax, ay, vx, vy, radius, dt, strength = 1.
 
         if (spd <= 4) {
           // Gentle presence parting when player stands directly inside grass, cloth, or drifty clouds
-          if (allowPresencePart && dist < TILE * 0.78) {
-            const pFall = 1 - dist / (TILE * 0.78);
+          if (allowPresencePart && dist < TILE * 0.84) {
+            const pFall = 1 - dist / (TILE * 0.84);
             const partSign = rx >= 0 ? 1 : -1;
             if (sub === 'FURRY') {
-              const tgt = partSign * (1.25 + pFall * 0.9);
-              m.bendVel += (tgt - m.bend) * 14 * dt;
+              const tgt = partSign * (1.65 + pFall * 1.35);
+              m.bendVel += (tgt - m.bend) * 16 * dt;
+              m.partVel += (0.55 + pFall * 0.75 - m.partX) * 14 * dt;
+              m.squashVel += (0.14 * pFall - m.squash) * 16 * dt;
             } else if (sub === 'CLOTHY') {
-              const tgt = partSign * (1.55 + pFall * 1.15);
-              m.bendVel += (tgt - m.bend) * 11 * dt;
-              m.pushVx += (partSign * 2.0 * pFall - m.pushX) * 6 * dt;
+              const tgt = partSign * (2.15 + pFall * 1.45);
+              m.bendVel += (tgt - m.bend) * 13 * dt;
+              m.pushVx += (partSign * 2.8 * pFall - m.pushX) * 7 * dt;
+              m.partVel += (0.65 + pFall * 0.85 - m.partX) * 12 * dt;
             } else if (sub === 'DRIFTY') {
-              m.pushVx += (nx * 3.0 * pFall - m.pushX) * 5 * dt;
-              m.pushVy += (ny * 2.4 * pFall - m.pushY) * 5 * dt;
+              m.pushVx += (nx * 4.4 * pFall - m.pushX) * 6 * dt;
+              m.pushVy += (ny * 3.4 * pFall - m.pushY) * 6 * dt;
+              m.tiltVel += (partSign * 0.16 * pFall - m.tilt) * 8 * dt;
             }
           }
           continue;
         }
 
         if (sub === 'FURRY') {
-          // Pictorbit Furry: bends/rotates/skews when walked over OR moved around
+          // Furry: elastic curved bend, outward tuft parting, footstep squash & tactile micro-specks
           const style = opts.style || 'NORMAL';
-          const skewMult = style === 'EXTRA SKEW' ? 1.42 : (style === 'SMALL PUSH' ? 0.45 : 1.0);
-          let dirPush = clamp(vx / 38, -3.2, 3.2);
-          const partPush = nx * clamp(spd / 85, 0.35, 1.95);
+          const skewMult = style === 'EXTRA SKEW' ? 1.52 : (style === 'SMALL PUSH' ? 0.52 : 1.12);
+          let dirPush = clamp(vx / 34, -3.8, 3.8);
+          const partPush = nx * clamp(spd / 74, 0.45, 2.35);
           if (Math.abs(vx) < 16) {
             dirPush = partPush;
           } else if (!direct) {
-            dirPush = dirPush * 0.62 + partPush * 0.55;
+            dirPush = dirPush * 0.6 + partPush * 0.58;
           }
           if (style === 'WEEDY') {
-            const weedSign = Math.sin(tx * 4.3 + ty * 6.1 + state.simTime * 2.2) >= 0 ? 1 : -1;
-            dirPush = dirPush * 0.72 + weedSign * clamp(spd / 70, 0.5, 2.2) * 0.7;
+            const weedSign = Math.sin(tx * 4.3 + ty * 6.1 + state.simTime * 2.6) >= 0 ? 1 : -1;
+            dirPush = dirPush * 0.7 + weedSign * clamp(spd / 64, 0.55, 2.4) * 0.75;
           }
-          const targetBend = clamp(dirPush * 1.85 * eff * skewMult, -6.4, 6.4);
-          m.bendVel += (targetBend - m.bend) * (direct ? 30 : 20) * dt;
+          const targetBend = clamp(dirPush * 2.15 * eff * skewMult, -8.8, 8.8);
+          m.bendVel += (targetBend - m.bend) * (direct ? 36 : 24) * dt;
+          const targetPart = clamp((direct ? 1.15 : 0.65) * clamp(spd / 95, 0.3, 1.4) * eff, 0, 1.55);
+          m.partVel += (targetPart - m.partX) * 24 * dt;
+          if (direct) {
+            const targetSq = clamp((0.16 + Math.abs(vy) / 380 + spd / 420) * eff, 0, 0.34);
+            m.squashVel += (targetSq - m.squash) * 28 * dt;
+          }
           if (style === 'SMALL PUSH') {
-            const pTgtX = clamp((vx / 48 + nx * 0.8) * 2.2 * eff, -4.5, 4.5);
-            const pTgtY = clamp((vy / 72 + ny * 0.4) * 1.6 * eff, -3.2, 3.2);
-            m.pushVx += (pTgtX - m.pushX) * 26 * dt;
-            m.pushVy += (pTgtY - m.pushY) * 22 * dt;
+            const pTgtX = clamp((vx / 44 + nx * 0.9) * 2.5 * eff, -5.2, 5.2);
+            const pTgtY = clamp((vy / 66 + ny * 0.45) * 1.8 * eff, -3.6, 3.6);
+            m.pushVx += (pTgtX - m.pushX) * 28 * dt;
+            m.pushVy += (pTgtY - m.pushY) * 24 * dt;
           }
-          const rustleKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 85, 0.3, 1.8) * eff;
-          m.rippleVel += rustleKick * (opts.layout === 'ROUND' ? 22 : 13) * dt;
-          m.energy = Math.min(1.75, Math.max(m.energy, clamp(spd / 82, 0.28, 1.5) * eff));
+          const rustleKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 74, 0.35, 2.2) * eff;
+          m.rippleVel += rustleKick * (opts.layout === 'ROUND' ? 26 : 16) * dt;
+          m.energy = Math.min(2.0, Math.max(m.energy, clamp(spd / 74, 0.32, 1.7) * eff));
+          // Tactile pollen/leaf micro-specks when brushing quickly through FURRY tufts
+          if (direct && spd > 64 && m.burstCd <= 0) {
+            m.burstCd = 0.28 + Math.random() * 0.14;
+            const cols = getTileFxColors(sp, '#8ec97a');
+            const moteCount = spd > 125 ? 2 : 1;
+            for (let mi = 0; mi < moteCount; mi++) {
+              spawnParticle(
+                tileCx + (Math.random() - 0.5) * 10,
+                tileCy - 3 + (Math.random() - 0.5) * 5,
+                vx * 0.24 + (Math.random() - 0.5) * 26,
+                -18 - Math.random() * 24,
+                0.42 + Math.random() * 0.28,
+                mi === 0 ? cols.light : cols.main,
+                1.5,
+                68
+              );
+            }
+          }
         } else if (sub === 'DRIFTY') {
-          // Pictorbit Drifty: freely pushed & swirled around in 2D by players moving on OR around it!
-          const lw = opts.lightweight ? 1.38 : 1.0;
-          const radialX = nx * (26 + spd * 0.24) * eff * lw;
-          const radialY = ny * (22 + spd * 0.19) * eff * lw;
-          const wakeVx = clamp(vx * 0.36, -56, 56) * eff * lw;
-          const wakeVy = clamp(vy * 0.28, -46, 46) * eff * lw;
-          const swirlX = -ny * clamp(spd * 0.12, 0, 14) * eff * (vx >= 0 ? 1 : -1);
-          const blend = Math.min(1, dt * 8.5);
-          m.pushVx += (radialX + wakeVx + swirlX - m.pushVx * 1.15) * blend;
-          m.pushVy += (radialY + wakeVy - m.pushVy * 1.15) * blend;
-          const swirlBend = clamp((vx / 52 + nx * 0.95) * eff * 2.2 * lw, -4.8, 4.8);
-          m.bendVel += (swirlBend - m.bend) * 15 * dt;
-          m.energy = Math.min(1.85, Math.max(m.energy, clamp(spd / 65, 0.35, 1.6) * eff * lw));
+          // Drifty: silky 2D fluid displacement, buoyant eddy tilt, wake stretch & interactive wisp burst
+          const lw = opts.lightweight ? 1.42 : 1.08;
+          const radialX = nx * (34 + spd * 0.3) * eff * lw;
+          const radialY = ny * (28 + spd * 0.24) * eff * lw;
+          const wakeVx = clamp(vx * 0.44, -68, 68) * eff * lw;
+          const wakeVy = clamp(vy * 0.34, -56, 56) * eff * lw;
+          const swirlSign = vx >= 0 ? 1 : -1;
+          const swirlX = -ny * clamp(spd * 0.19, 0, 22) * eff * swirlSign;
+          const swirlY = nx * clamp(spd * 0.15, 0, 18) * eff * swirlSign;
+          const blend = Math.min(1, dt * 10.5);
+          m.pushVx += (radialX + wakeVx + swirlX - m.pushVx * 1.05) * blend;
+          m.pushVy += (radialY + wakeVy + swirlY - m.pushVy * 1.05) * blend;
+          const swirlBend = clamp((vx / 44 + nx * 1.15) * eff * 2.6 * lw, -6.2, 6.2);
+          m.bendVel += (swirlBend - m.bend) * 18 * dt;
+          const targetTilt = clamp((vx / 145 + nx * 0.24) * eff * lw, -0.46, 0.46);
+          m.tiltVel += (targetTilt - m.tilt) * 16 * dt;
+          m.squashVel += (clamp((spd / 320) * eff, 0, 0.24) - m.squash) * 14 * dt;
+          m.energy = Math.min(2.0, Math.max(m.energy, clamp(spd / 58, 0.42, 1.85) * eff * lw));
+          // Interactive swirling baby wisp copy when dashing through DRIFTY
+          if (direct && spd > 56 && opts.driftyParticles !== false && m.burstCd <= 0) {
+            m.burstCd = 0.34 + Math.random() * 0.18;
+            const orient = getTileOrient(world, layer, key);
+            spawnThingSpriteParticle({
+              kind: 'drifty',
+              spriteId: id,
+              layer,
+              orient,
+              x: tileCx + m.pushX * 0.65 + (Math.random() - 0.5) * 6,
+              y: tileCy + m.pushY * 0.65 + (Math.random() - 0.5) * 6,
+              vx: vx * 0.32 + nx * 24 + (Math.random() - 0.5) * 14,
+              vy: vy * 0.22 - 14 - Math.random() * 12,
+              rot: m.tilt * 0.6,
+              vRot: swirlSign * (0.9 + Math.random() * 1.1),
+              life: 0,
+              maxLife: 1.55 + Math.random() * 0.65,
+              scale: 0.48 + Math.random() * 0.24,
+              floatUp: true,
+              seed: Math.random() * 16
+            });
+          }
         } else {
-          // Pictorbit Clothy: loose fabric billows, swings, parts & ripples when moved on OR around!
-          const lw = opts.lightweight ? 1.42 : 1.0;
-          let dirPush = clamp(vx / 34, -3.6, 3.6);
-          const partPush = nx * clamp(spd / 78, 0.45, 2.35);
+          // Clothy: sweeping 3D curtain billow, pendulum lift, S-wave snap & outward panel parting
+          const lw = opts.lightweight ? 1.44 : 1.08;
+          let dirPush = clamp(vx / 30, -4.4, 4.4);
+          const partPush = nx * clamp(spd / 70, 0.52, 2.75);
           if (Math.abs(vx) < 16) {
             dirPush = partPush;
           } else if (!direct) {
-            dirPush = dirPush * 0.65 + partPush * 0.52;
+            dirPush = dirPush * 0.62 + partPush * 0.58;
           }
-          const targetBend = clamp(dirPush * 2.15 * eff * lw, -7.2, 7.2);
-          m.bendVel += (targetBend - m.bend) * (direct ? 24 : 17) * dt;
-          const pTgtX = clamp((vx / 44 + nx * 1.25) * 1.9 * eff * lw, -6.0, 6.0);
-          const pTgtY = clamp((vy / 64 + ny * 0.65 - Math.abs(vx) / 210) * 1.65 * eff * lw, -4.8, 4.2);
-          m.pushVx += (pTgtX - m.pushX) * 19 * dt;
-          m.pushVy += (pTgtY - m.pushY) * 16 * dt;
-          const ripKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 68, 0.45, 2.45) * eff * lw;
-          m.rippleVel += ripKick * 20 * dt;
-          m.energy = Math.min(2.0, Math.max(m.energy, clamp(spd / 68, 0.42, 1.8) * eff * lw));
+          const targetBend = clamp(dirPush * 2.65 * eff * lw, -10.2, 10.2);
+          m.bendVel += (targetBend - m.bend) * (direct ? 28 : 20) * dt;
+          const pTgtX = clamp((vx / 38 + nx * 1.45) * 2.2 * eff * lw, -7.8, 7.8);
+          const pTgtY = clamp((vy / 58 + ny * 0.7 - Math.abs(vx) / 140) * 1.95 * eff * lw, -6.2, 4.6);
+          m.pushVx += (pTgtX - m.pushX) * 22 * dt;
+          m.pushVy += (pTgtY - m.pushY) * 18 * dt;
+          const targetPart = clamp((direct ? 1.25 : 0.7) * clamp(spd / 88, 0.35, 1.55) * eff * lw, 0, 1.7);
+          m.partVel += (targetPart - m.partX) * 20 * dt;
+          const ripKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 58, 0.55, 2.95) * eff * lw;
+          m.rippleVel += ripKick * 26 * dt;
+          m.squashVel += (clamp((Math.abs(vx) / 280) * eff, 0, 0.28) - m.squash) * 18 * dt;
+          m.energy = Math.min(2.2, Math.max(m.energy, clamp(spd / 60, 0.48, 2.0) * eff * lw));
+          // Subtle fabric dust/glint motes on vigorous curtain sweep
+          if (direct && spd > 88 && m.burstCd <= 0) {
+            m.burstCd = 0.36 + Math.random() * 0.2;
+            const cols = getTileFxColors(sp, '#e6c59c');
+            spawnParticle(
+              tileCx + m.pushX * 0.5 + (Math.random() - 0.5) * 8,
+              tileCy + (Math.random() - 0.5) * 8,
+              vx * 0.22 + nx * 12,
+              -10 - Math.random() * 14,
+              0.46 + Math.random() * 0.25,
+              cols.light,
+              1.3,
+              22
+            );
+          }
         }
       }
     }
@@ -320,9 +400,11 @@ function emitThingGust(world, ax, ay, imp, kind = 'land') {
         const m = ensureThingMotion(mKey, sub, layer, key);
 
         if (sub === 'FURRY') {
-          m.bendVel += nx * (22 + gust * 18) * falloff;
-          m.rippleVel += nx * (14 + gust * 12) * falloff;
-          m.energy = Math.min(1.8, Math.max(m.energy, (0.55 + gust * 0.85) * falloff));
+          m.bendVel += nx * (28 + gust * 22) * falloff;
+          m.rippleVel += nx * (18 + gust * 15) * falloff;
+          m.partVel += (4.8 + gust * 5.2) * falloff;
+          m.squashVel += (kind === 'land' ? (2.6 + gust * 2.4) : -(1.6 + gust * 1.5)) * falloff;
+          m.energy = Math.min(2.0, Math.max(m.energy, (0.65 + gust * 0.95) * falloff));
           // Pictorbit Furry exact mechanic: landing on it rips a falling/floating particle of the sprite unless Unrippable
           if (kind === 'land' && dist < TILE * 1.4 && opts.ripMode !== 'NONE' && m.ripCd <= 0) {
             m.ripCd = 0.52;
@@ -351,18 +433,46 @@ function emitThingGust(world, ax, ay, imp, kind = 'land') {
             }
           }
         } else if (sub === 'DRIFTY') {
-          const lw = opts.lightweight ? 1.38 : 1.0;
-          m.pushVx += nx * (36 + gust * 38) * falloff * lw;
-          m.pushVy += (ny * (26 + gust * 28) - 18 * gust) * falloff * lw;
-          m.bendVel += nx * (14 + gust * 14) * falloff * lw;
-          m.energy = Math.min(1.9, Math.max(m.energy, (0.65 + gust * 0.9) * falloff * lw));
+          const lw = opts.lightweight ? 1.42 : 1.08;
+          m.pushVx += nx * (46 + gust * 46) * falloff * lw;
+          m.pushVy += (ny * (34 + gust * 34) - 24 * gust) * falloff * lw;
+          m.bendVel += nx * (18 + gust * 18) * falloff * lw;
+          m.tiltVel += nx * (1.6 + gust * 1.4) * falloff * lw;
+          m.squashVel += (1.2 + gust * 1.2) * falloff;
+          m.energy = Math.min(2.1, Math.max(m.energy, (0.75 + gust * 1.0) * falloff * lw));
+          if (dist < TILE * 1.75 && opts.driftyParticles !== false && m.burstCd <= 0) {
+            m.burstCd = 0.35;
+            const orient = getTileOrient(world, layer, key);
+            const cnt = gust > 0.65 ? 2 : 1;
+            for (let di = 0; di < cnt; di++) {
+              spawnThingSpriteParticle({
+                kind: 'drifty',
+                spriteId: id,
+                layer,
+                orient,
+                x: tileCx + (Math.random() - 0.5) * 8,
+                y: tileCy + (Math.random() - 0.5) * 6,
+                vx: nx * (26 + gust * 22) + (Math.random() - 0.5) * 18,
+                vy: -20 - gust * 18 - Math.random() * 12,
+                rot: (Math.random() - 0.5) * 0.4,
+                vRot: (nx >= 0 ? 1 : -1) * (1.1 + Math.random() * 1.2),
+                life: 0,
+                maxLife: 1.75 + Math.random() * 0.65,
+                scale: 0.5 + Math.random() * 0.26,
+                floatUp: true,
+                seed: Math.random() * 16
+              });
+            }
+          }
         } else {
-          const lw = opts.lightweight ? 1.42 : 1.0;
-          m.bendVel += nx * (26 + gust * 22) * falloff * lw;
-          m.pushVx += nx * (22 + gust * 20) * falloff * lw;
-          m.pushVy += (-16 * gust + ny * 14 * gust) * falloff * lw;
-          m.rippleVel += nx * (18 + gust * 16) * falloff * lw;
-          m.energy = Math.min(2.0, Math.max(m.energy, (0.65 + gust * 0.95) * falloff * lw));
+          const lw = opts.lightweight ? 1.44 : 1.08;
+          m.bendVel += nx * (34 + gust * 28) * falloff * lw;
+          m.pushVx += nx * (28 + gust * 24) * falloff * lw;
+          m.pushVy += (-24 * gust + ny * 16 * gust) * falloff * lw;
+          m.rippleVel += nx * (24 + gust * 22) * falloff * lw;
+          m.partVel += (4.4 + gust * 4.5) * falloff * lw;
+          m.squashVel += (1.4 + gust * 1.3) * falloff;
+          m.energy = Math.min(2.2, Math.max(m.energy, (0.75 + gust * 1.05) * falloff * lw));
         }
       }
     }
@@ -1908,82 +2018,89 @@ export function updateRuntimeObjects(world, dt) {
     pushThingParticlesNear(pr.x, pr.y, pr.vx || 0, pr.vy || 0, TILE * 1.55, dt, 0.52, 0);
   }
 
-  // Spring-damper, 2D drift push & fabric wave recovery for FURRY / DRIFTY / CLOTHY THING tiles
+  // Spring-damper, 2D drift push, elastic parting & fabric wave recovery for FURRY / DRIFTY / CLOTHY THING tiles
   for (const [mKey, m] of runtime.thingMotion.entries()) {
     if (m.ripCd > 0) m.ripCd = Math.max(0, m.ripCd - dt);
+    if (m.burstCd > 0) m.burstCd = Math.max(0, m.burstCd - dt);
     const spId = world.layers[m.layer] && world.layers[m.layer][m.tileKey];
     const sp = spId ? getSpriteById(spId) : null;
     const lw = Boolean(sp && sp.thingOpts && sp.thingOpts.lightweight);
 
     if (m.subType === 'CLOTHY') {
-      const kB = lw ? 17 : 25;
-      const dB = lw ? 2.4 : 3.2;
-      const bAcc = -kB * m.bend - dB * m.bendVel;
-      m.bendVel += bAcc * dt;
-      m.bend = clamp(m.bend + m.bendVel * dt, -7.8, 7.8);
-      const pxAcc = -(lw ? 18 : 28) * m.pushX - (lw ? 3.2 : 4.4) * m.pushVx;
-      const pyAcc = -(lw ? 20 : 30) * m.pushY - (lw ? 3.4 : 4.6) * m.pushVy;
-      m.pushVx += pxAcc * dt;
-      m.pushVy += pyAcc * dt;
-      m.pushX = clamp(m.pushX + m.pushVx * dt, -6.5, 6.5);
-      m.pushY = clamp(m.pushY + m.pushVy * dt, -5.2, 4.8);
-      const rAcc = -(lw ? 46 : 60) * m.ripple - (lw ? 3.0 : 3.8) * m.rippleVel;
-      m.rippleVel += rAcc * dt;
-      m.ripple = clamp(m.ripple + m.rippleVel * dt, -4.2, 4.2);
-      m.energy *= Math.exp(-(lw ? 1.35 : 1.75) * dt);
+      const kB = lw ? 14 : 21;
+      const dB = lw ? 1.95 : 2.65;
+      m.bendVel += (-kB * m.bend - dB * m.bendVel) * dt;
+      m.bend = clamp(m.bend + m.bendVel * dt, -11.2, 11.2);
+      m.pushVx += (-(lw ? 15 : 23) * m.pushX - (lw ? 2.6 : 3.6) * m.pushVx) * dt;
+      m.pushVy += (-(lw ? 17 : 25) * m.pushY - (lw ? 2.8 : 3.8) * m.pushVy) * dt;
+      m.pushX = clamp(m.pushX + m.pushVx * dt, -8.8, 8.8);
+      m.pushY = clamp(m.pushY + m.pushVy * dt, -6.8, 5.4);
+      m.rippleVel += (-(lw ? 38 : 52) * m.ripple - (lw ? 2.3 : 3.0) * m.rippleVel) * dt;
+      m.ripple = clamp(m.ripple + m.rippleVel * dt, -5.6, 5.6);
+      m.partVel += (-26 * m.partX - 4.2 * m.partVel) * dt;
+      m.partX = clamp(m.partX + m.partVel * dt, -0.4, 2.0);
+      m.squashVel += (-34 * m.squash - 4.8 * m.squashVel) * dt;
+      m.squash = clamp(m.squash + m.squashVel * dt, -0.25, 0.35);
+      m.energy *= Math.exp(-(lw ? 1.15 : 1.48) * dt);
       if (
+        m.burstCd <= 0 &&
         Math.abs(m.bend) < 0.015 && Math.abs(m.bendVel) < 0.04 &&
         Math.abs(m.pushX) < 0.015 && Math.abs(m.pushVx) < 0.04 &&
         Math.abs(m.pushY) < 0.015 && Math.abs(m.pushVy) < 0.04 &&
         Math.abs(m.ripple) < 0.015 && Math.abs(m.rippleVel) < 0.04 &&
+        Math.abs(m.partX) < 0.015 && Math.abs(m.squash) < 0.01 &&
         m.energy < 0.015
       ) {
         runtime.thingMotion.delete(mKey);
       }
     } else if (m.subType === 'DRIFTY') {
-      // Soft, dreamy buoyant return so pushed Driftys glide freely & settle lazily back
-      const kP = lw ? 4.8 : 7.6;
-      const dP = lw ? 2.1 : 2.9;
-      const pxAcc = -kP * m.pushX - dP * m.pushVx;
-      const pyAcc = -kP * m.pushY - dP * m.pushVy;
-      m.pushVx += pxAcc * dt;
-      m.pushVy += pyAcc * dt;
-      const maxPush = lw ? 12.0 : 9.8;
+      // Silky buoyant glide & eddy tilt return so pushed Driftys drift freely & swirl softly back
+      const kP = lw ? 3.8 : 6.0;
+      const dP = lw ? 1.75 : 2.4;
+      m.pushVx += (-kP * m.pushX - dP * m.pushVx) * dt;
+      m.pushVy += (-kP * m.pushY - dP * m.pushVy) * dt;
+      const maxPush = lw ? 15.8 : 13.2;
       m.pushX = clamp(m.pushX + m.pushVx * dt, -maxPush, maxPush);
-      m.pushY = clamp(m.pushY + m.pushVy * dt, -maxPush * 0.9, maxPush * 0.9);
-      const bAcc = -11 * m.bend - 3.4 * m.bendVel;
-      m.bendVel += bAcc * dt;
-      m.bend = clamp(m.bend + m.bendVel * dt, -5.2, 5.2);
-      m.energy *= Math.exp(-(lw ? 1.25 : 1.7) * dt);
+      m.pushY = clamp(m.pushY + m.pushVy * dt, -maxPush * 0.88, maxPush * 0.88);
+      m.bendVel += (-9.5 * m.bend - 2.8 * m.bendVel) * dt;
+      m.bend = clamp(m.bend + m.bendVel * dt, -6.8, 6.8);
+      m.tiltVel += (-8.5 * m.tilt - 2.6 * m.tiltVel) * dt;
+      m.tilt = clamp(m.tilt + m.tiltVel * dt, -0.58, 0.58);
+      m.squashVel += (-18 * m.squash - 3.6 * m.squashVel) * dt;
+      m.squash = clamp(m.squash + m.squashVel * dt, -0.22, 0.3);
+      m.energy *= Math.exp(-(lw ? 1.05 : 1.42) * dt);
       if (
+        m.burstCd <= 0 &&
         Math.abs(m.bend) < 0.015 && Math.abs(m.bendVel) < 0.04 &&
         Math.abs(m.pushX) < 0.02 && Math.abs(m.pushVx) < 0.05 &&
         Math.abs(m.pushY) < 0.02 && Math.abs(m.pushVy) < 0.05 &&
+        Math.abs(m.tilt) < 0.01 && Math.abs(m.squash) < 0.01 &&
         m.energy < 0.015
       ) {
         runtime.thingMotion.delete(mKey);
       }
     } else {
-      // FURRY: crisp yet springy hair/grass bend + optional Small Push recovery
-      const bAcc = -68 * m.bend - 7.8 * m.bendVel;
-      m.bendVel += bAcc * dt;
-      m.bend = clamp(m.bend + m.bendVel * dt, -6.8, 6.8);
-      const pxAcc = -62 * m.pushX - 8.2 * m.pushVx;
-      const pyAcc = -62 * m.pushY - 8.2 * m.pushVy;
-      m.pushVx += pxAcc * dt;
-      m.pushVy += pyAcc * dt;
-      m.pushX = clamp(m.pushX + m.pushVx * dt, -5.0, 5.0);
-      m.pushY = clamp(m.pushY + m.pushVy * dt, -3.5, 3.5);
-      const rAcc = -74 * m.ripple - 5.2 * m.rippleVel;
-      m.rippleVel += rAcc * dt;
-      m.ripple = clamp(m.ripple + m.rippleVel * dt, -3.5, 3.5);
-      m.energy *= Math.exp(-2.8 * dt);
+      // FURRY: snappy elastic spring-back with playful overshoot on bend, parting & squash
+      m.bendVel += (-58 * m.bend - 5.6 * m.bendVel) * dt;
+      m.bend = clamp(m.bend + m.bendVel * dt, -9.2, 9.2);
+      m.pushVx += (-54 * m.pushX - 6.8 * m.pushVx) * dt;
+      m.pushVy += (-54 * m.pushY - 6.8 * m.pushVy) * dt;
+      m.pushX = clamp(m.pushX + m.pushVx * dt, -5.8, 5.8);
+      m.pushY = clamp(m.pushY + m.pushVy * dt, -4.0, 4.0);
+      m.rippleVel += (-62 * m.ripple - 4.2 * m.rippleVel) * dt;
+      m.ripple = clamp(m.ripple + m.rippleVel * dt, -4.6, 4.6);
+      m.partVel += (-42 * m.partX - 5.2 * m.partVel) * dt;
+      m.partX = clamp(m.partX + m.partVel * dt, -0.35, 1.8);
+      m.squashVel += (-64 * m.squash - 6.0 * m.squashVel) * dt;
+      m.squash = clamp(m.squash + m.squashVel * dt, -0.24, 0.38);
+      m.energy *= Math.exp(-2.25 * dt);
       if (
-        m.ripCd <= 0 &&
+        m.ripCd <= 0 && m.burstCd <= 0 &&
         Math.abs(m.bend) < 0.015 && Math.abs(m.bendVel) < 0.04 &&
         Math.abs(m.pushX) < 0.015 && Math.abs(m.pushVx) < 0.04 &&
         Math.abs(m.pushY) < 0.015 && Math.abs(m.pushVy) < 0.04 &&
         Math.abs(m.ripple) < 0.015 && Math.abs(m.rippleVel) < 0.04 &&
+        Math.abs(m.partX) < 0.015 && Math.abs(m.squash) < 0.01 &&
         m.energy < 0.015
       ) {
         runtime.thingMotion.delete(mKey);

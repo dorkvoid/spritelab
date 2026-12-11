@@ -370,14 +370,20 @@ export function syncAudioAreaBgmSelect() {
   if (!audioAreaBgmSelect) return;
   const world = getActiveWorld();
   const musicSprites = state.sprites.filter(sp => sp && sp.type === 'MUSIC');
-  const desiredVal = (world && world.bgmSpriteId && musicSprites.some(m => m.id === world.bgmSpriteId))
-    ? world.bgmSpriteId
-    : '';
+  const activeBgmSp = (world && world.bgmSpriteId) ? getSpriteById(world.bgmSpriteId) : null;
+  const isBuiltinBgm = Boolean(activeBgmSp && activeBgmSp.type === 'MUSIC' && !musicSprites.some(m => m.id === activeBgmSp.id));
+  const desiredVal = (activeBgmSp && activeBgmSp.type === 'MUSIC') ? activeBgmSp.id : '';
   audioAreaBgmSelect.innerHTML = '';
   const defOpt = document.createElement('option');
   defOpt.value = '';
   defOpt.textContent = 'DEFAULT AMBIENT';
   audioAreaBgmSelect.appendChild(defOpt);
+  if (isBuiltinBgm) {
+    const bOpt = document.createElement('option');
+    bOpt.value = activeBgmSp.id;
+    bOpt.textContent = `♪ ${activeBgmSp.name}`;
+    audioAreaBgmSelect.appendChild(bOpt);
+  }
   for (let i = 0; i < musicSprites.length; i++) {
     const m = musicSprites[i];
     const opt = document.createElement('option');

@@ -1274,15 +1274,21 @@ function drawSnappedOrientedWorldImage(ctx, img, wx, wy, ww, wh, orient, originX
   ctx.restore();
 }
 
-const THING_PAD_X = 14;
-const THING_PAD_Y = 14;
+const THING_PAD_X = 20;
+const THING_PAD_Y = 18;
 const thingScratchCanvas = document.createElement('canvas');
 thingScratchCanvas.width = TILE + THING_PAD_X * 2;
 thingScratchCanvas.height = TILE + THING_PAD_Y * 2;
 const thingScratchCtx = thingScratchCanvas.getContext('2d');
 thingScratchCtx.imageSmoothingEnabled = false;
 
-/* Crisp 1:1 pixel-strip deformation & Pictorbit layouts for FURRY, DRIFTY & CLOTHY THING subtypes */
+const thingClothCanvas = document.createElement('canvas');
+thingClothCanvas.width = TILE + THING_PAD_X * 2;
+thingClothCanvas.height = TILE + THING_PAD_Y * 2;
+const thingClothCtx = thingClothCanvas.getContext('2d');
+thingClothCtx.imageSmoothingEnabled = false;
+
+/* Crisp 1:1 pixel-strip deformation, parting, eddy swirl & fold shading for FURRY, DRIFTY & CLOTHY */
 function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, originX, originY, scale, alpha = 1) {
   const sub = sp.subType;
   const opts = sp.thingOpts || {};
@@ -1310,6 +1316,9 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
 
   const padW = TILE + THING_PAD_X * 2;
   const padH = TILE + THING_PAD_Y * 2;
+  thingScratchCtx.setTransform(1, 0, 0, 1, 0, 0);
+  thingScratchCtx.globalAlpha = 1;
+  thingScratchCtx.globalCompositeOperation = 'source-over';
   thingScratchCtx.clearRect(0, 0, padW, padH);
   thingScratchCtx.imageSmoothingEnabled = false;
 
@@ -1318,126 +1327,233 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
   const invSpan = 1 / Math.max(1, TILE - 1);
 
   if (sub === 'FURRY') {
-    // Pictorbit Furry: root-anchored grass/fur tufts (Single, 5-tuft Cluster, 3-tuft Sparse, or Round)
+    // Furry: root-anchored elastic bending, footstep squash/rebound & true outward tuft parting
     const anchorTop = upVec.y > 0.5;
     const layout = opts.layout || 'SINGLE';
     const style = opts.style || 'NORMAL';
-    const idleSway = Math.sin(t * 2.3 + seed) * 0.65 + windNorm * (1.7 + Math.sin(t * 4.2 + seed) * 0.48);
+    const idleSway = Math.sin(t * 2.3 + seed) * 0.65 + windNorm * (1.85 + Math.sin(t * 4.2 + seed) * 0.5);
     const reactBend = m ? m.bend : 0;
     const reactPushX = m ? m.pushX : 0;
     const reactPushY = m ? m.pushY : 0;
     const reactRip = m ? m.ripple : 0;
+    const reactPart = m ? (m.partX || 0) : 0;
+    const reactSq = m ? (m.squash || 0) : 0;
     const energy = m ? m.energy : 0;
     const bowDir = anchorTop ? -1 : 1;
 
-    const stampFurry = (baseOx, baseOy, extraBend, copySeed, copyScale = 1) => {
-      const dstW = Math.max(4, Math.round(TILE * copyScale));
-      const dstH = Math.max(4, Math.round(TILE * copyScale));
+    const stampFurry = (baseOx, baseOy, extraBend, copySeed, copyScale = 1, sideSpread = 0) => {
+      const sqY = clamp(1 - reactSq * 0.34, 0.72, 1.18);
+      const sqX = clamp(1 + reactSq * 0.16, 0.9, 1.16);
+      const dstW = Math.max(4, Math.round(TILE * copyScale * sqX));
+      const dstH = Math.max(4, Math.round(TILE * copyScale * sqY));
       const rowInv = 1 / Math.max(1, dstH - 1);
-      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx);
+      const partOffsetX = sideSpread * reactPart * 2.4;
+      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx + partOffsetX);
       const localY0 = Math.round(THING_PAD_Y + (anchorTop ? 0 : (TILE - dstH)) + baseOy);
-      const weedJitter = style === 'WEEDY' ? Math.sin(t * 2.9 + copySeed * 2.1) * (0.9 + energy * 1.15) : 0;
-      const tipShift = clamp(idleSway + reactBend + extraBend + weedJitter, -7.2, 7.2);
+      const weedJitter = style === 'WEEDY' ? Math.sin(t * 3.1 + copySeed * 2.1) * (0.95 + energy * 1.35) : 0;
+      const partBend = sideSpread * reactPart * 3.1;
+      const tipShift = clamp(idleSway + reactBend + extraBend + partBend + weedJitter, -10.2, 10.2);
       const absTip = Math.abs(tipShift);
       for (let y = 0; y < dstH; y++) {
         const u = anchorTop ? (y * rowInv) : (1 - y * rowInv);
         const sy = clamp(Math.floor((y / dstH) * srcH), 0, srcH - 1);
         const rustle = (energy > 0.04 || Math.abs(reactRip) > 0.04)
-          ? Math.sin(t * 8.2 + copySeed + y * 0.55) * (energy * 0.55 + Math.abs(reactRip) * 0.25) * u
+          ? Math.sin(t * 9.5 + copySeed + y * 0.62) * (energy * 0.72 + Math.abs(reactRip) * 0.32) * u * u
           : 0;
-        const shiftX = Math.round(clamp((tipShift * u * u) + rustle, -THING_PAD_X + 1, THING_PAD_X - 1));
-        const bowY = absTip > 1.8 ? Math.round(u * Math.min(1.8, (absTip - 1.6) * 0.36)) * bowDir : 0;
-        thingScratchCtx.drawImage(srcCanvas, 0, sy, srcW, 1, localX0 + shiftX, localY0 + y + bowY, dstW, 1);
+        // True circular arc drop: bending sharply sideways pulls tips naturally toward the ground
+        const curveX = tipShift * (0.28 * u + 0.72 * u * u);
+        const shiftX = Math.round(clamp(curveX + rustle, -THING_PAD_X + 1, THING_PAD_X - 1));
+        const bowY = absTip > 1.4
+          ? Math.round(u * u * Math.min(3.8, (absTip * absTip) * 0.055)) * bowDir
+          : 0;
+        // On SINGLE layout, subtly flare/part top pixels slightly when pressed down
+        const rowFlare = (layout === 'SINGLE' && reactPart > 0.08) ? Math.round(reactPart * u * 1.4) : 0;
+        thingScratchCtx.drawImage(
+          srcCanvas,
+          0, sy, srcW, 1,
+          localX0 + shiftX - Math.floor(rowFlare * 0.5),
+          localY0 + y + bowY,
+          dstW + rowFlare, 1
+        );
       }
     };
 
     if (layout === 'CLUSTER' || layout === 'SPARSE') {
       const offsets = layout === 'SPARSE' ? [-6, 0, 6] : [-8, -4, 0, 4, 8];
+      const halfSpan = Math.max(1, (offsets.length - 1) * 0.5);
       for (let ci = 0; ci < offsets.length; ci++) {
         const ox = offsets[ci];
+        const sideNorm = (ci - halfSpan) / halfSpan; // -1 (left) .. +1 (right)
         const cSeed = seed + ci * 1.43;
-        const microBend = Math.sin(t * 2.6 + cSeed) * 0.55 + (ci - (offsets.length - 1) * 0.5) * 0.25;
+        const microBend = Math.sin(t * 2.8 + cSeed) * 0.62 + sideNorm * 0.45;
         const oy = (ci & 1) === 1 ? -1 : 0;
-        stampFurry(ox + reactPushX, oy + reactPushY, microBend, cSeed, 0.74);
+        stampFurry(ox + reactPushX, oy + reactPushY, microBend, cSeed, 0.76, sideNorm);
       }
     } else if (layout === 'ROUND') {
-      const spin = t * 0.65 + reactRip * 0.35 + reactBend * 0.14;
-      const rad = 3.8 + clamp(Math.abs(reactBend) * 0.42 + energy * 1.45, 0, 4.5);
+      const spin = t * 0.72 + reactRip * 0.42 + reactBend * 0.16;
+      const rad = 3.8 + clamp(Math.abs(reactBend) * 0.45 + energy * 1.85 + reactPart * 1.9, 0, 5.6);
       for (let ci = 0; ci < 5; ci++) {
         const ang = spin + (ci * Math.PI * 2) / 5;
         const ox = Math.round(Math.cos(ang) * rad);
         const oy = Math.round(Math.sin(ang) * rad * 0.72);
-        stampFurry(ox + reactPushX, oy + reactPushY, Math.cos(ang) * (0.9 + energy * 1.2), seed + ci * 1.7, 0.68);
+        stampFurry(ox + reactPushX, oy + reactPushY, Math.cos(ang) * (1.1 + energy * 1.5), seed + ci * 1.7, 0.7, Math.cos(ang));
       }
     } else {
-      stampFurry(reactPushX, reactPushY, 0, seed, 1);
+      stampFurry(reactPushX, reactPushY, 0, seed, 1, 0);
     }
   } else if (sub === 'DRIFTY') {
-    // Pictorbit Drifty: autonomous buoyant float + true 2D player push displacement & swirl
-    const lw = opts.lightweight ? 1.25 : 1.0;
+    // Drifty: silky 2D buoyant displacement, eddy tilt, wake breath & translucent trailing after-wisp echo
+    const lw = opts.lightweight ? 1.28 : 1.04;
     const pushX = m ? m.pushX : 0;
     const pushY = m ? m.pushY : 0;
+    const pushVx = m ? m.pushVx : 0;
+    const pushVy = m ? m.pushVy : 0;
     const swirl = m ? m.bend : 0;
+    const tilt = m ? (m.tilt || 0) : 0;
+    const sq = m ? (m.squash || 0) : 0;
     const energy = m ? m.energy : 0;
-    const driftX = (Math.sin(t * 1.18 + seed) * 2.4 + Math.cos(t * 0.59 + seed * 1.7) * 0.95) * lw + windNorm * 2.4 * lw + pushX;
-    const driftY = (Math.sin(t * 1.65 + seed * 1.3) * 2.2 + Math.cos(t * 0.82 + seed * 0.6) * 0.7) * lw + pushY;
-    const baseDx = clamp(driftX, -THING_PAD_X + 2, THING_PAD_X - 2);
-    const baseDy = Math.round(clamp(driftY, -THING_PAD_Y + 1, THING_PAD_Y - 1));
-    drawAlpha *= 0.88 + 0.12 * Math.sin(t * 1.85 + seed);
 
-    for (let y = 0; y < TILE; y++) {
-      const u = y * invSpan - 0.5;
-      const sy = clamp(Math.floor((y / TILE) * srcH), 0, srcH - 1);
-      const wisp = Math.sin(t * (2.3 + energy * 1.4) + seed + y * 0.34) * (0.62 + energy * 0.45) + swirl * u * 0.7;
-      const shiftX = Math.round(clamp(baseDx + wisp, -THING_PAD_X + 1, THING_PAD_X - 1));
-      thingScratchCtx.drawImage(srcCanvas, 0, sy, srcW, 1, THING_PAD_X + shiftX, THING_PAD_Y + y + baseDy, TILE, 1);
+    const driftX = (Math.sin(t * 1.18 + seed) * 2.5 + Math.cos(t * 0.59 + seed * 1.7) * 0.95) * lw + windNorm * 2.6 * lw + pushX;
+    const driftY = (Math.sin(t * 1.65 + seed * 1.3) * 2.3 + Math.cos(t * 0.82 + seed * 0.6) * 0.75) * lw + pushY;
+    const baseDx = clamp(driftX, -THING_PAD_X + 3, THING_PAD_X - 3);
+    const baseDy = clamp(driftY, -THING_PAD_Y + 3, THING_PAD_Y - 3);
+    drawAlpha *= 0.86 + 0.14 * Math.sin(t * 1.9 + seed);
+
+    const drawDriftyPass = (offX, offY, passTilt, passAlpha, wispAmp) => {
+      thingClothCtx.setTransform(1, 0, 0, 1, 0, 0);
+      thingClothCtx.clearRect(0, 0, padW, padH);
+      thingClothCtx.imageSmoothingEnabled = false;
+      for (let y = 0; y < TILE; y++) {
+        const u = y * invSpan - 0.5;
+        const sy = clamp(Math.floor((y / TILE) * srcH), 0, srcH - 1);
+        const wisp = Math.sin(t * (2.6 + energy * 1.8) + seed + y * 0.36) * wispAmp + swirl * u * 0.82;
+        const sxOff = Math.round(clamp(wisp, -THING_PAD_X + 2, THING_PAD_X - 2));
+        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, THING_PAD_X + sxOff, THING_PAD_Y + y, TILE, 1);
+      }
+
+      const cx = THING_PAD_X + TILE * 0.5 + offX;
+      const cy = THING_PAD_Y + TILE * 0.5 + offY;
+      const breath = 1 + Math.sin(t * 2.1 + seed) * 0.035 + sq * 0.14;
+      const stretchX = clamp(breath + Math.min(0.14, Math.abs(pushVx) * 0.0018), 0.9, 1.18);
+      const stretchY = clamp(breath + Math.min(0.12, Math.abs(pushVy) * 0.0016), 0.9, 1.16);
+
+      thingScratchCtx.save();
+      thingScratchCtx.globalAlpha = passAlpha;
+      thingScratchCtx.imageSmoothingEnabled = false;
+      thingScratchCtx.translate(Math.round(cx), Math.round(cy));
+      if (Math.abs(passTilt) > 0.008) thingScratchCtx.rotate(passTilt);
+      if (Math.abs(stretchX - 1) > 0.02 || Math.abs(stretchY - 1) > 0.02) {
+        thingScratchCtx.scale(stretchX, stretchY);
+      }
+      thingScratchCtx.drawImage(thingClothCanvas, -Math.round(THING_PAD_X + TILE * 0.5), -Math.round(THING_PAD_Y + TILE * 0.5));
+      thingScratchCtx.restore();
+    };
+
+    // Dreamy translucent after-wisp trail behind actively swept Drifty tiles
+    const moveSpd = Math.hypot(pushVx, pushVy);
+    if (energy > 0.14 || moveSpd > 8) {
+      const trailAlpha = clamp(energy * 0.24 + moveSpd * 0.004, 0.08, 0.36);
+      const trailDx = clamp(baseDx - pushVx * 0.1 - pushX * 0.18, -THING_PAD_X + 2, THING_PAD_X - 2);
+      const trailDy = clamp(baseDy - pushVy * 0.1 - pushY * 0.18, -THING_PAD_Y + 2, THING_PAD_Y - 2);
+      drawDriftyPass(trailDx, trailDy, tilt * 0.65, trailAlpha, 1.1 + energy * 0.75);
     }
+    const idleTilt = Math.sin(t * 1.1 + seed) * 0.06 * lw;
+    drawDriftyPass(baseDx, baseDy, tilt + idleTilt, 1, 0.68 + energy * 0.58);
   } else {
-    // Pictorbit Clothy: loose billowing fabric (Single hanging strip OR 5-panel square cluster) pushed by player & wind
+    // Clothy: 3D pendulum billow, arc hem lift, foreshortened folds & crisp source-atop wave shading
     const layout = opts.layout || 'SINGLE';
-    const lw = opts.lightweight ? 1.28 : 1.0;
+    const lw = opts.lightweight ? 1.32 : 1.05;
     const reactBend = m ? m.bend : 0;
     const reactPushX = m ? m.pushX : 0;
     const reactPushY = m ? m.pushY : 0;
     const reactRip = m ? m.ripple : 0;
+    const reactPart = m ? (m.partX || 0) : 0;
     const energy = m ? m.energy : 0;
-    const swing = windNorm * 2.8 * lw + reactBend + Math.sin(t * 1.7 + seed) * 0.72 * lw;
-    const waveAmp = (0.85 + Math.abs(windNorm) * 1.15 + energy * 1.7) * lw;
+    const swing = windNorm * 3.1 * lw + reactBend + Math.sin(t * 1.85 + seed) * 0.85 * lw;
+    const waveAmp = (0.95 + Math.abs(windNorm) * 1.25 + energy * 2.15) * lw;
 
-    const stampCloth = (baseOx, baseOy, extraSkew, copySeed, copyScale = 1) => {
+    const stampCloth = (baseOx, baseOy, extraSkew, copySeed, copyScale = 1, sideSpread = 0) => {
       const dstW = Math.max(4, Math.round(TILE * copyScale));
       const dstH = Math.max(4, Math.round(TILE * copyScale));
       const rowInv = 1 / Math.max(1, dstH - 1);
-      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx);
+      const partOff = sideSpread * reactPart * 2.6;
+      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx + partOff);
       const localY0 = Math.round(THING_PAD_Y + (TILE - dstH) * 0.5 + baseOy);
+
+      // Isolate each cloth panel in thingClothCanvas so fold highlights/shadows mask cleanly via source-atop!
+      thingClothCtx.setTransform(1, 0, 0, 1, 0, 0);
+      thingClothCtx.globalCompositeOperation = 'source-over';
+      thingClothCtx.globalAlpha = 1;
+      thingClothCtx.clearRect(0, 0, padW, padH);
+      thingClothCtx.imageSmoothingEnabled = false;
+
+      const rowSlopes = new Float32Array(dstH);
+      const rowYs = new Int16Array(dstH);
+      let prevShift = 0;
+
       for (let y = 0; y < dstH; y++) {
         const u = y * rowInv;
         const sy = clamp(Math.floor((y / dstH) * srcH), 0, srcH - 1);
-        const weight = Math.pow(u, 1.18);
-        const travelWave = Math.sin(t * 3.9 - u * 4.8 + copySeed) * waveAmp;
-        const disturbWave = Math.abs(reactRip) > 0.03 ? Math.sin(t * 9.4 - u * 6.0 + copySeed) * reactRip * 1.45 : 0;
-        const totalShift = (swing + travelWave + disturbWave) * weight + extraSkew * (u - 0.5) + reactPushX * (0.35 + 0.65 * u);
-        const shiftX = Math.round(clamp(totalShift, -THING_PAD_X + 1, THING_PAD_X - 1));
-        const liftY = Math.round(clamp(reactPushY * u - Math.min(1.8, Math.abs(totalShift) * 0.18 * u), -THING_PAD_Y + 1, THING_PAD_Y - 1));
-        thingScratchCtx.drawImage(srcCanvas, 0, sy, srcW, 1, localX0 + shiftX, localY0 + y + liftY, dstW, 1);
+        const weight = Math.pow(u, 1.24);
+        // Primary breeze wave + lively secondary flutter harmonic traveling down the hem
+        const travelWave = Math.sin(t * 4.2 - u * 5.2 + copySeed) * waveAmp
+          + Math.sin(t * 7.8 - u * 8.4 + copySeed * 1.7) * (0.28 + energy * 0.65) * lw;
+        const disturbWave = Math.abs(reactRip) > 0.03
+          ? Math.sin(t * 10.6 - u * 6.8 + copySeed) * reactRip * 1.72
+          : 0;
+        const panelSwing = swing + sideSpread * reactPart * 3.2;
+        const totalShift = (panelSwing + travelWave + disturbWave) * weight + extraSkew * (u - 0.5) + reactPushX * (0.28 + 0.72 * u);
+        const slope = y === 0 ? 0 : (totalShift - prevShift);
+        prevShift = totalShift;
+        rowSlopes[y] = slope;
+
+        const shiftX = Math.round(clamp(totalShift, -THING_PAD_X + 2, THING_PAD_X - 2));
+        // Natural pendulum arc lift: wide horizontal cloth billow lifts the bottom hem upward!
+        const arcLift = Math.min(5.2, (totalShift * totalShift) / Math.max(12, dstH * 2.25)) * (0.35 + 0.65 * u);
+        const liftY = Math.round(clamp(reactPushY * u - arcLift, -THING_PAD_Y + 1, THING_PAD_Y - 1));
+        const drawY = localY0 + y + liftY;
+        rowYs[y] = drawY;
+
+        // Subtle 3D foreshortening on steep wave folds makes cloth feel tactile and non-rigid
+        const foldPinch = Math.min(2, Math.floor(Math.abs(slope) * 0.55));
+        const rowW = Math.max(3, dstW - foldPinch);
+        const rowX = localX0 + shiftX + Math.floor(foldPinch * 0.5);
+        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, rowX, drawY, rowW, 1);
       }
+
+      // Crisp pixel-masked 3D cloth fold highlights & shadows (strictly clipped to opaque cloth pixels)
+      if (energy > 0.08 || Math.abs(swing) > 1.2) {
+        thingClothCtx.globalCompositeOperation = 'source-atop';
+        for (let y = 1; y < dstH; y++) {
+          const sl = rowSlopes[y];
+          if (Math.abs(sl) < 0.28) continue;
+          const intensity = clamp((Math.abs(sl) - 0.25) * 0.11, 0, 0.22);
+          thingClothCtx.fillStyle = sl > 0
+            ? `rgba(255, 252, 240, ${intensity.toFixed(3)})`
+            : `rgba(8, 10, 18, ${(intensity * 1.25).toFixed(3)})`;
+          thingClothCtx.fillRect(0, rowYs[y], padW, 1);
+        }
+        thingClothCtx.globalCompositeOperation = 'source-over';
+      }
+
+      thingScratchCtx.drawImage(thingClothCanvas, 0, 0);
     };
 
     if (layout === 'CLUSTER') {
-      // Pictorbit Clothy 5-copy square cluster (4 corners + 1 center, gently skewed)
+      // Clothy 5-panel square cluster with outward curtain parting when brushed through
       const pts = [
-        { ox: -5, oy: -4, sk: -1.4 },
-        { ox: 5, oy: -4, sk: 1.4 },
-        { ox: -5, oy: 4, sk: 1.2 },
-        { ox: 5, oy: 4, sk: -1.2 },
-        { ox: 0, oy: 0, sk: 0 }
+        { ox: -5, oy: -4, sk: -1.4, side: -1 },
+        { ox: 5, oy: -4, sk: 1.4, side: 1 },
+        { ox: -5, oy: 4, sk: 1.2, side: -1 },
+        { ox: 5, oy: 4, sk: -1.2, side: 1 },
+        { ox: 0, oy: 0, sk: 0, side: 0 }
       ];
       for (let ci = 0; ci < pts.length; ci++) {
         const pt = pts[ci];
-        stampCloth(pt.ox, pt.oy, pt.sk, seed + ci * 1.31, 0.68);
+        stampCloth(pt.ox, pt.oy, pt.sk, seed + ci * 1.31, 0.7, pt.side);
       }
     } else {
-      stampCloth(0, 0, 0, seed, 1);
+      stampCloth(0, 0, 0, seed, 1, 0);
     }
   }
 
@@ -1450,7 +1566,7 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
   }
 }
 
-/* Crisp sprite-copy particles for Pictorbit DRIFTY (rising/pushable) & FURRY (land-ripped) */
+/* Crisp sprite-copy particles for DRIFTY (rising/swirling wisps) & FURRY (land-ripped tufts) */
 function drawThingParticles(targetLayer) {
   const list = runtime.thingParticles;
   if (!list || list.length === 0) return;
@@ -1464,15 +1580,18 @@ function drawThingParticles(targetLayer) {
     const img = sp._canvases[0];
     const progress = clamp(p.life / Math.max(0.1, p.maxLife), 0, 1);
     let a = 1;
+    let dynScale = p.scale || 0.7;
     if (p.kind === 'drifty') {
-      const fadeIn = clamp(progress / 0.18, 0, 1);
-      const fadeOut = clamp((1 - progress) / 0.48, 0, 1);
-      a = fadeIn * fadeOut * 0.76;
+      const fadeIn = clamp(progress / 0.16, 0, 1);
+      const fadeOut = clamp((1 - progress) / 0.52, 0, 1);
+      a = fadeIn * fadeOut * 0.78;
+      // Gently bloom as it floats upward and dissolves
+      dynScale *= 0.85 + 0.32 * progress;
     } else {
       a = clamp((1 - progress) / 0.42, 0, 1) * 0.94;
     }
     if (a <= 0.02) continue;
-    const drawSz = Math.max(4, Math.round(TILE * (p.scale || 0.7)));
+    const drawSz = Math.max(4, Math.round(TILE * dynScale));
     const { flip, rot } = orientToTransform(p.orient || 0);
     wCtx.save();
     wCtx.globalAlpha = a;
