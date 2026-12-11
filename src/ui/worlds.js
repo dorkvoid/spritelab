@@ -22,7 +22,7 @@ import {
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { getHubWorld, HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
-import { isOnlineModeEnabled } from '../integrity.js';
+import { isBrowserOnline } from '../integrity.js';
 import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
@@ -657,9 +657,9 @@ export function renderWorldPreviewCanvas(world, canvas) {
 
 export async function switchWorld(worldId) {
   if (isSwitchingWorld) return;
-  if (isHubWorld(worldId) && !isOnlineModeEnabled()) {
+  if (isHubWorld(worldId) && !isBrowserOnline()) {
     SFX.playError();
-    showToast('TURN ON ONLINE MODE TO VISIT HUB');
+    showToast('NO INTERNET — HUB NEEDS CONNECTION');
     return;
   }
   if (worldId === state.activeWorldId) {
@@ -756,9 +756,9 @@ function findReturnPortalInWorld(targetWorld, portalId, fromWorldId, fromWorldNa
 
 /* Snappy cross-area / subarea / map-click warp with dark-studio veil transition */
 export async function warpToWorld(worldId, opts = null) {
-  if (isHubWorld(worldId) && !isOnlineModeEnabled()) {
+  if (isHubWorld(worldId) && !isBrowserOnline()) {
     SFX.playError();
-    showToast('TURN ON ONLINE MODE TO VISIT HUB');
+    showToast('NO INTERNET — HUB NEEDS CONNECTION');
     return false;
   }
   const target = getWorldById(worldId);
@@ -1005,8 +1005,9 @@ export function renderWorldsModal() {
 
   worldsList.innerHTML = '';
 
-  // Featured built-in Spritelab Hub town plaza banner (ONLINE mode only)
-  const hubWorld = isOnlineModeEnabled() ? getHubWorld() : null;
+  // Featured built-in Spritelab Hub town plaza banner
+  const hubWorld = getHubWorld();
+  const hubOnline = isBrowserOnline();
   const hubMatchesSearch = !qLower || 'spritelab hub town plaza public'.includes(qLower);
   if (hubWorld && hubMatchesSearch) {
     const inHub = state.activeWorldId === HUB_WORLD_ID;
@@ -1035,7 +1036,7 @@ export function renderWorldsModal() {
     hubTitle.textContent = 'SPRITELAB HUB';
     const hubTag = document.createElement('span');
     hubTag.className = 'world-hub-tag';
-    hubTag.textContent = 'PROTECTED PLAZA';
+    hubTag.textContent = hubOnline ? 'ONLINE PLAZA' : 'NEEDS INTERNET';
     hubHead.appendChild(hubTitle);
     hubHead.appendChild(hubTag);
 

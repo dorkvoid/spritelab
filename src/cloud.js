@@ -3,7 +3,7 @@ import { STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
-import { getCurrentCreatorId, setIntegrityIdentity, setOnlineModeReader, setRoomEditGuard } from './integrity.js';
+import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { loadWorldPlayerPos } from './physics.js';
 import { renderWorld } from './renderer.js';
 import {
@@ -47,7 +47,7 @@ export const SUPABASE_URL = 'https://nswppevmjjzcwtdlqimi.supabase.co';
 export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_apiCYkWgtKKuma8RrGTMRQ_v48kxc9E';
 const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
-const ONLINE_MODE_KEY = 'spritelab_online_mode_v1';
+const PENDING_DELETES_KEY = 'spritelab_pending_deletes_v1';
 
 const PEER_COLORS = ['#7be098', '#6fd3ff', '#f09dc6', '#ffd48c', '#b79eff', '#ff9275'];
 
@@ -69,20 +69,79 @@ let lastBroadcastPosAt = 0;
 let lastBroadcastPayload = '';
 const roomSentSpriteIds = new Set();
 
-function loadOnlineModePref() {
+function loadPendingDeletes() {
   try {
-    const v = localStorage.getItem(ONLINE_MODE_KEY);
-    if (v === 'offline') return false;
-    if (v === 'online') return true;
+    const raw = localStorage.getItem(PENDING_DELETES_KEY);
+    if (!raw) return { sprites: [], worlds: [] };
+    const parsed = JSON.parse(raw);
+    return {
+      sprites: Array.isArray(parsed && parsed.sprites) ? parsed.sprites.filter(Boolean) : [],
+      worlds: Array.isArray(parsed && parsed.worlds) ? parsed.worlds.filter(Boolean) : []
+    };
+  } catch (_) {
+    return { sprites: [], worlds: [] };
+  }
+}
+
+function hasCloudAccountSession() {
+  if (cloudState.user) return true;
+  try {
+    return Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
+  } catch (_) {
+    return false;
+  }
+}
+
+function savePendingDeletes(q) {
+  try {
+    const clean = {
+      sprites: Array.from(new Set(q.sprites || [])).slice(-250),
+      worlds: Array.from(new Set(q.worlds || [])).slice(-250)
+    };
+    if (clean.sprites.length === 0 && clean.worlds.length === 0) {
+      localStorage.removeItem(PENDING_DELETES_KEY);
+    } else {
+      localStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(clean));
+    }
   } catch (_) {}
-  return true;
+}
+
+function queuePendingDeletes(kind, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  const q = loadPendingDeletes();
+  const list = kind === 'worlds' ? q.worlds : q.sprites;
+  for (let i = 0; i < ids.length; i++) {
+    if (ids[i] && !list.includes(ids[i])) list.push(ids[i]);
+  }
+  savePendingDeletes(q);
+}
+
+function clearPendingDeletes(kind, ids) {
+  if (!Array.isArray(ids) || ids.length === 0) return;
+  const rm = new Set(ids);
+  const q = loadPendingDeletes();
+  if (kind === 'worlds') q.worlds = q.worlds.filter(id => !rm.has(id));
+  else q.sprites = q.sprites.filter(id => !rm.has(id));
+  savePendingDeletes(q);
+}
+
+async function flushPendingDeletes(sb, userId) {
+  const q = loadPendingDeletes();
+  if (q.sprites.length > 0) {
+    const { error } = await sb.from('user_sprites').delete().eq('user_id', userId).in('sprite_id', q.sprites);
+    if (!error) clearPendingDeletes('sprites', q.sprites);
+  }
+  if (q.worlds.length > 0) {
+    const { error } = await sb.from('user_worlds').delete().eq('user_id', userId).in('world_id', q.worlds);
+    if (!error) clearPendingDeletes('worlds', q.worlds);
+  }
 }
 
 export const cloudState = {
-  onlineMode: loadOnlineModePref(),
+  isOnline: isBrowserOnline(),
   ready: false,
-  status: loadOnlineModePref() ? 'local' : 'offline_mode', // 'offline_mode' | 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
-  statusText: loadOnlineModePref() ? 'SAVED LOCALLY' : 'OFFLINE MODE',
+  status: isBrowserOnline() ? 'local' : 'offline', // 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
+  statusText: isBrowserOnline() ? 'SAVED LOCALLY' : 'NO INTERNET · SAVING LOCALLY',
   user: null,
   displayName: loadLocalGuestName(),
   lastSyncedAt: 0,
@@ -98,10 +157,9 @@ export const cloudState = {
 };
 
 setIntegrityIdentity('', cloudState.displayName);
-setOnlineModeReader(() => Boolean(cloudState.onlineMode));
 setRoomEditGuard(world => {
   if (isVisitingWorld(world)) {
-    if (!cloudState.onlineMode || cloudState.roomStatus !== 'live') {
+    if (!isBrowserOnline() || cloudState.roomStatus !== 'live') {
       return { ok: false, reason: 'VISITING WORLD IS PROTECTED' };
     }
     if (cloudState.roomBuildMode !== 'build') {
@@ -111,48 +169,6 @@ setRoomEditGuard(world => {
   }
   return { ok: true, reason: '' };
 });
-
-export async function setCloudOnlineMode(enabled) {
-  const next = Boolean(enabled);
-  if (cloudState.onlineMode === next) return next;
-  cloudState.onlineMode = next;
-  try {
-    localStorage.setItem(ONLINE_MODE_KEY, next ? 'online' : 'offline');
-  } catch (_) {}
-
-  if (!next) {
-    clearTimeout(autoSyncTimer);
-    const cur = getActiveWorld();
-    const wasOnlineSpace = Boolean(cur && (isHubWorld(cur) || isVisitingWorld(cur)));
-    await leaveHangoutRoom(true);
-    runtime.visitingWorld = null;
-    if (runtime.remoteSprites) runtime.remoteSprites.clear();
-    setCloudStatus('offline_mode', 'OFFLINE MODE');
-    updateTopUI();
-    renderWorldsModal();
-    if (wasOnlineSpace) {
-      const home = getHomePersonalWorld();
-      if (home) {
-        emitWorldEvent('world:warp-request', {
-          worldId: home.id,
-          toast: 'OFFLINE — RETURNED TO YOUR WORLD'
-        });
-      }
-    } else {
-      showToast('OFFLINE MODE — SOLO SANDBOX ONLY');
-    }
-  } else {
-    setCloudStatus('local', 'SAVED LOCALLY');
-    updateTopUI();
-    renderWorldsModal();
-    showToast('ONLINE MODE — HUB & ROOMS READY');
-    const sb = await ensureSupabaseClient();
-    if (sb && cloudState.user) {
-      syncCloudNow({ silent: true });
-    }
-  }
-  return next;
-}
 
 function loadLocalGuestName() {
   try {
@@ -206,12 +222,12 @@ function formatSyncTime(ts) {
 }
 
 export function getCloudSummaryText() {
-  if (!cloudState.onlineMode) return 'OFFLINE';
+  if (!isBrowserOnline()) return 'NO INTERNET';
   if (cloudState.roomStatus === 'live') {
     const cnt = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
     return `LIVE · ${cnt}`;
   }
-  if (!cloudState.user) return 'LOCAL ONLY';
+  if (!cloudState.user) return 'LOCAL SAVES';
   if (cloudState.status === 'synced' && cloudState.lastSyncedAt) {
     return `SYNCED ${formatSyncTime(cloudState.lastSyncedAt)}`;
   }
@@ -220,7 +236,7 @@ export function getCloudSummaryText() {
 
 /* Lazy, timeout-protected dynamic import of pinned @supabase/supabase-js */
 export async function ensureSupabaseClient() {
-  if (!cloudState.onlineMode) return null;
+  if (!isBrowserOnline()) return null;
   if (supabaseClient) return supabaseClient;
   if (loadClientPromise) return loadClientPromise;
 
@@ -410,6 +426,7 @@ async function runSyncCloudNow(opts = null) {
 
   try {
     const profile = await ensureUserProfile(sb, user);
+    await flushPendingDeletes(sb, user.id);
 
     if (forcePush) {
       await upsertSpritesBatch(sb, user.id, state.sprites);
@@ -440,6 +457,9 @@ async function runSyncCloudNow(opts = null) {
 
     const cloudSprites = Array.isArray(spRes.data) ? spRes.data : [];
     const cloudWorlds = Array.isArray(wRes.data) ? wRes.data : [];
+    const pendingDel = loadPendingDeletes();
+    const pendingDelSprites = new Set(pendingDel.sprites);
+    const pendingDelWorlds = new Set(pendingDel.worlds);
     const wasFreshLocal = isUntouchedDefaultStarterOnly();
 
     // 1. Merge Sprites (union by ID, newest timestamp wins)
@@ -450,6 +470,7 @@ async function runSyncCloudNow(opts = null) {
 
     for (let i = 0; i < cloudSprites.length; i++) {
       const row = cloudSprites[i];
+      if (pendingDelSprites.has(row.sprite_id)) continue;
       const local = localSpMap.get(row.sprite_id);
       const cloudTs = Number(row.client_updated_at) || 0;
       const localTs = local ? (Number(local.updatedAt || local.createdAt) || 0) : -1;
@@ -508,6 +529,7 @@ async function runSyncCloudNow(opts = null) {
 
       for (let i = 0; i < cloudWorlds.length; i++) {
         const row = cloudWorlds[i];
+        if (pendingDelWorlds.has(row.world_id)) continue;
         const local = localWMap.get(row.world_id);
         const cloudTs = Number(row.client_updated_at) || 0;
         const localTs = local ? (Number(local.updatedAt) || 0) : -1;
@@ -605,10 +627,10 @@ async function runSyncCloudNow(opts = null) {
 }
 
 function scheduleBackgroundPush() {
-  if (!cloudState.onlineMode || isApplyingCloud || !cloudState.user) return;
+  if (!isBrowserOnline() || isApplyingCloud || !cloudState.user) return;
   clearTimeout(autoSyncTimer);
   autoSyncTimer = setTimeout(async () => {
-    if (!cloudState.user || isApplyingCloud) return;
+    if (!cloudState.user || isApplyingCloud || !isBrowserOnline()) return;
     const sb = await ensureSupabaseClient();
     if (!sb || !cloudState.user) return;
     const needS = dirtySprites;
@@ -644,11 +666,16 @@ function scheduleBackgroundPush() {
 }
 
 async function deleteSpritesInCloud(spriteIds) {
-  if (!cloudState.user || !Array.isArray(spriteIds) || spriteIds.length === 0) return;
+  if (!Array.isArray(spriteIds) || spriteIds.length === 0) return;
+  if (!hasCloudAccountSession()) return;
+  queuePendingDeletes('sprites', spriteIds);
+  if (!cloudState.user || !isBrowserOnline()) return;
   const sb = await ensureSupabaseClient();
   if (!sb) return;
   try {
-    await sb.from('user_sprites').delete().eq('user_id', cloudState.user.id).in('sprite_id', spriteIds);
+    const { error } = await sb.from('user_sprites').delete().eq('user_id', cloudState.user.id).in('sprite_id', spriteIds);
+    if (error) throw error;
+    clearPendingDeletes('sprites', spriteIds);
     cloudState.cloudSpriteCount = state.sprites.length;
     cloudState.lastSyncedAt = Date.now();
     setCloudStatus('synced', getCloudSummaryText());
@@ -659,11 +686,16 @@ async function deleteSpritesInCloud(spriteIds) {
 }
 
 async function deleteWorldsInCloud(worldIds) {
-  if (!cloudState.user || !Array.isArray(worldIds) || worldIds.length === 0) return;
+  if (!Array.isArray(worldIds) || worldIds.length === 0) return;
+  if (!hasCloudAccountSession()) return;
+  queuePendingDeletes('worlds', worldIds);
+  if (!cloudState.user || !isBrowserOnline()) return;
   const sb = await ensureSupabaseClient();
   if (!sb) return;
   try {
-    await sb.from('user_worlds').delete().eq('user_id', cloudState.user.id).in('world_id', worldIds);
+    const { error } = await sb.from('user_worlds').delete().eq('user_id', cloudState.user.id).in('world_id', worldIds);
+    if (error) throw error;
+    clearPendingDeletes('worlds', worldIds);
     cloudState.cloudWorldCount = state.worlds.length;
     cloudState.lastSyncedAt = Date.now();
     setCloudStatus('synced', getCloudSummaryText());
@@ -901,8 +933,8 @@ export async function leaveHangoutRoom(silent = false) {
 }
 
 export async function joinHangoutRoom(rawCode, opts = null) {
-  if (!cloudState.onlineMode) {
-    return { ok: false, message: 'SWITCH TO ONLINE MODE FIRST' };
+  if (!isBrowserOnline()) {
+    return { ok: false, message: 'NO INTERNET — STILL SAVING LOCALLY' };
   }
   const code = normalizeRoomCode(rawCode);
   if (code.length < 3) {
@@ -1162,8 +1194,8 @@ export async function hostHangoutRoom() {
 }
 
 export async function joinPublicHubRoom() {
-  if (!cloudState.onlineMode) {
-    await setCloudOnlineMode(true);
+  if (!isBrowserOnline()) {
+    return { ok: false, message: 'NO INTERNET — HUB NEEDS CONNECTION' };
   }
   emitWorldEvent('world:switch-request', { worldId: HUB_WORLD_ID, toast: 'ENTERED SPRITELAB HUB' });
   return joinHangoutRoom(HUB_ROOM_CODE, { asHost: false });
@@ -1188,7 +1220,7 @@ export function setRoomBuildMode(mode) {
 }
 
 export function shareActiveAreaToRoom(silent = false) {
-  if (!cloudState.onlineMode || !hangoutChannel || cloudState.roomStatus !== 'live') {
+  if (!isBrowserOnline() || !hangoutChannel || cloudState.roomStatus !== 'live') {
     return { ok: false, message: 'JOIN OR HOST A ROOM FIRST' };
   }
   const world = getActiveWorld();
@@ -1291,11 +1323,13 @@ export function tickCloudHangout(dt) {
 
 export function initCloudSync() {
   onWorldEvent('storage:sprites-saved', () => {
+    clearPendingDeletes('sprites', state.sprites.map(s => s && s.id).filter(Boolean));
     if (isApplyingCloud || !cloudState.user) return;
     dirtySprites = true;
     scheduleBackgroundPush();
   });
   onWorldEvent('storage:worlds-saved', () => {
+    clearPendingDeletes('worlds', state.worlds.map(w => w && w.id).filter(Boolean));
     if (isApplyingCloud || !cloudState.user) return;
     dirtyWorlds = true;
     scheduleBackgroundPush();
@@ -1347,7 +1381,7 @@ export function initCloudSync() {
   onWorldEvent('world:changed', payload => {
     const nextId = (payload && payload.worldId) || state.activeWorldId;
     if (isHubWorld(nextId)) {
-      if (cloudState.onlineMode && !(cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining'))) {
+      if (isBrowserOnline() && !(cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining'))) {
         joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
         return;
       }
@@ -1406,27 +1440,56 @@ export function initCloudSync() {
   });
 
   window.addEventListener('online', () => {
-    if (cloudState.onlineMode && cloudState.user) syncCloudNow({ silent: true });
-  });
-  window.addEventListener('offline', () => {
-    if (cloudState.onlineMode && cloudState.user) setCloudStatus('offline', 'OFFLINE — SAVED LOCALLY');
+    cloudState.isOnline = true;
+    if (cloudState.user) {
+      syncCloudNow({ silent: true });
+    } else {
+      setCloudStatus('local', 'SAVED LOCALLY');
+    }
+    if (isHubWorld(state.activeWorldId) && !hangoutChannel) {
+      joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
+    }
+    updateTopUI();
+    renderWorldsModal();
   });
 
-  // Only warm up Supabase automatically if ONLINE mode is on AND user has previously signed in on this browser
+  window.addEventListener('offline', async () => {
+    cloudState.isOnline = false;
+    const wasOnlineSpace = Boolean(hangoutChannel) || isVisitingWorld(state.activeWorldId) || isHubWorld(state.activeWorldId);
+    if (wasOnlineSpace) {
+      await leaveHangoutRoom(true);
+      if (isHubWorld(state.activeWorldId) || isVisitingWorld(state.activeWorldId)) {
+        const home = getHomePersonalWorld();
+        if (home) {
+          emitWorldEvent('world:warp-request', {
+            worldId: home.id,
+            toast: 'NO INTERNET — RETURNED TO YOUR WORLD'
+          });
+        }
+      } else {
+        showToast('NO INTERNET — SAVING LOCALLY');
+      }
+    }
+    setCloudStatus('offline', 'NO INTERNET · SAVING LOCALLY');
+    updateTopUI();
+    renderWorldsModal();
+  });
+
+  // Only warm up Supabase automatically if online AND user has previously signed in on this browser
   let hasStoredAuth = false;
   try {
     hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
   } catch (_) {}
-  if (cloudState.onlineMode && hasStoredAuth) {
+  if (isBrowserOnline() && hasStoredAuth) {
     setTimeout(() => { ensureSupabaseClient(); }, 350);
   }
-  if (cloudState.onlineMode && isHubWorld(state.activeWorldId)) {
+  if (isBrowserOnline() && isHubWorld(state.activeWorldId)) {
     setTimeout(() => {
-      if (cloudState.onlineMode && isHubWorld(state.activeWorldId) && !hangoutChannel) {
+      if (isBrowserOnline() && isHubWorld(state.activeWorldId) && !hangoutChannel) {
         joinHangoutRoom(HUB_ROOM_CODE, { asHost: false, silentToast: true });
       }
     }, 550);
-  } else if (!cloudState.onlineMode && isHubWorld(state.activeWorldId)) {
+  } else if (!isBrowserOnline() && isHubWorld(state.activeWorldId)) {
     const home = getHomePersonalWorld();
     if (home) {
       state.activeWorldId = home.id;
@@ -1442,8 +1505,11 @@ export function initCloudSync() {
     if (inviteCode.length >= 3) {
       url.searchParams.delete('room');
       window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-      setTimeout(async () => {
-        if (!cloudState.onlineMode) await setCloudOnlineMode(true);
+      setTimeout(() => {
+        if (!isBrowserOnline()) {
+          showToast('NO INTERNET — CANNOT JOIN ROOM');
+          return;
+        }
         showToast(`JOINING ROOM ${inviteCode}...`);
         joinHangoutRoom(inviteCode);
       }, 650);

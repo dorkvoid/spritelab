@@ -14,7 +14,6 @@ const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
 let activeCloudUserId = '';
 let activeDisplayName = '';
 let activeRoomEditGuard = null; // (world) => { ok, reason }
-let activeOnlineModeReader = null; // () => boolean
 
 function getOrCreateLocalCreatorId() {
   try {
@@ -39,17 +38,8 @@ export function setRoomEditGuard(fn) {
   activeRoomEditGuard = typeof fn === 'function' ? fn : null;
 }
 
-export function setOnlineModeReader(fn) {
-  activeOnlineModeReader = typeof fn === 'function' ? fn : null;
-}
-
-export function isOnlineModeEnabled() {
-  if (activeOnlineModeReader) return Boolean(activeOnlineModeReader());
-  try {
-    return localStorage.getItem('spritelab_online_mode_v1') !== 'offline';
-  } catch (_) {
-    return true;
-  }
+export function isBrowserOnline() {
+  return typeof navigator === 'undefined' ? true : navigator.onLine !== false;
 }
 
 export function getCurrentCreatorId() {

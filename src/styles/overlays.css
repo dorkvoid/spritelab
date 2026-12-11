@@ -2273,32 +2273,13 @@
   background: #4e5566;
 }
 
-.cloud-mode-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cloud-mode-seg {
-  flex: 1;
-  display: flex;
-}
-
-.cloud-mode-seg .btn {
-  flex: 1 1 0;
-  height: 26px;
-  font-size: 16px;
-  padding: 0 6px;
-}
-
 .cloud-offline-banner {
-  padding: 8px 9px;
+  padding: 7px 9px;
   background: var(--bg-well);
-  border: 1px solid var(--border);
+  border: 1px solid rgba(242, 140, 56, 0.45);
   font-size: 16px;
   line-height: 19px;
-  color: var(--text-muted);
+  color: var(--accent-light);
 }
 
 .cloud-online-content {

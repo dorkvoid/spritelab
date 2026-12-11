@@ -11,8 +11,6 @@ import {
   cloudLeaveRoomBtn,
   cloudLiveBadge,
   cloudMenuBtn,
-  cloudModeOfflineBtn,
-  cloudModeOnlineBtn,
   cloudOfflineBanner,
   cloudOnlineContent,
   cloudPasswordInput,
@@ -55,11 +53,11 @@ import {
   joinHangoutRoom,
   joinPublicHubRoom,
   leaveHangoutRoom,
-  setCloudOnlineMode,
   setRoomBuildMode,
   shareActiveAreaToRoom,
   syncCloudNow
 } from '../cloud.js';
+import { isBrowserOnline } from '../integrity.js';
 import { onWorldEvent } from '../events.js';
 import { closeTopbarPopovers, positionTopbarPopover } from './topbar.js';
 
@@ -105,8 +103,8 @@ function setAuthMessage(text, isError = false) {
 
 export function updateCloudUI() {
   if (!cloudMenuBtn || !cloudPopover) return;
-  const isOnline = Boolean(cloudState.onlineMode);
-  const signedIn = isOnline && Boolean(cloudState.user);
+  const isOnline = isBrowserOnline();
+  const signedIn = Boolean(cloudState.user);
   const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
 
   cloudMenuBtn.classList.toggle('active', cloudPopover.classList.contains('open') || inRoom);
@@ -117,10 +115,8 @@ export function updateCloudUI() {
     cloudLiveBadge.textContent = cloudState.roomStatus === 'joining' ? '...' : String(peerCount);
   }
 
-  if (cloudModeOfflineBtn) cloudModeOfflineBtn.classList.toggle('active', !isOnline);
-  if (cloudModeOnlineBtn) cloudModeOnlineBtn.classList.toggle('active', isOnline);
   if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
-  if (cloudOnlineContent) cloudOnlineContent.style.display = isOnline ? 'flex' : 'none';
+  if (cloudOnlineContent) cloudOnlineContent.style.display = 'flex';
   setActiveCloudTab(activeCloudTab);
 
   if (cloudStatusDot) {
@@ -234,22 +230,11 @@ export function initCloudUI() {
       positionTopbarPopover(cloudPopover, cloudMenuBtn, 'right');
       cloudPopover.classList.add('open');
       updateCloudUI();
-      // Gently warm up Supabase client only when in ONLINE mode
-      if (cloudState.onlineMode) ensureSupabaseClient();
+      // Gently warm up Supabase client only when online
+      if (isBrowserOnline()) ensureSupabaseClient();
     }
   });
 
-  if (cloudModeOfflineBtn) {
-    cloudModeOfflineBtn.addEventListener('click', () => {
-      setAuthMessage('');
-      setCloudOnlineMode(false);
-    });
-  }
-  if (cloudModeOnlineBtn) {
-    cloudModeOnlineBtn.addEventListener('click', () => {
-      setCloudOnlineMode(true);
-    });
-  }
   if (cloudTabHangoutBtn) cloudTabHangoutBtn.addEventListener('click', () => setActiveCloudTab('hangout'));
   if (cloudTabSavesBtn) cloudTabSavesBtn.addEventListener('click', () => setActiveCloudTab('saves'));
 

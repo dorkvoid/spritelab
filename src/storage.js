@@ -1184,8 +1184,8 @@ export function scheduleWorldAutoSave(flash = true) {
 export function savePrefsNow() {
   if (!sessionGuard.isOwner()) return;
   try {
-    const isOfflinePref = localStorage.getItem('spritelab_online_mode_v1') === 'offline';
-    const persistedWorldId = (isVisitingWorld(state.activeWorldId) || (isOfflinePref && isHubWorld(state.activeWorldId)))
+    const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+    const persistedWorldId = (isVisitingWorld(state.activeWorldId) || (isOfflineNow && isHubWorld(state.activeWorldId)))
       ? (state.lastPersonalWorldId || (state.worlds[0] && state.worlds[0].id) || null)
       : state.activeWorldId;
     localStorage.setItem(KEY_PREFS, JSON.stringify({
@@ -1227,9 +1227,7 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (p.lastPersonalWorldId && state.worlds.some(w => w.id === p.lastPersonalWorldId)) {
           state.lastPersonalWorldId = p.lastPersonalWorldId;
         }
-        const allowSavedHub = (() => {
-          try { return localStorage.getItem('spritelab_online_mode_v1') !== 'offline'; } catch (_) { return true; }
-        })();
+        const allowSavedHub = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
         if (p.activeWorldId && ((allowSavedHub && p.activeWorldId === HUB_WORLD_ID) || state.worlds.some(w => w.id === p.activeWorldId))) {
           state.activeWorldId = p.activeWorldId;
         } else if (state.lastPersonalWorldId) {

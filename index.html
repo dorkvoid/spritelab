@@ -239,19 +239,11 @@
   <div class="cloud-popover" id="cloudPopover" role="dialog" aria-label="Online Play and Cloud Saves">
     <div class="audio-pop-head">
       <span>ONLINE PLAY</span>
-      <span class="cloud-status-pill" id="cloudStatusPill">LOCAL ONLY</span>
+      <span class="cloud-status-pill" id="cloudStatusPill">LOCAL SAVES</span>
     </div>
     <div class="audio-pop-body">
-      <div class="cloud-mode-bar">
-        <span class="lbl">MODE</span>
-        <div class="seg-group cloud-mode-seg" role="group" aria-label="Offline or Online mode">
-          <button type="button" class="btn" id="cloudModeOfflineBtn" data-tip="Local browser only — zero network">OFFLINE</button>
-          <button type="button" class="btn active" id="cloudModeOnlineBtn" data-tip="Hang out with friends &amp; optional cloud backup">ONLINE</button>
-        </div>
-      </div>
-
       <div class="cloud-offline-banner" id="cloudOfflineBanner" style="display:none;">
-        SOLO SANDBOX · YOUR WORLDS ONLY · TURN ON ONLINE FOR HUB &amp; FRIENDS
+        NO INTERNET · SAVING LOCALLY (SYNCS WHEN RECONNECTED)
       </div>
 
       <div class="cloud-online-content" id="cloudOnlineContent">
@@ -395,7 +387,7 @@
       <button class="btn btn-icon" id="openMapBtn" data-tip="World Map - view live world preview &amp; click anywhere to teleport (M)" aria-label="World Map">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
       </button>
-      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Online / Offline — live Hub, friend rooms &amp; cloud saves" aria-label="Online Play and Cloud Saves">
+      <button class="btn btn-icon cloud-menu-btn" id="cloudMenuBtn" data-tip="Online Play — live Hub, friend rooms &amp; optional cloud saves" aria-label="Online Play and Cloud Saves">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="2" width="4" height="2"/><rect x="2" y="4" width="8" height="2"/><rect x="1" y="6" width="10" height="3"/><rect x="2" y="9" width="8" height="1"/></svg>
         <span class="cloud-live-badge" id="cloudLiveBadge" style="display:none;">LIVE</span>
         <span class="cloud-status-dot" id="cloudStatusDot" aria-hidden="true"></span>

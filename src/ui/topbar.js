@@ -73,7 +73,7 @@ import {
   worldHistory
 } from '../state.js';
 import { HUB_WORLD_ID, isHubWorld } from '../hubworld.js';
-import { isOnlineModeEnabled } from '../integrity.js';
+import { isBrowserOnline } from '../integrity.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
@@ -510,19 +510,19 @@ export function initAudioUI() {
 
 export function updateTopUI() {
   const world = getActiveWorld();
-  const online = isOnlineModeEnabled();
+  const online = isBrowserOnline();
   const inHub = isHubWorld(world);
   const inVisiting = isVisitingWorld(world);
   const showHome = inHub || inVisiting;
   topWorldName.textContent = getWorldDisplayName(world);
   if (openHubBtn) {
-    openHubBtn.style.display = (online || showHome) ? '' : 'none';
+    openHubBtn.style.display = '';
     openHubBtn.classList.toggle('active', showHome);
     openHubBtn.dataset.tip = inVisiting
       ? 'Leave visited world & return to your own world'
       : (inHub
         ? 'Return Home to your personal world'
-        : 'Visit live Spritelab Hub — town plaza & jam stage');
+        : (online ? 'Visit live Spritelab Hub — town plaza & jam stage' : 'Spritelab Hub (requires internet connection)'));
   }
   if (openHubLabel) {
     openHubLabel.textContent = showHome ? 'HOME' : 'HUB';
@@ -577,9 +577,9 @@ export function initTopbarUI() {
             toast: `RETURNED HOME · ${home.name}`
           });
         }
-      } else if (!isOnlineModeEnabled()) {
+      } else if (!isBrowserOnline()) {
         SFX.playError();
-        showToast('TURN ON ONLINE MODE TO VISIT HUB');
+        showToast('NO INTERNET — HUB NEEDS CONNECTION');
       } else {
         emitWorldEvent('world:warp-request', {
           worldId: HUB_WORLD_ID,
