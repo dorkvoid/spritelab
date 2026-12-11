@@ -319,27 +319,27 @@ function disturbThingsNearActor(world, ax, ay, vx, vy, radius, dt, strength = 1.
             });
           }
         } else {
-          // Clothy: sweeping 3D curtain billow, pendulum lift, S-wave snap & outward panel parting
-          const lw = opts.lightweight ? 1.44 : 1.08;
-          let dirPush = clamp(vx / 30, -4.4, 4.4);
-          const partPush = nx * clamp(spd / 70, 0.52, 2.75);
+          // Clothy: silky tear-free curtain billow, pendulum lift, smooth S-wave & outward panel parting
+          const lw = opts.lightweight ? 1.3 : 1.02;
+          let dirPush = clamp(vx / 34, -3.6, 3.6);
+          const partPush = nx * clamp(spd / 76, 0.45, 2.3);
           if (Math.abs(vx) < 16) {
             dirPush = partPush;
           } else if (!direct) {
-            dirPush = dirPush * 0.62 + partPush * 0.58;
+            dirPush = dirPush * 0.62 + partPush * 0.54;
           }
-          const targetBend = clamp(dirPush * 2.65 * eff * lw, -10.2, 10.2);
-          m.bendVel += (targetBend - m.bend) * (direct ? 28 : 20) * dt;
-          const pTgtX = clamp((vx / 38 + nx * 1.45) * 2.2 * eff * lw, -7.8, 7.8);
-          const pTgtY = clamp((vy / 58 + ny * 0.7 - Math.abs(vx) / 140) * 1.95 * eff * lw, -6.2, 4.6);
-          m.pushVx += (pTgtX - m.pushX) * 22 * dt;
-          m.pushVy += (pTgtY - m.pushY) * 18 * dt;
-          const targetPart = clamp((direct ? 1.25 : 0.7) * clamp(spd / 88, 0.35, 1.55) * eff * lw, 0, 1.7);
-          m.partVel += (targetPart - m.partX) * 20 * dt;
-          const ripKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 58, 0.55, 2.95) * eff * lw;
-          m.rippleVel += ripKick * 26 * dt;
-          m.squashVel += (clamp((Math.abs(vx) / 280) * eff, 0, 0.28) - m.squash) * 18 * dt;
-          m.energy = Math.min(2.2, Math.max(m.energy, clamp(spd / 60, 0.48, 2.0) * eff * lw));
+          const targetBend = clamp(dirPush * 2.25 * eff * lw, -7.8, 7.8);
+          m.bendVel += (targetBend - m.bend) * (direct ? 24 : 18) * dt;
+          const pTgtX = clamp((vx / 44 + nx * 1.25) * 1.85 * eff * lw, -5.4, 5.4);
+          const pTgtY = clamp((vy / 64 + ny * 0.6 - Math.abs(vx) / 160) * 1.55 * eff * lw, -4.4, 2.2);
+          m.pushVx += (pTgtX - m.pushX) * 20 * dt;
+          m.pushVy += (pTgtY - m.pushY) * 16 * dt;
+          const targetPart = clamp((direct ? 1.1 : 0.62) * clamp(spd / 92, 0.32, 1.4) * eff * lw, 0, 1.45);
+          m.partVel += (targetPart - m.partX) * 18 * dt;
+          const ripKick = (dirPush !== 0 ? Math.sign(dirPush) : 1) * clamp(spd / 66, 0.45, 2.2) * eff * lw;
+          m.rippleVel += ripKick * 21 * dt;
+          m.squashVel += (clamp((Math.abs(vx) / 300) * eff, 0, 0.22) - m.squash) * 16 * dt;
+          m.energy = Math.min(1.8, Math.max(m.energy, clamp(spd / 66, 0.42, 1.65) * eff * lw));
           // Subtle fabric dust/glint motes on vigorous curtain sweep
           if (direct && spd > 88 && m.burstCd <= 0) {
             m.burstCd = 0.36 + Math.random() * 0.2;
@@ -2028,20 +2028,20 @@ export function updateRuntimeObjects(world, dt) {
 
     if (m.subType === 'CLOTHY') {
       const kB = lw ? 14 : 21;
-      const dB = lw ? 1.95 : 2.65;
+      const dB = lw ? 2.15 : 2.85;
       m.bendVel += (-kB * m.bend - dB * m.bendVel) * dt;
-      m.bend = clamp(m.bend + m.bendVel * dt, -11.2, 11.2);
-      m.pushVx += (-(lw ? 15 : 23) * m.pushX - (lw ? 2.6 : 3.6) * m.pushVx) * dt;
-      m.pushVy += (-(lw ? 17 : 25) * m.pushY - (lw ? 2.8 : 3.8) * m.pushVy) * dt;
-      m.pushX = clamp(m.pushX + m.pushVx * dt, -8.8, 8.8);
-      m.pushY = clamp(m.pushY + m.pushVy * dt, -6.8, 5.4);
-      m.rippleVel += (-(lw ? 38 : 52) * m.ripple - (lw ? 2.3 : 3.0) * m.rippleVel) * dt;
-      m.ripple = clamp(m.ripple + m.rippleVel * dt, -5.6, 5.6);
-      m.partVel += (-26 * m.partX - 4.2 * m.partVel) * dt;
-      m.partX = clamp(m.partX + m.partVel * dt, -0.4, 2.0);
+      m.bend = clamp(m.bend + m.bendVel * dt, -8.4, 8.4);
+      m.pushVx += (-(lw ? 15 : 23) * m.pushX - (lw ? 2.8 : 3.8) * m.pushVx) * dt;
+      m.pushVy += (-(lw ? 17 : 25) * m.pushY - (lw ? 3.0 : 4.0) * m.pushVy) * dt;
+      m.pushX = clamp(m.pushX + m.pushVx * dt, -5.8, 5.8);
+      m.pushY = clamp(m.pushY + m.pushVy * dt, -4.8, 2.4);
+      m.rippleVel += (-(lw ? 34 : 46) * m.ripple - (lw ? 2.5 : 3.2) * m.rippleVel) * dt;
+      m.ripple = clamp(m.ripple + m.rippleVel * dt, -3.6, 3.6);
+      m.partVel += (-26 * m.partX - 4.4 * m.partVel) * dt;
+      m.partX = clamp(m.partX + m.partVel * dt, -0.35, 1.6);
       m.squashVel += (-34 * m.squash - 4.8 * m.squashVel) * dt;
-      m.squash = clamp(m.squash + m.squashVel * dt, -0.25, 0.35);
-      m.energy *= Math.exp(-(lw ? 1.15 : 1.48) * dt);
+      m.squash = clamp(m.squash + m.squashVel * dt, -0.2, 0.28);
+      m.energy *= Math.exp(-(lw ? 1.2 : 1.55) * dt);
       if (
         m.burstCd <= 0 &&
         Math.abs(m.bend) < 0.015 && Math.abs(m.bendVel) < 0.04 &&

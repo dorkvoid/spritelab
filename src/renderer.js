@@ -1460,25 +1460,35 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
     const idleTilt = Math.sin(t * 1.1 + seed) * 0.06 * lw;
     drawDriftyPass(baseDx, baseDy, tilt + idleTilt, 1, 0.68 + energy * 0.58);
   } else {
-    // Clothy: 3D pendulum billow, arc hem lift, foreshortened folds & crisp source-atop wave shading
+    // Clothy: tear-free 8-connected pendulum billow, gapless hem lift & pixel-masked fold shading
     const layout = opts.layout || 'SINGLE';
-    const lw = opts.lightweight ? 1.32 : 1.05;
+    const lw = opts.lightweight ? 1.24 : 1.0;
     const reactBend = m ? m.bend : 0;
     const reactPushX = m ? m.pushX : 0;
     const reactPushY = m ? m.pushY : 0;
     const reactRip = m ? m.ripple : 0;
     const reactPart = m ? (m.partX || 0) : 0;
     const energy = m ? m.energy : 0;
-    const swing = windNorm * 3.1 * lw + reactBend + Math.sin(t * 1.85 + seed) * 0.85 * lw;
-    const waveAmp = (0.95 + Math.abs(windNorm) * 1.25 + energy * 2.15) * lw;
+    const swing = windNorm * 2.6 * lw + reactBend * 0.86 + Math.sin(t * 1.85 + seed) * 0.72 * lw;
+    const waveAmp = (0.78 + Math.abs(windNorm) * 0.95 + energy * 1.45) * lw;
 
     const stampCloth = (baseOx, baseOy, extraSkew, copySeed, copyScale = 1, sideSpread = 0) => {
       const dstW = Math.max(4, Math.round(TILE * copyScale));
       const dstH = Math.max(4, Math.round(TILE * copyScale));
-      const rowInv = 1 / Math.max(1, dstH - 1);
-      const partOff = sideSpread * reactPart * 2.6;
+      const partOff = sideSpread * reactPart * 2.2;
       const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx + partOff);
       const localY0 = Math.round(THING_PAD_Y + (TILE - dstH) * 0.5 + baseOy);
+
+      // Compute smooth monotonic vertical hem lift (compresses height cleanly with ZERO horizontal row gaps!)
+      const panelSwing = swing + sideSpread * reactPart * 2.5 + reactPushX * 0.65;
+      const maxSwingAbs = Math.abs(panelSwing) + waveAmp * 0.45;
+      const arcLift = Math.min(3.2, (maxSwingAbs * maxSwingAbs) / Math.max(14, dstH * 2.8));
+      const upLift = reactPushY < 0 ? Math.min(2.2, -reactPushY * 0.42) : 0;
+      const liftPx = Math.round(clamp(arcLift + upLift, 0, Math.min(3, Math.floor(dstH * 0.2))));
+      const effH = Math.max(4, dstH - liftPx);
+      const rowInv = 1 / Math.max(1, effH - 1);
+      // Gentle downward tug moves the whole panel intact by at most 1px instead of splitting rows apart
+      const downNudge = reactPushY > 0.8 ? Math.min(1, Math.round(reactPushY * 0.25)) : 0;
 
       // Isolate each cloth panel in thingClothCanvas so fold highlights/shadows mask cleanly via source-atop!
       thingClothCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1487,51 +1497,52 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
       thingClothCtx.clearRect(0, 0, padW, padH);
       thingClothCtx.imageSmoothingEnabled = false;
 
-      const rowSlopes = new Float32Array(dstH);
-      const rowYs = new Int16Array(dstH);
-      let prevShift = 0;
+      const rowSlopes = new Float32Array(effH);
+      let prevRawShift = 0;
+      let prevShiftX = 0;
 
-      for (let y = 0; y < dstH; y++) {
-        const u = y * rowInv;
-        const sy = clamp(Math.floor((y / dstH) * srcH), 0, srcH - 1);
-        const weight = Math.pow(u, 1.24);
-        // Primary breeze wave + lively secondary flutter harmonic traveling down the hem
-        const travelWave = Math.sin(t * 4.2 - u * 5.2 + copySeed) * waveAmp
-          + Math.sin(t * 7.8 - u * 8.4 + copySeed * 1.7) * (0.28 + energy * 0.65) * lw;
+      for (let oy = 0; oy < effH; oy++) {
+        const u = oy * rowInv;
+        const sy = clamp(Math.floor((oy / effH) * srcH), 0, srcH - 1);
+        // Pin top edge cleanly (weight = 0 at u = 0) and build smooth graceful S-wave toward bottom hem
+        const weight = Math.pow(u, 1.22);
+        const travelWave = Math.sin(t * 3.6 - u * 3.2 + copySeed) * waveAmp
+          + Math.sin(t * 6.2 - u * 4.8 + copySeed * 1.7) * (0.20 + energy * 0.36) * lw;
         const disturbWave = Math.abs(reactRip) > 0.03
-          ? Math.sin(t * 10.6 - u * 6.8 + copySeed) * reactRip * 1.72
+          ? Math.sin(t * 8.4 - u * 4.2 + copySeed) * reactRip * 1.08
           : 0;
-        const panelSwing = swing + sideSpread * reactPart * 3.2;
-        const totalShift = (panelSwing + travelWave + disturbWave) * weight + extraSkew * (u - 0.5) + reactPushX * (0.28 + 0.72 * u);
-        const slope = y === 0 ? 0 : (totalShift - prevShift);
-        prevShift = totalShift;
-        rowSlopes[y] = slope;
+        const rawShift = (panelSwing + travelWave + disturbWave) * weight + extraSkew * u * 0.7;
+        const slope = oy === 0 ? 0 : (rawShift - prevRawShift);
+        prevRawShift = rawShift;
+        rowSlopes[oy] = slope;
 
-        const shiftX = Math.round(clamp(totalShift, -THING_PAD_X + 2, THING_PAD_X - 2));
-        // Natural pendulum arc lift: wide horizontal cloth billow lifts the bottom hem upward!
-        const arcLift = Math.min(5.2, (totalShift * totalShift) / Math.max(12, dstH * 2.25)) * (0.35 + 0.65 * u);
-        const liftY = Math.round(clamp(reactPushY * u - arcLift, -THING_PAD_Y + 1, THING_PAD_Y - 1));
-        const drawY = localY0 + y + liftY;
-        rowYs[y] = drawY;
+        // Enforce strict 8-connected pixel continuity (|ΔshiftX| <= 1 per row) so pixel art NEVER tears!
+        let shiftX = Math.round(clamp(rawShift, -THING_PAD_X + 2, THING_PAD_X - 2));
+        if (oy === 0) {
+          shiftX = 0;
+        } else if (shiftX > prevShiftX + 1) {
+          shiftX = prevShiftX + 1;
+        } else if (shiftX < prevShiftX - 1) {
+          shiftX = prevShiftX - 1;
+        }
+        prevShiftX = shiftX;
 
-        // Subtle 3D foreshortening on steep wave folds makes cloth feel tactile and non-rigid
-        const foldPinch = Math.min(2, Math.floor(Math.abs(slope) * 0.55));
-        const rowW = Math.max(3, dstW - foldPinch);
-        const rowX = localX0 + shiftX + Math.floor(foldPinch * 0.5);
-        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, rowX, drawY, rowW, 1);
+        const drawY = localY0 + downNudge + oy;
+        // Draw every row at exact un-pinched dstW so zero columns of pixels are dropped!
+        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, localX0 + shiftX, drawY, dstW, 1);
       }
 
       // Crisp pixel-masked 3D cloth fold highlights & shadows (strictly clipped to opaque cloth pixels)
-      if (energy > 0.08 || Math.abs(swing) > 1.2) {
+      if (energy > 0.08 || Math.abs(swing) > 1.0) {
         thingClothCtx.globalCompositeOperation = 'source-atop';
-        for (let y = 1; y < dstH; y++) {
-          const sl = rowSlopes[y];
-          if (Math.abs(sl) < 0.28) continue;
-          const intensity = clamp((Math.abs(sl) - 0.25) * 0.11, 0, 0.22);
+        for (let oy = 1; oy < effH; oy++) {
+          const sl = rowSlopes[oy];
+          if (Math.abs(sl) < 0.22) continue;
+          const intensity = clamp((Math.abs(sl) - 0.20) * 0.14, 0, 0.21);
           thingClothCtx.fillStyle = sl > 0
             ? `rgba(255, 252, 240, ${intensity.toFixed(3)})`
-            : `rgba(8, 10, 18, ${(intensity * 1.25).toFixed(3)})`;
-          thingClothCtx.fillRect(0, rowYs[y], padW, 1);
+            : `rgba(8, 10, 18, ${(intensity * 1.22).toFixed(3)})`;
+          thingClothCtx.fillRect(0, localY0 + downNudge + oy, padW, 1);
         }
         thingClothCtx.globalCompositeOperation = 'source-over';
       }
