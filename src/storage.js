@@ -1205,6 +1205,7 @@ export function savePrefsNow() {
       bodyMotionBars: state.bodyMotionBars || {},
       targetZoom: camera.targetZoom,
       menusHidden: state.menusHidden,
+      speechLogOpen: Boolean(state.speechLogOpen),
       welcomeDone: Boolean(state.welcomeDone),
       tutorialDone: Boolean(state.tutorialDone),
       pixoTooltips: Boolean(state.pixoTooltips),
@@ -1293,6 +1294,9 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (typeof p.menusHidden === 'boolean') {
           state.menusHidden = p.menusHidden;
           appRoot.classList.toggle('menus-hidden', state.menusHidden);
+        }
+        if (typeof p.speechLogOpen === 'boolean') {
+          state.speechLogOpen = p.speechLogOpen;
         }
         if (typeof p.welcomeDone === 'boolean') {
           state.welcomeDone = p.welcomeDone;

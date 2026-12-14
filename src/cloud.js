@@ -2,6 +2,13 @@ import { SFX } from './audio.js';
 import { formatGravityLabel, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
+import {
+  spawnBurstParticles,
+  spawnLandingDust,
+  spawnLiquidSplash,
+  toggleActivatorSwitch,
+  triggerTileAnim
+} from './fx.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { loadWorldPlayerPos } from './physics.js';
@@ -21,7 +28,8 @@ import {
   rebuildSpriteIndex,
   runtime,
   state,
-  VISITING_WORLD_ID
+  VISITING_WORLD_ID,
+  worldFX
 } from './state.js';
 import {
   normalizeWorldHierarchy,
@@ -36,7 +44,8 @@ import {
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
-import { eraseTileAt, placeTileAt, syncRuntimeEntities } from './world.js';
+import { eraseTileAt, getMainTileInfo, placeTileAt, syncRuntimeEntities, tileKey } from './world.js';
+import { getTileFxColors } from './utils.js';
 
 /* =========================================================================
    OFFLINE-FIRST SUPABASE CLOUD SAVES & REALTIME LIVE HANGOUTS
@@ -49,6 +58,7 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_apiCYkWgtKKuma8RrGTMRQ_v
 const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
 const PENDING_DELETES_KEY = 'spritelab_pending_deletes_v1';
+const PENDING_OAUTH_KEY = 'spritelab_pending_oauth_v1';
 const ONLINE_LOBBY_TOPIC = 'spritelab:lobby:online';
 const HUB_INSTANCE_TOPIC = 'hub:main';
 const SYNC_CHUNK_SIZE = 42000;
@@ -72,6 +82,7 @@ let dirtyPrefs = false;
 
 let hangoutChannel = null;
 let lobbyChannel = null;
+let lobbyIsObserver = false;
 let lobbyTransitionSeq = 0;
 let lobbyReconnectTimer = null;
 let lobbyJoinedAt = Date.now();
@@ -87,7 +98,12 @@ let lastBroadcastPosAt = 0;
 let lastBroadcastPayload = '';
 let lastInvitePruneAt = 0;
 const roomSentSpriteIds = new Set();
+const roomSentAvatarSprites = new Map(); // spriteId -> version stamp sent to current room
 const pendingAreaChunks = new Map(); // transferId -> { total, parts: [], received, ts }
+const pendingAvatarChunks = new Map(); // transferId -> { total, parts: [], received, ts }
+const peerAvatarReqAt = new Map(); // peerId -> ms timestamp of last request_avatars
+let myAvatarRev = 1;
+let lastAvatarSig = '';
 
 export function registerPublishedWorldOpener(fn) {
   publishedWorldOpener = typeof fn === 'function' ? fn : null;
@@ -167,6 +183,7 @@ export const cloudState = {
   status: isBrowserOnline() ? 'local' : 'offline', // 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
   statusText: isBrowserOnline() ? 'SAVED LOCALLY' : 'NO INTERNET · SAVING LOCALLY',
   user: null,
+  identities: [], // [{ id, identity_id, provider, email, label }]
   displayName: loadLocalGuestName(),
   lastSyncedAt: 0,
   cloudSpriteCount: 0,
@@ -338,13 +355,119 @@ function cleanAuthUrlParams() {
   } catch (_) {}
 }
 
-function formatAuthError(err, fallback = 'AUTH FAILED') {
+function setPendingOAuth(action, provider) {
+  try {
+    sessionStorage.setItem(PENDING_OAUTH_KEY, JSON.stringify({
+      action: action === 'link' ? 'link' : 'signin',
+      provider: String(provider || '').toLowerCase(),
+      ts: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function peekPendingOAuth() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_OAUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.provider || (Date.now() - Number(parsed.ts || 0)) > 600000) {
+      sessionStorage.removeItem(PENDING_OAUTH_KEY);
+      return null;
+    }
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function consumePendingOAuth() {
+  const item = peekPendingOAuth();
+  try { sessionStorage.removeItem(PENDING_OAUTH_KEY); } catch (_) {}
+  return item;
+}
+
+function clearPendingOAuth() {
+  try { sessionStorage.removeItem(PENDING_OAUTH_KEY); } catch (_) {}
+}
+
+function formatProviderName(provider) {
+  const p = String(provider || '').toLowerCase();
+  if (p === 'discord') return 'DISCORD';
+  if (p === 'google') return 'GOOGLE';
+  if (p === 'email') return 'EMAIL';
+  return p ? p.toUpperCase() : 'ACCOUNT';
+}
+
+function extractDefaultDisplayName(user) {
+  if (!user) return 'PLAYER';
+  const meta = (user.user_metadata && typeof user.user_metadata === 'object') ? user.user_metadata : {};
+  const claims = (meta.custom_claims && typeof meta.custom_claims === 'object') ? meta.custom_claims : {};
+  const candidates = [
+    claims.global_name,
+    meta.preferred_username,
+    meta.user_name,
+    meta.full_name,
+    meta.name,
+    user.email ? String(user.email).split('@')[0] : ''
+  ];
+  for (let i = 0; i < candidates.length; i++) {
+    const clean = String(candidates[i] || '').trim().toUpperCase().slice(0, 20);
+    if (clean) return clean;
+  }
+  return 'PLAYER';
+}
+
+function syncIdentitiesFromUser(user) {
+  if (!user || !Array.isArray(user.identities)) {
+    cloudState.identities = [];
+    return;
+  }
+  cloudState.identities = user.identities
+    .filter(id => id && id.provider)
+    .map(id => {
+      const idData = (id.identity_data && typeof id.identity_data === 'object') ? id.identity_data : {};
+      const claims = (idData.custom_claims && typeof idData.custom_claims === 'object') ? idData.custom_claims : {};
+      const label = String(
+        claims.global_name ||
+        idData.preferred_username ||
+        idData.user_name ||
+        idData.full_name ||
+        idData.name ||
+        idData.email ||
+        id.email ||
+        ''
+      ).trim().slice(0, 32);
+      return {
+        id: id.id || '',
+        identity_id: id.identity_id || id.id || '',
+        provider: String(id.provider || '').toLowerCase(),
+        email: String(idData.email || id.email || '').trim(),
+        label,
+        raw: id
+      };
+    });
+}
+
+function formatAuthError(err, fallback = 'AUTH FAILED', provider = '') {
   const msg = String((err && err.message) || err || '').trim();
   const low = msg.toLowerCase();
+  const prov = formatProviderName(provider);
+  if (low.includes('unsupported provider') || low.includes('provider is not enabled')) {
+    return `${prov} LOGIN NOT ENABLED YET — TURN ON IN SUPABASE AUTH`;
+  }
+  if (low.includes('manual linking is disabled') || low.includes('manual_linking')) {
+    return 'ENABLE MANUAL LINKING IN SUPABASE AUTH SETTINGS';
+  }
+  if (low.includes('identity_already_exists') || low.includes('already linked') || low.includes('already associated') || low.includes('identity is already')) {
+    return `${prov} IS ALREADY LINKED TO ANOTHER ACCOUNT`;
+  }
+  if (low.includes('access_denied') || low.includes('cancelled') || low.includes('canceled')) {
+    return 'SIGN-IN CANCELLED';
+  }
   if (low.includes('email not confirmed')) return 'CONFIRM YOUR EMAIL FIRST, THEN SIGN IN';
   if (low.includes('invalid login credentials')) return 'WRONG EMAIL OR PASSWORD';
   if (low.includes('user already registered') || low.includes('already been registered')) return 'ACCOUNT ALREADY EXISTS — CLICK SIGN IN';
-  if (low.includes('rate limit') || low.includes('too many requests') || low.includes('for security purposes')) return 'TOO MANY EMAILS — WAIT A MINUTE & TRY AGAIN';
+  if (low.includes('rate limit') || low.includes('too many requests') || low.includes('for security purposes')) return 'TOO MANY REQUESTS — WAIT A MINUTE & TRY AGAIN';
   if (low.includes('invalid email') || low.includes('unable to validate email')) return 'ENTER A VALID EMAIL ADDRESS';
   return msg || fallback;
 }
@@ -374,6 +497,32 @@ export async function ensureSupabaseClient() {
       });
       cloudState.ready = true;
 
+      const completeUrlAuthCallback = (user, sbRef) => {
+        if (!pendingUrlAuthCallback && !peekPendingOAuth()) return;
+        pendingUrlAuthCallback = false;
+        const pendingOAuth = consumePendingOAuth();
+        cleanAuthUrlParams();
+        if (pendingOAuth && pendingOAuth.action === 'link') {
+          const prov = formatProviderName(pendingOAuth.provider);
+          showToast(`${prov} LINKED TO YOUR ACCOUNT!`, { tone: 'success' });
+          if (sbRef) {
+            sbRef.auth.getUser().then(({ data: uData }) => {
+              if (uData && uData.user) {
+                cloudState.user = uData.user;
+                syncIdentitiesFromUser(uData.user);
+                notifyCloudUI();
+              }
+            }).catch(() => {});
+          }
+          setTimeout(() => emitWorldEvent('discover:open', { tab: 'account' }), 220);
+        } else if (pendingOAuth && pendingOAuth.provider) {
+          const prov = formatProviderName(pendingOAuth.provider);
+          showToast(`SIGNED IN WITH ${prov}!`, { tone: 'success' });
+        } else if (user) {
+          showToast('EMAIL CONFIRMED — SIGNED IN!', { tone: 'success' });
+        }
+      };
+
       supabaseClient.auth.onAuthStateChange((event, session) => {
         const nextUser = (session && session.user) || null;
         const prevId = cloudState.user ? cloudState.user.id : null;
@@ -382,18 +531,17 @@ export async function ensureSupabaseClient() {
           try { supabaseClient.realtime.setAuth(session.access_token); } catch (_) {}
         }
         cloudState.user = nextUser;
+        syncIdentitiesFromUser(nextUser);
         setIntegrityIdentity(nextUser ? nextUser.id : '', cloudState.displayName);
         if (nextUser) {
           cloudState.pendingConfirmEmail = '';
-          if (pendingUrlAuthCallback && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-            pendingUrlAuthCallback = false;
-            cleanAuthUrlParams();
-            showToast('EMAIL CONFIRMED — SIGNED IN!');
+          if ((pendingUrlAuthCallback || peekPendingOAuth()) && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED')) {
+            completeUrlAuthCallback(nextUser, supabaseClient);
           }
           if (nextId !== prevId) {
-            const emailPrefix = String(nextUser.email || 'PLAYER').split('@')[0].toUpperCase().slice(0, 18);
+            const suggested = extractDefaultDisplayName(nextUser);
             if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
-              cloudState.displayName = emailPrefix || 'PLAYER';
+              cloudState.displayName = suggested;
             }
             if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
               syncCloudNow({ silent: event === 'INITIAL_SESSION' });
@@ -401,6 +549,7 @@ export async function ensureSupabaseClient() {
             connectOnlineLobby();
           }
         } else {
+          cloudState.identities = [];
           cloudState.lastSyncedAt = 0;
           disconnectOnlineLobby();
           setCloudStatus('local', 'SAVED LOCALLY');
@@ -414,13 +563,16 @@ export async function ensureSupabaseClient() {
           try { supabaseClient.realtime.setAuth(data.session.access_token); } catch (_) {}
         }
         cloudState.user = data.session.user;
+        syncIdentitiesFromUser(data.session.user);
         cloudState.pendingConfirmEmail = '';
+        const suggested = extractDefaultDisplayName(data.session.user);
+        if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
+          cloudState.displayName = suggested;
+        }
         setIntegrityIdentity(data.session.user.id, cloudState.displayName);
-        if (pendingUrlAuthCallback) {
-          pendingUrlAuthCallback = false;
-          cleanAuthUrlParams();
-          showToast('EMAIL CONFIRMED — SIGNED IN!');
-          await syncCloudNow({ silent: false });
+        if (pendingUrlAuthCallback || peekPendingOAuth()) {
+          completeUrlAuthCallback(data.session.user, supabaseClient);
+          await syncCloudNow({ silent: true });
         } else {
           await syncCloudNow({ silent: true });
         }
@@ -429,10 +581,12 @@ export async function ensureSupabaseClient() {
           joinInstanceRoom(HUB_INSTANCE_TOPIC, { mode: 'public', asHost: false, isHub: true });
         }
       } else {
-        if (pendingUrlAuthCallback) {
+        if (pendingUrlAuthCallback || peekPendingOAuth()) {
           pendingUrlAuthCallback = false;
+          clearPendingOAuth();
           cleanAuthUrlParams();
         }
+        cloudState.identities = [];
         setIntegrityIdentity('', cloudState.displayName);
         setCloudStatus('local', 'SAVED LOCALLY');
         if (isHubWorld(state.activeWorldId)) {
@@ -485,7 +639,9 @@ function buildCloudPrefsPayload() {
 }
 
 async function ensureUserProfile(sb, user) {
-  const fallbackName = (cloudState.displayName || String(user.email || 'PLAYER').split('@')[0] || 'PLAYER')
+  const defaultFromUser = extractDefaultDisplayName(user);
+  const preferUserMeta = !cloudState.displayName || cloudState.displayName.startsWith('PLAYER ');
+  const fallbackName = ((preferUserMeta ? defaultFromUser : cloudState.displayName) || defaultFromUser || 'PLAYER')
     .trim()
     .toUpperCase()
     .slice(0, 20) || 'PLAYER';
@@ -973,6 +1129,7 @@ export async function cloudSignOut() {
     try { await sb.auth.signOut(); } catch (_) {}
   }
   cloudState.user = null;
+  cloudState.identities = [];
   cloudState.lastSyncedAt = 0;
   setIntegrityIdentity('', cloudState.displayName);
   setCloudStatus('local', 'SAVED LOCALLY');
@@ -983,6 +1140,167 @@ export async function cloudSignOut() {
       emitWorldEvent('world:warp-request', { worldId: home.id });
     }
   }
+}
+
+async function checkOAuthProviderEnabled(provider) {
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (tid) clearTimeout(tid);
+    if (!res.ok) return null; // Unknown -> allow normal OAuth attempt
+    const cfg = await res.json();
+    if (cfg && cfg.external && typeof cfg.external[provider] === 'boolean') {
+      return cfg.external[provider];
+    }
+    return null;
+  } catch (_) {
+    return null;
+  }
+}
+
+export async function cloudSignInWithOAuth(rawProvider) {
+  const provider = String(rawProvider || '').toLowerCase();
+  if (provider !== 'discord' && provider !== 'google') {
+    return { ok: false, message: 'UNSUPPORTED SIGN-IN PROVIDER' };
+  }
+  if (!isBrowserOnline()) {
+    return { ok: false, message: 'NO INTERNET — TRY AGAIN LATER' };
+  }
+  setCloudStatus('connecting', `CONNECTING ${formatProviderName(provider)}...`);
+  const enabled = await checkOAuthProviderEnabled(provider);
+  if (enabled === false) {
+    setCloudStatus('local', 'SAVED LOCALLY');
+    return {
+      ok: false,
+      message: `${formatProviderName(provider)} LOGIN NOT ENABLED YET — TURN ON IN SUPABASE AUTH`
+    };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+
+  try {
+    setPendingOAuth('signin', provider);
+    const redirectTo = getAuthRedirectUrl();
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider,
+      options: {
+        redirectTo,
+        queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined
+      }
+    });
+    if (error) {
+      clearPendingOAuth();
+      setCloudStatus('local', 'SAVED LOCALLY');
+      return { ok: false, message: formatAuthError(error, `${formatProviderName(provider)} SIGN-IN FAILED`, provider) };
+    }
+    return { ok: true, redirecting: true, url: data && data.url };
+  } catch (err) {
+    clearPendingOAuth();
+    const c = classifyCloudError(err);
+    setCloudStatus(c.status, c.text);
+    return { ok: false, message: formatAuthError(err, c.text, provider) };
+  }
+}
+
+export async function cloudLinkProvider(rawProvider) {
+  const provider = String(rawProvider || '').toLowerCase();
+  if (provider !== 'discord' && provider !== 'google') {
+    return { ok: false, message: 'UNSUPPORTED PROVIDER' };
+  }
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, message: 'SIGN IN FIRST TO LINK ACCOUNTS' };
+  const enabled = await checkOAuthProviderEnabled(provider);
+  if (enabled === false) {
+    return {
+      ok: false,
+      message: `${formatProviderName(provider)} LOGIN NOT ENABLED YET — TURN ON IN SUPABASE AUTH`
+    };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+
+  try {
+    setPendingOAuth('link', provider);
+    const redirectTo = getAuthRedirectUrl();
+    const { data, error } = await sb.auth.linkIdentity({
+      provider,
+      options: {
+        redirectTo,
+        queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined
+      }
+    });
+    if (error) {
+      clearPendingOAuth();
+      return { ok: false, message: formatAuthError(error, `COULD NOT LINK ${formatProviderName(provider)}`, provider) };
+    }
+    return { ok: true, redirecting: true, url: data && data.url };
+  } catch (err) {
+    clearPendingOAuth();
+    return { ok: false, message: formatAuthError(err, `COULD NOT LINK ${formatProviderName(provider)}`, provider) };
+  }
+}
+
+export async function cloudUnlinkProvider(rawProvider) {
+  const provider = String(rawProvider || '').toLowerCase();
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, message: 'SIGN IN FIRST' };
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE — TRY AGAIN LATER' };
+
+  try {
+    let identities = [];
+    if (typeof sb.auth.getUserIdentities === 'function') {
+      const { data: idData, error: idErr } = await sb.auth.getUserIdentities();
+      if (!idErr && idData && Array.isArray(idData.identities)) {
+        identities = idData.identities;
+      }
+    }
+    if (identities.length === 0 && Array.isArray(cloudState.user.identities)) {
+      identities = cloudState.user.identities;
+    }
+    if (identities.length < 2) {
+      return { ok: false, message: 'NEED AT LEAST 2 LOGIN METHODS TO UNLINK' };
+    }
+    const target = identities.find(i => i && String(i.provider || '').toLowerCase() === provider);
+    if (!target) {
+      return { ok: false, message: `${formatProviderName(provider)} IS NOT LINKED` };
+    }
+    const { error } = await sb.auth.unlinkIdentity(target);
+    if (error) {
+      return { ok: false, message: formatAuthError(error, `COULD NOT UNLINK ${formatProviderName(provider)}`, provider) };
+    }
+    const { data: refreshed } = await sb.auth.getUser();
+    if (refreshed && refreshed.user) {
+      cloudState.user = refreshed.user;
+      syncIdentitiesFromUser(refreshed.user);
+    } else {
+      cloudState.identities = cloudState.identities.filter(i => i.provider !== provider);
+    }
+    notifyCloudUI();
+    showToast(`UNLINKED ${formatProviderName(provider)}`);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: formatAuthError(err, `COULD NOT UNLINK ${formatProviderName(provider)}`, provider) };
+  }
+}
+
+export async function cloudRefreshIdentities() {
+  if (!cloudState.user || !isBrowserOnline()) return cloudState.identities;
+  const sb = await ensureSupabaseClient();
+  if (!sb) return cloudState.identities;
+  try {
+    const { data } = await sb.auth.getUser();
+    if (data && data.user) {
+      cloudState.user = data.user;
+      syncIdentitiesFromUser(data.user);
+      notifyCloudUI();
+    }
+  } catch (_) {}
+  return cloudState.identities;
 }
 
 export async function cloudUpdateDisplayName(rawName) {
@@ -1120,7 +1438,7 @@ function refreshOnlineLobbyListFromPresence() {
 
     if (entry.worldKind === 'hub') {
       hubCount++;
-    } else if (entry.worldKind === 'published' && pubId && mode === 'public') {
+    } else if (entry.worldKind === 'published' && pubId) {
       byPub[pubId] = (byPub[pubId] || 0) + 1;
     }
 
@@ -1165,8 +1483,41 @@ function refreshOnlineLobbyListFromPresence() {
   notifyCloudUI();
 }
 
+export function getActiveAreaOccupancy() {
+  const isOnline = isBrowserOnline();
+  const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
+  if (!inRoom) return 1;
+  const myArea = getCurrentAreaKey();
+  const peers = Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers : [];
+  let count = 0;
+  for (let i = 0; i < peers.length; i++) {
+    const p = peers[i];
+    if (p && p.areaName === myArea) count++;
+  }
+  return Math.max(1, count);
+}
+
+export function getHubOccupancy() {
+  const lobbyHub = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.hub) || 0);
+  if (isHubWorld(state.activeWorldId) && isBrowserOnline() && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining')) {
+    return Math.max(lobbyHub, getActiveAreaOccupancy());
+  }
+  return lobbyHub;
+}
+
+export function getPublishedWorldOccupancy(pubId) {
+  if (!pubId) return 0;
+  const lobbyCnt = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.byPublishedId && cloudState.worldOnlineCounts.byPublishedId[pubId]) || 0);
+  const w = getActiveWorld();
+  if (w && w.isPublishedVisit && w.publishedId === pubId && isBrowserOnline() && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining')) {
+    return Math.max(lobbyCnt, getActiveAreaOccupancy());
+  }
+  return lobbyCnt;
+}
+
 export async function disconnectOnlineLobby() {
   lobbyTransitionSeq++;
+  lobbyIsObserver = false;
   clearTimeout(lobbyReconnectTimer);
   lobbyReconnectTimer = null;
   if (lobbyChannel && supabaseClient) {
@@ -1185,11 +1536,17 @@ export async function disconnectOnlineLobby() {
   emitWorldEvent('cloud:invites', { invites: [] });
 }
 
-export async function connectOnlineLobby(retryAttempt = 0) {
-  if (!isBrowserOnline() || !cloudState.user) return false;
+export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false) {
+  if (!isBrowserOnline()) return false;
+  const wantObserver = Boolean(observerOnly) || !cloudState.user;
+  if (wantObserver && !observerOnly) return false;
   if (lobbyChannel && (cloudState.lobbyStatus === 'live' || cloudState.lobbyStatus === 'joining')) {
-    trackOnlineLobbyPresence();
-    return true;
+    if (!wantObserver && lobbyIsObserver) {
+      // Upgrade from anonymous observer to authenticated tracked member
+    } else {
+      if (!wantObserver) trackOnlineLobbyPresence();
+      return true;
+    }
   }
 
   const mySeq = ++lobbyTransitionSeq;
@@ -1197,7 +1554,8 @@ export async function connectOnlineLobby(retryAttempt = 0) {
   lobbyReconnectTimer = null;
 
   const sb = await ensureSupabaseClient();
-  if (!sb || !cloudState.user || mySeq !== lobbyTransitionSeq) return false;
+  if (!sb || mySeq !== lobbyTransitionSeq) return false;
+  if (!wantObserver && !cloudState.user) return false;
 
   if (lobbyChannel) {
     try {
@@ -1208,6 +1566,7 @@ export async function connectOnlineLobby(retryAttempt = 0) {
   }
   if (mySeq !== lobbyTransitionSeq) return false;
 
+  lobbyIsObserver = wantObserver;
   cloudState.lobbyStatus = 'joining';
   lobbyJoinedAt = Date.now();
 
@@ -1215,7 +1574,7 @@ export async function connectOnlineLobby(retryAttempt = 0) {
     const ch = sb.channel(ONLINE_LOBBY_TOPIC, {
       config: {
         broadcast: { self: false },
-        presence: { key: cloudState.user.id }
+        presence: { key: wantObserver ? `obs_${clientPeerId}` : cloudState.user.id }
       }
     });
 
@@ -1269,16 +1628,19 @@ export async function connectOnlineLobby(retryAttempt = 0) {
       if (mySeq !== lobbyTransitionSeq) return;
       if (status === 'SUBSCRIBED') {
         cloudState.lobbyStatus = 'live';
-        await trackOnlineLobbyPresence();
+        if (!wantObserver && cloudState.user) {
+          await trackOnlineLobbyPresence();
+        }
         refreshOnlineLobbyListFromPresence();
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         cloudState.lobbyStatus = 'error';
         lobbyChannel = null;
+        lobbyIsObserver = false;
         try { await sb.removeChannel(ch); } catch (_) {}
-        if (mySeq === lobbyTransitionSeq && isBrowserOnline() && cloudState.user && retryAttempt < 4) {
+        if (mySeq === lobbyTransitionSeq && isBrowserOnline() && (wantObserver || cloudState.user) && retryAttempt < 4) {
           const delay = Math.min(8000, 1500 * Math.pow(2, retryAttempt));
           lobbyReconnectTimer = setTimeout(() => {
-            connectOnlineLobby(retryAttempt + 1);
+            connectOnlineLobby(retryAttempt + 1, wantObserver);
           }, delay);
         }
       }
@@ -1467,6 +1829,418 @@ export async function joinOnlinePlayer(playerEntry) {
 /* =========================================================================
    REALTIME INSTANCE ROOMS (PRESENCE + AVATAR POS + CHAT + MUSIC + CHUNKED WORLD SYNC)
    ========================================================================= */
+function createPeerRecord(src) {
+  const sx = Number.isFinite(Number(src && src.x)) ? Number(src.x) : player.x;
+  const sy = Number.isFinite(Number(src && src.y)) ? Number(src.y) : player.y;
+  return {
+    id: src.peerId,
+    userId: src.userId || '',
+    name: String(src.name || 'PLAYER').slice(0, 20),
+    color: src.color || '#7be098',
+    areaName: String(src.areaName || 'WORLD 1').slice(0, 48),
+    x: sx,
+    y: sy,
+    targetX: sx,
+    targetY: sy,
+    vx: Number(src.vx) || 0,
+    vy: Number(src.vy) || 0,
+    facing: src.facing < 0 ? -1 : 1,
+    pose: typeof src.pose === 'string' ? src.pose : 'STAND',
+    grounded: src.grounded !== false,
+    climbing: Boolean(src.climbing),
+    sitting: Boolean(src.sitting),
+    laying: Boolean(src.laying),
+    swimming: Boolean(src.swimming),
+    dead: Boolean(src.dead),
+    blinking: Boolean(src.blinking),
+    hurt: Boolean(src.hurt),
+    swingTimer: src.swinging ? 0.22 : 0,
+    climbAnimAcc: 0,
+    bodyId: src.bodyId || null,
+    wear: {
+      BACK: (src.wear && src.wear.BACK) || null,
+      BODY: (src.wear && src.wear.BODY) || null,
+      FACE: (src.wear && src.wear.FACE) || null,
+      HAT: (src.wear && src.wear.HAT) || null
+    },
+    holdId: src.holdId || null,
+    mountId: src.mountId || null,
+    mountTx: Number.isFinite(Number(src.mountTx)) ? Number(src.mountTx) : null,
+    mountTy: Number.isFinite(Number(src.mountTy)) ? Number(src.mountTy) : null,
+    motionId: src.motionId || null,
+    motionStartAt: state.uiTime,
+    compId: src.compId || null,
+    compX: Number.isFinite(Number(src.compX)) ? Number(src.compX) : sx,
+    compY: Number.isFinite(Number(src.compY)) ? Number(src.compY) : sy,
+    compTargetX: Number.isFinite(Number(src.compX)) ? Number(src.compX) : sx,
+    compTargetY: Number.isFinite(Number(src.compY)) ? Number(src.compY) : sy,
+    compFacing: src.compFacing < 0 ? -1 : 1,
+    compMarker: typeof src.compMarker === 'string' ? src.compMarker : 'DEFAULT',
+    compMarkerStart: state.uiTime,
+    avatarRev: Number(src.avatarRev) || 0,
+    hydratedAvatarRev: 0,
+    chatText: '',
+    chatUntil: 0,
+    noteText: '',
+    noteUntil: 0,
+    lastSeen: state.uiTime
+  };
+}
+
+function getMyAvatarSpec() {
+  const w = state.equippedWearables || {};
+  const wear = {
+    BACK: w.BACK || null,
+    BODY: w.BODY || null,
+    FACE: w.FACE || null,
+    HAT: w.HAT || null
+  };
+  const bodyId = state.equippedBodyId || null;
+  const holdId = state.equippedHoldableId || null;
+  const mountId = (runtime.mount && runtime.mount.id) || null;
+  const motionId = state.activeMotionId || null;
+  const compId = state.equippedDynamicId || null;
+  const sig = `${bodyId || ''}|${wear.BACK || ''}|${wear.BODY || ''}|${wear.FACE || ''}|${wear.HAT || ''}|${holdId || ''}|${mountId || ''}|${motionId || ''}|${compId || ''}`;
+  if (sig !== lastAvatarSig) {
+    lastAvatarSig = sig;
+    myAvatarRev++;
+  }
+  return { bodyId, wear, holdId, mountId, motionId, compId, avatarRev: myAvatarRev };
+}
+
+function requestPeerAvatar(targetPeerId) {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live' || !targetPeerId) return;
+  const nowMs = Date.now();
+  const prevAt = peerAvatarReqAt.get(targetPeerId) || 0;
+  if (nowMs - prevAt < 2000) return;
+  peerAvatarReqAt.set(targetPeerId, nowMs);
+  hangoutChannel.send({
+    type: 'broadcast',
+    event: 'request_avatars',
+    payload: { fromPeerId: clientPeerId, targetPeerId }
+  });
+}
+
+function broadcastMyAvatar(forceAllSprites = false, targetPeerId = '') {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  const spec = getMyAvatarSpec();
+  const equipIds = [
+    spec.bodyId,
+    spec.wear.BACK,
+    spec.wear.BODY,
+    spec.wear.FACE,
+    spec.wear.HAT,
+    spec.holdId,
+    spec.mountId,
+    spec.motionId,
+    spec.compId
+  ].filter(Boolean);
+
+  const uniqueIds = Array.from(new Set(equipIds));
+  const bundledSprites = [];
+  let bytesBudget = 280000;
+  for (let i = 0; i < uniqueIds.length; i++) {
+    const id = uniqueIds[i];
+    if (isBuiltinHubSpriteId(id)) continue;
+    const sp = getSpriteById(id);
+    if (!sp) continue;
+    const ver = Number(sp.updatedAt || sp.createdAt || 1);
+    if (!forceAllSprites && !targetPeerId && roomSentAvatarSprites.get(id) === ver) continue;
+    const ser = serializeSprite(sp);
+    if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
+    if (!ser.creatorName) ser.creatorName = cloudState.displayName || 'PLAYER';
+    const est = JSON.stringify(ser).length;
+    if (est <= bytesBudget) {
+      bundledSprites.push(ser);
+      bytesBudget -= est;
+      if (!targetPeerId) roomSentAvatarSprites.set(id, ver);
+    }
+  }
+
+  const fullPayload = {
+    peerId: clientPeerId,
+    targetPeerId: targetPeerId || '',
+    areaName: getCurrentAreaKey(),
+    avatarRev: spec.avatarRev,
+    bodyId: spec.bodyId,
+    wear: spec.wear,
+    holdId: spec.holdId,
+    mountId: spec.mountId,
+    motionId: spec.motionId,
+    compId: spec.compId,
+    sprites: bundledSprites
+  };
+
+  const encoded = JSON.stringify(fullPayload);
+  if (encoded.length <= SYNC_CHUNK_SIZE) {
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'avatar',
+      payload: fullPayload
+    });
+  } else {
+    const transferId = 'av_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    const total = Math.ceil(encoded.length / SYNC_CHUNK_SIZE);
+    const chRef = hangoutChannel;
+    for (let idx = 0; idx < total; idx++) {
+      const part = encoded.slice(idx * SYNC_CHUNK_SIZE, (idx + 1) * SYNC_CHUNK_SIZE);
+      setTimeout(() => {
+        if (!chRef || hangoutChannel !== chRef) return;
+        chRef.send({
+          type: 'broadcast',
+          event: 'avatar_chunk',
+          payload: {
+            transferId,
+            peerId: clientPeerId,
+            targetPeerId: targetPeerId || '',
+            idx,
+            total,
+            part
+          }
+        });
+      }, idx * 22);
+    }
+  }
+}
+
+function applyIncomingAvatarPayload(payload) {
+  if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+  if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+
+  if (Array.isArray(payload.sprites) && runtime.peerSprites) {
+    for (let i = 0; i < payload.sprites.length; i++) {
+      const rawSp = payload.sprites[i];
+      if (!rawSp || !rawSp.id || isBuiltinHubSpriteId(rawSp.id)) continue;
+      if (state.sprites.some(s => s && s.id === rawSp.id)) continue;
+      const hydrated = sanitizeSprite(rawSp);
+      if (hydrated) {
+        hydrated._remoteLocked = !hydrated.allowClone;
+        hydrated._fromPeer = true;
+        runtime.peerSprites.set(hydrated.id, hydrated);
+      }
+    }
+  }
+
+  let peer = runtime.remotePeers.get(payload.peerId);
+  if (!peer) {
+    peer = createPeerRecord(payload);
+    runtime.remotePeers.set(payload.peerId, peer);
+  }
+
+  const prevBodyId = peer.bodyId;
+  const prevMountId = peer.mountId;
+  const wasHydrated = peer.hydratedAvatarRev > 0;
+
+  peer.bodyId = payload.bodyId || null;
+  peer.wear = {
+    BACK: (payload.wear && payload.wear.BACK) || null,
+    BODY: (payload.wear && payload.wear.BODY) || null,
+    FACE: (payload.wear && payload.wear.FACE) || null,
+    HAT: (payload.wear && payload.wear.HAT) || null
+  };
+  peer.holdId = payload.holdId || null;
+  peer.mountId = payload.mountId || null;
+  if (peer.motionId !== (payload.motionId || null)) {
+    peer.motionId = payload.motionId || null;
+    peer.motionStartAt = state.uiTime;
+  }
+  peer.compId = payload.compId || null;
+  peer.avatarRev = Math.max(peer.avatarRev || 0, Number(payload.avatarRev) || 1);
+
+  const equippedList = [
+    peer.bodyId,
+    peer.wear.BACK,
+    peer.wear.BODY,
+    peer.wear.FACE,
+    peer.wear.HAT,
+    peer.holdId,
+    peer.mountId,
+    peer.motionId,
+    peer.compId
+  ].filter(Boolean);
+  const allResolved = equippedList.every(id => Boolean(getSpriteById(id)));
+  peer.hydratedAvatarRev = allResolved ? peer.avatarRev : 0;
+
+  // Subtle visual transform poof when a visible peer changes Body or Mount right in front of you
+  if (wasHydrated && peer.areaName === getCurrentAreaKey() && (prevBodyId !== peer.bodyId || prevMountId !== peer.mountId)) {
+    const newSp = (peer.bodyId && getSpriteById(peer.bodyId)) || (peer.mountId && getSpriteById(peer.mountId)) || null;
+    const fx = getTileFxColors(newSp, peer.color || '#ffd48c');
+    spawnBurstParticles(peer.x + TILE * 0.5, peer.y + TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || peer.color);
+  }
+}
+
+function syncRoomWorldStateToPeer(targetPeerId) {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  const switches = [];
+  for (const [k, on] of runtime.activators.entries()) {
+    if (!on) continue;
+    const sep = k.indexOf(',');
+    if (sep <= 0) continue;
+    const tx = parseInt(k.slice(0, sep), 10);
+    const ty = parseInt(k.slice(sep + 1), 10);
+    if (Number.isFinite(tx) && Number.isFinite(ty)) switches.push([tx, ty]);
+  }
+  if (switches.length === 0) return;
+  hangoutChannel.send({
+    type: 'broadcast',
+    event: 'world_action',
+    payload: {
+      peerId: clientPeerId,
+      targetPeerId: targetPeerId || '',
+      areaName: getCurrentAreaKey(),
+      kind: 'switch_snapshot',
+      switches: switches.slice(0, 64)
+    }
+  });
+}
+
+function applyRemoteWorldAction(payload) {
+  if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+  if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+  const world = getActiveWorld();
+  if (!world) return;
+  if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+
+  const peer = runtime.remotePeers.get(payload.peerId);
+  const kind = payload.kind;
+
+  if (kind === 'switch') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    toggleActivatorSwitch(world, tx, ty, { fromRemote: true, forceState: typeof payload.on === 'boolean' ? payload.on : undefined });
+    return;
+  }
+
+  if (kind === 'switch_snapshot' && Array.isArray(payload.switches)) {
+    for (let i = 0; i < payload.switches.length; i++) {
+      const pair = payload.switches[i];
+      if (!Array.isArray(pair) || pair.length < 2) continue;
+      const tx = Math.round(Number(pair[0]));
+      const ty = Math.round(Number(pair[1]));
+      const k = tileKey(tx, ty);
+      if (Number.isFinite(tx) && Number.isFinite(ty) && !runtime.activators.get(k)) {
+        toggleActivatorSwitch(world, tx, ty, { fromRemote: true, forceState: true, silent: true });
+      }
+    }
+    return;
+  }
+
+  if (kind === 'projectile') {
+    if (runtime.projectiles.length >= 28) runtime.projectiles.shift();
+    runtime.projectiles.push({
+      x: Number(payload.x) || 0,
+      y: Number(payload.y) || 0,
+      vx: Number(payload.vx) || 0,
+      vy: Number(payload.vy) || 0,
+      life: Math.min(2.0, Math.max(0.2, Number(payload.life) || 1.4)),
+      color: String(payload.color || '#f28c38').slice(0, 24),
+      bounces: Math.min(3, Math.max(0, Math.round(Number(payload.bounces) || 1))),
+      fromRemote: true
+    });
+    if (peer) peer.swingTimer = 0.22;
+    const dist = Math.hypot((Number(payload.x) || 0) - player.x, (Number(payload.y) || 0) - player.y);
+    if (dist < TILE * 22) SFX.playEmit();
+    return;
+  }
+
+  if (kind === 'swing') {
+    if (peer) peer.swingTimer = 0.22;
+    if (payload.burst && Number.isFinite(Number(payload.x)) && Number.isFinite(Number(payload.y))) {
+      spawnBurstParticles(Number(payload.x), Number(payload.y), payload.color || '#f28c38', 7, 46, payload.light || '#ffd48c');
+    }
+    return;
+  }
+
+  if (kind === 'splash') {
+    const sx = Number(payload.x);
+    const sy = Number(payload.y);
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
+    spawnLiquidSplash(sx, sy, Boolean(payload.exiting), Number(payload.impact) || 0.65, payload.mode || 'surface', payload.colors || null);
+    return;
+  }
+
+  if (kind === 'bounce') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    worldFX.bounceTimers.set(tileKey(tx, ty), 0.24);
+    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, payload.color || '#f28c38', 7, 54, payload.light || '#ffd48c');
+    const dist = Math.hypot(tx * TILE - player.x, ty * TILE - player.y);
+    if (dist < TILE * 20) SFX.playBounce(Boolean(payload.boost));
+    return;
+  }
+
+  if (kind === 'crumble') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const key = tileKey(tx, ty);
+    if (!runtime.crumbling.has(key)) {
+      runtime.crumbling.set(key, { state: 'shake', timer: 0.52 });
+    }
+    return;
+  }
+
+  if (kind === 'tile_anim') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    triggerTileAnim(payload.layer || 'main', tx, ty, 'INTERACT', true);
+    return;
+  }
+
+  if (kind === 'sound_tile') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const info = getMainTileInfo(world, tx, ty);
+    const sp = info && info.sp;
+    const sFx = getTileFxColors(sp, '#f28c38');
+    worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.28 });
+    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, sFx.main, 6, 44, sFx.light);
+    const dist = Math.hypot(tx * TILE - player.x, ty * TILE - player.y);
+    if (sp && sp.soundOpts && dist < TILE * 24) SFX.playCustomSound(sp.soundOpts);
+    return;
+  }
+
+  if (kind === 'music_tile') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
+    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, '#8ec8f6', 8, 48, '#ffd48c');
+    return;
+  }
+
+  if (kind === 'comp_action') {
+    if (peer) {
+      peer.compMarker = 'ACTION';
+      peer.compMarkerStart = state.uiTime;
+      worldFX.interactRings.push({ x: peer.compX || peer.x + TILE * 0.5, y: peer.compY || peer.y, timer: 0, maxTimer: 0.26 });
+    }
+    return;
+  }
+
+  if (kind === 'portal_fx' || kind === 'burst') {
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    spawnBurstParticles(x, y, payload.color || '#f28c38', Math.min(12, Number(payload.count) || 8), Number(payload.speed) || 58, payload.light || '#ffd48c');
+    if (kind === 'portal_fx') {
+      worldFX.interactRings.push({ x, y, timer: 0, maxTimer: 0.32 });
+    }
+    return;
+  }
+
+  if (kind === 'jump_dust') {
+    const x = Number(payload.x);
+    const y = Number(payload.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    spawnLandingDust(x, y, 0.45, 'DEFAULT', payload.color || null);
+  }
+}
+
 function refreshRoomPeerListFromPresence() {
   if (!hangoutChannel) {
     cloudState.roomPeers = [];
@@ -1503,31 +2277,21 @@ function refreshRoomPeerListFromPresence() {
       activeIds.add(latest.peerId);
       let peer = runtime.remotePeers.get(latest.peerId);
       if (!peer) {
-        peer = {
-          id: latest.peerId,
-          userId: latest.userId || '',
-          name: String(latest.name || 'PLAYER').slice(0, 20),
-          color: latest.color || '#7be098',
-          areaName: String(latest.areaName || 'WORLD 1').slice(0, 48),
-          x: Number.isFinite(Number(latest.x)) ? Number(latest.x) : player.x,
-          y: Number.isFinite(Number(latest.y)) ? Number(latest.y) : player.y,
-          targetX: Number.isFinite(Number(latest.x)) ? Number(latest.x) : player.x,
-          targetY: Number.isFinite(Number(latest.y)) ? Number(latest.y) : player.y,
-          facing: latest.facing < 0 ? -1 : 1,
-          sitting: false,
-          laying: false,
-          swimming: false,
-          chatText: '',
-          chatUntil: 0,
-          noteText: '',
-          noteUntil: 0,
-          lastSeen: state.uiTime
-        };
+        peer = createPeerRecord(latest);
         runtime.remotePeers.set(latest.peerId, peer);
       } else {
         peer.name = String(latest.name || peer.name).slice(0, 20);
         peer.color = latest.color || peer.color;
         peer.areaName = String(latest.areaName || peer.areaName).slice(0, 48);
+        if (latest.bodyId !== undefined && !peer.hydratedAvatarRev) {
+          peer.bodyId = latest.bodyId || null;
+          peer.holdId = latest.holdId || null;
+          peer.mountId = latest.mountId || null;
+          peer.compId = latest.compId || null;
+        }
+      }
+      if (Number(latest.avatarRev) > (peer.hydratedAvatarRev || 0)) {
+        requestPeerAvatar(peer.id);
       }
     }
   }
@@ -1541,6 +2305,7 @@ function refreshRoomPeerListFromPresence() {
 
 async function trackHangoutPresence() {
   if (!hangoutChannel) return;
+  const av = getMyAvatarSpec();
   try {
     await hangoutChannel.track({
       peerId: clientPeerId,
@@ -1551,6 +2316,11 @@ async function trackHangoutPresence() {
       x: Math.round(player.x * 10) / 10,
       y: Math.round(player.y * 10) / 10,
       facing: player.facing,
+      bodyId: av.bodyId,
+      holdId: av.holdId,
+      mountId: av.mountId,
+      compId: av.compId,
+      avatarRev: av.avatarRev,
       isHost: Boolean(cloudState.isRoomHost),
       buildMode: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'view' : cloudState.roomBuildMode,
       onlineAt: Date.now()
@@ -1590,6 +2360,10 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   }
 
   roomSentSpriteIds.clear();
+  roomSentAvatarSprites.clear();
+  pendingAvatarChunks.clear();
+  peerAvatarReqAt.clear();
+  if (runtime.peerSprites) runtime.peerSprites.clear();
   cloudState.roomCode = '';
   cloudState.instanceTopic = '';
   cloudState.instanceMode = 'private';
@@ -1752,6 +2526,10 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   if (mySeq !== roomTransitionSeq) return { ok: false, cancelled: true };
 
   roomSentSpriteIds.clear();
+  roomSentAvatarSprites.clear();
+  pendingAvatarChunks.clear();
+  peerAvatarReqAt.clear();
+  if (runtime.peerSprites) runtime.peerSprites.clear();
   runtime.remotePeers.clear();
   cloudState.roomCode = topic;
   cloudState.instanceTopic = topic;
@@ -1800,8 +2578,14 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (Array.isArray(newPresences)) {
         const other = newPresences.find(p => p && p.peerId && p.peerId !== clientPeerId);
         if (other) {
-          // Immediately send our current exact position so stationary players appear right away!
+          // Immediately send our current exact position & full equipped avatar so newcomers see our Body & gear right away!
           broadcastMyPosition(true);
+          setTimeout(() => {
+            if (mySeq === roomTransitionSeq && cloudState.roomStatus === 'live') {
+              broadcastMyAvatar(true, other.peerId);
+              syncRoomWorldStateToPeer(other.peerId);
+            }
+          }, 120);
           if (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') {
             setTimeout(() => {
               if (mySeq === roomTransitionSeq) shareActiveAreaToRoom(true, other.peerId);
@@ -1841,29 +2625,11 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
       let peer = runtime.remotePeers.get(payload.peerId);
       if (!peer) {
-        peer = {
-          id: payload.peerId,
-          userId: payload.userId || '',
-          name: String(payload.name || 'PLAYER').slice(0, 20),
-          color: payload.color || '#7be098',
-          areaName: String(payload.areaName || 'WORLD 1').slice(0, 48),
-          x: Number(payload.x) || 0,
-          y: Number(payload.y) || 0,
-          targetX: Number(payload.x) || 0,
-          targetY: Number(payload.y) || 0,
-          facing: payload.facing < 0 ? -1 : 1,
-          sitting: Boolean(payload.sitting),
-          laying: Boolean(payload.laying),
-          swimming: Boolean(payload.swimming),
-          chatText: '',
-          chatUntil: 0,
-          noteText: '',
-          noteUntil: 0,
-          lastSeen: state.uiTime
-        };
+        peer = createPeerRecord(payload);
         runtime.remotePeers.set(payload.peerId, peer);
       } else {
         peer.name = String(payload.name || peer.name).slice(0, 20);
+        peer.color = payload.color || peer.color;
         peer.areaName = String(payload.areaName || peer.areaName).slice(0, 48);
         peer.targetX = Number(payload.x) || 0;
         peer.targetY = Number(payload.y) || 0;
@@ -1871,12 +2637,86 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           peer.x = peer.targetX;
           peer.y = peer.targetY;
         }
+        peer.vx = Number(payload.vx) || 0;
+        peer.vy = Number(payload.vy) || 0;
         peer.facing = payload.facing < 0 ? -1 : 1;
+        peer.pose = typeof payload.pose === 'string' ? payload.pose : peer.pose;
+        peer.grounded = payload.grounded !== false;
+        peer.climbing = Boolean(payload.climbing);
         peer.sitting = Boolean(payload.sitting);
         peer.laying = Boolean(payload.laying);
         peer.swimming = Boolean(payload.swimming);
+        peer.dead = Boolean(payload.dead);
+        peer.blinking = Boolean(payload.blinking);
+        peer.hurt = Boolean(payload.hurt);
+        if (payload.swinging && peer.swingTimer <= 0.04) peer.swingTimer = 0.22;
+        if (payload.mountId !== undefined) peer.mountId = payload.mountId || null;
+        peer.mountTx = Number.isFinite(Number(payload.mountTx)) ? Number(payload.mountTx) : null;
+        peer.mountTy = Number.isFinite(Number(payload.mountTy)) ? Number(payload.mountTy) : null;
+        if (payload.motionId !== undefined && peer.motionId !== (payload.motionId || null)) {
+          peer.motionId = payload.motionId || null;
+          peer.motionStartAt = state.uiTime;
+        }
+        if (Number.isFinite(Number(payload.compX)) && Number.isFinite(Number(payload.compY))) {
+          peer.compTargetX = Number(payload.compX);
+          peer.compTargetY = Number(payload.compY);
+          if (Math.hypot(peer.compTargetX - peer.compX, peer.compTargetY - peer.compY) > TILE * 14) {
+            peer.compX = peer.compTargetX;
+            peer.compY = peer.compTargetY;
+          }
+        }
+        if (payload.compFacing !== undefined) peer.compFacing = payload.compFacing < 0 ? -1 : 1;
+        if (typeof payload.compMarker === 'string' && payload.compMarker !== peer.compMarker) {
+          peer.compMarker = payload.compMarker;
+          peer.compMarkerStart = state.uiTime;
+        }
         peer.lastSeen = state.uiTime;
       }
+      const incomingRev = Number(payload.avatarRev) || 0;
+      if (incomingRev > (peer.hydratedAvatarRev || 0)) {
+        peer.avatarRev = incomingRev;
+        requestPeerAvatar(peer.id);
+      }
+    });
+
+    ch.on('broadcast', { event: 'avatar' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq) return;
+      applyIncomingAvatarPayload(payload);
+    });
+
+    ch.on('broadcast', { event: 'avatar_chunk' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.transferId || !payload.part) return;
+      if (payload.peerId === clientPeerId) return;
+      if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+      const total = Math.max(1, Math.min(24, Math.round(Number(payload.total) || 1)));
+      const idx = Math.round(Number(payload.idx));
+      if (!Number.isFinite(idx) || idx < 0 || idx >= total) return;
+      let bucket = pendingAvatarChunks.get(payload.transferId);
+      if (!bucket) {
+        bucket = { total, parts: new Array(total), received: 0, ts: Date.now() };
+        pendingAvatarChunks.set(payload.transferId, bucket);
+      }
+      if (bucket.parts[idx] === undefined) {
+        bucket.parts[idx] = String(payload.part);
+        bucket.received++;
+      }
+      if (bucket.received >= bucket.total) {
+        pendingAvatarChunks.delete(payload.transferId);
+        try {
+          applyIncomingAvatarPayload(JSON.parse(bucket.parts.join('')));
+        } catch (_) {}
+      }
+    });
+
+    ch.on('broadcast', { event: 'request_avatars' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
+      if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+      broadcastMyAvatar(true, payload.fromPeerId);
+    });
+
+    ch.on('broadcast', { event: 'world_action' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq) return;
+      applyRemoteWorldAction(payload);
     });
 
     ch.on('broadcast', { event: 'chat' }, ({ payload }) => {
@@ -1886,6 +2726,16 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (peer && txt) {
         peer.chatText = txt;
         peer.chatUntil = state.uiTime + 5.5;
+        if (!payload.areaName || payload.areaName === getCurrentAreaKey()) {
+          emitWorldEvent('peer:say', {
+            peerId: peer.id,
+            name: peer.name || String(payload.name || 'PLAYER').slice(0, 20),
+            text: txt,
+            wx: peer.x + TILE * 0.5,
+            wy: peer.y,
+            color: peer.color || '#7be098'
+          });
+        }
         SFX.playButton('soft');
       }
     });
@@ -2014,12 +2864,19 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         for (const pid of runtime.remotePeers.keys()) knownRoomPeerIds.add(pid);
         trackOnlineLobbyPresence();
         broadcastMyPosition(true);
-        // Second quick position ping catches peers whose presence sync completes right after subscribe
+        broadcastMyAvatar(true);
+        // Request everyone else's current equipped avatars + send second ping once presence sync finishes
+        hangoutChannel.send({
+          type: 'broadcast',
+          event: 'request_avatars',
+          payload: { fromPeerId: clientPeerId }
+        });
         setTimeout(() => {
           if (mySeq === roomTransitionSeq && cloudState.roomStatus === 'live') {
             broadcastMyPosition(true);
+            broadcastMyAvatar(false);
           }
-        }, 380);
+        }, 420);
         if (needsWorldSync) {
           awaitingHostWorldSync = true;
           const sendReq = () => {
@@ -2258,15 +3115,46 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
   return { ok: true, totalTiles };
 }
 
+function computeMyPoseCode() {
+  if (player.dead) return 'DEAD';
+  if (player.laying) return 'LAY';
+  if (player.climbing) return 'CLIMB';
+  if (player.inLiquid) return player.swimming ? 'SWIM' : 'STAND';
+  if (player.sitting) return 'SIT';
+  if (!player.grounded) return player.vy < 0 ? 'JUMP' : 'FALL';
+  if (Math.abs(player.vx) > 8) return 'WALK';
+  return 'STAND';
+}
+
 function broadcastMyPosition(force = false) {
   if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
   const now = performance.now();
-  if (!force && (now - lastBroadcastPosAt) < 70) return;
+  if (!force && (now - lastBroadcastPosAt) < 68) return;
+
+  const prevRev = myAvatarRev;
+  const av = getMyAvatarSpec();
+  if (av.avatarRev !== prevRev) {
+    broadcastMyAvatar(false);
+  }
 
   const px = Math.round(player.x * 10) / 10;
   const py = Math.round(player.y * 10) / 10;
+  const vx = Math.round(player.vx);
+  const vy = Math.round(player.vy);
   const areaName = getCurrentAreaKey();
-  const sig = `${px}|${py}|${player.facing}|${player.sitting ? 1 : 0}|${player.laying ? 1 : 0}|${player.swimming ? 1 : 0}|${areaName}`;
+  const pose = computeMyPoseCode();
+  const blinking = Boolean(player.blinkDur > 0 || state.windowUnfocused);
+  const hurt = Boolean(runtime.hurtFlash > 0 || player.damageFlashTimer > 0);
+  const swinging = runtime.holdSwingTimer > 0;
+  const mountTx = runtime.mount && Number.isFinite(runtime.mount.tx) ? runtime.mount.tx : null;
+  const mountTy = runtime.mount && Number.isFinite(runtime.mount.ty) ? runtime.mount.ty : null;
+  const comp = runtime.companionDyn;
+  const compX = comp && Number.isFinite(comp.x) ? Math.round(comp.x * 10) / 10 : undefined;
+  const compY = comp && Number.isFinite(comp.y) ? Math.round(comp.y * 10) / 10 : undefined;
+  const compFacing = comp ? (comp.facing || player.facing) : undefined;
+  const compMarker = comp ? (comp.marker || 'DEFAULT') : undefined;
+
+  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
   if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 1600) return;
 
   lastBroadcastPosAt = now;
@@ -2282,10 +3170,28 @@ function broadcastMyPosition(force = false) {
       areaName,
       x: px,
       y: py,
+      vx,
+      vy,
       facing: player.facing,
+      pose,
+      grounded: Boolean(player.grounded),
+      climbing: Boolean(player.climbing),
       sitting: Boolean(player.sitting),
       laying: Boolean(player.laying),
-      swimming: Boolean(player.swimming)
+      swimming: Boolean(player.swimming),
+      dead: Boolean(player.dead),
+      blinking,
+      hurt,
+      swinging,
+      mountId: av.mountId,
+      mountTx,
+      mountTy,
+      motionId: av.motionId,
+      compX,
+      compY,
+      compFacing,
+      compMarker,
+      avatarRev: av.avatarRev
     }
   });
 }
@@ -2298,16 +3204,31 @@ export function tickCloudHangout(dt) {
   }
   if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
   broadcastMyPosition(false);
-  const lerp = Math.min(1, dt * 14);
+  const lerp = Math.min(1, dt * 15);
   for (const peer of runtime.remotePeers.values()) {
+    const prevX = peer.x;
+    const prevY = peer.y;
     peer.x += (peer.targetX - peer.x) * lerp;
     peer.y += (peer.targetY - peer.y) * lerp;
+    if (peer.compTargetX !== undefined && peer.compTargetY !== undefined) {
+      peer.compX += (peer.compTargetX - peer.compX) * lerp;
+      peer.compY += (peer.compTargetY - peer.compY) * lerp;
+    }
+    if (peer.swingTimer > 0) peer.swingTimer = Math.max(0, peer.swingTimer - dt);
+    if (peer.climbing) {
+      const dClimb = Math.hypot(peer.x - prevX, peer.y - prevY);
+      if (dClimb > 0.15) peer.climbAnimAcc = (peer.climbAnimAcc || 0) + dClimb * 0.16;
+    }
   }
 }
 
 export function initCloudSync() {
   onWorldEvent('storage:sprites-saved', () => {
     clearPendingDeletes('sprites', state.sprites.map(s => s && s.id).filter(Boolean));
+    if (hangoutChannel && cloudState.roomStatus === 'live') {
+      // If the player edited their currently equipped Body/Wearable/Holdable, push updated art live to room!
+      broadcastMyAvatar(false);
+    }
     if (isApplyingCloud || !cloudState.user) return;
     dirtySprites = true;
     scheduleBackgroundPush();
@@ -2339,6 +3260,75 @@ export function initCloudSync() {
       payload: {
         hostPeerId: clientPeerId,
         gravityScale: sanitizeWorldGravity(payload.gravityScale)
+      }
+    });
+  });
+
+  const onLocalAvatarChanged = () => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+    broadcastMyAvatar(false);
+    trackHangoutPresence();
+    broadcastMyPosition(true);
+  };
+  onWorldEvent('player:body-change', onLocalAvatarChanged);
+  onWorldEvent('player:gear-change', onLocalAvatarChanged);
+  onWorldEvent('player:motion', onLocalAvatarChanged);
+  onWorldEvent('player:dynamic-change', onLocalAvatarChanged);
+
+  onWorldEvent('player:dynamic-action', () => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'world_action',
+      payload: { peerId: clientPeerId, areaName: getCurrentAreaKey(), kind: 'comp_action' }
+    });
+  });
+
+  onWorldEvent('player:jump', payload => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'world_action',
+      payload: {
+        peerId: clientPeerId,
+        areaName: getCurrentAreaKey(),
+        kind: 'jump_dust',
+        x: Math.round((Number(payload.x) || player.x) + player.w * 0.5),
+        y: Math.round((Number(payload.y) || player.y) + player.h)
+      }
+    });
+  });
+
+  onWorldEvent('player:death', payload => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+    const cause = payload && payload.cause;
+    const col = cause === 'drown' ? '#a8dff8' : (cause === 'abyss' ? '#d8a557' : '#cf5959');
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'world_action',
+      payload: {
+        peerId: clientPeerId,
+        areaName: getCurrentAreaKey(),
+        kind: 'burst',
+        x: Math.round(player.x + player.w * 0.5),
+        y: Math.round(player.y + player.h * 0.5),
+        color: col,
+        light: '#ffd48c',
+        count: 10,
+        speed: 68
+      }
+    });
+  });
+
+  onWorldEvent('mp:action', payload => {
+    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload || !payload.kind) return;
+    hangoutChannel.send({
+      type: 'broadcast',
+      event: 'world_action',
+      payload: {
+        peerId: clientPeerId,
+        areaName: getCurrentAreaKey(),
+        ...payload
       }
     });
   });
@@ -2520,28 +3510,34 @@ export function initCloudSync() {
     renderWorldsModal();
   });
 
-  // Handle Supabase Auth email confirmation / magic-link / error redirect callbacks on load!
+  // Handle Supabase Auth OAuth / email confirmation / magic-link / error redirect callbacks on load!
   const urlAuth = parseAuthCallbackFromUrl();
+  const pendingOAuthOnBoot = peekPendingOAuth();
   if (urlAuth && urlAuth.kind === 'error') {
+    const failedOAuth = consumePendingOAuth();
     cleanAuthUrlParams();
+    const rawDesc = String(urlAuth.description || urlAuth.error || '');
     const isExpired = String(urlAuth.code || '').toLowerCase() === 'otp_expired' ||
-      String(urlAuth.description || '').toLowerCase().includes('expired');
+      rawDesc.toLowerCase().includes('expired');
     const msg = isExpired
       ? 'CONFIRM LINK EXPIRED — SIGN IN OR RESEND'
-      : String(urlAuth.description || urlAuth.error || 'AUTH LINK ERROR').toUpperCase().slice(0, 72);
+      : formatAuthError({ message: rawDesc || urlAuth.code || 'AUTH LINK ERROR' }, 'AUTH LINK ERROR', failedOAuth ? failedOAuth.provider : '');
     setCloudStatus('error', msg);
-    setTimeout(() => showToast(msg), 350);
+    setTimeout(() => showToast(msg, { tone: 'error' }), 350);
   }
 
-  // Warm up Supabase automatically if online AND (user previously signed in OR just returned from an email confirmation link)
+  // Warm up Supabase automatically if online AND (user previously signed in OR returning from OAuth/email redirect)
   let hasStoredAuth = false;
   try {
     hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
   } catch (_) {}
-  if (isBrowserOnline() && (hasStoredAuth || (urlAuth && urlAuth.kind === 'callback'))) {
-    if (urlAuth && urlAuth.kind === 'callback') {
+  if (isBrowserOnline() && (hasStoredAuth || pendingOAuthOnBoot || (urlAuth && urlAuth.kind === 'callback'))) {
+    if ((urlAuth && urlAuth.kind === 'callback') || pendingOAuthOnBoot) {
       pendingUrlAuthCallback = true;
-      setCloudStatus('connecting', 'CONFIRMING EMAIL...');
+      const bootLabel = pendingOAuthOnBoot
+        ? (pendingOAuthOnBoot.action === 'link' ? `LINKING ${formatProviderName(pendingOAuthOnBoot.provider)}...` : `SIGNING IN WITH ${formatProviderName(pendingOAuthOnBoot.provider)}...`)
+        : 'CONFIRMING EMAIL...';
+      setCloudStatus('connecting', bootLabel);
       ensureSupabaseClient();
     } else {
       setTimeout(() => { ensureSupabaseClient(); }, 350);

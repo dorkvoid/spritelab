@@ -48,7 +48,10 @@ import {
 } from '../dom.js';
 import {
   cloudState,
+  connectOnlineLobby,
   ensureSupabaseClient,
+  getHubOccupancy,
+  getPublishedWorldOccupancy,
   joinPublicHubRoom
 } from '../cloud.js';
 import {
@@ -233,7 +236,10 @@ function goToAccountSignIn(prompt = '', afterAuth = null) {
   updateHeaderTabsUI();
   updateCloudUI();
   if (prompt) setCloudAuthMessage(prompt, false);
-  if (isBrowserOnline()) ensureSupabaseClient();
+  if (isBrowserOnline()) {
+    ensureSupabaseClient();
+    connectOnlineLobby(0, !cloudState.user);
+  }
   if (discoverCountBadge) discoverCountBadge.textContent = 'SIGN IN';
   if (cloudEmailInput && !cloudState.user) {
     setTimeout(() => { try { cloudEmailInput.focus(); } catch (_) {} }, 35);
@@ -397,11 +403,20 @@ function openInspector(row) {
   discoverInspector.style.display = 'block';
 }
 
+function createOccupancyPill(count, labelSuffix = '') {
+  const pill = document.createElement('span');
+  pill.className = 'discover-occ-pill' + (count > 0 ? ' is-live' : '');
+  const word = count === 1 ? 'PERSON' : 'PEOPLE';
+  pill.title = `${count} ${word} OCCUPYING${labelSuffix ? ' ' + labelSuffix : ''}`;
+  pill.innerHTML = `<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="3" y="1" width="4" height="3"/><rect x="2" y="5" width="6" height="4"/></svg><span>${count}${labelSuffix ? ' ' + labelSuffix : ''}</span>`;
+  return pill;
+}
+
 function buildWorldCard(row) {
   const card = document.createElement('div');
   card.className = 'discover-card';
   const isOwner = Boolean(cloudState.user && cloudState.user.id === row.user_id);
-  const liveCount = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.byPublishedId && cloudState.worldOnlineCounts.byPublishedId[row.id]) || 0);
+  const liveCount = getPublishedWorldOccupancy(row.id);
 
   const thumb = document.createElement('div');
   thumb.className = 'discover-world-thumb';
@@ -418,15 +433,10 @@ function buildWorldCard(row) {
     thumb.appendChild(empty);
   }
 
-  if (liveCount > 0) {
-    const stageBadges = document.createElement('div');
-    stageBadges.className = 'discover-stage-badges';
-    const onB = document.createElement('span');
-    onB.className = 'discover-badge is-online';
-    onB.textContent = `● ${liveCount} ONLINE`;
-    stageBadges.appendChild(onB);
-    thumb.appendChild(stageBadges);
-  }
+  const stageBadges = document.createElement('div');
+  stageBadges.className = 'discover-stage-badges';
+  stageBadges.appendChild(createOccupancyPill(liveCount));
+  thumb.appendChild(stageBadges);
 
   const doVisit = async (mode, btn, idleText) => {
     if (mode === 'public' && !cloudState.user) {
@@ -790,16 +800,16 @@ function buildFeaturedHubCard() {
   offB.className = 'discover-badge is-published';
   offB.textContent = 'OFFICIAL PLAZA';
   stageBadges.appendChild(offB);
-  const hubOnline = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.hub) || 0);
+  const hubOnline = getHubOccupancy();
   if (inHub) {
     const hereB = document.createElement('span');
     hereB.className = 'discover-badge is-cloneable';
-    hereB.textContent = hubOnline > 0 ? `HERE · ${hubOnline} ONLINE` : 'HERE';
+    hereB.textContent = `HERE · ${hubOnline}`;
     stageBadges.appendChild(hereB);
   } else if (hubOnline > 0) {
     const onB = document.createElement('span');
     onB.className = 'discover-badge is-online';
-    onB.textContent = `● ${hubOnline} ONLINE`;
+    onB.textContent = `● ${hubOnline} IN HUB`;
     stageBadges.appendChild(onB);
   } else if (!signedIn && online) {
     const lockB = document.createElement('span');
@@ -818,6 +828,7 @@ function buildFeaturedHubCard() {
   title.className = 'discover-hub-title';
   title.textContent = 'SPRITELAB HUB';
   head.appendChild(title);
+  head.appendChild(createOccupancyPill(hubOnline, 'IN HUB'));
 
   const sub = document.createElement('div');
   sub.className = 'discover-hub-sub';
@@ -1331,7 +1342,10 @@ async function openPublishDrawer(kind = 'world') {
 
 async function loadDiscoverData() {
   if (activeTab === 'hangout') {
-    if (isBrowserOnline()) ensureSupabaseClient();
+    if (isBrowserOnline()) {
+    ensureSupabaseClient();
+    connectOnlineLobby(0, !cloudState.user);
+  }
     discoverState.loading = false;
     discoverState.error = '';
     renderCurrentBrowseGrid();
@@ -1339,7 +1353,10 @@ async function loadDiscoverData() {
   }
 
   if (activeTab === 'account' && !cloudState.user) {
-    if (isBrowserOnline()) ensureSupabaseClient();
+    if (isBrowserOnline()) {
+    ensureSupabaseClient();
+    connectOnlineLobby(0, !cloudState.user);
+  }
     discoverState.loading = false;
     discoverState.error = '';
     discoverState.worlds = [];
@@ -1423,7 +1440,10 @@ export function openDiscoverModal(initialTab = null, opts = null) {
   } else if (activeTab === 'account' && !cloudState.pendingConfirmEmail) {
     setCloudAuthMessage('', false);
   }
-  if (isBrowserOnline()) ensureSupabaseClient();
+  if (isBrowserOnline()) {
+    ensureSupabaseClient();
+    connectOnlineLobby(0, !cloudState.user);
+  }
   SFX.playButton('soft');
   loadDiscoverData();
   if (activeTab === 'account') {

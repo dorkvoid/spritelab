@@ -1,5 +1,7 @@
 import { SFX } from '../audio.js';
 import {
+  areaOccupancyBadge,
+  areaOccupancyCount,
   cloudAuthMsg,
   cloudDisplayNameInput,
   cloudEmailInput,
@@ -11,7 +13,11 @@ import {
   cloudInstStatusSub,
   cloudInstWorldName,
   cloudLeaveRoomBtn,
+  cloudLinkedAccountsBox,
+  cloudLinkedList,
   cloudLiveBadge,
+  cloudOAuthDiscordBtn,
+  cloudOAuthGoogleBtn,
   cloudOfflineBanner,
   cloudOnlineCountBadge,
   cloudOnlinePlayersList,
@@ -44,12 +50,16 @@ import {
   showToast
 } from '../dom.js';
 import {
+  cloudLinkProvider,
   cloudResendConfirmation,
   cloudSignIn,
+  cloudSignInWithOAuth,
   cloudSignOut,
   cloudSignUp,
   cloudState,
+  cloudUnlinkProvider,
   cloudUpdateDisplayName,
+  getActiveAreaOccupancy,
   getCloudSummaryText,
   joinOnlinePlayer,
   leaveHangoutRoom,
@@ -223,10 +233,19 @@ export function updateCloudUI() {
     openDiscoverBtn.classList.toggle('active', isModalOpen || inRoom);
     openDiscoverBtn.classList.toggle('is-live', inRoom);
   }
+  const areaCount = getActiveAreaOccupancy();
   if (cloudLiveBadge) {
     const peerCount = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
     cloudLiveBadge.style.display = inRoom ? 'inline' : 'none';
     cloudLiveBadge.textContent = cloudState.roomStatus === 'joining' ? '...' : String(peerCount);
+  }
+  if (areaOccupancyBadge && areaOccupancyCount) {
+    areaOccupancyCount.textContent = String(areaCount);
+    areaOccupancyBadge.classList.toggle('is-live', inRoom);
+    const areaWord = areaCount === 1 ? 'PERSON' : 'PEOPLE';
+    areaOccupancyBadge.title = inRoom
+      ? `${areaCount} ${areaWord} IN THIS AREA`
+      : 'SOLO (1 PERSON IN THIS AREA)';
   }
 
   if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
@@ -278,18 +297,19 @@ export function updateCloudUI() {
   }
   const curMode = inHub ? 'public' : (inRoom ? (cloudState.instanceMode || 'party') : 'private');
   if (cloudInstStatusSub) {
+    const occLbl = `${areaCount} ${areaCount === 1 ? 'PERSON' : 'PEOPLE'} IN AREA`;
     cloudInstStatusSub.className = 'inst-location-sub';
     if (inHub) {
-      cloudInstStatusSub.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING TO PUBLIC HUB...' : 'PUBLIC PLAZA · OPEN TO ALL';
+      cloudInstStatusSub.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING TO PUBLIC HUB...' : `PUBLIC PLAZA · ${occLbl}`;
       cloudInstStatusSub.classList.add('is-public');
     } else if (curMode === 'public') {
-      cloudInstStatusSub.textContent = inPublished ? 'PUBLIC INSTANCE · ANYONE CAN JOIN' : 'PUBLIC WORLD · ANYONE CAN JOIN';
+      cloudInstStatusSub.textContent = `${inPublished ? 'PUBLIC INSTANCE' : 'PUBLIC WORLD'} · ${occLbl}`;
       cloudInstStatusSub.classList.add('is-public');
     } else if (curMode === 'party') {
-      cloudInstStatusSub.textContent = inPersonalGuest ? 'INVITED PARTY · VISITING' : 'PARTY INSTANCE · INVITE ONLY';
+      cloudInstStatusSub.textContent = `${inPersonalGuest ? 'INVITED PARTY' : 'PARTY INSTANCE'} · ${occLbl}`;
       cloudInstStatusSub.classList.add('is-party');
     } else {
-      cloudInstStatusSub.textContent = inPublished ? 'PRIVATE INSTANCE · SOLO' : 'PRIVATE WORLD · SOLO';
+      cloudInstStatusSub.textContent = `${inPublished ? 'PRIVATE INSTANCE' : 'PRIVATE WORLD'} · SOLO (1)`;
     }
   }
 
@@ -362,7 +382,139 @@ export function updateCloudUI() {
     }
   }
 
+  renderLinkedAccounts();
   renderOnlinePlayersRoster();
+}
+
+const PROVIDER_ICONS = {
+  discord: '<svg class="oauth-ico" viewBox="0 0 24 24" width="14" height="14" style="color:#7984f5" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.48 0c-.17-.39-.41-.87-.62-1.25a.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.67 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.01-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>',
+  google: '<svg class="oauth-ico" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.9c2.18-2.01 3.69-4.97 3.69-8.72z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.73-2.9c-.98.66-2.23 1.06-3.55 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/></svg>',
+  email: '<svg class="oauth-ico" viewBox="0 0 24 24" width="13" height="13" style="color:var(--accent-light)" aria-hidden="true"><path fill="currentColor" d="M2 5h20v14H2V5zm2 2v1.6l8 5.2 8-5.2V7H4zm16 10v-6.1l-8 5.2-8-5.2V17h16z"/></svg>'
+};
+
+function renderLinkedAccounts() {
+  if (!cloudLinkedList || !cloudLinkedAccountsBox) return;
+  if (!cloudState.user) {
+    cloudLinkedList.innerHTML = '';
+    return;
+  }
+  const ids = Array.isArray(cloudState.identities) ? cloudState.identities : [];
+  const canUnlink = ids.length >= 2;
+  const isOnline = isBrowserOnline();
+  const defs = [
+    { key: 'discord', name: 'DISCORD', linkable: true },
+    { key: 'google', name: 'GOOGLE', linkable: true },
+    { key: 'email', name: 'EMAIL', linkable: false }
+  ];
+
+  cloudLinkedList.innerHTML = '';
+  for (let i = 0; i < defs.length; i++) {
+    const d = defs[i];
+    const match = ids.find(item => item.provider === d.key);
+    const row = document.createElement('div');
+    row.className = 'cloud-linked-row';
+
+    const info = document.createElement('div');
+    info.className = 'cloud-linked-info';
+    const icoWrap = document.createElement('span');
+    icoWrap.innerHTML = PROVIDER_ICONS[d.key] || '';
+
+    const textCol = document.createElement('div');
+    textCol.className = 'cloud-linked-text';
+    const nm = document.createElement('span');
+    nm.className = 'cloud-linked-name';
+    nm.textContent = d.name;
+
+    const sub = document.createElement('span');
+    sub.className = 'cloud-linked-sub' + (match ? ' is-linked' : '');
+    if (match) {
+      sub.textContent = match.label ? `LINKED · ${match.label.toUpperCase()}` : 'LINKED';
+    } else if (d.key === 'email' && cloudState.user && cloudState.user.email) {
+      sub.textContent = cloudState.user.email.toUpperCase();
+    } else {
+      sub.textContent = 'NOT LINKED';
+    }
+
+    textCol.appendChild(nm);
+    textCol.appendChild(sub);
+    info.appendChild(icoWrap);
+    info.appendChild(textCol);
+
+    const acts = document.createElement('div');
+    acts.className = 'cloud-linked-acts';
+
+    if (d.linkable) {
+      if (!match) {
+        const linkBtn = document.createElement('button');
+        linkBtn.type = 'button';
+        linkBtn.className = 'btn primary';
+        linkBtn.textContent = 'LINK';
+        linkBtn.disabled = !isOnline || authBusy;
+        linkBtn.addEventListener('click', async () => {
+          if (authBusy) return;
+          authBusy = true;
+          linkBtn.disabled = true;
+          linkBtn.textContent = '...';
+          const res = await cloudLinkProvider(d.key);
+          if (!res.ok) {
+            authBusy = false;
+            linkBtn.disabled = false;
+            linkBtn.textContent = 'LINK';
+            SFX.playError();
+            showToast(res.message || `COULD NOT LINK ${d.name}`, { tone: 'error' });
+          }
+        });
+        acts.appendChild(linkBtn);
+      } else if (canUnlink) {
+        const unBtn = document.createElement('button');
+        unBtn.type = 'button';
+        unBtn.className = 'btn danger';
+        unBtn.textContent = 'UNLINK';
+        unBtn.disabled = !isOnline || authBusy;
+        unBtn.addEventListener('click', async () => {
+          if (unBtn.dataset.armed !== '1') {
+            unBtn.dataset.armed = '1';
+            unBtn.textContent = 'SURE?';
+            setTimeout(() => {
+              if (unBtn.isConnected && unBtn.dataset.armed === '1') {
+                unBtn.dataset.armed = '';
+                unBtn.textContent = 'UNLINK';
+              }
+            }, 2500);
+            return;
+          }
+          authBusy = true;
+          unBtn.disabled = true;
+          unBtn.textContent = '...';
+          try {
+            const res = await cloudUnlinkProvider(d.key);
+            if (!res.ok) {
+              SFX.playError();
+              showToast(res.message || `COULD NOT UNLINK ${d.name}`, { tone: 'error' });
+            }
+          } finally {
+            authBusy = false;
+            updateCloudUI();
+          }
+        });
+        acts.appendChild(unBtn);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'discover-badge is-online';
+        badge.textContent = 'PRIMARY';
+        acts.appendChild(badge);
+      }
+    } else if (match) {
+      const badge = document.createElement('span');
+      badge.className = 'discover-badge is-online';
+      badge.textContent = 'LINKED';
+      acts.appendChild(badge);
+    }
+
+    row.appendChild(info);
+    row.appendChild(acts);
+    cloudLinkedList.appendChild(row);
+  }
 }
 
 export function openCloudSignInPopover(prompt = '') {
@@ -378,6 +530,8 @@ export function initCloudUI() {
     setCloudAuthMessage(mode === 'signup' ? 'CREATING ACCOUNT...' : 'SIGNING IN...', false);
     if (cloudSignInBtn) cloudSignInBtn.disabled = true;
     if (cloudSignUpBtn) cloudSignUpBtn.disabled = true;
+    if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.disabled = true;
+    if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.disabled = true;
     try {
       const res = mode === 'signup'
         ? await cloudSignUp(email, pw)
@@ -403,10 +557,47 @@ export function initCloudUI() {
       authBusy = false;
       if (cloudSignInBtn) cloudSignInBtn.disabled = false;
       if (cloudSignUpBtn) cloudSignUpBtn.disabled = false;
+      if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.disabled = false;
+      if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.disabled = false;
       updateCloudUI();
     }
   };
 
+  const runOAuth = async provider => {
+    if (authBusy) return;
+    authBusy = true;
+    const label = provider === 'discord' ? 'DISCORD' : 'GOOGLE';
+    setCloudAuthMessage(`OPENING ${label}...`, false);
+    if (cloudSignInBtn) cloudSignInBtn.disabled = true;
+    if (cloudSignUpBtn) cloudSignUpBtn.disabled = true;
+    if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.disabled = true;
+    if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.disabled = true;
+    try {
+      const res = await cloudSignInWithOAuth(provider);
+      if (!res.ok) {
+        SFX.playError();
+        const msg = res.message || `${label} SIGN-IN FAILED`;
+        setCloudAuthMessage(msg, true);
+        showToast(msg, { tone: 'error' });
+        authBusy = false;
+        if (cloudSignInBtn) cloudSignInBtn.disabled = false;
+        if (cloudSignUpBtn) cloudSignUpBtn.disabled = false;
+        if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.disabled = false;
+        if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.disabled = false;
+        updateCloudUI();
+      }
+    } catch (_) {
+      authBusy = false;
+      if (cloudSignInBtn) cloudSignInBtn.disabled = false;
+      if (cloudSignUpBtn) cloudSignUpBtn.disabled = false;
+      if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.disabled = false;
+      if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.disabled = false;
+      updateCloudUI();
+    }
+  };
+
+  if (cloudOAuthDiscordBtn) cloudOAuthDiscordBtn.addEventListener('click', () => runOAuth('discord'));
+  if (cloudOAuthGoogleBtn) cloudOAuthGoogleBtn.addEventListener('click', () => runOAuth('google'));
   if (cloudSignInBtn) cloudSignInBtn.addEventListener('click', () => runAuth('signin'));
   if (cloudSignUpBtn) cloudSignUpBtn.addEventListener('click', () => runAuth('signup'));
   if (cloudResendBtn) {

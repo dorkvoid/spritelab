@@ -762,6 +762,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         wx,
         wy,
         text: spoken,
+        speaker: sp.name || 'NPC',
         style: 'speech',
         font: fnt
       });

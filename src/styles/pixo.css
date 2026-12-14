@@ -627,6 +627,70 @@ body.pixo-open .toast {
   bottom: 166px;
 }
 
+/* =========================================================================
+   PIXO TUTORIAL TARGET SPOTLIGHT & FLOATING PIXEL POINTER (e.g. + CREATE)
+   ========================================================================= */
+.pixo-tour-highlight {
+  position: relative;
+  z-index: 150;
+  outline: 2px solid #ffd48c;
+  outline-offset: 2px;
+  animation: pixoTargetPulse 1.15s ease-in-out infinite;
+}
+
+@keyframes pixoTargetPulse {
+  0%, 100% {
+    outline-color: #ffd48c;
+    box-shadow: 0 0 0 2px rgba(242, 140, 56, 0.35), 0 0 14px rgba(242, 140, 56, 0.72);
+  }
+  50% {
+    outline-color: #ffffff;
+    box-shadow: 0 0 0 5px rgba(242, 140, 56, 0.55), 0 0 22px rgba(255, 212, 140, 0.95);
+  }
+}
+
+.pixo-target-pointer {
+  position: fixed;
+  z-index: 156;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 11px;
+  background: rgba(20, 22, 28, 0.96);
+  border: 2px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 14px rgba(242, 140, 56, 0.45);
+  color: #ffd48c;
+  font-size: 14px;
+  line-height: 16px;
+  letter-spacing: 0.6px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(0, -50%);
+  transition: opacity 0.16s ease, visibility 0s linear 0.16s;
+}
+
+.pixo-target-pointer.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.16s ease, visibility 0s linear 0s;
+  animation: pixoPointerNudge 0.85s ease-in-out infinite;
+}
+
+.pixo-target-pointer-arrow {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-light);
+  display: block;
+  flex-shrink: 0;
+}
+
+@keyframes pixoPointerNudge {
+  0%, 100% { transform: translate(0px, -50%); }
+  50%      { transform: translate(-6px, -50%); }
+}
+
 @media (max-width: 760px) {
   .pixo-buddy {
     left: 8px;

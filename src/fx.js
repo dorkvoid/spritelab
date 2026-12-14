@@ -266,7 +266,7 @@ export function releaseSeat(withHop = false) {
   return true;
 }
 
-export function triggerTileAnim(layer, tx, ty, expectedMode) {
+export function triggerTileAnim(layer, tx, ty, expectedMode, fromRemote = false) {
   const world = getActiveWorld();
   const key = tileKey(tx, ty);
   const id = world.layers[layer] && world.layers[layer][key];
@@ -277,39 +277,52 @@ export function triggerTileAnim(layer, tx, ty, expectedMode) {
   const trigKey = `${layer}:${key}`;
   if (!worldFX.tileTriggers.has(trigKey)) {
     worldFX.tileTriggers.set(trigKey, { startTime: state.simTime });
+    if (!fromRemote && expectedMode === 'INTERACT') {
+      emitWorldEvent('mp:action', { kind: 'tile_anim', layer, tx, ty });
+    }
   }
   return true;
 }
 
-export function toggleActivatorSwitch(world, tx, ty) {
+export function toggleActivatorSwitch(world, tx, ty, opts = null) {
+  const fromRemote = Boolean(opts && opts.fromRemote);
+  const silent = Boolean(opts && opts.silent);
+  const hasForce = Boolean(opts && typeof opts.forceState === 'boolean');
   const key = tileKey(tx, ty);
   const swInfo = getMainTileInfo(world, tx, ty);
   const actOpts = swInfo && swInfo.sp && swInfo.sp.actOpts;
   const mode = (actOpts && actOpts.switchMode) || 'TOGGLE';
   let nextOn;
   if (mode === 'TIMED') {
-    nextOn = true;
-    runtime.activators.set(key, true);
-    runtime.switchTimers.set(key, Math.max(0.5, Number(actOpts.duration) || 3));
+    nextOn = hasForce ? opts.forceState : true;
+    runtime.activators.set(key, nextOn);
+    if (nextOn) runtime.switchTimers.set(key, Math.max(0.5, Number(actOpts.duration) || 3));
+    else runtime.switchTimers.delete(key);
   } else if (mode === 'PULSE') {
-    nextOn = true;
-    runtime.activators.set(key, true);
-    runtime.switchTimers.set(key, 0.35);
+    nextOn = hasForce ? opts.forceState : true;
+    runtime.activators.set(key, nextOn);
+    if (nextOn) runtime.switchTimers.set(key, 0.35);
+    else runtime.switchTimers.delete(key);
   } else {
-    nextOn = !Boolean(runtime.activators.get(key));
+    nextOn = hasForce ? opts.forceState : !Boolean(runtime.activators.get(key));
     runtime.activators.set(key, nextOn);
     runtime.switchTimers.delete(key);
   }
-  SFX.playSwitch(nextOn);
-  const swFx = getTileFxColors(swInfo, nextOn ? '#f28c38' : '#8b94a6');
-  spawnBurstParticles(
-    tx * TILE + TILE * 0.5,
-    ty * TILE + TILE * 0.5,
-    nextOn ? swFx.light : swFx.main,
-    7,
-    50,
-    swFx.secondary
-  );
+  if (!silent) {
+    SFX.playSwitch(nextOn);
+    const swFx = getTileFxColors(swInfo, nextOn ? '#f28c38' : '#8b94a6');
+    spawnBurstParticles(
+      tx * TILE + TILE * 0.5,
+      ty * TILE + TILE * 0.5,
+      nextOn ? swFx.light : swFx.main,
+      7,
+      50,
+      swFx.secondary
+    );
+  }
+  if (!fromRemote) {
+    emitWorldEvent('mp:action', { kind: 'switch', tx, ty, on: nextOn });
+  }
 
   // If this switch has explicit wires in world.wires, let the wire network drive ONLY its wired targets
   const hasExplicitWires = Array.isArray(world.wires) && world.wires.some(w => w.from === key);
@@ -595,7 +608,10 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
     dest = portals[(idx + 1) % portals.length];
   }
 
-  spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.main, 10, 62, pFx.light);
+  const srcFxX = player.x + player.w * 0.5;
+  const srcFxY = player.y + player.h * 0.5;
+  spawnBurstParticles(srcFxX, srcFxY, pFx.main, 10, 62, pFx.light);
+  emitWorldEvent('mp:action', { kind: 'portal_fx', x: Math.round(srcFxX), y: Math.round(srcFxY), color: pFx.main, light: pFx.light });
   player.x = dest.tx * TILE;
   player.y = dest.ty * TILE;
   player.prevX = player.x;
@@ -617,8 +633,11 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
 
   runtime.teleportCd = 0.65;
   SFX.playPortal();
-  spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.light, 12, 74, pFx.main);
-  worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.3 });
+  const dstFxX = player.x + player.w * 0.5;
+  const dstFxY = player.y + player.h * 0.5;
+  spawnBurstParticles(dstFxX, dstFxY, pFx.light, 12, 74, pFx.main);
+  worldFX.interactRings.push({ x: dstFxX, y: dstFxY, timer: 0, maxTimer: 0.3 });
+  emitWorldEvent('mp:action', { kind: 'portal_fx', x: Math.round(dstFxX), y: Math.round(dstFxY), color: pFx.light, light: pFx.main });
   return true;
 }
 
@@ -720,7 +739,7 @@ export function interactNearby() {
       runtime.holdSwingTimer = 0.22;
       player.actTimer = 0.22;
       SFX.playEmit();
-      runtime.projectiles.push({
+      const prj = {
         x: cx + player.facing * 10,
         y: cy - 1,
         vx: player.facing * 210,
@@ -728,7 +747,9 @@ export function interactNearby() {
         life: 1.4,
         color: hFx.main,
         bounces: 2
-      });
+      };
+      runtime.projectiles.push(prj);
+      emitWorldEvent('mp:action', { kind: 'projectile', ...prj });
       return;
     }
     if (holdSp.subType === 'AIMABLE') {
@@ -737,7 +758,7 @@ export function interactNearby() {
       runtime.holdSwingTimer = 0.22;
       player.actTimer = 0.22;
       SFX.playEmit();
-      runtime.projectiles.push({
+      const prj = {
         x: cx + aim.x * 11,
         y: cy + aim.y * 11,
         vx: aim.x * 240,
@@ -745,7 +766,9 @@ export function interactNearby() {
         life: 1.5,
         color: hFx.main,
         bounces: 1
-      });
+      };
+      runtime.projectiles.push(prj);
+      emitWorldEvent('mp:action', { kind: 'projectile', ...prj });
       return;
     }
     if (holdSp.subType === 'CONSUMABLE') {
@@ -762,7 +785,10 @@ export function interactNearby() {
         player.scaleX = 1.15;
         player.scaleY = 0.88;
         SFX.playCollect();
-        spawnBurstParticles(cx + player.facing * 4, cy - 3, hFx.main, 9, 52, hFx.light);
+        const bx = cx + player.facing * 4;
+        const by = cy - 3;
+        spawnBurstParticles(bx, by, hFx.main, 9, 52, hFx.light);
+        emitWorldEvent('mp:action', { kind: 'swing', burst: true, x: Math.round(bx), y: Math.round(by), color: hFx.main, light: hFx.light });
       }
       return;
     }
@@ -886,6 +912,7 @@ export function interactNearby() {
       const sFx = getTileFxColors(sp, '#f28c38');
       worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.28 });
       spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, sFx.main, 6, 44, sFx.light);
+      emitWorldEvent('mp:action', { kind: 'sound_tile', tx, ty });
       return;
     } else if (sp.type === 'INSTRUMENT') {
       emitInteractPulse();
@@ -903,6 +930,7 @@ export function interactNearby() {
         runtime.activeWorldMusicKey = mKey;
         worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
+        emitWorldEvent('mp:action', { kind: 'music_tile', tx, ty });
       }
       return;
     }
@@ -986,6 +1014,7 @@ export function interactNearby() {
   if (holdSp && holdSp.type === 'HOLDABLE' && (holdSp.subType === 'ITEM' || holdSp.subType === 'LIGHT')) {
     runtime.holdSwingTimer = 0.22;
     player.actTimer = 0.22;
+    emitWorldEvent('mp:action', { kind: 'swing' });
     emitWorldEvent('player:event', { sub: 'uses', value: holdSp.name });
   } else if (swingMissed) {
     SFX.playError();

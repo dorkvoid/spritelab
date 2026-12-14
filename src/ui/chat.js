@@ -1,12 +1,135 @@
 import { SFX } from '../audio.js';
-import { chatBar, chatInput, chatSendBtn, isAnyModalOpen, showToast } from '../dom.js';
-import { emitWorldEvent } from '../events.js';
+import {
+  chatBar,
+  chatInput,
+  chatSendBtn,
+  isAnyModalOpen,
+  showToast,
+  speechLogClearBtn,
+  speechLogHideBtn,
+  speechLogList,
+  speechLogPillBtn,
+  speechLogSayBtn,
+  speechLogUnreadBadge,
+  speechLogWrap
+} from '../dom.js';
+import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { HUB_WORLD_ID } from '../hubworld.js';
 import { isBrowserOnline, isCloudSignedIn } from '../integrity.js';
 import { getHomePersonalWorld, keys, player, runtime, state } from '../state.js';
+import { savePrefsNow } from '../storage.js';
 import { clamp } from '../utils.js';
 
 let bubbleSeq = 1;
+const MAX_SPEECH_LOG = 60;
+const speechLogEntries = [];
+let speechLogUnread = 0;
+
+function formatLogClock(ts) {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function updateSpeechLogBadge() {
+  if (!speechLogUnreadBadge) return;
+  if (!state.speechLogOpen && speechLogUnread > 0) {
+    speechLogUnreadBadge.textContent = speechLogUnread > 99 ? '99+' : String(speechLogUnread);
+    speechLogUnreadBadge.style.display = 'inline-flex';
+  } else {
+    speechLogUnreadBadge.style.display = 'none';
+  }
+}
+
+function renderSpeechLogList(forceScrollBottom = false) {
+  if (!speechLogList) return;
+  const nearBottom = forceScrollBottom || (speechLogList.scrollHeight - speechLogList.scrollTop - speechLogList.clientHeight <= 24);
+  speechLogList.innerHTML = '';
+
+  if (speechLogEntries.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'speech-log-empty';
+    em.textContent = 'NO MESSAGES YET — PRESS ENTER IN PLAY MODE TO TALK';
+    speechLogList.appendChild(em);
+    return;
+  }
+
+  for (let i = 0; i < speechLogEntries.length; i++) {
+    const item = speechLogEntries[i];
+    const row = document.createElement('div');
+    row.className = 'speech-log-row' + (item.kind === 'self' ? ' is-self' : (item.kind === 'npc' ? ' is-npc' : ''));
+    if (item.kind === 'peer' && item.color) {
+      row.style.borderLeftColor = item.color;
+    }
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'speech-log-time';
+    timeEl.textContent = formatLogClock(item.ts);
+
+    const spkEl = document.createElement('span');
+    spkEl.className = 'speech-log-speaker';
+    spkEl.textContent = `${item.speaker}:`;
+    if (item.color) spkEl.style.color = item.color;
+
+    const txtEl = document.createElement('span');
+    txtEl.className = 'speech-log-text';
+    txtEl.textContent = item.text;
+
+    row.appendChild(timeEl);
+    row.appendChild(spkEl);
+    row.appendChild(txtEl);
+    speechLogList.appendChild(row);
+  }
+
+  if (nearBottom) {
+    speechLogList.scrollTop = speechLogList.scrollHeight;
+  }
+}
+
+export function appendSpeechLog({ speaker = 'PLAYER', text = '', color = '', kind = 'peer' } = {}) {
+  const cleanText = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  if (!cleanText) return;
+  const cleanSpeaker = String(speaker || 'PLAYER').trim().toUpperCase().slice(0, 20) || 'PLAYER';
+  const now = Date.now();
+
+  // Deduplicate rapid repeated NPC loops within 2.5s so looping props never flood the log
+  const last = speechLogEntries[speechLogEntries.length - 1];
+  if (kind === 'npc' && last && last.kind === 'npc' && last.speaker === cleanSpeaker && last.text === cleanText && (now - last.ts) < 2500) {
+    return;
+  }
+
+  speechLogEntries.push({
+    speaker: cleanSpeaker,
+    text: cleanText,
+    color: color || (kind === 'npc' ? '#8ec8f6' : (kind === 'self' ? '#ffd48c' : '#7be098')),
+    kind,
+    ts: now
+  });
+  if (speechLogEntries.length > MAX_SPEECH_LOG) {
+    speechLogEntries.splice(0, speechLogEntries.length - MAX_SPEECH_LOG);
+  }
+  if (!state.speechLogOpen) {
+    speechLogUnread = Math.min(99, speechLogUnread + 1);
+  }
+  updateSpeechLogBadge();
+  renderSpeechLogList(kind === 'self');
+}
+
+export function setSpeechLogOpen(open, persist = true) {
+  state.speechLogOpen = Boolean(open);
+  if (speechLogWrap) {
+    speechLogWrap.classList.toggle('open', state.speechLogOpen);
+  }
+  if (state.speechLogOpen) {
+    speechLogUnread = 0;
+    updateSpeechLogBadge();
+    renderSpeechLogList(true);
+  } else {
+    updateSpeechLogBadge();
+  }
+  if (persist) savePrefsNow();
+}
 
 /* =========================================================================
    FLOATING PIXEL SPEECH & THOUGHT BUBBLES + IN-WORLD PLAYER TEXTING
@@ -18,33 +141,47 @@ export function pushSpeechBubble(opts) {
   const text = String(opts.text).replace(/\s+/g, ' ').trim().slice(0, 140);
   if (!text) return null;
 
-  const target = opts.target === 'world' ? 'world' : 'player';
+  const target = opts.target === 'world' ? 'world' : (opts.target === 'peer' ? 'peer' : 'player');
   const key = opts.key || (target === 'player' ? '__player__' : null);
   const style = opts.style === 'thought' ? 'thought' : 'speech';
-  const driftDur = 1.65;
+  const driftDur = 1.45;
   const holdDur = Number.isFinite(opts.duration)
     ? clamp(opts.duration - driftDur, 1.0, 8.2)
-    : clamp(2.2 + text.length * 0.04, 2.4, 4.4);
+    : clamp(2.3 + text.length * 0.04, 2.4, 4.5);
   const duration = holdDur + driftDur;
+  const estLines = Math.max(1, Math.min(4, Math.ceil(text.length / 26)));
+  const bumpStepPx = estLines * 28 + 26;
+  const now = state.uiTime;
 
-  // Gently detach any currently anchored bubble from the same speaker so it drifts away & fades
-  // cleanly instead of vanishing abruptly when speaking multiple lines in a row
+  // Smoothly bump & detach any currently visible bubble(s) from the same speaker so consecutive
+  // messages stack cleanly above each other and float away without overlapping or teleporting
   if (key) {
-    let driftingCount = 0;
+    let speakerCount = 0;
     for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
       const prev = runtime.speechBubbles[i];
       if (prev.key !== key || prev.style !== style) continue;
-      const prevAge = Math.max(0, state.uiTime - prev.createdAt);
-      if (!prev.drifting && prevAge < (prev.holdDur || 0)) {
-        prev.drifting = true;
-        prev.target = 'world';
-        if (Number.isFinite(prev.anchorWx)) prev.wx = prev.anchorWx;
-        if (Number.isFinite(prev.anchorWy)) prev.wy = prev.anchorWy;
-        prev.holdDur = prevAge;
-        prev.duration = prevAge + (prev.driftDur || driftDur);
+      const prevAge = Math.max(0, now - prev.createdAt);
+      const prevBumpT = prev.bumpStartAt > 0 ? clamp((now - prev.bumpStartAt) / 0.22, 0, 1) : 1;
+      const prevBumpEase = 1 - Math.pow(1 - prevBumpT, 3);
+      const curBumpY = (prev.bumpStartY || 0) + ((prev.bumpTargetY || 0) - (prev.bumpStartY || 0)) * prevBumpEase;
+      prev.bumpStartY = curBumpY;
+      prev.bumpTargetY = curBumpY - bumpStepPx;
+      prev.bumpStartAt = now;
+
+      if (!prev.detached) {
+        prev.detached = true;
+        if (prev.target === 'player' && !prev.anchorReady) {
+          prev.anchorWx = player.x + player.w * 0.5;
+          prev.anchorWy = player.y - 8;
+          prev.anchorReady = true;
+        }
+        if (prevAge < (prev.holdDur || 0)) {
+          prev.holdDur = prevAge;
+          prev.duration = prevAge + (prev.driftDur || driftDur);
+        }
       }
-      driftingCount++;
-      if (driftingCount > 3) {
+      speakerCount++;
+      if (speakerCount > 3) {
         runtime.speechBubbles.splice(i, 1);
       }
     }
@@ -56,30 +193,40 @@ export function pushSpeechBubble(opts) {
   const initWx = Number.isFinite(opts.wx) ? opts.wx : (player.x + player.w * 0.5);
   const initWy = Number.isFinite(opts.wy) ? opts.wy : player.y;
   const seq = bubbleSeq++;
-  const driftDir = target === 'player'
-    ? (-(player.facing || 1) * 0.72 + ((seq & 1) === 0 ? 0.34 : -0.34))
-    : ((seq & 1) === 0 ? 0.85 : -0.85);
 
   const bubble = {
     id: seq,
     target,
+    peerId: opts.peerId || null,
     key,
     wx: initWx,
     wy: initWy,
     anchorWx: initWx,
-    anchorWy: initWy,
+    anchorWy: initWy - 8,
+    anchorReady: target === 'world',
     text,
     style,
     font: opts.font || null,
-    createdAt: state.uiTime,
+    accentColor: opts.accentColor || null,
+    createdAt: now,
     holdDur,
     driftDur,
     duration,
-    driftDir,
-    seed: seq * 1.73,
-    drifting: false
+    detached: false,
+    bumpStartY: 0,
+    bumpTargetY: 0,
+    bumpStartAt: 0,
+    lockedTailOff: null
   };
   runtime.speechBubbles.push(bubble);
+  if (target === 'world' && opts.speaker && style !== 'thought') {
+    appendSpeechLog({
+      speaker: opts.speaker,
+      text,
+      color: '#8ec8f6',
+      kind: 'npc'
+    });
+  }
   return bubble;
 }
 
@@ -122,6 +269,18 @@ export function speakPlayerMessage(rawText) {
     key: '__player__',
     text,
     style: 'speech'
+  });
+  const selfName = (runtime.onlineRoom && runtime.onlineRoom.active && runtime.onlineRoom.name)
+    ? runtime.onlineRoom.name
+    : 'YOU';
+  const selfColor = (runtime.onlineRoom && runtime.onlineRoom.active && runtime.onlineRoom.color)
+    ? runtime.onlineRoom.color
+    : '#ffd48c';
+  appendSpeechLog({
+    speaker: selfName,
+    text,
+    color: selfColor,
+    kind: 'self'
   });
   SFX.playPixoVoice((text.length + Math.floor(state.uiTime * 10)) % 12);
   emitWorldEvent('player:say', {
@@ -199,4 +358,62 @@ export function initChatUI() {
       closeChatBar(true);
     }
   });
+
+  onWorldEvent('peer:say', payload => {
+    if (!payload || !payload.peerId || !payload.text) return;
+    pushSpeechBubble({
+      target: 'peer',
+      peerId: payload.peerId,
+      key: 'peer_' + payload.peerId,
+      wx: payload.wx,
+      wy: payload.wy,
+      text: payload.text,
+      style: 'speech',
+      accentColor: payload.color || null
+    });
+    appendSpeechLog({
+      speaker: payload.name || 'PLAYER',
+      text: payload.text,
+      color: payload.color || '#7be098',
+      kind: 'peer'
+    });
+  });
+
+  if (speechLogWrap) {
+    speechLogWrap.addEventListener('pointerdown', e => e.stopPropagation());
+    speechLogWrap.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+  }
+  if (speechLogPillBtn) {
+    speechLogPillBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      setSpeechLogOpen(true, true);
+    });
+  }
+  if (speechLogHideBtn) {
+    speechLogHideBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      setSpeechLogOpen(false, true);
+    });
+  }
+  if (speechLogClearBtn) {
+    speechLogClearBtn.addEventListener('click', () => {
+      speechLogEntries.length = 0;
+      speechLogUnread = 0;
+      SFX.playButton('soft');
+      updateSpeechLogBadge();
+      renderSpeechLogList(true);
+    });
+  }
+  if (speechLogSayBtn) {
+    speechLogSayBtn.addEventListener('click', () => {
+      if (state.mode !== 'PLAY') {
+        showToast('SWITCH TO PLAY MODE TO TALK');
+        return;
+      }
+      openChatBar('');
+    });
+  }
+
+  setSpeechLogOpen(Boolean(state.speechLogOpen), false);
+  renderSpeechLogList(true);
 }

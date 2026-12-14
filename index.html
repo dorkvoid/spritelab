@@ -296,6 +296,10 @@
       </button>
       <button class="btn world-pill-btn" id="openWorldsBtn" data-tip="Worlds">
         <span class="world-tag" id="topWorldName">WORLD 1</span>
+        <span class="area-occ-badge" id="areaOccupancyBadge" aria-label="People in this area">
+          <svg class="area-occ-ico" viewBox="0 0 10 10" aria-hidden="true"><rect x="3" y="1" width="4" height="3"/><rect x="2" y="5" width="6" height="4"/></svg>
+          <span id="areaOccupancyCount">1</span>
+        </span>
         <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
       </button>
       <button class="btn btn-icon" id="openMapBtn" data-tip="World Map (M)" aria-label="World Map">
@@ -384,6 +388,29 @@
     <span class="chat-tag">SAY</span>
     <input type="text" class="chat-input" id="chatInput" maxlength="120" placeholder="TYPE TO SPEAK..." autocomplete="off" spellcheck="false" aria-label="Chat message">
     <button type="button" class="btn primary chat-send-btn" id="chatSendBtn">SEND</button>
+  </div>
+
+  <!-- HIDEABLE CORNER SPEECH LOG -->
+  <div class="speech-log-wrap" id="speechLogWrap" role="region" aria-label="Speech Log">
+    <button type="button" class="btn speech-log-pill" id="speechLogPillBtn" data-tip="Open Speech Log to review recent chat">
+      <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M1 2h10v7H6l-3 2v-2H1V2zm2 2v1h6V4H3zm0 2v1h4V6H3z"/></svg>
+      <span>LOG</span>
+      <span class="speech-log-unread" id="speechLogUnreadBadge" style="display:none;">0</span>
+    </button>
+    <div class="speech-log-panel" id="speechLogPanel">
+      <div class="speech-log-head">
+        <span class="speech-log-title">
+          <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M1 2h10v7H6l-3 2v-2H1V2zm2 2v1h6V4H3zm0 2v1h4V6H3z"/></svg>
+          <span>SPEECH LOG</span>
+        </span>
+        <div class="speech-log-head-acts">
+          <button type="button" class="btn speech-log-mini" id="speechLogSayBtn" data-tip="Speak in chat (Enter)">SAY</button>
+          <button type="button" class="btn speech-log-mini" id="speechLogClearBtn" data-tip="Clear speech log">CLR</button>
+          <button type="button" class="btn speech-log-mini" id="speechLogHideBtn" data-tip="Hide speech log">HIDE</button>
+        </div>
+      </div>
+      <div class="speech-log-list" id="speechLogList"></div>
+    </div>
   </div>
 
   <!-- PER-BODY MOTION BAR (DOWN / S WHILE IDLE ON GROUND) -->
@@ -589,6 +616,17 @@
           </div>
 
           <div class="cloud-view" id="cloudSignedOutView">
+            <div class="cloud-oauth-row">
+              <button type="button" class="btn cloud-oauth-btn is-discord" id="cloudOAuthDiscordBtn">
+                <svg class="oauth-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.48 0c-.17-.39-.41-.87-.62-1.25a.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.67 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.01-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>
+                <span>DISCORD</span>
+              </button>
+              <button type="button" class="btn cloud-oauth-btn is-google" id="cloudOAuthGoogleBtn">
+                <svg class="oauth-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58l3.73 2.9c2.18-2.01 3.69-4.97 3.69-8.72z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.73-2.9c-.98.66-2.23 1.06-3.55 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/></svg>
+                <span>GOOGLE</span>
+              </button>
+            </div>
+            <div class="cloud-oauth-divider"><span>OR WITH EMAIL</span></div>
             <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="EMAIL" autocomplete="email" spellcheck="false" aria-label="Email address">
             <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="PASSWORD (6+ CHARS)" autocomplete="current-password" aria-label="Password">
             <div class="cloud-btn-row">
@@ -611,6 +649,10 @@
             <div class="cloud-btn-row">
               <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge local &amp; cloud saves safely" style="flex:1;height:28px;">SYNC</button>
               <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to cloud" style="flex:1;height:28px;">UPLOAD ALL</button>
+            </div>
+            <div class="cloud-linked-box" id="cloudLinkedAccountsBox">
+              <div class="cloud-linked-head">LINKED ACCOUNTS</div>
+              <div class="cloud-linked-list" id="cloudLinkedList"></div>
             </div>
           </div>
         </div>

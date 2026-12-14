@@ -41,6 +41,7 @@ import {
   camera,
   getActiveWorld,
   getSpriteById,
+  getWorldCanonicalAreaKey,
   isVisitingWorld,
   keys,
   player,
@@ -521,6 +522,7 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     worldFX.bounceTimers.set(info.key, 0.24);
     SFX.playBounce(holdUp);
     spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE, bFx.main, holdUp ? 10 : 7, holdUp ? 68 : 56, bFx.light);
+    emitWorldEvent('mp:action', { kind: 'bounce', tx, ty, boost: holdUp, color: bFx.main, light: bFx.light });
     return true;
   }
 
@@ -539,6 +541,7 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     worldFX.bounceTimers.set(info.key, 0.24);
     SFX.playBounce(false);
     spawnBurstParticles(tx * TILE + TILE * 0.5, (ty + 1) * TILE, bFx.main, 7, 56, bFx.light);
+    emitWorldEvent('mp:action', { kind: 'bounce', tx, ty, boost: false, color: bFx.main, light: bFx.light });
     return true;
   }
 
@@ -589,6 +592,7 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     SFX.playBounce(boostedSide);
     const fxX = hitFace === 'left' ? tx * TILE : (tx + 1) * TILE;
     spawnBurstParticles(fxX, ty * TILE + TILE * 0.5, bFx.main, boostedSide ? 10 : 7, boostedSide ? 68 : 56, bFx.light);
+    emitWorldEvent('mp:action', { kind: 'bounce', tx, ty, boost: boostedSide, color: bFx.main, light: bFx.light });
     return true;
   }
 
@@ -1248,6 +1252,7 @@ function triggerCrumblingStep(world, tx, ty, info, wasGrounded, preImpactVy) {
     duration: delay,
     waitingClear: false
   });
+  emitWorldEvent('mp:action', { kind: 'crumble', tx, ty });
   SFX.playCrumbleShake();
   const crFx = getTileFxColors(info, '#8b94a6');
   for (let i = 0; i < 3; i++) {
@@ -2023,6 +2028,20 @@ export function updateRuntimeObjects(world, dt) {
     const pr = runtime.projectiles[pi];
     disturbThingsNearActor(world, pr.x, pr.y, pr.vx || 0, pr.vy || 0, TILE * 1.45, dt, 0.52, false);
     pushThingParticlesNear(pr.x, pr.y, pr.vx || 0, pr.vy || 0, TILE * 1.55, dt, 0.52, 0);
+  }
+  if (runtime.hasDynamicThings && runtime.remotePeers && runtime.remotePeers.size > 0) {
+    const myArea = getWorldCanonicalAreaKey(world);
+    for (const peer of runtime.remotePeers.values()) {
+      if (!peer || peer.dead || peer.areaName !== myArea) continue;
+      const rcx = peer.x + TILE * 0.5;
+      const rcy = peer.y + TILE * 0.5;
+      const rvx = peer.vx || 0;
+      const rvy = peer.vy || 0;
+      disturbThingsNearActor(world, rcx, rcy, rvx, rvy, TILE * 2.2, dt, 0.88, true);
+      if (Math.hypot(rvx, rvy) > 4 && runtime.thingParticles.length > 0) {
+        pushThingParticlesNear(rcx, rcy, rvx, rvy, TILE * 2.3, dt, 0.88, 0);
+      }
+    }
   }
 
   // Spring-damper, 2D drift push, elastic parting & fabric wave recovery for FURRY / DRIFTY / CLOTHY THING tiles
@@ -2951,7 +2970,7 @@ export function updateRuntimeObjects(world, dt) {
 
     // Projectiles can flip ACTIVATOR (SWITCH) levers remotely!
     if (hitInfo && hitInfo.type === 'ACTIVATOR' && hitInfo.subType === 'SWITCH') {
-      toggleActivatorSwitch(world, pTx, pTy);
+      toggleActivatorSwitch(world, pTx, pTy, { fromRemote: Boolean(pr.fromRemote) });
       runtime.projectiles.splice(i, 1);
       continue;
     }
@@ -3803,13 +3822,12 @@ export function stepPhysics(dt) {
       const bottomEdgeY = (liquidBotTy + 1) * TILE;
       const enteredAtTop = (player.y + player.h * 0.35) <= (surfaceY + TILE * 0.75) && player.vy >= -30;
       const enteredFromBottom = !enteredAtTop && player.vy < -15 && player.y >= (bottomEdgeY - TILE * 0.65);
-      if (enteredAtTop) {
-        spawnLiquidSplash(player.x + player.w * 0.5, surfaceY + 2, false, plungeImp, 'surface', activeLiquidCols);
-      } else if (enteredFromBottom) {
-        spawnLiquidSplash(player.x + player.w * 0.5, bottomEdgeY - 1, false, plungeImp * 0.78, 'bottom', activeLiquidCols);
-      } else {
-        spawnLiquidSplash(player.x + player.w * 0.5, player.y + player.h * 0.5, false, plungeImp * 0.72, 'side', activeLiquidCols);
-      }
+      const splX = player.x + player.w * 0.5;
+      const splY = enteredAtTop ? (surfaceY + 2) : (enteredFromBottom ? (bottomEdgeY - 1) : (player.y + player.h * 0.5));
+      const splMode = enteredAtTop ? 'surface' : (enteredFromBottom ? 'bottom' : 'side');
+      const splImp = enteredAtTop ? plungeImp : (enteredFromBottom ? plungeImp * 0.78 : plungeImp * 0.72);
+      spawnLiquidSplash(splX, splY, false, splImp, splMode, activeLiquidCols);
+      emitWorldEvent('mp:action', { kind: 'splash', x: Math.round(splX), y: Math.round(splY), exiting: false, impact: Math.round(splImp * 100) / 100, mode: splMode });
       SFX.playSplash(false, enteredAtTop ? plungeImp : plungeImp * 0.72, player.inThickLiquid);
       player.splashCd = 0.16;
     }
@@ -3831,13 +3849,12 @@ export function stepPhysics(dt) {
     if (player.skipExitSplashTimer <= 0 && player.splashCd <= 0) {
       const exitImp = clamp(Math.hypot(player.vx * 0.4, player.vy) / 185, 0.35, 1.05);
       const exitedAtTop = (player.y + player.h) <= (player.lastLiquidSurfaceY + TILE * 0.9);
-      if (exitedAtTop) {
-        spawnLiquidSplash(player.x + player.w * 0.5, player.lastLiquidSurfaceY + 2, true, exitImp, 'surface', activeLiquidCols);
-      } else if (player.vy > 20) {
-        spawnLiquidSplash(player.x + player.w * 0.5, player.y + 2, true, exitImp * 0.72, 'bottom', activeLiquidCols);
-      } else {
-        spawnLiquidSplash(player.x + player.w * 0.5, player.y + player.h * 0.5, true, exitImp * 0.68, 'side', activeLiquidCols);
-      }
+      const exX = player.x + player.w * 0.5;
+      const exY = exitedAtTop ? (player.lastLiquidSurfaceY + 2) : (player.vy > 20 ? (player.y + 2) : (player.y + player.h * 0.5));
+      const exMode = exitedAtTop ? 'surface' : (player.vy > 20 ? 'bottom' : 'side');
+      const exImp = exitedAtTop ? exitImp : (player.vy > 20 ? exitImp * 0.72 : exitImp * 0.68);
+      spawnLiquidSplash(exX, exY, true, exImp, exMode, activeLiquidCols);
+      emitWorldEvent('mp:action', { kind: 'splash', x: Math.round(exX), y: Math.round(exY), exiting: true, impact: Math.round(exImp * 100) / 100, mode: exMode });
       SFX.playSplash(true, exitedAtTop ? exitImp : exitImp * 0.7, wasThickLiquid);
       player.splashCd = 0.16;
     }
@@ -4005,6 +4022,7 @@ export function stepPhysics(dt) {
       player.scaleX = 0.86;
       player.scaleY = 1.18;
       spawnLiquidSplash(player.x + player.w * 0.5, surfaceY + 2, true, 0.88, 'surface', activeLiquidCols);
+      emitWorldEvent('mp:action', { kind: 'splash', x: Math.round(player.x + player.w * 0.5), y: Math.round(surfaceY + 2), exiting: true, impact: 0.88, mode: 'surface' });
       SFX.playLiquidJump();
     } else if (keys.up && !nearSurface) {
       player.swimCycle += dt * (thick ? 5.2 : 7.6);

@@ -1052,6 +1052,36 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     }
   }
 
+  // 2b. Remote peers' equipped HOLDABLE (LIGHT) handheld lanterns illuminate dark worlds for everyone!
+  if (runtime.remotePeers && runtime.remotePeers.size > 0) {
+    const myArea = getWorldCanonicalAreaKey(world);
+    for (const peer of runtime.remotePeers.values()) {
+      if (!peer || peer.dead || peer.areaName !== myArea || !peer.holdId) continue;
+      const pHold = getSpriteById(peer.holdId);
+      if (!pHold || pHold.type !== 'HOLDABLE' || pHold.subType !== 'LIGHT') continue;
+      const swingOff = peer.swingTimer > 0 ? Math.sin((peer.swingTimer / 0.22) * Math.PI) * 5 : 0;
+      const pf = peer.facing < 0 ? -1 : 1;
+      const lx = peer.x + TILE * 0.5 + pf * (8 + swingOff);
+      const ly = peer.y + TILE * 0.44 - swingOff * 0.35;
+      const flick = 0.94 + 0.06 * Math.sin(state.uiTime * 6.5 + (peer.x * 0.1)) + 0.03 * Math.sin(state.uiTime * 17.2);
+      const r = TILE * 4.2 * flick;
+      const rgb = pHold._glowHaloRgb || { r: 255, g: 214, b: 146 };
+      const haloImg = getRadialHaloSprite(
+        Math.min(255, Math.round(rgb.r + (255 - rgb.r) * 0.22)),
+        Math.min(255, Math.round(rgb.g + (255 - rgb.g) * 0.22)),
+        Math.min(255, Math.round(rgb.b + (255 - rgb.b) * 0.22)),
+        0.38,
+        0.50
+      );
+      wCtx.save();
+      wCtx.globalCompositeOperation = 'lighter';
+      wCtx.globalAlpha = clamp(0.38 * flick, 0, 0.72);
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(haloImg, lx - r, ly - r, r * 2, r * 2);
+      wCtx.restore();
+    }
+  }
+
   // 3. PLACES proximity floating labels
   const places = bgIdx.places;
   if (places.length > 0) {
@@ -2357,7 +2387,7 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     if (layer === 'main' && sp.type === 'GATHERABLE' && runtime.collected.has(key)) {
       continue;
     }
-    if (layer === 'main' && sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) {
+    if (layer === 'main' && sp.type === 'MOUNTABLE' && isMountTileOccupied(world, tx, ty)) {
       continue;
     }
     if (layer === 'main' && sp.type === 'CAMERA') {
@@ -4250,12 +4280,26 @@ function drawOutgoingGearVisual(ctx, ga, drawDim, facing) {
   ctx.restore();
 }
 
-function drawAnimatedHoldable(ctx, holdSp, drawDim, facing, anim, allowTint = true) {
+function isMountTileOccupied(world, tx, ty) {
+  if (runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) return true;
+  if (!runtime.remotePeers || runtime.remotePeers.size === 0) return false;
+  const myArea = getWorldCanonicalAreaKey(world);
+  for (const peer of runtime.remotePeers.values()) {
+    if (peer && !peer.dead && peer.areaName === myArea && peer.mountId && peer.mountTx === tx && peer.mountTy === ty) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function drawAnimatedHoldable(ctx, holdSp, drawDim, facing, anim, allowTint = true, opts = null) {
   if (!holdSp || !holdSp._canvases || !holdSp._canvases[0]) return;
   const hIdx = Math.floor(state.uiTime * (holdSp.fps || 6)) % holdSp._canvases.length;
   const src = holdSp._canvases[hIdx];
   const sz = holdSp.size || TILE;
-  const swing = runtime.holdSwingTimer > 0 ? Math.sin((runtime.holdSwingTimer / 0.22) * Math.PI) * 0.85 : 0;
+  const isRemote = Boolean(opts && opts.isRemote);
+  const swingT = isRemote ? (Number(opts.swingTimer) || 0) : runtime.holdSwingTimer;
+  const swing = swingT > 0 ? Math.sin((swingT / 0.22) * Math.PI) * 0.85 : 0;
 
   let drawX = drawDim * 0.34;
   let drawY = -drawDim * 0.42;
@@ -4300,7 +4344,7 @@ function drawAnimatedHoldable(ctx, holdSp, drawDim, facing, anim, allowTint = tr
   }
 
   ctx.save();
-  const isAim = holdSp.subType === 'AIMABLE' && state.mode === 'PLAY' && pointer.inWorld;
+  const isAim = !isRemote && holdSp.subType === 'AIMABLE' && state.mode === 'PLAY' && pointer.inWorld;
   let baseRot = swing;
   let ox = -sz * 0.35;
   let oy = -sz * 0.65;
@@ -4641,7 +4685,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       if (!sp || isGearType(sp.type) || sp.type === 'LIQUID') continue;
       if (sp.type === 'MOVING' || sp.type === 'LIVING' || sp.type === 'PHYSICS' || (sp.type === 'HARMFUL' && isMovingHarmSubType(sp.subType))) continue;
       if (sp.type === 'GATHERABLE' && runtime.collected.has(key)) continue;
-      if (sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) continue;
+      if (sp.type === 'MOUNTABLE' && isMountTileOccupied(world, tx, ty)) continue;
 
       if (sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType) && !worldFX.buildPops.has(`main:${key}`)) {
         const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, tNow, true);
@@ -5052,7 +5096,7 @@ export function drawPlayerBackdropShadow(world, alpha) {
       if (sp.type === 'HARMFUL' && sp.harmOpts && sp.harmOpts.inFront) continue;
       if (isSolidMainTile(id, sp, key)) continue;
       if (sp.type === 'GATHERABLE' && runtime.collected.has(key)) continue;
-      if (sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) continue;
+      if (sp.type === 'MOUNTABLE' && isMountTileOccupied(world, tx, ty)) continue;
       const orient = getTileOrient(world, 'main', key);
       if (sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType)) {
         const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, state.mode === 'PLAY' ? state.simTime : state.uiTime, true);
@@ -6566,6 +6610,84 @@ function wrapSpeechText(ctx, rawText, maxW) {
   return lines.length > 0 ? lines : [{ runs: [{ text: String(rawText || ''), emph: false }], width: ctx.measureText(String(rawText || '')).width }];
 }
 
+let speechScratchCanvas = null;
+let speechScratchCtx = null;
+
+function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors) {
+  const { bg, border, fg, emph } = colors;
+  const tailX = Math.round(ox + tailOffX);
+  const showTail = !isThought && tailAlpha > 0.02;
+
+  // Crisp pixel drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.fillRect(ox + 3, oy + 3, bw, bh);
+
+  // Bubble body fill
+  ctx.fillStyle = bg;
+  ctx.fillRect(ox, oy, bw, bh);
+
+  // Crisp 2px pixel border (top, left, right, and bottom with clean gap for speech tail so zero seam!)
+  ctx.fillStyle = border;
+  ctx.fillRect(ox, oy, bw, 2); // top
+  ctx.fillRect(ox, oy, 2, bh); // left
+  ctx.fillRect(ox + bw - 2, oy, 2, bh); // right
+
+  if (showTail) {
+    const gapL = Math.max(ox + 2, tailX - 4);
+    const gapR = Math.min(ox + bw - 2, tailX + 4);
+    if (gapL > ox) ctx.fillRect(ox, oy + bh - 2, gapL - ox, 2);
+    if (ox + bw > gapR) ctx.fillRect(gapR, oy + bh - 2, (ox + bw) - gapR, 2);
+
+    // If tail is fading away, smoothly close the bottom border gap behind it
+    if (tailAlpha < 0.98) {
+      ctx.save();
+      ctx.globalAlpha = 1 - tailAlpha;
+      ctx.fillStyle = border;
+      ctx.fillRect(gapL, oy + bh - 2, Math.max(0, gapR - gapL), 2);
+      ctx.restore();
+    }
+
+    // Crisp stepped pixel speech pointer (outer border + seamless interior fill)
+    ctx.save();
+    ctx.globalAlpha = tailAlpha;
+    ctx.fillStyle = border;
+    ctx.fillRect(tailX - 6, oy + bh, 12, 2);
+    ctx.fillRect(tailX - 4, oy + bh + 2, 8, 2);
+    ctx.fillRect(tailX - 2, oy + bh + 4, 4, 2);
+    ctx.fillRect(tailX - 1, oy + bh + 6, 2, 2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(tailX - 4, oy + bh - 2, 8, 4);
+    ctx.fillRect(tailX - 2, oy + bh + 2, 4, 2);
+    ctx.restore();
+  } else {
+    ctx.fillRect(ox, oy + bh - 2, bw, 2); // solid bottom border
+    if (isThought && tailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = tailAlpha;
+      ctx.fillStyle = border;
+      ctx.fillRect(tailX - 3, oy + bh + 4, 6, 4);
+      ctx.fillRect(tailX - 2, oy + bh + 10, 4, 3);
+      ctx.restore();
+    }
+  }
+
+  // Crisp 24px Pixellari text lines
+  ctx.font = '24px "Pixellari", monospace';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  for (let l = 0; l < lines.length; l++) {
+    const line = lines[l];
+    let tx = Math.round(ox + (bw - line.width) * 0.5);
+    const ty = Math.round(oy + padY + l * lineH);
+    for (let r = 0; r < line.runs.length; r++) {
+      const run = line.runs[r];
+      ctx.fillStyle = run.emph ? emph : fg;
+      ctx.fillText(run.text, tx, ty);
+      tx += ctx.measureText(run.text).width;
+    }
+  }
+}
+
 function drawSpeechBubbles(alpha) {
   if (!runtime.speechBubbles || runtime.speechBubbles.length === 0) return;
   const now = state.uiTime;
@@ -6582,11 +6704,17 @@ function drawSpeechBubbles(alpha) {
   const playerTopOff = bodySp ? Math.max(TILE, bodySp.size) : TILE;
   const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const playW = Math.max(180, viewport.width - sideW);
+  const clipTopY = state.menusHidden ? 0 : viewport.topbarH;
   const maxWrapW = Math.min(360, Math.max(140, playW - 56));
+  const dpr = viewport.dpr || 1;
 
   wCtx.save();
-  wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+  wCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
+  // Clip cleanly below topbar & left of sidebar so floating bubbles fade softly out at the viewport boundary
+  wCtx.beginPath();
+  wCtx.rect(0, clipTopY, playW, Math.max(1, viewport.height - clipTopY));
+  wCtx.clip();
   wCtx.font = '24px "Pixellari", monospace';
   wCtx.textBaseline = 'top';
   wCtx.textAlign = 'left';
@@ -6594,31 +6722,56 @@ function drawSpeechBubbles(alpha) {
   for (let i = 0; i < runtime.speechBubbles.length; i++) {
     const b = runtime.speechBubbles[i];
     const age = Math.max(0, now - b.createdAt);
-    const holdDur = Number.isFinite(b.holdDur) ? b.holdDur : Math.max(1.2, b.duration - 1.65);
-    const driftDur = Number.isFinite(b.driftDur) ? b.driftDur : 1.65;
+    const holdDur = Number.isFinite(b.holdDur) ? b.holdDur : Math.max(1.2, b.duration - 1.45);
+    const driftDur = Number.isFinite(b.driftDur) ? b.driftDur : 1.45;
     const fadeIn = clamp(age / 0.14, 0, 1);
     const driftT = age > holdDur ? clamp((age - holdDur) / Math.max(0.2, driftDur), 0, 1) : 0;
-    const fadeOut = Math.pow(1 - driftT, 1.35);
+    // Smoothstep fade-out stays readable as the bubble lifts, then dissolves cleanly to 0
+    const fadeOut = 1 - (driftT * driftT * (3 - 2 * driftT));
     const visAlpha = Math.min(fadeIn, fadeOut);
     if (visAlpha <= 0.01) continue;
 
-    // Track speaker cleanly during hold phase, then detach & freeze world origin as it drifts away
+    // Follow speaker smoothly while anchored (hold phase); freeze exact world origin on detach with zero jump
     let wx;
     let wy;
-    if (b.target === 'player' && driftT === 0 && !b.drifting) {
-      wx = px + player.w * 0.5;
-      wy = py + player.h - playerTopOff - 8;
-      b.anchorWx = wx;
-      b.anchorWy = wy;
-    } else {
-      if (!b.drifting) {
-        b.drifting = true;
-        if (b.target === 'player') {
-          if (!Number.isFinite(b.anchorWx)) b.anchorWx = px + player.w * 0.5;
-          if (!Number.isFinite(b.anchorWy)) b.anchorWy = py + player.h - playerTopOff - 8;
+    if (!b.detached && driftT === 0) {
+      if (b.target === 'player') {
+        wx = px + player.w * 0.5;
+        wy = py + player.h - playerTopOff - 8;
+        b.anchorWx = wx;
+        b.anchorWy = wy;
+        b.anchorReady = true;
+      } else if (b.target === 'peer') {
+        const peer = b.peerId && runtime.remotePeers ? runtime.remotePeers.get(b.peerId) : null;
+        if (peer) {
+          const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+          const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
+          wx = peer.x + TILE * 0.5;
+          wy = peer.y + TILE - pTopOff - 8;
+          b.anchorWx = wx;
+          b.anchorWy = wy;
+          b.anchorReady = true;
         } else {
-          b.anchorWx = b.wx;
-          b.anchorWy = b.wy - 8;
+          wx = Number.isFinite(b.anchorWx) ? b.anchorWx : b.wx;
+          wy = Number.isFinite(b.anchorWy) ? b.anchorWy : (b.wy - 8);
+        }
+      } else {
+        wx = Number.isFinite(b.anchorWx) ? b.anchorWx : b.wx;
+        wy = Number.isFinite(b.anchorWy) ? b.anchorWy : (b.wy - 8);
+        b.anchorReady = true;
+      }
+    } else {
+      if (!b.detached) {
+        b.detached = true;
+        if (!b.anchorReady) {
+          if (b.target === 'player') {
+            b.anchorWx = px + player.w * 0.5;
+            b.anchorWy = py + player.h - playerTopOff - 8;
+          } else {
+            b.anchorWx = b.wx;
+            b.anchorWy = b.wy - 8;
+          }
+          b.anchorReady = true;
         }
       }
       wx = Number.isFinite(b.anchorWx) ? b.anchorWx : b.wx;
@@ -6638,25 +6791,34 @@ function drawSpeechBubbles(alpha) {
     const bw = Math.max(56, Math.ceil(maxLineW) + padX * 2);
     const bh = lines.length * lineH + padY * 2 - 4;
 
+    // Ease-out pop-in lift + smooth bump-up when stacked + pure gentle upward ease-out float-away
     const popEase = 1 - Math.pow(1 - fadeIn, 3);
-    const popLift = Math.round((1 - popEase) * 8);
-    const driftEase = Math.pow(driftT, 1.3);
-    const driftY = -driftEase * 78;
-    const driftX = driftEase * (b.driftDir || 0.7) * 34 + Math.sin(driftT * Math.PI * 1.5 + (b.seed || 0)) * 7 * driftT;
+    const popLift = (1 - popEase) * 6;
+    const bumpT = b.bumpStartAt > 0 ? clamp((now - b.bumpStartAt) / 0.22, 0, 1) : 1;
+    const bumpEase = 1 - Math.pow(1 - bumpT, 3);
+    const bumpY = (b.bumpStartY || 0) + ((b.bumpTargetY || 0) - (b.bumpStartY || 0)) * bumpEase;
+    const floatEase = 1 - Math.pow(1 - driftT, 2);
+    const floatY = -floatEase * 38;
 
     const minX = 10;
-    const maxX = Math.max(minX, viewport.width - sideW - 10 - bw);
-    const baseBx = clamp(scr.sx - bw * 0.5, minX, maxX);
-    const minTopY = state.menusHidden ? 10 : (viewport.topbarH + 10);
-    const baseBy = clamp(scr.sy - bh - 14 + popLift, minTopY, viewport.height - bh - 20);
-    const bx = Math.round(clamp(baseBx + driftX, minX, maxX));
-    const by = Math.round(baseBy + driftY);
-    const tailX = Math.round(clamp(scr.sx, bx + 14, bx + bw - 14));
-    const tailAlpha = clamp(1 - driftT * 2.6, 0, 1);
+    const maxX = Math.max(minX, playW - 10 - bw);
+    const bx = Math.round(clamp(scr.sx - bw * 0.5, minX, maxX));
+    const minHoldY = clipTopY + 10;
+    const baseBy = clamp(scr.sy - bh - 14, minHoldY, viewport.height - bh - 20);
+    const by = Math.round(baseBy + popLift + bumpY + floatY);
+    if (by + bh + 18 < clipTopY || by > viewport.height + 24) continue;
+
+    // Lock tail offset on detach so the pointer stays cleanly anchored to the bubble instead of sliding
+    const liveTailOff = clamp(scr.sx - bx, 14, bw - 14);
+    if (!b.detached) {
+      b.lockedTailOff = liveTailOff;
+    }
+    const tailOffX = Number.isFinite(b.lockedTailOff) ? clamp(b.lockedTailOff, 14, bw - 14) : liveTailOff;
+    const tailAlpha = clamp(1 - driftT * 2.4, 0, 1);
     const isThought = b.style === 'thought';
     const bFont = String(b.font || 'BLACKWHITE').toUpperCase();
-    let bubbleBg = isThought ? 'rgba(20, 26, 38, 0.95)' : 'rgba(18, 20, 26, 0.96)';
-    let bubbleBorder = isThought ? '#8ec8f6' : '#e8dfd4';
+    let bubbleBg = isThought ? 'rgba(20, 26, 38, 0.96)' : 'rgba(18, 20, 26, 0.96)';
+    let bubbleBorder = b.accentColor || (isThought ? '#8ec8f6' : '#e8dfd4');
     let bubbleFg = isThought ? '#cde8ff' : '#f4eee6';
     let bubbleEmph = '#ffd48c';
     if (!isThought && bFont !== 'BLACKWHITE') {
@@ -6682,55 +6844,37 @@ function drawSpeechBubbles(alpha) {
       }
     }
 
-    wCtx.save();
-    wCtx.globalAlpha = visAlpha;
+    const colors = { bg: bubbleBg, border: bubbleBorder, fg: bubbleFg, emph: bubbleEmph };
 
-    // Crisp pixel drop shadow
-    wCtx.fillStyle = 'rgba(0, 0, 0, 0.56)';
-    wCtx.fillRect(bx + 3, by + 3, bw, bh);
-
-    // Bubble fill & crisp 2px pixel frame
-    wCtx.fillStyle = bubbleBg;
-    wCtx.fillRect(bx, by, bw, bh);
-    wCtx.strokeStyle = bubbleBorder;
-    wCtx.lineWidth = 2;
-    wCtx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-
-    // Crisp scaled pixel speech tail or thought dots (gently fades away as the bubble detaches)
-    if (tailAlpha > 0.02) {
-      wCtx.save();
-      wCtx.globalAlpha = visAlpha * tailAlpha;
-      if (isThought) {
-        wCtx.fillStyle = bubbleBorder;
-        wCtx.fillRect(tailX - 3, by + bh + 3, 6, 4);
-        wCtx.fillRect(tailX - 2, by + bh + 10, 4, 3);
-      } else {
-        wCtx.fillStyle = bubbleBorder;
-        wCtx.fillRect(tailX - 6, by + bh, 12, 2);
-        wCtx.fillRect(tailX - 4, by + bh + 2, 8, 2);
-        wCtx.fillRect(tailX - 2, by + bh + 4, 4, 2);
-        wCtx.fillRect(tailX - 1, by + bh + 6, 2, 2);
-        wCtx.fillStyle = bubbleBg;
-        wCtx.fillRect(tailX - 4, by + bh - 2, 8, 4);
-        wCtx.fillRect(tailX - 2, by + bh + 2, 4, 2);
+    if (visAlpha >= 0.995) {
+      renderSpeechBubbleArt(wCtx, bx, by, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors);
+    } else {
+      // Composite bubble + shadow + tail + text on one reusable scratch canvas so fading has ZERO shadow bleed-through
+      const padS = 2;
+      const tailPad = 16;
+      const needW = bw + padS * 2 + 4;
+      const needH = bh + padS * 2 + tailPad;
+      const pxW = Math.ceil(needW * dpr);
+      const pxH = Math.ceil(needH * dpr);
+      if (!speechScratchCanvas) {
+        speechScratchCanvas = document.createElement('canvas');
+        speechScratchCtx = speechScratchCanvas.getContext('2d');
       }
+      if (speechScratchCanvas.width < pxW || speechScratchCanvas.height < pxH) {
+        speechScratchCanvas.width = Math.max(speechScratchCanvas.width, pxW);
+        speechScratchCanvas.height = Math.max(speechScratchCanvas.height, pxH);
+      }
+      speechScratchCtx.setTransform(1, 0, 0, 1, 0, 0);
+      speechScratchCtx.clearRect(0, 0, pxW, pxH);
+      speechScratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      speechScratchCtx.imageSmoothingEnabled = false;
+      renderSpeechBubbleArt(speechScratchCtx, padS, padS, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors);
+
+      wCtx.save();
+      wCtx.globalAlpha = visAlpha;
+      wCtx.drawImage(speechScratchCanvas, 0, 0, pxW, pxH, bx - padS, by - padS, needW, needH);
       wCtx.restore();
     }
-
-    // Crisp 24px Pixellari text lines
-    for (let l = 0; l < lines.length; l++) {
-      const line = lines[l];
-      let tx = Math.round(bx + (bw - line.width) * 0.5);
-      const ty = Math.round(by + padY + l * lineH);
-      for (let r = 0; r < line.runs.length; r++) {
-        const run = line.runs[r];
-        wCtx.fillStyle = run.emph ? bubbleEmph : bubbleFg;
-        wCtx.fillText(run.text, tx, ty);
-        tx += wCtx.measureText(run.text).width;
-      }
-    }
-
-    wCtx.restore();
   }
 
   wCtx.restore();
@@ -6925,36 +7069,273 @@ function drawCameraLetterbox() {
 /* =========================================================================
    REALTIME HANGOUT REMOTE PEER AVATARS & SCREEN-SPACE NAME / CHAT OVERLAYS
    ========================================================================= */
+function resolvePeerBodyPose(bodySp, peer) {
+  let motionOverlay = null;
+  let hideBaseBody = false;
+
+  if (peer.motionId && !peer.dead) {
+    const mSp = getSpriteById(peer.motionId);
+    if (mSp && mSp._canvases && mSp._canvases.length > 0) {
+      const mOpts = mSp.motionOpts || defaultMotionOpts();
+      const elapsed = Math.max(0, state.uiTime - (peer.motionStartAt || 0));
+      const idx = Math.floor(elapsed * (mSp.fps || 6)) % mSp._canvases.length;
+      const mCanvas = mSp._canvases[idx];
+      if (mOpts.renderMode === 'OVERLAY') {
+        motionOverlay = { canvas: mCanvas, size: mSp.size };
+        hideBaseBody = Boolean(mOpts.hideBody);
+      } else {
+        return {
+          canvas: mOpts.hideBody ? null : mCanvas,
+          blinkOverlay: null,
+          motionOverlay: null,
+          hideBaseBody: Boolean(mOpts.hideBody),
+          flipClimb: false,
+          size: mSp.size
+        };
+      }
+    }
+  }
+
+  if (!bodySp || !bodySp._stateCanvases) {
+    if (motionOverlay || hideBaseBody) {
+      return {
+        canvas: null,
+        blinkOverlay: null,
+        motionOverlay,
+        hideBaseBody,
+        flipClimb: false,
+        size: motionOverlay ? motionOverlay.size : TILE
+      };
+    }
+    return null;
+  }
+
+  const sc = bodySp._stateCanvases;
+  const standList = (sc.STAND && sc.STAND.length) ? sc.STAND : bodySp._canvases;
+  const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+
+  let pose = 'STAND';
+  if (peer.dead || peer.hurt) {
+    pose = 'SIT';
+  } else if (peer.laying) {
+    pose = 'STAND';
+  } else if (peer.climbing || peer.pose === 'CLIMB') {
+    pose = 'CLIMB';
+  } else if (peer.swimming || peer.pose === 'SWIM') {
+    pose = 'WALK';
+  } else if (peer.sitting || peer.pose === 'SIT') {
+    pose = 'SIT';
+  } else if (peer.pose === 'JUMP' || (!peer.grounded && peer.vy < -6)) {
+    pose = 'JUMP';
+  } else if (peer.pose === 'FALL' || (!peer.grounded && peer.vy >= -6)) {
+    pose = 'FALL';
+  } else if (peer.pose === 'WALK' || Math.abs(peer.vx || 0) > 8 || dxMove > 0.35) {
+    pose = 'WALK';
+  }
+
+  const list = (sc[pose] && sc[pose].length) ? sc[pose] : standList;
+  const fps = getSpriteStateFps(bodySp, pose);
+  let canvas = list[0];
+  let flipClimb = false;
+
+  if (pose === 'WALK') {
+    if (list.length > 1) {
+      canvas = list[Math.floor(state.uiTime * fps) % list.length];
+    } else {
+      canvas = (Math.floor(state.uiTime * fps) % 2 === 0) ? list[0] : standList[0];
+    }
+  } else if (pose === 'CLIMB') {
+    const acc = Math.floor(peer.climbAnimAcc || 0);
+    if (list.length > 1) {
+      canvas = list[acc % list.length];
+    } else {
+      canvas = list[0];
+      flipClimb = (acc % 2 === 1);
+    }
+  } else if (list.length > 1) {
+    canvas = list[Math.floor(state.uiTime * fps) % list.length];
+  }
+
+  const shouldBlink = !peer.dead && pose === 'STAND' && (peer.laying || peer.blinking);
+  const blinkList = sc.BLINK;
+  const blinkOverlay = (shouldBlink && blinkList && blinkList.length > 0)
+    ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'BLINK')) % blinkList.length]
+    : null;
+
+  return { canvas, blinkOverlay, motionOverlay, hideBaseBody, flipClimb, size: bodySp.size };
+}
+
+function drawPeerCompanionDynamic(world, peer, behindPass) {
+  if (!peer || peer.dead || !peer.compId) return;
+  const sp = getSpriteById(peer.compId);
+  if (!sp || !isDynamicCompanion(sp)) return;
+  const opts = sp.dynamicOpts || defaultDynamicOpts(sp.subType);
+  if (Boolean(opts.behind) !== behindPass) return;
+
+  const pf = peer.facing < 0 ? -1 : 1;
+  let fx;
+  let fy;
+  let facing;
+  if (sp.subType === 'ATTACHABLE') {
+    fx = peer.x + TILE * 0.5;
+    fy = peer.y + TILE;
+    facing = pf;
+  } else {
+    fx = Number.isFinite(peer.compX) ? peer.compX : (peer.x + TILE * 0.5 - pf * 20);
+    fy = Number.isFinite(peer.compY) ? peer.compY : (peer.y + TILE - 12);
+    facing = peer.compFacing < 0 ? -1 : 1;
+  }
+
+  const marker = peer.compMarker || 'DEFAULT';
+  const t = Math.max(0, state.uiTime - (peer.compMarkerStart || 0));
+  const prog = sp._dynProgram || compileDynamicProgram(opts.script || '');
+  const celCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
+  const evalRes = evaluateDynamicFrame(prog, marker, t, celCount, sp.size || 29, opts.pivots, {
+    name: peer.name || 'PLAYER',
+    area: (world && world.name) || 'WORLD'
+  });
+  drawLayeredDynamic(wCtx, sp, evalRes, fx, fy, { facing });
+}
+
 function drawRemotePeers(world) {
   if (!runtime.remotePeers || runtime.remotePeers.size === 0) return;
   const myArea = getWorldCanonicalAreaKey(world);
 
   for (const peer of runtime.remotePeers.values()) {
     if (!peer || peer.areaName !== myArea) continue;
-    const rgb = hexToRgb(peer.color || '#7be098');
-    const tint = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)';
-    const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
-    const wfPose = peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (dxMove > 0.35 ? 'WALK' : 'STAND'));
-    const wfStep = Math.floor(state.uiTime * 11) & 3;
+
+    // Behind-layer equipped Dynamic Companion
+    drawPeerCompanionDynamic(world, peer, true);
+
+    const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+    const resolved = (bodySp || peer.motionId) ? resolvePeerBodyPose(bodySp, peer) : null;
+    const drawDim = resolved ? (resolved.size || TILE) : TILE;
+    const pf = peer.facing < 0 ? -1 : 1;
+    const footCx = peer.x + TILE * 0.5;
+    const footY = peer.y + TILE;
+
+    const wearMap = peer.wear || {};
+    const wearBack = wearMap.BACK ? getSpriteById(wearMap.BACK) : null;
+    const wearBody = wearMap.BODY ? getSpriteById(wearMap.BODY) : null;
+    const wearFace = wearMap.FACE ? getSpriteById(wearMap.FACE) : null;
+    const wearHat = wearMap.HAT ? getSpriteById(wearMap.HAT) : null;
+    const holdSp = peer.holdId ? getSpriteById(peer.holdId) : null;
+    const mountSp = peer.mountId ? getSpriteById(peer.mountId) : null;
+
+    const hurtTint = peer.hurt ? 'rgba(225, 78, 78, 0.44)' : null;
 
     wCtx.save();
+
     // Subtle colored ground indicator beneath remote peer
-    wCtx.globalAlpha = 0.4;
-    wCtx.fillStyle = peer.color || '#7be098';
-    wCtx.fillRect(Math.round(peer.x + 3), Math.round(peer.y + TILE - 1), TILE - 6, 1.5);
-    wCtx.globalAlpha = 0.94;
-    wCtx.translate(Math.round(peer.x), Math.round(peer.y));
-    drawDefaultWireframe(
-      wCtx,
-      TILE,
-      TILE,
-      peer.facing < 0 ? -1 : 1,
-      Boolean(peer.laying),
-      tint,
-      Boolean(peer.sitting),
-      { pose: wfPose, step: wfStep, hurt: false }
-    );
+    if (!peer.dead) {
+      wCtx.globalAlpha = 0.36;
+      wCtx.fillStyle = peer.color || '#7be098';
+      wCtx.fillRect(Math.round(footCx - 6.5), Math.round(footY - 1), 13, 1.5);
+    }
+
+    wCtx.globalAlpha = peer.dead ? 0.62 : 1;
+    wCtx.translate(footCx, footY);
+
+    if (peer.dead) {
+      wCtx.translate(0, -TILE * 0.5);
+      wCtx.rotate(pf * 0.45);
+      wCtx.translate(0, TILE * 0.5);
+    } else if (peer.laying) {
+      const breath = 1 + Math.sin(state.uiTime * 2.2) * 0.018;
+      wCtx.translate(0, -TILE * 0.34);
+      wCtx.rotate(pf >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+      wCtx.scale(breath, 1 / breath);
+      wCtx.translate(0, drawDim * 0.5);
+    } else if (peer.swimming) {
+      wCtx.translate(0, Math.sin(state.uiTime * 8) * 0.9);
+    }
+
+    // 1. Ridden MOUNTABLE underneath remote peer
+    if (!peer.dead && mountSp && mountSp.type === 'MOUNTABLE' && mountSp._canvases && mountSp._canvases[0]) {
+      const mIdx = Math.floor(state.uiTime * (mountSp.fps || 6)) % mountSp._canvases.length;
+      const mSz = getSpriteWorldDrawSize(mountSp);
+      wCtx.save();
+      if (pf < 0) wCtx.scale(-1, 1);
+      wCtx.drawImage(mountSp._canvases[mIdx], -mSz * 0.5, -mSz, mSz, mSz);
+      wCtx.restore();
+      wCtx.translate(0, -Math.round(mSz * 0.26));
+    }
+
+    // 2. BACK Wearable behind body
+    if (!peer.dead && wearBack && wearBack.type === 'WEARABLE' && wearBack._canvases && wearBack._canvases[0]) {
+      drawAnimatedWearableSlot(wCtx, 'BACK', wearBack, drawDim, pf, null, false);
+    }
+
+    // 3. Full BODY rig (or bare colored wireframe fallback when peer has no Body equipped)
+    if (!(resolved && resolved.hideBaseBody)) {
+      if (resolved && resolved.canvas) {
+        wCtx.save();
+        const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
+        if (flipH < 0) wCtx.scale(-1, 1);
+        drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+        if (resolved.blinkOverlay) {
+          drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+        }
+        wCtx.restore();
+      } else {
+        const rgb = hexToRgb(peer.color || '#7be098');
+        const wfTint = hurtTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
+        const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+        const wfPose = peer.dead
+          ? 'DEAD'
+          : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND')))));
+        const wfStep = Math.floor(state.uiTime * 11) & 3;
+        wCtx.save();
+        wCtx.translate(-TILE * 0.5, -TILE);
+        drawDefaultWireframe(
+          wCtx,
+          TILE,
+          TILE,
+          pf,
+          Boolean(peer.laying || peer.blinking),
+          wfTint,
+          Boolean(peer.sitting),
+          { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
+        );
+        wCtx.restore();
+      }
+    }
+
+    // 4. OVERLAY Motion
+    if (!peer.dead && resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
+      const mOv = resolved.motionOverlay;
+      const mDim = mOv.size || drawDim;
+      wCtx.save();
+      if (pf < 0) wCtx.scale(-1, 1);
+      drawSpriteWithOptionalTint(wCtx, mOv.canvas, -mDim * 0.5, -mDim, mDim, mDim, hurtTint);
+      wCtx.restore();
+    }
+
+    // 5. Front Wearables (BODY -> FACE -> HAT)
+    if (!peer.dead) {
+      if (wearBody && wearBody.type === 'WEARABLE' && wearBody._canvases && wearBody._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'BODY', wearBody, drawDim, pf, null, false);
+      }
+      if (wearFace && wearFace.type === 'WEARABLE' && wearFace._canvases && wearFace._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'FACE', wearFace, drawDim, pf, null, false);
+      }
+      if (wearHat && wearHat.type === 'WEARABLE' && wearHat._canvases && wearHat._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'HAT', wearHat, drawDim, pf, null, false);
+      }
+
+      // 6. Equipped HOLDABLE in hand (with live swing!)
+      if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
+        drawAnimatedHoldable(wCtx, holdSp, drawDim, pf, null, false, {
+          isRemote: true,
+          swingTimer: peer.swingTimer || 0
+        });
+      }
+    }
+
     wCtx.restore();
+
+    // Front-layer equipped Dynamic Companion
+    drawPeerCompanionDynamic(world, peer, false);
   }
 }
 
@@ -6998,8 +7379,10 @@ function drawOnlinePlayerOverlays(world, alpha) {
     for (const peer of runtime.remotePeers.values()) {
       if (!peer || peer.areaName !== myArea) continue;
       const pColor = peer.color || '#7be098';
+      const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+      const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
       const footScr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE);
-      const headScr = worldToScreen(peer.x + TILE * 0.5, peer.y - 4);
+      const headScr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 4);
       if (footScr.sx < -120 || footScr.sx > maxViewX + 120 || footScr.sy < -100 || headScr.sy > viewport.height + 100) continue;
 
       if (inOnlineServer) {
@@ -7028,27 +7411,6 @@ function drawOnlinePlayerOverlays(world, alpha) {
         wCtx.fillText(nTxt, nx + 5, ny + 10);
         wCtx.restore();
         nextTopY -= 24;
-      }
-
-      if (peer.chatUntil > state.uiTime && peer.chatText) {
-        const rem = peer.chatUntil - state.uiTime;
-        const cAlpha = clamp(rem / 0.6, 0, 1);
-        const cTxt = String(peer.chatText).slice(0, 64);
-        const cw = Math.ceil(wCtx.measureText(cTxt).width) + 14;
-        const ch = 24;
-        const cx = Math.round(clamp(headScr.sx - cw * 0.5, 8, maxViewX - cw - 8));
-        const cy = Math.round(Math.max(48, nextTopY - ch));
-        wCtx.save();
-        wCtx.globalAlpha = cAlpha;
-        wCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        wCtx.fillRect(cx + 2, cy + 2, cw, ch);
-        wCtx.fillStyle = 'rgba(18, 20, 26, 0.95)';
-        wCtx.fillRect(cx, cy, cw, ch);
-        wCtx.strokeStyle = pColor;
-        wCtx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
-        wCtx.fillStyle = '#f4eee6';
-        wCtx.fillText(cTxt, cx + 7, cy + Math.round(ch * 0.5));
-        wCtx.restore();
       }
     }
   }

@@ -165,13 +165,39 @@
 }
 
 .world-pill-btn {
-  max-width: 226px;
+  max-width: 262px;
   gap: 6px;
 }
 
 .world-pill-btn .world-tag {
   color: var(--text-main);
-  max-width: 186px;
+  max-width: 176px;
+}
+
+.area-occ-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  font-size: 12px;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.area-occ-badge.is-live {
+  background: rgba(110, 224, 154, 0.14);
+  border-color: rgba(110, 224, 154, 0.55);
+  color: #7be098;
+}
+
+.area-occ-ico {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+  flex-shrink: 0;
 }
 
 .world-pill-btn:hover .world-tag {

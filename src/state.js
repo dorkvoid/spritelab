@@ -57,6 +57,7 @@ export const state = {
   chatOpen: false,
   windowUnfocused: false,
   menusHidden: false,
+  speechLogOpen: false,       // Hideable corner speech history log (persisted in sprite_engine_prefs_v3)
   welcomeDone: false,         // Persisted in sprite_engine_prefs_v3 for Switch 2-style first launch
   tutorialDone: false,        // Persisted in sprite_engine_prefs_v3 so Pixo auto-starts only on first visit
   pixoTooltips: true,         // Pixo powers hover tooltips across SPRITELAB (toggleable anytime via ?)
@@ -162,8 +163,9 @@ export const runtime = {
   dynamicTriggers: new Map(), // 'tx,ty' -> { startTime, active, lastSoundKey, lastSayKey } for STARTS ON TOUCH Dynamics
   speechBubbles: [],          // [{ id, target, key, wx, wy, text, style, createdAt, duration }]
   motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
-  remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
-  remoteSprites: new Map(),   // Ephemeral in-room peer sprites (never persisted to localStorage so locked creations stay protected!)
+  remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, pose, bodyId, wear, holdId, mountId, motionId, compId, ... }
+  remoteSprites: new Map(),   // Ephemeral visited/published world sprites (never persisted to localStorage so locked creations stay protected!)
+  peerSprites: new Map(),     // Ephemeral in-room peer avatar/gear/companion sprites (isolated from remoteSprites so world resyncs never wipe peer bodies!)
   onlineRoom: { active: false, name: 'PLAYER', color: '#7be098' }, // Live server presence mirror for under-player nameplates
   visitingWorld: null         // Ephemeral visited room map (never overwrites or saves into player's local worlds!)
 };
@@ -605,7 +607,13 @@ export function getSpriteById(id) {
   if (spriteMapSyncedLen !== state.sprites.length) {
     rebuildSpriteIndex();
   }
-  return spriteByIdMap.get(id) || getBuiltinHubSprite(id) || (runtime.remoteSprites && runtime.remoteSprites.get(id)) || null;
+  return (
+    spriteByIdMap.get(id) ||
+    getBuiltinHubSprite(id) ||
+    (runtime.remoteSprites && runtime.remoteSprites.get(id)) ||
+    (runtime.peerSprites && runtime.peerSprites.get(id)) ||
+    null
+  );
 }
 
 export function syncLegacyWearableId() {

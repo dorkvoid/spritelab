@@ -1,5 +1,7 @@
 import { SFX } from '../audio.js';
 import {
+  editorModal,
+  openCreateBtn,
   pixoAvatarBtn,
   pixoBackBtn,
   pixoBubbleTipsBtn,
@@ -22,7 +24,7 @@ import {
 } from '../dom.js';
 import { state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
-import { closeTopbarPopovers, positionTopbarPopover } from './topbar.js';
+import { closeTopbarPopovers, positionTopbarPopover, toggleMenusHidden } from './topbar.js';
 import { hideUiTooltip } from './tooltips.js';
 
 const PIXO_IDLE_SRC = 'assets/pixo_idle.png';
@@ -135,8 +137,84 @@ const pixoState = {
   typeTimer: null,
   autoAdvanceTimer: null,
   cheerTimer: null,
-  pokeTimer: null
+  pokeTimer: null,
+  highlightedEl: null,
+  pointerEl: null
 };
+
+function ensurePixoPointerEl() {
+  if (pixoState.pointerEl && pixoState.pointerEl.isConnected) return pixoState.pointerEl;
+  const el = document.createElement('div');
+  el.id = 'pixoTargetPointer';
+  el.className = 'pixo-target-pointer';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<span>CLICK + CREATE</span><svg class="pixo-target-pointer-arrow" viewBox="0 0 12 12"><path fill="currentColor" d="M2 5h5V3l4 3-4 3V7H2z"/></svg>';
+  document.body.appendChild(el);
+  pixoState.pointerEl = el;
+  return el;
+}
+
+function clearPixoHighlight() {
+  if (pixoState.highlightedEl) {
+    pixoState.highlightedEl.classList.remove('pixo-tour-highlight');
+    pixoState.highlightedEl = null;
+  }
+  if (pixoState.pointerEl) {
+    pixoState.pointerEl.classList.remove('show');
+  }
+}
+
+function positionPixoPointer(targetEl) {
+  if (!targetEl || !targetEl.isConnected) {
+    clearPixoHighlight();
+    return;
+  }
+  const rect = targetEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || state.menusHidden) {
+    if (pixoState.pointerEl) pixoState.pointerEl.classList.remove('show');
+    return;
+  }
+  const ptr = ensurePixoPointerEl();
+  const pw = ptr.offsetWidth || 148;
+  const left = Math.max(8, Math.round(rect.left - pw - 12));
+  const top = Math.round(rect.top + rect.height * 0.5);
+  ptr.style.left = `${left}px`;
+  ptr.style.top = `${top}px`;
+  ptr.classList.add('show');
+}
+
+function syncPixoHighlight() {
+  const step = (pixoState.open && pixoState.mode === 'tour') ? TOUR_STEPS[pixoState.stepIdx] : null;
+  const editorIsOpen = Boolean(editorModal && editorModal.classList.contains('open'));
+  const shouldHighlightCreate = Boolean(
+    step &&
+    step.id === 'create_sprite' &&
+    !pixoState.completedTasks.has('editorOpen') &&
+    !editorIsOpen &&
+    openCreateBtn
+  );
+
+  if (!shouldHighlightCreate) {
+    clearPixoHighlight();
+    return;
+  }
+
+  if (state.menusHidden) {
+    toggleMenusHidden();
+  }
+
+  if (pixoState.highlightedEl && pixoState.highlightedEl !== openCreateBtn) {
+    pixoState.highlightedEl.classList.remove('pixo-tour-highlight');
+  }
+  pixoState.highlightedEl = openCreateBtn;
+  openCreateBtn.classList.add('pixo-tour-highlight');
+  positionPixoPointer(openCreateBtn);
+  requestAnimationFrame(() => {
+    if (pixoState.highlightedEl === openCreateBtn) {
+      positionPixoPointer(openCreateBtn);
+    }
+  });
+}
 
 function preloadPixoSprites() {
   const imgIdle = new Image();
@@ -370,6 +448,7 @@ function goToStep(idx) {
   const step = TOUR_STEPS[pixoState.stepIdx];
   renderStepChrome();
   startTypewriter(step.text);
+  syncPixoHighlight();
 
   // Cleanly acknowledge if the player is already in the target mode without skipping the explanation
   if (step.id === 'build_mode' && state.mode === 'BUILD') {
@@ -381,6 +460,7 @@ function goToStep(idx) {
 
 function showPixoTipAt(idx) {
   clearTimers();
+  clearPixoHighlight();
   pixoState.mode = 'tip';
   pixoState.tipIdx = ((idx % PIXO_TIPS.length) + PIXO_TIPS.length) % PIXO_TIPS.length;
   renderTipChrome();
@@ -411,6 +491,7 @@ function markStepTaskDone(taskId) {
 
   pixoState.completedTasks.add(taskId);
   renderStepChrome();
+  syncPixoHighlight();
 
   const allDone = step.tasks.every(t => pixoState.completedTasks.has(t.id));
   if (allDone) {
@@ -472,6 +553,7 @@ export function startPixoTour(fromReplay = false) {
 
 export function closePixoTour(markDone = true, showHint = false) {
   clearTimers();
+  clearPixoHighlight();
   const wasTour = pixoState.mode === 'tour';
   pixoState.open = false;
   pixoState.typing = false;
@@ -503,6 +585,11 @@ function completeTour(withCheer = true) {
 
 export function notifyPixoEvent(eventName) {
   if (!pixoState.open || pixoState.mode !== 'tour') return;
+  if (eventName === 'tab' && pixoState.highlightedEl) {
+    requestAnimationFrame(() => {
+      if (pixoState.highlightedEl) positionPixoPointer(pixoState.highlightedEl);
+    });
+  }
   const step = TOUR_STEPS[pixoState.stepIdx];
   if (!step) return;
 
@@ -638,4 +725,7 @@ export function initPixoUI(ownsSession = true) {
   }
 
   // First-time visitors meet Pixo immediately after finishing the one-time Start Screen PLAY intro
+  window.addEventListener('resize', () => {
+    if (pixoState.highlightedEl) positionPixoPointer(pixoState.highlightedEl);
+  });
 }
