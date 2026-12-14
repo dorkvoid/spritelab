@@ -657,6 +657,7 @@ export function getHubWorld() {
     name: 'SPRITELAB HUB',
     parentWorldId: null,
     bgmSpriteId: '__hub_theme__',
+    gravityScale: 1,
     isHub: true,
     updatedAt: 1,
     spawn: { x: 0, y: 0 },

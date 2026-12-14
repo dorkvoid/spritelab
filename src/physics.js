@@ -13,6 +13,7 @@ import {
   PHYS,
   PLAYER_CAM_Y_OFFSET,
   resolveSurfaceSound,
+  sanitizeWorldGravity,
   STARTER_TILE_ID,
   TILE
 } from './constants.js';
@@ -35,10 +36,12 @@ import {
   triggerTileAnim,
   updateWorldFX
 } from './fx.js';
+import { isHubWorld } from './hubworld.js';
 import {
   camera,
   getActiveWorld,
   getSpriteById,
+  isVisitingWorld,
   keys,
   player,
   runtime,
@@ -595,6 +598,10 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
 export function loadWorldPlayerPos(world) {
   const px = world.playerPos && Number.isFinite(world.playerPos.x) ? world.playerPos.x : world.spawn.x * TILE;
   const py = world.playerPos && Number.isFinite(world.playerPos.y) ? world.playerPos.y : world.spawn.y * TILE;
+  state.gravityScale = sanitizeWorldGravity(world && world.gravityScale);
+  if (isHubWorld(world) || isVisitingWorld(world)) {
+    state.timeScale = 1.0;
+  }
   player.x = px;
   player.y = py;
   player.prevX = px;
@@ -1061,7 +1068,7 @@ export function stepDeathAnimation(world, dt) {
     }
   } else {
     // Unified sitting-cel tumble-fall physics for fall/abyss AND harmful/deadly deaths
-    const gravScale = (player.deathFallRagdoll ? 1.05 : 1.0) * (Number.isFinite(state.gravityScale) ? state.gravityScale : 1.0);
+    const gravScale = (player.deathFallRagdoll ? 1.05 : 1.0) * sanitizeWorldGravity(world && world.gravityScale);
     const maxSpd = player.deathFallRagdoll ? PHYS.maxFall * 1.45 : PHYS.maxFall * 1.15;
     player.vy = Math.min(maxSpd, player.vy + PHYS.gravity * gravScale * dt);
     player.vx *= Math.exp(-0.55 * dt);
@@ -2381,7 +2388,7 @@ export function updateRuntimeObjects(world, dt) {
   // 4. DYNAMIC rigid-body physics (CRATE, BOUNCY BALL, HEAVY METAL, WHEEL, THRUSTER, EXPLOSIVE)
   // Full water buoyancy, slopes, conveyors, moving platforms, grab-hand fling, body stacking & physical joints!
   const dynScK = 1 - Math.exp(-14 * dt);
-  const effGrav = PHYS.gravity * (Number.isFinite(state.gravityScale) ? state.gravityScale : 1.0);
+  const effGrav = PHYS.gravity * sanitizeWorldGravity(world && world.gravityScale);
   const activeDyns = [];
 
   for (const dyn of runtime.dynamics.values()) {
@@ -4211,8 +4218,9 @@ export function stepPhysics(dt) {
       player.jumpCutDone = true;
     }
 
-    // Gravity (sandbox gravityScale, subtle jump-apex hang-time control, slowed slide on STICKY walls, ZERO-G float)
-    const gScale = Number.isFinite(state.gravityScale) ? state.gravityScale : 1.0;
+    // Gravity (world-owned gravityScale, subtle jump-apex hang-time control, slowed slide on STICKY walls, ZERO-G float)
+    const gScale = sanitizeWorldGravity(world && world.gravityScale);
+    state.gravityScale = gScale;
     if (gScale <= 0.01) {
       const vDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
       if (vDir !== 0) {

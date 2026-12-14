@@ -49,7 +49,6 @@ import {
 import {
   cloudState,
   ensureSupabaseClient,
-  joinHangoutRoom,
   joinPublicHubRoom
 } from '../cloud.js';
 import {
@@ -357,7 +356,7 @@ function openInspector(row) {
     });
     discoverInspActions.appendChild(likeBtn);
 
-    // Unpublish if creator
+    // Unpublish if creator (2-click safety confirm)
     if (isOwner) {
       const unpubBtn = document.createElement('button');
       unpubBtn.type = 'button';
@@ -365,7 +364,19 @@ function openInspector(row) {
       unpubBtn.style.height = '26px';
       unpubBtn.textContent = 'UNPUBLISH';
       unpubBtn.addEventListener('click', async () => {
+        if (unpubBtn.dataset.armed !== '1') {
+          unpubBtn.dataset.armed = '1';
+          unpubBtn.textContent = 'CONFIRM?';
+          setTimeout(() => {
+            if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
+              unpubBtn.dataset.armed = '';
+              unpubBtn.textContent = 'UNPUBLISH';
+            }
+          }, 2600);
+          return;
+        }
         unpubBtn.disabled = true;
+        unpubBtn.textContent = 'REMOVING...';
         const res = await unpublishCreation(row.id, row.sprite_id);
         if (res.ok) {
           showToast(res.message);
@@ -373,6 +384,8 @@ function openInspector(row) {
           renderCurrentBrowseGrid();
         } else {
           unpubBtn.disabled = false;
+          unpubBtn.dataset.armed = '';
+          unpubBtn.textContent = 'UNPUBLISH';
           showToast(res.message);
         }
       });
@@ -388,6 +401,7 @@ function buildWorldCard(row) {
   const card = document.createElement('div');
   card.className = 'discover-card';
   const isOwner = Boolean(cloudState.user && cloudState.user.id === row.user_id);
+  const liveCount = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.byPublishedId && cloudState.worldOnlineCounts.byPublishedId[row.id]) || 0);
 
   const thumb = document.createElement('div');
   thumb.className = 'discover-world-thumb';
@@ -404,24 +418,43 @@ function buildWorldCard(row) {
     thumb.appendChild(empty);
   }
 
-  const doVisit = async btn => {
+  if (liveCount > 0) {
+    const stageBadges = document.createElement('div');
+    stageBadges.className = 'discover-stage-badges';
+    const onB = document.createElement('span');
+    onB.className = 'discover-badge is-online';
+    onB.textContent = `● ${liveCount} ONLINE`;
+    stageBadges.appendChild(onB);
+    thumb.appendChild(stageBadges);
+  }
+
+  const doVisit = async (mode, btn, idleText) => {
+    if (mode === 'public' && !cloudState.user) {
+      SFX.playButton('soft');
+      goToAccountSignIn('SIGN IN TO JOIN PUBLIC WORLDS', { type: 'published', pubId: row.id, mode: 'public' });
+      return;
+    }
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'LOADING...';
     }
-    const res = await visitPublishedWorld(row.id);
+    const res = await visitPublishedWorld(row.id, mode);
     if (res.ok) {
       closeDiscoverModal();
     } else {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'VISIT';
+        btn.textContent = idleText;
       }
-      SFX.playError();
-      showToast(res.message || 'COULD NOT VISIT WORLD');
+      if (res.needsAuth) {
+        goToAccountSignIn(res.message || 'SIGN IN TO JOIN PUBLIC WORLDS', { type: 'published', pubId: row.id, mode });
+      } else {
+        SFX.playError();
+        showToast(res.message || 'COULD NOT VISIT WORLD');
+      }
     }
   };
-  thumb.addEventListener('click', () => doVisit(visitBtn));
+  thumb.addEventListener('click', () => doVisit(cloudState.user ? 'public' : 'private', joinBtn, 'JOIN'));
 
   const body = document.createElement('div');
   body.className = 'discover-card-body';
@@ -473,41 +506,71 @@ function buildWorldCard(row) {
   });
   btns.appendChild(likeBtn);
 
-  if (isOwner && activeTab === 'account') {
+  if (isOwner) {
     const unpubBtn = document.createElement('button');
     unpubBtn.type = 'button';
     unpubBtn.className = 'btn danger';
     unpubBtn.style.height = '24px';
-    unpubBtn.style.padding = '0 7px';
+    unpubBtn.style.padding = '0 6px';
     unpubBtn.style.fontSize = '11px';
     unpubBtn.textContent = 'REMOVE';
+    unpubBtn.dataset.tip = 'Take down your published world (click twice)';
     unpubBtn.addEventListener('click', async e => {
       e.stopPropagation();
+      if (unpubBtn.dataset.armed !== '1') {
+        unpubBtn.dataset.armed = '1';
+        unpubBtn.textContent = 'CONFIRM?';
+        setTimeout(() => {
+          if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
+            unpubBtn.dataset.armed = '';
+            unpubBtn.textContent = 'REMOVE';
+          }
+        }, 2600);
+        return;
+      }
       unpubBtn.disabled = true;
+      unpubBtn.textContent = '...';
       const res = await unpublishWorld(row.id, row.world_id);
       if (res.ok) {
         showToast(res.message);
         renderCurrentBrowseGrid();
       } else {
         unpubBtn.disabled = false;
+        unpubBtn.dataset.armed = '';
+        unpubBtn.textContent = 'REMOVE';
         showToast(res.message);
       }
     });
     btns.appendChild(unpubBtn);
   }
 
-  const visitBtn = document.createElement('button');
-  visitBtn.type = 'button';
-  visitBtn.className = 'btn primary';
-  visitBtn.style.height = '24px';
-  visitBtn.style.padding = '0 9px';
-  visitBtn.style.fontSize = '12px';
-  visitBtn.textContent = 'VISIT';
-  visitBtn.addEventListener('click', e => {
+  const privBtn = document.createElement('button');
+  privBtn.type = 'button';
+  privBtn.className = 'btn';
+  privBtn.style.height = '24px';
+  privBtn.style.padding = '0 7px';
+  privBtn.style.fontSize = '11px';
+  privBtn.textContent = 'PRIVATE';
+  privBtn.dataset.tip = 'Open a private solo instance (can switch to Party anytime)';
+  privBtn.addEventListener('click', e => {
     e.stopPropagation();
-    doVisit(visitBtn);
+    doVisit('private', privBtn, 'PRIVATE');
   });
-  btns.appendChild(visitBtn);
+  btns.appendChild(privBtn);
+
+  const joinBtn = document.createElement('button');
+  joinBtn.type = 'button';
+  joinBtn.className = 'btn primary';
+  joinBtn.style.height = '24px';
+  joinBtn.style.padding = '0 9px';
+  joinBtn.style.fontSize = '12px';
+  joinBtn.textContent = 'JOIN';
+  joinBtn.dataset.tip = 'Join the shared public instance of this world';
+  joinBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    doVisit('public', joinBtn, 'JOIN');
+  });
+  btns.appendChild(joinBtn);
 
   foot.appendChild(stats);
   foot.appendChild(btns);
@@ -591,7 +654,7 @@ function buildCreationCard(row) {
   rightBtns.className = 'row-inline';
   rightBtns.style.gap = '4px';
 
-  if (isOwner && activeTab === 'account') {
+  if (isOwner) {
     const unpubBtn = document.createElement('button');
     unpubBtn.type = 'button';
     unpubBtn.className = 'btn danger';
@@ -599,9 +662,22 @@ function buildCreationCard(row) {
     unpubBtn.style.padding = '0 6px';
     unpubBtn.style.fontSize = '11px';
     unpubBtn.textContent = 'REMOVE';
+    unpubBtn.dataset.tip = 'Take down your published creation (click twice)';
     unpubBtn.addEventListener('click', async e => {
       e.stopPropagation();
+      if (unpubBtn.dataset.armed !== '1') {
+        unpubBtn.dataset.armed = '1';
+        unpubBtn.textContent = 'CONFIRM?';
+        setTimeout(() => {
+          if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
+            unpubBtn.dataset.armed = '';
+            unpubBtn.textContent = 'REMOVE';
+          }
+        }, 2600);
+        return;
+      }
       unpubBtn.disabled = true;
+      unpubBtn.textContent = '...';
       const res = await unpublishCreation(row.id, row.sprite_id);
       if (res.ok) {
         showToast(res.message);
@@ -609,6 +685,8 @@ function buildCreationCard(row) {
         renderCurrentBrowseGrid();
       } else {
         unpubBtn.disabled = false;
+        unpubBtn.dataset.armed = '';
+        unpubBtn.textContent = 'REMOVE';
         showToast(res.message);
       }
     });
@@ -712,11 +790,17 @@ function buildFeaturedHubCard() {
   offB.className = 'discover-badge is-published';
   offB.textContent = 'OFFICIAL PLAZA';
   stageBadges.appendChild(offB);
+  const hubOnline = Number((cloudState.worldOnlineCounts && cloudState.worldOnlineCounts.hub) || 0);
   if (inHub) {
     const hereB = document.createElement('span');
     hereB.className = 'discover-badge is-cloneable';
-    hereB.textContent = 'HERE';
+    hereB.textContent = hubOnline > 0 ? `HERE · ${hubOnline} ONLINE` : 'HERE';
     stageBadges.appendChild(hereB);
+  } else if (hubOnline > 0) {
+    const onB = document.createElement('span');
+    onB.className = 'discover-badge is-online';
+    onB.textContent = `● ${hubOnline} ONLINE`;
+    stageBadges.appendChild(onB);
   } else if (!signedIn && online) {
     const lockB = document.createElement('span');
     lockB.className = 'discover-badge is-locked';
@@ -879,13 +963,11 @@ function renderCurrentBrowseGrid() {
     updateCloudUI();
     if (discoverCountBadge) {
       if (!isBrowserOnline()) discoverCountBadge.textContent = 'OFFLINE';
-      else if (cloudState.roomStatus === 'live') {
-        const cnt = Math.max(1, Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers.length : 1);
-        discoverCountBadge.textContent = `LIVE · ${cnt}`;
-      } else if (!cloudState.user) {
+      else if (!cloudState.user) {
         discoverCountBadge.textContent = 'SIGN IN';
       } else {
-        discoverCountBadge.textContent = 'ROOMS';
+        const onlineCnt = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers.length : 0;
+        discoverCountBadge.textContent = `${onlineCnt} ONLINE`;
       }
     }
     return;
@@ -1041,10 +1123,41 @@ function renderPublishList() {
       const acts = document.createElement('div');
       acts.className = 'discover-pub-actions';
       if (existing) {
-        const pill = document.createElement('span');
-        pill.className = 'discover-badge is-published';
-        pill.textContent = 'PUBLISHED';
-        acts.appendChild(pill);
+        const unpubBtn = document.createElement('button');
+        unpubBtn.type = 'button';
+        unpubBtn.className = 'btn danger';
+        unpubBtn.style.height = '26px';
+        unpubBtn.style.padding = '0 8px';
+        unpubBtn.style.fontSize = '11px';
+        unpubBtn.textContent = 'REMOVE';
+        unpubBtn.disabled = !signedIn;
+        unpubBtn.addEventListener('click', async () => {
+          if (unpubBtn.dataset.armed !== '1') {
+            unpubBtn.dataset.armed = '1';
+            unpubBtn.textContent = 'CONFIRM?';
+            setTimeout(() => {
+              if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
+                unpubBtn.dataset.armed = '';
+                unpubBtn.textContent = 'REMOVE';
+              }
+            }, 2600);
+            return;
+          }
+          unpubBtn.disabled = true;
+          unpubBtn.textContent = '...';
+          const res = await unpublishWorld(existing.id, w.id);
+          if (res.ok) {
+            showToast(res.message);
+            renderPublishList();
+          } else {
+            unpubBtn.disabled = false;
+            unpubBtn.dataset.armed = '';
+            unpubBtn.textContent = 'REMOVE';
+            SFX.playError();
+            showToast(res.message);
+          }
+        });
+        acts.appendChild(unpubBtn);
       }
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1132,6 +1245,44 @@ function renderPublishList() {
       SFX.playButton('soft');
     });
     acts.appendChild(cloneToggle);
+
+    if (existing) {
+      const unpubBtn = document.createElement('button');
+      unpubBtn.type = 'button';
+      unpubBtn.className = 'btn danger';
+      unpubBtn.style.height = '24px';
+      unpubBtn.style.padding = '0 7px';
+      unpubBtn.style.fontSize = '11px';
+      unpubBtn.textContent = 'REMOVE';
+      unpubBtn.disabled = !signedIn;
+      unpubBtn.addEventListener('click', async () => {
+        if (unpubBtn.dataset.armed !== '1') {
+          unpubBtn.dataset.armed = '1';
+          unpubBtn.textContent = 'CONFIRM?';
+          setTimeout(() => {
+            if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
+              unpubBtn.dataset.armed = '';
+              unpubBtn.textContent = 'REMOVE';
+            }
+          }, 2600);
+          return;
+        }
+        unpubBtn.disabled = true;
+        unpubBtn.textContent = '...';
+        const res = await unpublishCreation(existing.id, sp.id);
+        if (res.ok) {
+          showToast(res.message);
+          renderPublishList();
+        } else {
+          unpubBtn.disabled = false;
+          unpubBtn.dataset.armed = '';
+          unpubBtn.textContent = 'REMOVE';
+          SFX.playError();
+          showToast(res.message);
+        }
+      });
+      acts.appendChild(unpubBtn);
+    }
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1302,6 +1453,9 @@ export function initDiscoverUI() {
 
   onWorldEvent('discover:open', payload => {
     openDiscoverModal(payload || {});
+  });
+  onWorldEvent('discover:close', () => {
+    closeDiscoverModal();
   });
 
   if (openDiscoverBtn) {
@@ -1476,12 +1630,10 @@ export function initDiscoverUI() {
         renderCurrentBrowseGrid();
         return;
       }
-      if (action && action.type === 'room' && action.code) {
-        publishMode = false;
-        activeTab = 'hangout';
-        updateHeaderTabsUI();
-        await joinHangoutRoom(action.code);
-        renderCurrentBrowseGrid();
+      if (action && action.type === 'published' && action.pubId) {
+        const res = await visitPublishedWorld(action.pubId, action.mode || 'public');
+        if (res.ok) closeDiscoverModal();
+        else showToast(res.message || 'COULD NOT JOIN WORLD');
         return;
       }
     }
@@ -1491,6 +1643,13 @@ export function initDiscoverUI() {
     } else if (authChanged && (activeTab === 'account' || activeTab === 'worlds')) {
       loadDiscoverData();
     } else if (activeTab === 'hangout' || activeTab === 'account') {
+      renderCurrentBrowseGrid();
+    }
+  });
+
+  onWorldEvent('cloud:lobby', () => {
+    if (!discoverModal.classList.contains('open') || publishMode) return;
+    if (activeTab === 'hangout' || activeTab === 'worlds') {
       renderCurrentBrowseGrid();
     }
   });

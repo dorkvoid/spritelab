@@ -39,6 +39,7 @@ import {
   getBgEffectIndex,
   getEquippedWearableSprites,
   getSpriteById,
+  getWorldCanonicalAreaKey,
   getWorldDisplayName,
   isBgEffectType,
   player,
@@ -6926,7 +6927,7 @@ function drawCameraLetterbox() {
    ========================================================================= */
 function drawRemotePeers(world) {
   if (!runtime.remotePeers || runtime.remotePeers.size === 0) return;
-  const myArea = world ? getWorldDisplayName(world) : 'WORLD 1';
+  const myArea = getWorldCanonicalAreaKey(world);
 
   for (const peer of runtime.remotePeers.values()) {
     if (!peer || peer.areaName !== myArea) continue;
@@ -6982,7 +6983,7 @@ function drawOnlinePlayerOverlays(world, alpha) {
   const hasPeers = Boolean(runtime.remotePeers && runtime.remotePeers.size > 0);
   if (!inOnlineServer && !hasPeers) return;
 
-  const myArea = world ? getWorldDisplayName(world) : 'WORLD 1';
+  const myArea = getWorldCanonicalAreaKey(world);
   const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const maxViewX = Math.max(120, viewport.width - sideW);
 

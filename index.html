@@ -147,7 +147,7 @@
 
       <div class="menu-div"></div>
 
-      <div class="lbl" style="color:var(--accent-light);">WORLD RULES</div>
+      <div class="lbl" id="physRulesHead" style="color:var(--accent-light);">WORLD RULES</div>
 
       <div class="phys-field">
         <div class="lbl">SPEED</div>
@@ -475,7 +475,7 @@
       <div class="discover-nav-tabs" role="tablist" aria-label="Discover sections">
         <button type="button" class="discover-tab active" id="discoverTabWorlds" role="tab" aria-selected="true">WORLDS</button>
         <button type="button" class="discover-tab" id="discoverTabCreations" role="tab" aria-selected="false">CREATIONS</button>
-        <button type="button" class="discover-tab" id="discoverTabHangout" role="tab" aria-selected="false">HANGOUT</button>
+        <button type="button" class="discover-tab" id="discoverTabHangout" role="tab" aria-selected="false">ONLINE</button>
         <button type="button" class="discover-tab" id="discoverTabAccount" role="tab" aria-selected="false">ACCOUNT</button>
       </div>
 
@@ -518,39 +518,43 @@
       <!-- Browse grid (Worlds + Spritelab Hub / Creations) -->
       <div class="discover-grid" id="discoverGrid"></div>
 
-      <!-- Embedded Live Hangout Rooms Pane -->
+      <!-- Embedded Online Presence, Instance Privacy & In-Game Invites Pane -->
       <div class="discover-online-pane" id="discoverHangoutPane" style="display:none;">
         <div class="discover-empty discover-online-gate" id="discoverHangoutAuthCallout">
-          <div class="discover-empty-title">SIGN IN TO HANG OUT LIVE</div>
-          <div>CREATE A PRIVATE ROOM OR JOIN A FRIEND'S ROOM CODE WITH LIVE AVATARS, CHAT &amp; MUSIC.</div>
+          <div class="discover-empty-title">SIGN IN TO SEE ONLINE PLAYERS</div>
+          <div>SEE WHO IS ONLINE, JOIN PUBLIC WORLDS IN ONE CLICK, OR SEND IN-GAME PARTY INVITES.</div>
           <button type="button" class="btn primary" id="discoverHangoutSignInBtn" style="height:30px;padding:0 16px;">SIGN IN</button>
         </div>
 
-        <div class="discover-panel-card cloud-section" id="cloudHangoutPane" style="display:none;">
-          <div class="discover-panel-head">
-            <span>LIVE HANGOUT ROOMS</span>
-            <div class="row-inline" style="gap:6px;">
-              <span class="discover-creator-tag">PLAYING AS <strong id="cloudHangoutNameVal" style="color:var(--text-main);">PLAYER</strong></span>
-              <button type="button" class="btn" id="cloudHangoutEditNameBtn" style="height:22px;padding:0 7px;font-size:11px;">EDIT</button>
+        <div class="discover-online-grid" id="cloudHangoutPane" style="display:none;">
+          <!-- Left / Top Card: Your Current Instance Privacy & Peers -->
+          <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
+            <div class="discover-panel-head">
+              <span>YOUR INSTANCE</span>
+              <div class="row-inline" style="gap:6px;">
+                <span class="discover-creator-tag"><strong id="cloudHangoutNameVal" style="color:var(--text-main);">PLAYER</strong></span>
+                <button type="button" class="btn" id="cloudHangoutEditNameBtn" style="height:22px;padding:0 7px;font-size:11px;">EDIT</button>
+              </div>
             </div>
-          </div>
 
-          <div class="cloud-view" id="cloudRoomJoinWrap">
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudHostRoomBtn" data-tip="Start a private room and invite friends" style="flex:1;height:30px;">CREATE ROOM</button>
+            <div class="inst-location-bar">
+              <div class="inst-location-meta">
+                <span class="inst-location-name" id="cloudInstWorldName">WORLD 1</span>
+                <span class="inst-location-sub" id="cloudInstStatusSub">PRIVATE · SOLO</span>
+              </div>
+              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 9px;font-size:11px;display:none;">LEAVE</button>
             </div>
-            <div class="cloud-btn-row">
-              <input type="text" class="cloud-input" id="cloudRoomInput" maxlength="12" placeholder="ENTER ROOM CODE" autocomplete="off" spellcheck="false" aria-label="Room code" style="flex:1;">
-              <button type="button" class="btn" id="cloudJoinRoomBtn" style="height:28px;padding:0 14px;">JOIN</button>
-            </div>
-          </div>
 
-          <div class="cloud-view" id="cloudRoomActiveWrap" style="display:none;">
-            <div class="cloud-room-bar">
-              <span class="cloud-room-code" id="cloudRoomCodeBadge">CODE: ------</span>
-              <button type="button" class="btn primary" id="cloudCopyRoomBtn" data-tip="Copy invite link" style="height:26px;padding:0 10px;">INVITE</button>
+            <div class="inst-privacy-row" id="cloudInstPrivacyRow">
+              <span class="lbl">PRIVACY</span>
+              <div class="seg-group inst-priv-seg" id="cloudInstPrivacySeg" role="group" aria-label="Instance privacy">
+                <button type="button" class="btn active" id="cloudPrivPrivateBtn" data-tip="Solo — nobody can join">PRIVATE</button>
+                <button type="button" class="btn" id="cloudPrivPartyBtn" data-tip="Invite-only — friends you invite join your instance">PARTY</button>
+                <button type="button" class="btn" id="cloudPrivPublicBtn" data-tip="Open — anyone online can join you">PUBLIC</button>
+              </div>
             </div>
-            <div class="cloud-policy-row" id="cloudRoomPolicyRow">
+
+            <div class="cloud-policy-row" id="cloudRoomPolicyRow" style="display:none;">
               <span class="lbl">VISITORS</span>
               <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="Visitor build permissions">
                 <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="View only">VIEW</button>
@@ -558,11 +562,20 @@
               </div>
               <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">VIEW ONLY</span>
             </div>
-            <div class="cloud-btn-row">
-              <button type="button" class="btn" id="cloudShareAreaBtn" data-tip="Share your current area with room" style="flex:1;height:28px;">SEND MAP</button>
-              <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:28px;padding:0 12px;">LEAVE</button>
+
+            <div class="inst-peers-wrap" id="cloudRoomActiveWrap" style="display:none;">
+              <div class="lbl" style="margin-bottom:4px;">IN THIS INSTANCE</div>
+              <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
             </div>
-            <div class="cloud-peer-list" id="cloudRoomPeersList"></div>
+          </div>
+
+          <!-- Right / Main Card: Live Online Players Roster -->
+          <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
+            <div class="discover-panel-head">
+              <span>PLAYERS ONLINE</span>
+              <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 ONLINE</span>
+            </div>
+            <div class="online-roster-list" id="cloudOnlinePlayersList"></div>
           </div>
         </div>
       </div>
@@ -3727,6 +3740,7 @@
   </div>
 </div>
 
+<div class="invite-ping-stack" id="invitePingStack" aria-live="polite"></div>
 <div class="toast" id="toast"></div>
 <div class="ui-tooltip" id="uiTooltip"></div>
 

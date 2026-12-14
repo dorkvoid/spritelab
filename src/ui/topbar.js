@@ -1,4 +1,5 @@
 import { SFX } from '../audio.js';
+import { sanitizeWorldGravity } from '../constants.js';
 import {
   appRoot,
   audioAreaBgmSelect,
@@ -34,6 +35,7 @@ import {
   physMenuBtn,
   physPopover,
   physResetBtn,
+  physRulesHead,
   physTimeGroup,
   physWiresToggleBtn,
   pixoMenuBtn,
@@ -512,6 +514,7 @@ export function updateTopUI() {
     openHubLabel.textContent = 'HOME';
   }
   syncAudioAreaBgmSelect();
+  updatePhysUI();
   const hasGear = Boolean(
     state.equippedBodyId ||
     state.activeMotionId ||
@@ -524,24 +527,44 @@ export function updateTopUI() {
 }
 
 export function updatePhysUI() {
+  const world = getActiveWorld();
+  const inHub = isHubWorld(world);
+  const inVisiting = isVisitingWorld(world);
+  const canEditWorldRules = Boolean(world && !inHub && !inVisiting);
+  const worldGrav = sanitizeWorldGravity(world && world.gravityScale);
+  state.gravityScale = worldGrav;
+  if (!canEditWorldRules) state.timeScale = 1.0;
+
+  if (physRulesHead) {
+    physRulesHead.textContent = inHub
+      ? 'HUB RULES · LOCKED'
+      : (inVisiting ? 'WORLD RULES · OWNER ONLY' : 'WORLD SETTINGS');
+  }
   if (physTimeGroup) {
+    physTimeGroup.classList.toggle('is-locked', !canEditWorldRules);
     physTimeGroup.querySelectorAll('button[data-timescale]').forEach(btn => {
       const v = parseFloat(btn.dataset.timescale);
+      btn.disabled = !canEditWorldRules;
       btn.classList.toggle('active', Math.abs(v - (state.timeScale || 1)) < 0.02);
     });
   }
   if (physGravGroup) {
+    physGravGroup.classList.toggle('is-locked', !canEditWorldRules);
     physGravGroup.querySelectorAll('button[data-grav]').forEach(btn => {
       const v = parseFloat(btn.dataset.grav);
-      btn.classList.toggle('active', Math.abs(v - (Number.isFinite(state.gravityScale) ? state.gravityScale : 1)) < 0.02);
+      btn.disabled = !canEditWorldRules;
+      btn.classList.toggle('active', Math.abs(v - worldGrav) < 0.02);
     });
+  }
+  if (physResetBtn) {
+    physResetBtn.disabled = !canEditWorldRules;
   }
   if (physWiresToggleBtn) {
     physWiresToggleBtn.classList.toggle('active', Boolean(state.showWiresInPlay));
     physWiresToggleBtn.textContent = state.showWiresInPlay ? 'ON' : 'OFF';
   }
   if (physMenuBtn && physPopover) {
-    const modActive = Math.abs((state.timeScale || 1) - 1) > 0.02 || Math.abs((state.gravityScale ?? 1) - 1) > 0.02;
+    const modActive = Math.abs((state.timeScale || 1) - 1) > 0.02 || Math.abs(worldGrav - 1) > 0.02;
     physMenuBtn.classList.toggle('active', physPopover.classList.contains('open') || modActive);
   }
 }
@@ -667,7 +690,12 @@ export function initTopbarUI() {
   if (physTimeGroup) {
     physTimeGroup.addEventListener('click', e => {
       const btn = e.target.closest('button[data-timescale]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
+      const world = getActiveWorld();
+      if (!world || isHubWorld(world) || isVisitingWorld(world)) {
+        SFX.playError();
+        return;
+      }
       state.timeScale = parseFloat(btn.dataset.timescale) || 1;
       updatePhysUI();
     });
@@ -676,9 +704,19 @@ export function initTopbarUI() {
   if (physGravGroup) {
     physGravGroup.addEventListener('click', e => {
       const btn = e.target.closest('button[data-grav]');
-      if (!btn) return;
-      state.gravityScale = parseFloat(btn.dataset.grav);
-      if (!Number.isFinite(state.gravityScale)) state.gravityScale = 1;
+      if (!btn || btn.disabled) return;
+      const world = getActiveWorld();
+      if (!world || isHubWorld(world) || isVisitingWorld(world)) {
+        SFX.playError();
+        showToast('ONLY THE WORLD OWNER CAN CHANGE GRAVITY');
+        return;
+      }
+      const nextG = sanitizeWorldGravity(parseFloat(btn.dataset.grav));
+      world.gravityScale = nextG;
+      world.updatedAt = Date.now();
+      state.gravityScale = nextG;
+      saveWorldsNow(true);
+      emitWorldEvent('world:rules-changed', { worldId: world.id, gravityScale: nextG });
       updatePhysUI();
     });
   }
@@ -693,7 +731,12 @@ export function initTopbarUI() {
 
   if (physResetBtn) {
     physResetBtn.addEventListener('click', () => {
-      resetPhysicsRuntime(getActiveWorld());
+      const world = getActiveWorld();
+      if (!world || isHubWorld(world) || isVisitingWorld(world)) {
+        SFX.playError();
+        return;
+      }
+      resetPhysicsRuntime(world);
       if (physPopover) physPopover.classList.remove('open');
       updatePhysUI();
     });

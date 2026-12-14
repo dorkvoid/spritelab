@@ -50,6 +50,7 @@ import { initPocketBarUI } from './ui/pocketBar.js';
 import { initCloudSync, tickCloudHangout } from './cloud.js';
 import { initCloudUI } from './ui/cloudUI.js';
 import { initDiscoverUI, tickDiscoverAnimations } from './ui/discoverUI.js';
+import { initInvitePingsUI } from './ui/invitePings.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
 import { updateCamera, updateDialoguePosition, updateViewableAnimation } from './world.js';
@@ -356,6 +357,7 @@ async function init() {
     initCloudSync();
     initCloudUI();
     initDiscoverUI();
+    initInvitePingsUI();
     initSceneryUI();
     initChatUI();
     initInstrumentPlayUI();

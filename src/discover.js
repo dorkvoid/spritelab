@@ -4,6 +4,7 @@ import {
   isDynamicCompanion,
   isGearType,
   isHoldableInstrument,
+  sanitizeWorldGravity,
   STARTER_TILE_ID
 } from './constants.js';
 import { showToast } from './dom.js';
@@ -36,7 +37,12 @@ import {
   saveSpritesNow,
   serializeSprite
 } from './storage.js';
-import { cloudState, ensureSupabaseClient, leaveHangoutRoom } from './cloud.js';
+import {
+  cloudState,
+  ensureSupabaseClient,
+  leaveHangoutRoom,
+  registerPublishedWorldOpener
+} from './cloud.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { setMode, updateTopUI } from './ui/topbar.js';
 import { countWorldTiles, renderWorldPreviewCanvas } from './ui/worlds.js';
@@ -107,7 +113,8 @@ function collectWorldReferencedSpriteIds(world) {
     if (sp.type === 'INTERACTING' && sp.interactOpts && Array.isArray(sp.interactOpts.refs)) {
       for (let j = 0; j < sp.interactOpts.refs.length; j++) {
         const ref = sp.interactOpts.refs[j];
-        if (ref && ref.spriteId) addId(ref.spriteId);
+        const refId = ref && (ref.id || ref.spriteId);
+        if (refId) addId(refId);
       }
     }
   }
@@ -312,10 +319,12 @@ export async function publishWorldToDiscover(world, description = '') {
     name: String(world.name || 'WORLD').trim().toUpperCase().slice(0, 40) || 'WORLD',
     spawn: world.spawn ? { x: world.spawn.x, y: world.spawn.y } : { x: 0, y: 0 },
     bgmSpriteId: world.bgmSpriteId || null,
+    gravityScale: sanitizeWorldGravity(world.gravityScale),
     layers: world.layers || { bg: {}, main: {}, fg: {} },
-    orients: world.orients || { bg: {}, main: {}, fg: {} },
+    orient: world.orient || { bg: {}, main: {}, fg: {} },
     wires: Array.isArray(world.wires) ? world.wires : [],
     joints: Array.isArray(world.joints) ? world.joints : [],
+    scenery: world.scenery || { layers: [] },
     updatedAt: Date.now()
   };
   if (JSON.stringify(worldCopy).length > 520000) {
@@ -494,8 +503,12 @@ export async function toggleDiscoverLike(kind, targetId) {
   }
 }
 
-export async function visitPublishedWorld(pubId) {
+export async function visitPublishedWorld(pubId, instanceMode = 'public', customTopic = '', asHost = false) {
   if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET — CANNOT VISIT WORLD' };
+  const cleanMode = (instanceMode === 'private' || instanceMode === 'party') ? instanceMode : 'public';
+  if ((cleanMode === 'public' || cleanMode === 'party') && !cloudState.user) {
+    return { ok: false, needsAuth: true, message: 'SIGN IN TO JOIN ONLINE INSTANCES' };
+  }
   const sb = await ensureSupabaseClient();
   if (!sb) return { ok: false, message: 'COULD NOT CONNECT TO SERVER' };
 
@@ -509,8 +522,16 @@ export async function visitPublishedWorld(pubId) {
       throw error || new Error('WORLD NOT FOUND');
     }
 
-    // Leave any active hangout room silently before entering a standalone published world visit
-    if (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining') {
+    // Determine target instance topic before warping
+    let targetTopic = '';
+    if (cleanMode === 'public') {
+      targetTopic = `pub:${data.id}`;
+    } else if (cleanMode === 'party') {
+      targetTopic = customTopic || `party:${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    // Leave any unrelated room silently if switching to private or a different topic
+    if ((cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining') && cloudState.instanceTopic !== targetTopic) {
       await leaveHangoutRoom(true);
     }
 
@@ -526,17 +547,25 @@ export async function visitPublishedWorld(pubId) {
       if (runtime.remoteSprites) runtime.remoteSprites.set(sp.id, sp);
     }
 
+    const rawWorld = data.world_data || {};
     const sanitized = sanitizeWorld({
-      ...data.world_data,
+      ...rawWorld,
+      orient: rawWorld.orient || rawWorld.orients || { bg: {}, main: {}, fg: {} },
+      gravityScale: sanitizeWorldGravity(rawWorld.gravityScale),
       id: VISITING_WORLD_ID,
-      name: data.name || data.world_data.name || 'PUBLISHED WORLD',
+      name: data.name || rawWorld.name || 'PUBLISHED WORLD',
       parentWorldId: null
     }, 1);
     sanitized.id = VISITING_WORLD_ID;
     sanitized.isVisiting = true;
     sanitized.isPublishedVisit = true;
     sanitized.publishedId = data.id;
+    sanitized.publishedOwnerId = data.user_id || '';
+    sanitized.areaKey = 'pub:' + data.id;
     sanitized.hostName = String(data.creator_name || 'CREATOR').trim().toUpperCase().slice(0, 24);
+    sanitized.preferredInstanceMode = cleanMode;
+    sanitized.preferredInstanceTopic = targetTopic;
+    sanitized.preferredAsHost = Boolean(asHost);
     runtime.visitingWorld = sanitized;
 
     if (state.mode === 'BUILD') setMode('PLAY', false);
@@ -551,11 +580,13 @@ export async function visitPublishedWorld(pubId) {
       useSpawn: true,
       forceReload: true
     });
-    return { ok: true, world: sanitized };
+    return { ok: true, world: sanitized, instanceMode: cleanMode, instanceTopic: targetTopic };
   } catch (err) {
     return { ok: false, message: String((err && err.message) || 'FAILED TO LOAD WORLD').toUpperCase() };
   }
 }
+
+registerPublishedWorldOpener(visitPublishedWorld);
 
 export async function collectPublishedCreation(pubRow) {
   if (!pubRow || !pubRow.sprite) return { ok: false, message: 'INVALID CREATION' };

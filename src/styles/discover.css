@@ -732,7 +732,270 @@
   gap: 10px;
 }
 
+/* Online Presence Roster & Instance Privacy Layout */
+.discover-online-grid {
+  display: grid;
+  grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.inst-location-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+}
+
+.inst-location-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.inst-location-name {
+  font-size: 14px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inst-location-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.4px;
+}
+
+.inst-location-sub.is-public {
+  color: #8ee5aa;
+}
+
+.inst-location-sub.is-party {
+  color: #7fd3fc;
+}
+
+.inst-privacy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inst-priv-seg {
+  flex: 1;
+}
+
+.inst-priv-seg .btn {
+  flex: 1;
+  height: 26px;
+  font-size: 11px;
+  padding: 0 6px;
+}
+
+.inst-peers-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.online-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 410px;
+  overflow-y: auto;
+}
+
+.online-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-well);
+  border: 1px solid var(--border);
+}
+
+.online-player-row.is-self {
+  border-color: rgba(242, 140, 56, 0.35);
+}
+
+.online-player-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.online-player-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.online-player-name {
+  font-size: 13px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-player-loc {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.online-player-loc.is-public {
+  color: #8ee5aa;
+}
+
+.online-player-loc.is-party {
+  color: #7fd3fc;
+}
+
+.online-player-acts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.online-player-acts .btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.discover-badge.is-online {
+  border-color: #4f9b69;
+  color: #8ee5aa;
+  background: rgba(16, 40, 26, 0.92);
+}
+
+.discover-badge.is-grav {
+  border-color: rgba(111, 211, 255, 0.55);
+  color: #a8e2ff;
+  background: rgba(16, 30, 44, 0.9);
+}
+
+/* Locked World Rules visual state in Hub / visited worlds */
+.phys-seg-row.is-locked {
+  opacity: 0.52;
+}
+
+.phys-seg-row.is-locked button:disabled {
+  cursor: not-allowed;
+}
+
+.phys-reset-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Corner In-Game Invite Ping Stack (VRChat / Steam style) */
+.invite-ping-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(304px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.invite-ping-card {
+  pointer-events: auto;
+  background: rgba(18, 20, 26, 0.96);
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  padding: 10px 11px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+  overflow: hidden;
+  animation: invitePingIn 0.18s ease-out;
+}
+
+@keyframes invitePingIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.invite-ping-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-main);
+}
+
+.invite-ping-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.invite-ping-world {
+  color: var(--accent-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.invite-ping-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.invite-ping-acts .btn {
+  flex: 1;
+  height: 26px;
+  font-size: 12px;
+}
+
+.invite-ping-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(242, 140, 56, 0.2);
+}
+
+.invite-ping-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+
 @media (max-width: 720px) {
+  .discover-online-grid {
+    grid-template-columns: 1fr;
+  }
   .discover-header {
     flex-wrap: wrap;
     height: auto;

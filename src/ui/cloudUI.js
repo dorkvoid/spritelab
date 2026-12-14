@@ -1,31 +1,33 @@
 import { SFX } from '../audio.js';
 import {
   cloudAuthMsg,
-  cloudCopyRoomBtn,
   cloudDisplayNameInput,
   cloudEmailInput,
   cloudHangoutEditNameBtn,
   cloudHangoutNameVal,
   cloudHangoutPane,
-  cloudHostRoomBtn,
-  cloudJoinRoomBtn,
+  cloudInstPrivacyRow,
+  cloudInstPrivacySeg,
+  cloudInstStatusSub,
+  cloudInstWorldName,
   cloudLeaveRoomBtn,
   cloudLiveBadge,
   cloudOfflineBanner,
+  cloudOnlineCountBadge,
+  cloudOnlinePlayersList,
   cloudPasswordInput,
   cloudPolicyBuildBtn,
   cloudPolicySeg,
   cloudPolicyViewBtn,
+  cloudPrivPartyBtn,
+  cloudPrivPrivateBtn,
+  cloudPrivPublicBtn,
   cloudPushAllBtn,
   cloudResendBtn,
   cloudRoomActiveWrap,
-  cloudRoomCodeBadge,
-  cloudRoomInput,
-  cloudRoomJoinWrap,
   cloudRoomPeersList,
   cloudRoomPolicyBadge,
   cloudRoomPolicyRow,
-  cloudShareAreaBtn,
   cloudSignedInView,
   cloudSignedOutView,
   cloudSignInBtn,
@@ -37,6 +39,7 @@ import {
   cloudUserEmailEl,
   discoverHangoutAuthCallout,
   discoverModal,
+  discoverTabHangout,
   openDiscoverBtn,
   showToast
 } from '../dom.js';
@@ -48,31 +51,22 @@ import {
   cloudState,
   cloudUpdateDisplayName,
   getCloudSummaryText,
-  hostHangoutRoom,
-  joinHangoutRoom,
+  joinOnlinePlayer,
   leaveHangoutRoom,
+  sendPlayerInvite,
+  setInstanceMode,
   setRoomBuildMode,
-  shareActiveAreaToRoom,
   syncCloudNow
 } from '../cloud.js';
-import { isBrowserOnline } from '../integrity.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { isHubWorld } from '../hubworld.js';
+import { isBrowserOnline } from '../integrity.js';
+import { getActiveWorld, getWorldDisplayName, isVisitingWorld } from '../state.js';
 
 /* =========================================================================
-   CLOUD ACCOUNT & LIVE HANGOUT UI (EMBEDDED INSIDE DISCOVER MODAL)
+   ONLINE INSTANCE PRIVACY, LIVE PLAYERS ROSTER & ACCOUNT UI (INSIDE DISCOVER)
    ========================================================================= */
 let authBusy = false;
-
-function buildRoomInviteText(code) {
-  try {
-    if (window.location && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-      const u = new URL(window.location.href);
-      u.searchParams.set('room', code);
-      return { text: u.toString(), isLink: true };
-    }
-  } catch (_) {}
-  return { text: code, isLink: false };
-}
 
 export function setCloudAuthMessage(text, isError = false) {
   if (!cloudAuthMsg) return;
@@ -81,10 +75,148 @@ export function setCloudAuthMessage(text, isError = false) {
   cloudAuthMsg.classList.toggle('is-error', Boolean(isError));
 }
 
+function renderOnlinePlayersRoster() {
+  if (!cloudOnlinePlayersList) return;
+  cloudOnlinePlayersList.innerHTML = '';
+
+  const all = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
+  const others = all.filter(p => p && !p.isSelf);
+
+  if (cloudOnlineCountBadge) {
+    const total = all.length;
+    cloudOnlineCountBadge.textContent = `${total} ONLINE`;
+  }
+  if (discoverTabHangout) {
+    discoverTabHangout.textContent = others.length > 0 ? `ONLINE (${others.length})` : 'ONLINE';
+  }
+
+  if (cloudState.lobbyStatus === 'joining' && all.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'cloud-peer-empty';
+    em.textContent = 'CONNECTING TO ONLINE LOBBY...';
+    cloudOnlinePlayersList.appendChild(em);
+    return;
+  }
+
+  if (others.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'cloud-peer-empty';
+    em.textContent = 'NO OTHER PLAYERS ONLINE RIGHT NOW — JOIN PUBLIC HUB OR EXPLORE WORLDS!';
+    cloudOnlinePlayersList.appendChild(em);
+    return;
+  }
+
+  const now = Date.now();
+  for (let i = 0; i < others.length; i++) {
+    const p = others[i];
+    const row = document.createElement('div');
+    row.className = 'online-player-row';
+
+    const info = document.createElement('div');
+    info.className = 'online-player-info';
+
+    const dot = document.createElement('span');
+    dot.className = 'cloud-peer-dot';
+    dot.style.background = p.color || '#7be098';
+
+    const textCol = document.createElement('div');
+    textCol.className = 'online-player-text';
+
+    const nm = document.createElement('span');
+    nm.className = 'online-player-name';
+    nm.textContent = p.name || 'PLAYER';
+
+    const loc = document.createElement('span');
+    loc.className = 'online-player-loc';
+    const sameInstance = Boolean(cloudState.instanceTopic && p.instanceTopic && p.instanceTopic === cloudState.instanceTopic);
+    if (sameInstance) {
+      loc.textContent = `IN YOUR INSTANCE · ${p.worldName}`;
+      loc.classList.add(p.instanceMode === 'public' ? 'is-public' : 'is-party');
+    } else if (p.worldKind === 'hub') {
+      loc.textContent = 'SPRITELAB HUB · PUBLIC';
+      loc.classList.add('is-public');
+    } else if (p.instanceMode === 'public') {
+      loc.textContent = `${p.worldName} · PUBLIC`;
+      loc.classList.add('is-public');
+    } else if (p.instanceMode === 'party') {
+      loc.textContent = `${p.worldName} · PARTY`;
+      loc.classList.add('is-party');
+    } else {
+      loc.textContent = 'PRIVATE WORLD';
+    }
+
+    textCol.appendChild(nm);
+    textCol.appendChild(loc);
+    info.appendChild(dot);
+    info.appendChild(textCol);
+
+    const acts = document.createElement('div');
+    acts.className = 'online-player-acts';
+
+    if (sameInstance) {
+      const badge = document.createElement('span');
+      badge.className = 'discover-badge is-online';
+      badge.textContent = 'HERE';
+      acts.appendChild(badge);
+    } else {
+      if (p.canJoinDirectly) {
+        const joinBtn = document.createElement('button');
+        joinBtn.type = 'button';
+        joinBtn.className = 'btn primary';
+        joinBtn.textContent = 'JOIN';
+        joinBtn.addEventListener('click', async () => {
+          joinBtn.disabled = true;
+          joinBtn.textContent = 'JOINING...';
+          const res = await joinOnlinePlayer(p);
+          if (res.ok) {
+            emitWorldEvent('discover:close');
+          } else {
+            joinBtn.disabled = false;
+            joinBtn.textContent = 'JOIN';
+            SFX.playError();
+            showToast(res.message || 'COULD NOT JOIN');
+          }
+        });
+        acts.appendChild(joinBtn);
+      }
+
+      const sentUntil = (cloudState.sentInviteTargets && cloudState.sentInviteTargets[p.userId]) || 0;
+      const recentlyInvited = sentUntil > now;
+      const invBtn = document.createElement('button');
+      invBtn.type = 'button';
+      invBtn.className = 'btn';
+      invBtn.textContent = recentlyInvited ? 'INVITED ✓' : 'INVITE';
+      invBtn.disabled = recentlyInvited;
+      invBtn.dataset.tip = 'Send an in-game corner invite ping to join your instance';
+      invBtn.addEventListener('click', async () => {
+        invBtn.disabled = true;
+        invBtn.textContent = 'SENDING...';
+        const res = await sendPlayerInvite(p);
+        if (!res.ok) {
+          invBtn.disabled = false;
+          invBtn.textContent = 'INVITE';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT SEND INVITE');
+        }
+      });
+      acts.appendChild(invBtn);
+    }
+
+    row.appendChild(info);
+    row.appendChild(acts);
+    cloudOnlinePlayersList.appendChild(row);
+  }
+}
+
 export function updateCloudUI() {
   const isOnline = isBrowserOnline();
   const signedIn = Boolean(cloudState.user);
   const inRoom = isOnline && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining');
+  const world = getActiveWorld();
+  const inHub = isHubWorld(world);
+  const inVisiting = isVisitingWorld(world);
+  const inPublished = Boolean(inVisiting && world && world.isPublishedVisit);
+  const inPersonalGuest = Boolean(inVisiting && !inPublished);
 
   if (openDiscoverBtn) {
     const isModalOpen = Boolean(discoverModal && discoverModal.classList.contains('open'));
@@ -123,7 +255,7 @@ export function updateCloudUI() {
   if (cloudSignedOutView) cloudSignedOutView.style.display = signedIn ? 'none' : 'flex';
   if (cloudSignedInView) cloudSignedInView.style.display = signedIn ? 'flex' : 'none';
   if (discoverHangoutAuthCallout) discoverHangoutAuthCallout.style.display = signedIn ? 'none' : 'flex';
-  if (cloudHangoutPane) cloudHangoutPane.style.display = signedIn ? 'flex' : 'none';
+  if (cloudHangoutPane) cloudHangoutPane.style.display = signedIn ? 'grid' : 'none';
 
   if (cloudResendBtn) {
     cloudResendBtn.style.display = (!signedIn && Boolean(cloudState.pendingConfirmEmail)) ? 'inline-flex' : 'none';
@@ -140,32 +272,53 @@ export function updateCloudUI() {
     cloudHangoutNameVal.textContent = activeName;
   }
 
-  if (cloudRoomJoinWrap) cloudRoomJoinWrap.style.display = inRoom ? 'none' : 'flex';
-  if (cloudRoomActiveWrap) cloudRoomActiveWrap.style.display = inRoom ? 'flex' : 'none';
-  if (cloudRoomCodeBadge) {
-    if (cloudState.isPublicHub) {
-      cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
-        ? 'JOINING PUBLIC HUB...'
-        : 'PUBLIC HUB · LIVE';
+  // Your Current Instance card
+  if (cloudInstWorldName) {
+    cloudInstWorldName.textContent = world ? getWorldDisplayName(world) : 'WORLD 1';
+  }
+  const curMode = inHub ? 'public' : (inRoom ? (cloudState.instanceMode || 'party') : 'private');
+  if (cloudInstStatusSub) {
+    cloudInstStatusSub.className = 'inst-location-sub';
+    if (inHub) {
+      cloudInstStatusSub.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING TO PUBLIC HUB...' : 'PUBLIC PLAZA · OPEN TO ALL';
+      cloudInstStatusSub.classList.add('is-public');
+    } else if (curMode === 'public') {
+      cloudInstStatusSub.textContent = inPublished ? 'PUBLIC INSTANCE · ANYONE CAN JOIN' : 'PUBLIC WORLD · ANYONE CAN JOIN';
+      cloudInstStatusSub.classList.add('is-public');
+    } else if (curMode === 'party') {
+      cloudInstStatusSub.textContent = inPersonalGuest ? 'INVITED PARTY · VISITING' : 'PARTY INSTANCE · INVITE ONLY';
+      cloudInstStatusSub.classList.add('is-party');
     } else {
-      cloudRoomCodeBadge.textContent = cloudState.roomStatus === 'joining'
-        ? `JOINING ${cloudState.roomCode}...`
-        : `CODE: ${cloudState.roomCode}`;
+      cloudInstStatusSub.textContent = inPublished ? 'PRIVATE INSTANCE · SOLO' : 'PRIVATE WORLD · SOLO';
     }
   }
+
+  if (cloudLeaveRoomBtn) {
+    cloudLeaveRoomBtn.style.display = (inRoom && !inHub) ? '' : 'none';
+    cloudLeaveRoomBtn.textContent = inPersonalGuest ? 'LEAVE WORLD' : 'GO PRIVATE';
+  }
+
+  const showPrivacySeg = !inHub && !inPersonalGuest;
+  if (cloudInstPrivacyRow) {
+    cloudInstPrivacyRow.style.display = showPrivacySeg ? 'flex' : 'none';
+  }
+  if (cloudInstPrivacySeg && showPrivacySeg) {
+    if (cloudPrivPrivateBtn) cloudPrivPrivateBtn.classList.toggle('active', curMode === 'private');
+    if (cloudPrivPartyBtn) cloudPrivPartyBtn.classList.toggle('active', curMode === 'party');
+    if (cloudPrivPublicBtn) cloudPrivPublicBtn.classList.toggle('active', curMode === 'public');
+  }
+
   if (cloudRoomPolicyRow) {
-    const isHub = Boolean(cloudState.isPublicHub);
-    const isHost = Boolean(cloudState.isRoomHost) && !isHub;
-    const canBuild = cloudState.roomBuildMode === 'build' && !isHub;
+    const isPersonalHosted = inRoom && !inHub && !inPublished;
+    const isHost = Boolean(cloudState.isRoomHost) && isPersonalHosted;
+    const canBuild = cloudState.roomBuildMode === 'build' && isPersonalHosted;
+    cloudRoomPolicyRow.style.display = isPersonalHosted ? 'flex' : 'none';
     if (cloudPolicySeg) cloudPolicySeg.style.display = isHost ? 'flex' : 'none';
     if (cloudPolicyViewBtn) cloudPolicyViewBtn.classList.toggle('active', !canBuild);
     if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.classList.toggle('active', canBuild);
     if (cloudRoomPolicyBadge) {
       cloudRoomPolicyBadge.style.display = isHost ? 'none' : 'inline-flex';
-      if (isHub) {
-        cloudRoomPolicyBadge.textContent = 'PROTECTED PLAZA';
-        cloudRoomPolicyBadge.className = 'cloud-policy-badge is-hub';
-      } else if (canBuild) {
+      if (canBuild) {
         cloudRoomPolicyBadge.textContent = 'CO-OP BUILD';
         cloudRoomPolicyBadge.className = 'cloud-policy-badge is-build';
       } else {
@@ -173,9 +326,10 @@ export function updateCloudUI() {
         cloudRoomPolicyBadge.className = 'cloud-policy-badge is-view';
       }
     }
-    if (cloudShareAreaBtn) {
-      cloudShareAreaBtn.style.display = (isHub || (!isHost && !canBuild)) ? 'none' : '';
-    }
+  }
+
+  if (cloudRoomActiveWrap) {
+    cloudRoomActiveWrap.style.display = inRoom ? 'flex' : 'none';
   }
 
   if (cloudRoomPeersList) {
@@ -184,7 +338,7 @@ export function updateCloudUI() {
     if (peers.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
-      em.textContent = 'CLICK INVITE TO BRING FRIENDS!';
+      em.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING...' : 'INVITE PLAYERS FROM THE ONLINE LIST!';
       cloudRoomPeersList.appendChild(em);
     } else {
       for (let i = 0; i < peers.length; i++) {
@@ -197,16 +351,18 @@ export function updateCloudUI() {
         const nm = document.createElement('span');
         nm.className = 'cloud-peer-name';
         nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
-        const area = document.createElement('span');
-        area.className = 'cloud-peer-area';
-        area.textContent = p.areaName || 'WORLD';
+        const role = document.createElement('span');
+        role.className = 'cloud-peer-area';
+        role.textContent = p.isHost ? 'HOST' : 'LIVE';
         row.appendChild(dot);
         row.appendChild(nm);
-        row.appendChild(area);
+        row.appendChild(role);
         cloudRoomPeersList.appendChild(row);
       }
     }
   }
+
+  renderOnlinePlayersRoster();
 }
 
 export function openCloudSignInPopover(prompt = '') {
@@ -309,72 +465,38 @@ export function initCloudUI() {
     });
   }
 
-  if (cloudPolicyViewBtn) {
-    cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
-  }
-  if (cloudPolicyBuildBtn) {
-    cloudPolicyBuildBtn.addEventListener('click', () => setRoomBuildMode('build'));
-  }
-  if (cloudHostRoomBtn) {
-    cloudHostRoomBtn.addEventListener('click', async () => {
-      const res = await hostHangoutRoom();
-      if (!res.ok) {
-        SFX.playError();
-        if (res.needsAuth) {
-          emitWorldEvent('discover:open', { tab: 'account', prompt: res.message, afterAuth: 'hangout' });
-        } else {
-          showToast(res.message || 'COULD NOT HOST ROOM');
-        }
-      }
-    });
-  }
-  if (cloudJoinRoomBtn) {
-    cloudJoinRoomBtn.addEventListener('click', async () => {
-      const code = cloudRoomInput ? cloudRoomInput.value : '';
-      const res = await joinHangoutRoom(code);
-      if (!res.ok) {
-        SFX.playError();
-        if (res.needsAuth) {
-          emitWorldEvent('discover:open', { tab: 'account', prompt: res.message, afterAuth: code ? { type: 'room', code } : 'hangout' });
-        } else {
-          showToast(res.message || 'INVALID ROOM CODE');
-        }
-      }
-    });
-  }
-  if (cloudRoomInput) {
-    cloudRoomInput.addEventListener('keydown', e => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        if (cloudJoinRoomBtn) cloudJoinRoomBtn.click();
-      }
-    });
-  }
-  if (cloudCopyRoomBtn) {
-    cloudCopyRoomBtn.addEventListener('click', async () => {
-      if (!cloudState.roomCode) return;
-      const inv = buildRoomInviteText(cloudState.roomCode);
-      try {
-        await navigator.clipboard.writeText(inv.text);
-        showToast(inv.isLink ? `INVITE LINK COPIED (${cloudState.roomCode})` : `CODE COPIED: ${cloudState.roomCode}`);
-      } catch (_) {
-        showToast(`ROOM CODE: ${cloudState.roomCode}`);
-      }
-    });
-  }
-  if (cloudShareAreaBtn) {
-    cloudShareAreaBtn.addEventListener('click', () => {
-      const res = shareActiveAreaToRoom();
-      if (!res.ok) {
-        SFX.playError();
-        showToast(res.message || 'COULD NOT SHARE AREA');
-      }
-    });
-  }
+  const switchPrivacy = async mode => {
+    const res = await setInstanceMode(mode);
+    if (!res.ok) {
+      SFX.playError();
+      showToast(res.message || 'COULD NOT CHANGE INSTANCE');
+    } else {
+      SFX.playButton('soft');
+    }
+    updateCloudUI();
+  };
+
+  if (cloudPrivPrivateBtn) cloudPrivPrivateBtn.addEventListener('click', () => switchPrivacy('private'));
+  if (cloudPrivPartyBtn) cloudPrivPartyBtn.addEventListener('click', () => switchPrivacy('party'));
+  if (cloudPrivPublicBtn) cloudPrivPublicBtn.addEventListener('click', () => switchPrivacy('public'));
+
+  if (cloudPolicyViewBtn) cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
+  if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.addEventListener('click', () => setRoomBuildMode('build'));
+
   if (cloudLeaveRoomBtn) {
-    cloudLeaveRoomBtn.addEventListener('click', () => leaveHangoutRoom(false));
+    cloudLeaveRoomBtn.addEventListener('click', async () => {
+      const w = getActiveWorld();
+      if (w && w.isPublishedVisit) {
+        await setInstanceMode('private');
+      } else {
+        await leaveHangoutRoom(false);
+      }
+      updateCloudUI();
+    });
   }
 
   onWorldEvent('cloud:status', () => updateCloudUI());
+  onWorldEvent('cloud:lobby', () => renderOnlinePlayersRoster());
+  onWorldEvent('world:changed', () => updateCloudUI());
   updateCloudUI();
 }

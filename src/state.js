@@ -858,6 +858,20 @@ export function getWorldDisplayName(world) {
   return world.name || 'WORLD';
 }
 
+export function getWorldCanonicalAreaKey(world) {
+  if (!world) return 'WORLD';
+  if (isHubWorld(world)) return '__HUB__';
+  if (world.isPublishedVisit && world.publishedId) return 'pub:' + world.publishedId;
+  if (isVisitingWorld(world)) {
+    return String(world.areaKey || world.name || 'WORLD').trim().toUpperCase();
+  }
+  if (world.parentWorldId) {
+    const parent = getWorldById(world.parentWorldId);
+    if (parent) return `${parent.name} / ${world.name}`.toUpperCase();
+  }
+  return String(world.name || 'WORLD').trim().toUpperCase();
+}
+
 export function findPlaceLandmarks(world) {
   const out = [];
   const bg = world && world.layers && world.layers.bg;

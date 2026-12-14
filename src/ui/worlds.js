@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, getBigThingTileMult, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -1087,7 +1087,9 @@ export function renderWorldsModal() {
 
     const tileBadge = document.createElement('span');
     tileBadge.className = 'world-badge-tiles';
-    tileBadge.textContent = `${tiles} ${tiles === 1 ? 'TILE' : 'TILES'}`;
+    const wGrav = sanitizeWorldGravity(w.gravityScale);
+    const gravTag = wGrav !== 1 ? ` · ${formatGravityLabel(wGrav)}` : '';
+    tileBadge.textContent = `${tiles} ${tiles === 1 ? 'TILE' : 'TILES'}${gravTag}`;
     stage.appendChild(tileBadge);
 
     // Bottom: name, updated timestamp, and compact actions
@@ -1207,6 +1209,7 @@ export function renderWorldsModal() {
         saveWorldsNow(true);
         savePrefsNow();
         emitWorldEvent('storage:world-deleted', { worldIds: Array.from(dropIds) });
+        if (wasActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
         updateTopUI();
         renderWorldsModal();
       } else {
@@ -1296,6 +1299,7 @@ export function renderWorldsModal() {
             saveWorldsNow(true);
             savePrefsNow();
             emitWorldEvent('storage:world-deleted', { worldIds: [sub.id] });
+            if (wasSubActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
             updateTopUI();
             renderWorldsModal();
           } else {
@@ -1588,6 +1592,7 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
   saveSpritesNow();
   saveWorldsNow(true);
   savePrefsNow();
+  emitWorldEvent('world:changed', { worldId: state.activeWorldId });
   updateTopUI();
   await yieldFrame();
 
@@ -1661,6 +1666,7 @@ export function initWorldsUI() {
     loadWorldPlayerPos(created);
     saveWorldsNow(true);
     savePrefsNow();
+    emitWorldEvent('world:changed', { worldId: created.id });
     updateTopUI();
     worldSearchQuery = '';
     if (worldSearchInput) worldSearchInput.value = '';
@@ -1778,6 +1784,7 @@ export function initWorldsUI() {
         saveSpritesNow();
         saveWorldsNow(true);
         savePrefsNow();
+        emitWorldEvent('world:changed', { worldId: state.activeWorldId });
         updateTopUI();
         await yieldFrame();
 

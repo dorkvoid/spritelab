@@ -16,6 +16,7 @@ import {
   isWireSourceInfo,
   isWireTargetInfo,
   PLAYER_CAM_Y_OFFSET,
+  sanitizeWorldGravity,
   STARTER_TILE_ID,
   TILE
 } from './constants.js';
@@ -1271,7 +1272,7 @@ export function syncRuntimeEntities(world, resetExisting = false) {
 export function resetPhysicsRuntime(world = getActiveWorld()) {
   if (!world) return;
   state.timeScale = 1.0;
-  state.gravityScale = 1.0;
+  state.gravityScale = sanitizeWorldGravity(world.gravityScale);
   resetRuntimeWorld(world);
 
   // Restore clean player physics & health/breath defaults (and revive cleanly to spawn if dead)

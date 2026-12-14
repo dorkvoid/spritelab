@@ -26,6 +26,31 @@ export {
 
 export const TILE = 19;
 export const PLAYER_CAM_Y_OFFSET = 22;
+export const WORLD_GRAVITY_PRESETS = [1, 0.4, 0, 1.8];
+
+export function sanitizeWorldGravity(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  let best = 1;
+  let bestDiff = Infinity;
+  for (let i = 0; i < WORLD_GRAVITY_PRESETS.length; i++) {
+    const p = WORLD_GRAVITY_PRESETS[i];
+    const d = Math.abs(n - p);
+    if (d < bestDiff) {
+      bestDiff = d;
+      best = p;
+    }
+  }
+  return bestDiff <= 0.25 ? best : 1;
+}
+
+export function formatGravityLabel(raw) {
+  const g = sanitizeWorldGravity(raw);
+  if (g === 0) return '0-G';
+  if (g === 0.4) return 'MOON';
+  if (g === 1.8) return 'HEAVY';
+  return '1G';
+}
 export const STARTER_TILE_ID = '__starter__';
 export const FIXED_DT = 1 / 60;
 export const MAX_FRAME_DT = 0.05;
