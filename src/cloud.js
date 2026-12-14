@@ -59,6 +59,7 @@ const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.1
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
 const PENDING_DELETES_KEY = 'spritelab_pending_deletes_v1';
 const PENDING_OAUTH_KEY = 'spritelab_pending_oauth_v1';
+const PENDING_JOIN_KEY = 'spritelab_pending_join_v1';
 const ONLINE_LOBBY_TOPIC = 'spritelab:lobby:online';
 const HUB_INSTANCE_TOPIC = 'hub:main';
 const SYNC_CHUNK_SIZE = 42000;
@@ -72,6 +73,8 @@ const clientColor = PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)];
 let supabaseClient = null;
 let loadClientPromise = null;
 let pendingUrlAuthCallback = false;
+let consumingPendingJoin = false;
+let promptedPendingJoinAuth = false;
 let syncInFlight = null;
 let isApplyingCloud = false;
 let isApplyingRemoteTile = false;
@@ -390,6 +393,210 @@ function clearPendingOAuth() {
   try { sessionStorage.removeItem(PENDING_OAUTH_KEY); } catch (_) {}
 }
 
+function setPendingJoinLink(target) {
+  try {
+    if (!target || typeof target !== 'object') return;
+    sessionStorage.setItem(PENDING_JOIN_KEY, JSON.stringify({
+      ...target,
+      ts: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function peekPendingJoinLink() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_JOIN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || (!parsed.instanceTopic && !parsed.publishedId) || (Date.now() - Number(parsed.ts || 0)) > 600000) {
+      sessionStorage.removeItem(PENDING_JOIN_KEY);
+      return null;
+    }
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function consumePendingJoinLink() {
+  const item = peekPendingJoinLink();
+  try { sessionStorage.removeItem(PENDING_JOIN_KEY); } catch (_) {}
+  return item;
+}
+
+function clearPendingJoinLink() {
+  try { sessionStorage.removeItem(PENDING_JOIN_KEY); } catch (_) {}
+}
+
+function parseJoinLinkFromUrl() {
+  try {
+    const loc = window.location;
+    if (!loc) return null;
+    const sp = new URLSearchParams(loc.search || '');
+    const rawJoin = String(sp.get('join') || '').trim();
+    const rawWorld = String(sp.get('world') || '').trim();
+    const rawName = String(sp.get('w') || '').trim().toUpperCase().slice(0, 32);
+    if (!rawJoin && !rawWorld) return null;
+
+    if (rawJoin.toLowerCase() === 'hub' || rawJoin === HUB_INSTANCE_TOPIC) {
+      return {
+        worldKind: 'hub',
+        worldName: 'SPRITELAB HUB',
+        publishedId: '',
+        instanceTopic: HUB_INSTANCE_TOPIC,
+        instanceMode: 'public'
+      };
+    }
+    if (rawWorld) {
+      const isParty = rawJoin.startsWith('party:');
+      return {
+        worldKind: 'published',
+        worldName: rawName || 'PUBLISHED WORLD',
+        publishedId: rawWorld,
+        instanceTopic: isParty ? rawJoin : `pub:${rawWorld}`,
+        instanceMode: isParty ? 'party' : 'public'
+      };
+    }
+    if (rawJoin.startsWith('party:') || rawJoin.startsWith('user:')) {
+      return {
+        worldKind: 'personal',
+        worldName: rawName || 'INVITED WORLD',
+        publishedId: '',
+        instanceTopic: rawJoin,
+        instanceMode: rawJoin.startsWith('user:') ? 'public' : 'party'
+      };
+    }
+  } catch (_) {}
+  return null;
+}
+
+function cleanJoinUrlParams() {
+  try {
+    const url = new URL(window.location.href);
+    const joinKeys = ['join', 'world', 'w'];
+    let changed = false;
+    for (let i = 0; i < joinKeys.length; i++) {
+      if (url.searchParams.has(joinKeys[i])) {
+        url.searchParams.delete(joinKeys[i]);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    }
+  } catch (_) {}
+}
+
+export function buildWorldShareUrl({
+  worldKind = 'personal',
+  publishedId = '',
+  instanceTopic = '',
+  instanceMode = 'party',
+  worldName = ''
+} = {}) {
+  const base = getAuthRedirectUrl();
+  if (!base) return '';
+  try {
+    const url = new URL(base);
+    if (worldKind === 'hub' || instanceTopic === HUB_INSTANCE_TOPIC) {
+      url.searchParams.set('join', 'hub');
+      return url.toString();
+    }
+    if (worldKind === 'published' && publishedId) {
+      url.searchParams.set('world', String(publishedId));
+      if (instanceMode === 'party' && instanceTopic && instanceTopic.startsWith('party:')) {
+        url.searchParams.set('join', String(instanceTopic));
+      }
+      return url.toString();
+    }
+    if (instanceTopic) {
+      url.searchParams.set('join', String(instanceTopic));
+      if (worldName) {
+        url.searchParams.set('w', String(worldName).trim().slice(0, 32));
+      }
+      return url.toString();
+    }
+  } catch (_) {}
+  return '';
+}
+
+export async function copyTextToClipboard(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return Boolean(ok);
+  } catch (_) {
+    return false;
+  }
+}
+
+function promptSignInForPendingJoin() {
+  if (promptedPendingJoinAuth) return;
+  const target = peekPendingJoinLink();
+  if (!target || cloudState.user) return;
+  promptedPendingJoinAuth = true;
+  const label = target.worldName || 'INVITED WORLD';
+  emitWorldEvent('discover:open', {
+    tab: 'account',
+    prompt: `SIGN IN TO JOIN ${label}`
+  });
+  showToast(`SIGN IN TO JOIN ${label}`);
+}
+
+function schedulePendingJoinConsumption(delayMs = 180) {
+  if (consumingPendingJoin) return;
+  const target = peekPendingJoinLink();
+  if (!target || !cloudState.user) return;
+  consumingPendingJoin = true;
+  setTimeout(async () => {
+    try {
+      if (!cloudState.user) {
+        consumingPendingJoin = false;
+        return;
+      }
+      const pending = peekPendingJoinLink();
+      if (!pending) {
+        consumingPendingJoin = false;
+        return;
+      }
+      if (pending.worldKind === 'published' && !publishedWorldOpener) {
+        consumingPendingJoin = false;
+        setTimeout(() => schedulePendingJoinConsumption(240), 240);
+        return;
+      }
+      const item = consumePendingJoinLink();
+      if (!item) {
+        consumingPendingJoin = false;
+        return;
+      }
+      const res = await joinTargetLocation(item);
+      if (res && res.ok) {
+        emitWorldEvent('discover:close');
+      } else {
+        SFX.playError();
+        showToast((res && res.message) || 'COULD NOT JOIN INVITE LINK', { tone: 'error' });
+      }
+    } finally {
+      consumingPendingJoin = false;
+    }
+  }, delayMs);
+}
+
 function formatProviderName(provider) {
   const p = String(provider || '').toLowerCase();
   if (p === 'discord') return 'DISCORD';
@@ -546,6 +753,9 @@ export async function ensureSupabaseClient() {
               syncCloudNow({ silent: event === 'INITIAL_SESSION' });
             }
             connectOnlineLobby();
+            if (peekPendingJoinLink()) {
+              schedulePendingJoinConsumption(220);
+            }
           }
         } else {
           cloudState.identities = [];
@@ -576,7 +786,9 @@ export async function ensureSupabaseClient() {
           await syncCloudNow({ silent: true });
         }
         connectOnlineLobby();
-        if (isBrowserOnline() && isHubWorld(state.activeWorldId) && cloudState.roomStatus !== 'live' && cloudState.roomStatus !== 'joining') {
+        if (peekPendingJoinLink()) {
+          schedulePendingJoinConsumption(220);
+        } else if (isBrowserOnline() && isHubWorld(state.activeWorldId) && cloudState.roomStatus !== 'live' && cloudState.roomStatus !== 'joining') {
           joinInstanceRoom(HUB_INSTANCE_TOPIC, { mode: 'public', asHost: false, isHub: true });
         }
       } else {
@@ -588,6 +800,9 @@ export async function ensureSupabaseClient() {
         cloudState.identities = [];
         setIntegrityIdentity('', cloudState.displayName);
         setCloudStatus('local', 'SAVED LOCALLY');
+        if (peekPendingJoinLink()) {
+          setTimeout(() => promptSignInForPendingJoin(), 360);
+        }
         if (isHubWorld(state.activeWorldId)) {
           const home = getHomePersonalWorld();
           if (home) {
@@ -1756,10 +1971,67 @@ export async function sendPlayerInvite(targetPlayer) {
   }
 }
 
+export async function createCurrentInviteLink() {
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, needsAuth: true, message: 'SIGN IN TO COPY AN INVITE LINK' };
+
+  const worldKind = getActiveWorldKind();
+  const publishedId = getActivePublishedId();
+  const worldName = getActiveReadableWorldName();
+  let targetTopic = cloudState.instanceTopic;
+  let targetMode = cloudState.instanceMode;
+
+  // Ensure a live shareable instance so anyone opening the link lands directly with you!
+  if (worldKind === 'hub') {
+    targetTopic = HUB_INSTANCE_TOPIC;
+    targetMode = 'public';
+    if (cloudState.roomStatus !== 'live' || cloudState.instanceTopic !== HUB_INSTANCE_TOPIC) {
+      await joinInstanceRoom(HUB_INSTANCE_TOPIC, { mode: 'public', asHost: false, isHub: true });
+    }
+  } else if (worldKind === 'published') {
+    if (cloudState.instanceMode === 'private' || !targetTopic) {
+      const sw = await setInstanceMode('party');
+      if (!sw.ok) return sw;
+      targetTopic = cloudState.instanceTopic;
+      targetMode = 'party';
+    }
+  } else {
+    if (cloudState.instanceMode === 'private' || !targetTopic) {
+      const sw = await setInstanceMode('party');
+      if (!sw.ok) return sw;
+      targetTopic = cloudState.instanceTopic;
+      targetMode = 'party';
+    }
+  }
+
+  const url = buildWorldShareUrl({
+    worldKind,
+    publishedId,
+    instanceTopic: targetTopic,
+    instanceMode: targetMode,
+    worldName
+  });
+  if (!url) return { ok: false, message: 'COULD NOT BUILD INVITE LINK' };
+
+  const label = worldKind === 'hub'
+    ? 'HUB LINK COPIED!'
+    : (targetMode === 'public' ? 'PUBLIC WORLD LINK COPIED!' : 'PARTY INVITE LINK COPIED!');
+  return { ok: true, url, mode: targetMode, worldKind, label };
+}
+
 async function joinTargetLocation(target) {
   if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
   if (!cloudState.user) return { ok: false, needsAuth: true, message: 'SIGN IN TO JOIN' };
   if (!target) return { ok: false, message: 'INVALID DESTINATION' };
+
+  if (
+    target.instanceTopic &&
+    target.instanceTopic === cloudState.instanceTopic &&
+    (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining')
+  ) {
+    showToast('ALREADY IN THIS INSTANCE');
+    return { ok: true, alreadyThere: true };
+  }
 
   // 1. Hub
   if (target.worldKind === 'hub' || target.instanceTopic === HUB_INSTANCE_TOPIC) {
@@ -1778,6 +2050,18 @@ async function joinTargetLocation(target) {
 
   // 3. Personal World (Terraria / Pictorbit style — joins host's exact room & receives full live world!)
   if (target.instanceTopic) {
+    // If opening a link to your own public personal world, warp locally & host it cleanly
+    const ownPrefix = `user:${cloudState.user.id}:`;
+    if (target.instanceTopic.startsWith(ownPrefix)) {
+      const ownWid = target.instanceTopic.slice(ownPrefix.length);
+      const ownWorld = state.worlds.find(w => w.id === ownWid);
+      if (ownWorld) {
+        if (state.activeWorldId !== ownWorld.id) {
+          emitWorldEvent('world:warp-request', { worldId: ownWorld.id, useSpawn: true });
+        }
+        return joinInstanceRoom(target.instanceTopic, { mode: 'public', asHost: true, isHub: false });
+      }
+    }
     const mode = target.instanceMode === 'public' ? 'public' : 'party';
     const joinRes = await joinInstanceRoom(target.instanceTopic, {
       mode,
@@ -3519,7 +3803,15 @@ export function initCloudSync() {
     setTimeout(() => showToast(msg, { tone: 'error' }), 350);
   }
 
-  // Warm up Supabase automatically if online AND (user previously signed in OR returning from OAuth/email redirect)
+  // Capture shareable world/instance invite links (?join=... or ?world=...) and clean the URL bar
+  const urlJoin = parseJoinLinkFromUrl();
+  if (urlJoin) {
+    setPendingJoinLink(urlJoin);
+    cleanJoinUrlParams();
+  }
+  const pendingJoinOnBoot = peekPendingJoinLink();
+
+  // Warm up Supabase automatically if online AND (user previously signed in OR returning from OAuth/email redirect OR opening an invite link)
   let hasStoredAuth = false;
   try {
     hasStoredAuth = Boolean(localStorage.getItem('spritelab_supabase_auth_v1'));
@@ -3532,8 +3824,17 @@ export function initCloudSync() {
         : 'CONFIRMING EMAIL...';
       setCloudStatus('connecting', bootLabel);
       ensureSupabaseClient();
+    } else if (pendingJoinOnBoot) {
+      ensureSupabaseClient();
     } else {
       setTimeout(() => { ensureSupabaseClient(); }, 350);
+    }
+  } else if (pendingJoinOnBoot) {
+    if (!isBrowserOnline()) {
+      clearPendingJoinLink();
+      setTimeout(() => showToast('NO INTERNET — CANNOT OPEN INVITE LINK', { tone: 'error' }), 420);
+    } else {
+      setTimeout(() => promptSignInForPendingJoin(), 480);
     }
   }
   if (isHubWorld(state.activeWorldId) && (!isBrowserOnline() || !hasStoredAuth)) {

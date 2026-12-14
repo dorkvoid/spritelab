@@ -118,6 +118,7 @@ export const cloudPolicySeg = document.getElementById('cloudPolicySeg');
 export const cloudPolicyViewBtn = document.getElementById('cloudPolicyViewBtn');
 export const cloudPolicyBuildBtn = document.getElementById('cloudPolicyBuildBtn');
 export const cloudRoomPolicyBadge = document.getElementById('cloudRoomPolicyBadge');
+export const cloudCopyInviteLinkBtn = document.getElementById('cloudCopyInviteLinkBtn');
 export const cloudLeaveRoomBtn = document.getElementById('cloudLeaveRoomBtn');
 export const cloudRoomPeersList = document.getElementById('cloudRoomPeersList');
 export const cloudOnlineCountBadge = document.getElementById('cloudOnlineCountBadge');

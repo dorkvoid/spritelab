@@ -47,8 +47,10 @@ import {
   showToast
 } from '../dom.js';
 import {
+  buildWorldShareUrl,
   cloudState,
   connectOnlineLobby,
+  copyTextToClipboard,
   ensureSupabaseClient,
   getHubOccupancy,
   getPublishedWorldOccupancy,
@@ -515,6 +517,36 @@ function buildWorldCard(row) {
     likeBtn.textContent = `♥ ${res.likes}`;
   });
   btns.appendChild(likeBtn);
+
+  const linkBtn = document.createElement('button');
+  linkBtn.type = 'button';
+  linkBtn.className = 'btn';
+  linkBtn.style.height = '24px';
+  linkBtn.style.padding = '0 6px';
+  linkBtn.style.display = 'inline-flex';
+  linkBtn.style.alignItems = 'center';
+  linkBtn.style.justifyContent = 'center';
+  linkBtn.setAttribute('aria-label', 'Copy direct link to this world');
+  linkBtn.dataset.tip = 'Copy direct link to this world';
+  const linkSvg = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M5 11a2.8 2.8 0 0 1 0-4l1.5-1.5a2.8 2.8 0 0 1 4 0"/><path d="M11 5a2.8 2.8 0 0 1 0 4L9.5 10.5a2.8 2.8 0 0 1-4 0"/></svg>';
+  linkBtn.innerHTML = linkSvg;
+  linkBtn.addEventListener('click', async e => {
+    e.stopPropagation();
+    const url = buildWorldShareUrl({ worldKind: 'published', publishedId: row.id });
+    if (!url) return;
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      SFX.playButton('primary');
+      showToast('WORLD LINK COPIED!', { tone: 'success' });
+      linkBtn.textContent = '✓';
+      setTimeout(() => {
+        if (linkBtn.isConnected) linkBtn.innerHTML = linkSvg;
+      }, 1500);
+    } else {
+      window.prompt('COPY WORLD LINK:', url);
+    }
+  });
+  btns.appendChild(linkBtn);
 
   if (isOwner) {
     const unpubBtn = document.createElement('button');

@@ -150,7 +150,7 @@ export function pushSpeechBubble(opts) {
     : clamp(2.3 + text.length * 0.04, 2.4, 4.5);
   const duration = holdDur + driftDur;
   const estLines = Math.max(1, Math.min(4, Math.ceil(text.length / 26)));
-  const bumpStepPx = estLines * 28 + 26;
+  const bumpStepPx = estLines * 28 + 22;
   const now = state.uiTime;
 
   // Smoothly bump & detach any currently visible bubble(s) from the same speaker so consecutive
@@ -215,8 +215,7 @@ export function pushSpeechBubble(opts) {
     detached: false,
     bumpStartY: 0,
     bumpTargetY: 0,
-    bumpStartAt: 0,
-    lockedTailOff: null
+    bumpStartAt: 0
   };
   runtime.speechBubbles.push(bubble);
   if (target === 'world' && opts.speaker && style !== 'thought') {

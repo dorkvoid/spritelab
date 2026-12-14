@@ -3,6 +3,7 @@ import {
   areaOccupancyBadge,
   areaOccupancyCount,
   cloudAuthMsg,
+  cloudCopyInviteLinkBtn,
   cloudDisplayNameInput,
   cloudEmailInput,
   cloudHangoutEditNameBtn,
@@ -58,6 +59,8 @@ import {
   cloudState,
   cloudUnlinkProvider,
   cloudUpdateDisplayName,
+  copyTextToClipboard,
+  createCurrentInviteLink,
   getActiveAreaOccupancy,
   getCloudSummaryText,
   joinOnlinePlayer,
@@ -312,6 +315,9 @@ export function updateCloudUI() {
     }
   }
 
+  if (cloudCopyInviteLinkBtn) {
+    cloudCopyInviteLinkBtn.disabled = !isOnline || !signedIn;
+  }
   if (cloudLeaveRoomBtn) {
     cloudLeaveRoomBtn.style.display = (inRoom && !inHub) ? '' : 'none';
     cloudLeaveRoomBtn.textContent = inPersonalGuest ? 'LEAVE WORLD' : 'GO PRIVATE';
@@ -357,7 +363,7 @@ export function updateCloudUI() {
     if (peers.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
-      em.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING...' : 'INVITE PLAYERS FROM THE ONLINE LIST!';
+      em.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING...' : 'INVITE ONLINE PLAYERS OR COPY LINK!';
       cloudRoomPeersList.appendChild(em);
     } else {
       for (let i = 0; i < peers.length; i++) {
@@ -681,6 +687,40 @@ export function initCloudUI() {
 
   if (cloudPolicyViewBtn) cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
   if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.addEventListener('click', () => setRoomBuildMode('build'));
+
+  if (cloudCopyInviteLinkBtn) {
+    let copyResetTimer = null;
+    cloudCopyInviteLinkBtn.addEventListener('click', async () => {
+      if (cloudCopyInviteLinkBtn.disabled) return;
+      cloudCopyInviteLinkBtn.disabled = true;
+      cloudCopyInviteLinkBtn.textContent = '...';
+      try {
+        const res = await createCurrentInviteLink();
+        if (!res.ok) {
+          SFX.playError();
+          showToast(res.message || 'COULD NOT COPY LINK', { tone: 'error' });
+          cloudCopyInviteLinkBtn.textContent = 'COPY LINK';
+          return;
+        }
+        const copied = await copyTextToClipboard(res.url);
+        if (copied) {
+          SFX.playButton('primary');
+          showToast(res.label || 'INVITE LINK COPIED!', { tone: 'success' });
+          cloudCopyInviteLinkBtn.textContent = 'COPIED ✓';
+          clearTimeout(copyResetTimer);
+          copyResetTimer = setTimeout(() => {
+            if (cloudCopyInviteLinkBtn) cloudCopyInviteLinkBtn.textContent = 'COPY LINK';
+          }, 1800);
+        } else {
+          window.prompt('COPY INVITE LINK:', res.url);
+          cloudCopyInviteLinkBtn.textContent = 'COPY LINK';
+        }
+      } finally {
+        cloudCopyInviteLinkBtn.disabled = false;
+        updateCloudUI();
+      }
+    });
+  }
 
   if (cloudLeaveRoomBtn) {
     cloudLeaveRoomBtn.addEventListener('click', async () => {

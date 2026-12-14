@@ -6613,63 +6613,23 @@ function wrapSpeechText(ctx, rawText, maxW) {
 let speechScratchCanvas = null;
 let speechScratchCtx = null;
 
-function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors) {
+function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, lines, padY, lineH, colors) {
   const { bg, border, fg, emph } = colors;
-  const tailX = Math.round(ox + tailOffX);
-  const showTail = !isThought && tailAlpha > 0.02;
 
   // Crisp pixel drop shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
   ctx.fillRect(ox + 3, oy + 3, bw, bh);
 
-  // Bubble body fill
+  // Speech box body fill
   ctx.fillStyle = bg;
   ctx.fillRect(ox, oy, bw, bh);
 
-  // Crisp 2px pixel border (top, left, right, and bottom with clean gap for speech tail so zero seam!)
+  // Crisp 2px pixel border on all 4 sides
   ctx.fillStyle = border;
   ctx.fillRect(ox, oy, bw, 2); // top
+  ctx.fillRect(ox, oy + bh - 2, bw, 2); // bottom
   ctx.fillRect(ox, oy, 2, bh); // left
   ctx.fillRect(ox + bw - 2, oy, 2, bh); // right
-
-  if (showTail) {
-    const gapL = Math.max(ox + 2, tailX - 4);
-    const gapR = Math.min(ox + bw - 2, tailX + 4);
-    if (gapL > ox) ctx.fillRect(ox, oy + bh - 2, gapL - ox, 2);
-    if (ox + bw > gapR) ctx.fillRect(gapR, oy + bh - 2, (ox + bw) - gapR, 2);
-
-    // If tail is fading away, smoothly close the bottom border gap behind it
-    if (tailAlpha < 0.98) {
-      ctx.save();
-      ctx.globalAlpha = 1 - tailAlpha;
-      ctx.fillStyle = border;
-      ctx.fillRect(gapL, oy + bh - 2, Math.max(0, gapR - gapL), 2);
-      ctx.restore();
-    }
-
-    // Crisp stepped pixel speech pointer (outer border + seamless interior fill)
-    ctx.save();
-    ctx.globalAlpha = tailAlpha;
-    ctx.fillStyle = border;
-    ctx.fillRect(tailX - 6, oy + bh, 12, 2);
-    ctx.fillRect(tailX - 4, oy + bh + 2, 8, 2);
-    ctx.fillRect(tailX - 2, oy + bh + 4, 4, 2);
-    ctx.fillRect(tailX - 1, oy + bh + 6, 2, 2);
-    ctx.fillStyle = bg;
-    ctx.fillRect(tailX - 4, oy + bh - 2, 8, 4);
-    ctx.fillRect(tailX - 2, oy + bh + 2, 4, 2);
-    ctx.restore();
-  } else {
-    ctx.fillRect(ox, oy + bh - 2, bw, 2); // solid bottom border
-    if (isThought && tailAlpha > 0.02) {
-      ctx.save();
-      ctx.globalAlpha = tailAlpha;
-      ctx.fillStyle = border;
-      ctx.fillRect(tailX - 3, oy + bh + 4, 6, 4);
-      ctx.fillRect(tailX - 2, oy + bh + 10, 4, 3);
-      ctx.restore();
-    }
-  }
 
   // Crisp 24px Pixellari text lines
   ctx.font = '24px "Pixellari", monospace';
@@ -6804,17 +6764,10 @@ function drawSpeechBubbles(alpha) {
     const maxX = Math.max(minX, playW - 10 - bw);
     const bx = Math.round(clamp(scr.sx - bw * 0.5, minX, maxX));
     const minHoldY = clipTopY + 10;
-    const baseBy = clamp(scr.sy - bh - 14, minHoldY, viewport.height - bh - 20);
+    const baseBy = clamp(scr.sy - bh - 10, minHoldY, viewport.height - bh - 16);
     const by = Math.round(baseBy + popLift + bumpY + floatY);
-    if (by + bh + 18 < clipTopY || by > viewport.height + 24) continue;
+    if (by + bh + 10 < clipTopY || by > viewport.height + 24) continue;
 
-    // Lock tail offset on detach so the pointer stays cleanly anchored to the bubble instead of sliding
-    const liveTailOff = clamp(scr.sx - bx, 14, bw - 14);
-    if (!b.detached) {
-      b.lockedTailOff = liveTailOff;
-    }
-    const tailOffX = Number.isFinite(b.lockedTailOff) ? clamp(b.lockedTailOff, 14, bw - 14) : liveTailOff;
-    const tailAlpha = clamp(1 - driftT * 2.4, 0, 1);
     const isThought = b.style === 'thought';
     const bFont = String(b.font || 'BLACKWHITE').toUpperCase();
     let bubbleBg = isThought ? 'rgba(20, 26, 38, 0.96)' : 'rgba(18, 20, 26, 0.96)';
@@ -6847,13 +6800,12 @@ function drawSpeechBubbles(alpha) {
     const colors = { bg: bubbleBg, border: bubbleBorder, fg: bubbleFg, emph: bubbleEmph };
 
     if (visAlpha >= 0.995) {
-      renderSpeechBubbleArt(wCtx, bx, by, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors);
+      renderSpeechBubbleArt(wCtx, bx, by, bw, bh, lines, padY, lineH, colors);
     } else {
-      // Composite bubble + shadow + tail + text on one reusable scratch canvas so fading has ZERO shadow bleed-through
+      // Composite box + shadow + text on one reusable scratch canvas so fading has ZERO shadow bleed-through
       const padS = 2;
-      const tailPad = 16;
       const needW = bw + padS * 2 + 4;
-      const needH = bh + padS * 2 + tailPad;
+      const needH = bh + padS * 2 + 4;
       const pxW = Math.ceil(needW * dpr);
       const pxH = Math.ceil(needH * dpr);
       if (!speechScratchCanvas) {
@@ -6868,7 +6820,7 @@ function drawSpeechBubbles(alpha) {
       speechScratchCtx.clearRect(0, 0, pxW, pxH);
       speechScratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       speechScratchCtx.imageSmoothingEnabled = false;
-      renderSpeechBubbleArt(speechScratchCtx, padS, padS, bw, bh, tailOffX, tailAlpha, isThought, lines, padY, lineH, colors);
+      renderSpeechBubbleArt(speechScratchCtx, padS, padS, bw, bh, lines, padY, lineH, colors);
 
       wCtx.save();
       wCtx.globalAlpha = visAlpha;
