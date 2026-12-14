@@ -175,6 +175,7 @@ export function grantBigThingReward(sp, layer, key, tx, ty, fromInteract = false
   const fxCols = getTileFxColors(rewardSp, '#f28c38');
   spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE, fxCols.bright, 10, 58, fxCols.main);
   SFX.playCollect();
+  showToast('RECEIVED ' + rewardSp.name);
   savePrefsNow();
   updateTopUI();
   renderSidebar();

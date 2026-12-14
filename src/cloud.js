@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { formatGravityLabel, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
@@ -77,6 +77,8 @@ let lobbyReconnectTimer = null;
 let lobbyJoinedAt = Date.now();
 let roomTransitionSeq = 0;
 let roomReconnectTimer = null;
+let roomLiveAt = 0;
+const knownRoomPeerIds = new Set();
 let worldSyncRetryTimer = null;
 let worldSyncTimeoutTimer = null;
 let awaitingHostWorldSync = false;
@@ -593,6 +595,7 @@ async function runSyncCloudNow(opts = null) {
       dirtyWorlds = false;
       dirtyPrefs = false;
       setCloudStatus('synced', getCloudSummaryText());
+      if (!silent) showToast('PUSHED TO CLOUD', { tone: 'success' });
       return true;
     }
 
@@ -762,6 +765,7 @@ async function runSyncCloudNow(opts = null) {
     dirtyWorlds = false;
     dirtyPrefs = false;
     setCloudStatus('synced', getCloudSummaryText());
+    if (!silent) showToast('CLOUD SYNCED', { tone: 'success' });
     return true;
   } catch (err) {
     const c = classifyCloudError(err);
@@ -878,7 +882,7 @@ export async function cloudSignIn(email, password) {
       try { sb.realtime.setAuth(data.session.access_token); } catch (_) {}
     }
     setIntegrityIdentity(data.user ? data.user.id : '', cloudState.displayName);
-    await syncCloudNow({ silent: false });
+    await syncCloudNow({ silent: true });
     connectOnlineLobby();
     return { ok: true, message: 'SIGNED IN' };
   } catch (err) {
@@ -916,7 +920,7 @@ export async function cloudSignUp(email, password) {
         try { sb.realtime.setAuth(data.session.access_token); } catch (_) {}
       }
       setIntegrityIdentity(data.user.id, cloudState.displayName);
-      await syncCloudNow({ silent: false });
+      await syncCloudNow({ silent: true });
       connectOnlineLobby();
       return { ok: true, confirmed: true, message: 'ACCOUNT READY & SYNCED!' };
     }
@@ -972,6 +976,7 @@ export async function cloudSignOut() {
   cloudState.lastSyncedAt = 0;
   setIntegrityIdentity('', cloudState.displayName);
   setCloudStatus('local', 'SAVED LOCALLY');
+  showToast('SIGNED OUT — LOCAL SAVES KEPT');
   if (wasOnlineWorld) {
     const home = getHomePersonalWorld();
     if (home) {
@@ -1437,7 +1442,10 @@ async function joinTargetLocation(target) {
 
 export async function acceptPlayerInvite(inviteId) {
   const inv = cloudState.incomingInvites.find(x => x.inviteId === inviteId);
-  if (!inv) return { ok: false, message: 'INVITE EXPIRED' };
+  if (!inv) {
+    showToast('INVITE EXPIRED', { tone: 'error' });
+    return { ok: false, message: 'INVITE EXPIRED' };
+  }
   cloudState.incomingInvites = cloudState.incomingInvites.filter(x => x.inviteId !== inviteId);
   emitWorldEvent('cloud:invites', { invites: cloudState.incomingInvites.slice() });
   SFX.playPortal();
@@ -1560,6 +1568,8 @@ function clearWorldSyncTimers() {
 
 export async function leaveHangoutRoom(silent = false, keepPublishedWorld = false) {
   roomTransitionSeq++;
+  roomLiveAt = 0;
+  knownRoomPeerIds.clear();
   clearTimeout(roomReconnectTimer);
   roomReconnectTimer = null;
   clearWorldSyncTimers();
@@ -1603,7 +1613,10 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   if ((wasPersonalVisit && isVisitingWorld(state.activeWorldId)) || (!silent && wasPublicHub && isHubWorld(state.activeWorldId))) {
     const home = getHomePersonalWorld();
     if (home) {
-      emitWorldEvent('world:warp-request', { worldId: home.id });
+      emitWorldEvent('world:warp-request', {
+        worldId: home.id,
+        toast: !silent ? 'RETURNED HOME' : undefined
+      });
     }
   }
 }
@@ -1721,6 +1734,8 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   }
 
   const mySeq = ++roomTransitionSeq;
+  roomLiveAt = 0;
+  knownRoomPeerIds.clear();
   clearTimeout(roomReconnectTimer);
   roomReconnectTimer = null;
   clearWorldSyncTimers();
@@ -1775,6 +1790,9 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     ch.on('presence', { event: 'sync' }, () => {
       if (mySeq !== roomTransitionSeq) return;
       refreshRoomPeerListFromPresence();
+      if (roomLiveAt === 0 || (Date.now() - roomLiveAt) <= 1500) {
+        for (const pid of runtime.remotePeers.keys()) knownRoomPeerIds.add(pid);
+      }
     });
     ch.on('presence', { event: 'join' }, ({ newPresences }) => {
       if (mySeq !== roomTransitionSeq) return;
@@ -1789,12 +1807,34 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
               if (mySeq === roomTransitionSeq) shareActiveAreaToRoom(true, other.peerId);
             }, 180);
           }
+          const isNewAfterHydrate = roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500 && !knownRoomPeerIds.has(other.peerId);
+          knownRoomPeerIds.add(other.peerId);
+          if (isNewAfterHydrate && cloudState.roomPeers.length <= 16) {
+            showToast(`${String(other.name || 'PLAYER').toUpperCase().slice(0, 20)} JOINED`);
+          }
         }
       }
     });
-    ch.on('presence', { event: 'leave' }, () => {
+    ch.on('presence', { event: 'leave' }, ({ leftPresences }) => {
       if (mySeq !== roomTransitionSeq) return;
       refreshRoomPeerListFromPresence();
+      if (Array.isArray(leftPresences) && roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500) {
+        for (let i = 0; i < leftPresences.length; i++) {
+          const left = leftPresences[i];
+          if (!left || !left.peerId || left.peerId === clientPeerId) continue;
+          if (!knownRoomPeerIds.has(left.peerId)) continue;
+          const leftId = left.peerId;
+          const leftName = String(left.name || 'PLAYER').toUpperCase().slice(0, 20);
+          setTimeout(() => {
+            if (mySeq !== roomTransitionSeq) return;
+            if (runtime.remotePeers.has(leftId)) return; // Re-tracked presence, not a real leave
+            knownRoomPeerIds.delete(leftId);
+            if (cloudState.roomPeers.length <= 16) {
+              showToast(`${leftName} LEFT`);
+            }
+          }, 350);
+        }
+      }
     });
 
     ch.on('broadcast', { event: 'move' }, ({ payload }) => {
@@ -1865,8 +1905,12 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     ch.on('broadcast', { event: 'room_policy' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || cloudState.isPublicHub || getActiveWorldKind() === 'published') return;
       if (payload.buildMode === 'view' || payload.buildMode === 'build') {
+        const changed = cloudState.roomBuildMode !== payload.buildMode;
         cloudState.roomBuildMode = payload.buildMode;
         notifyCloudUI();
+        if (changed) {
+          showToast(payload.buildMode === 'build' ? 'HOST ALLOWED CO-OP BUILDING' : 'HOST SET WORLD TO VIEW ONLY');
+        }
       }
     });
 
@@ -1876,9 +1920,11 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (!w || !isVisitingWorld(w) || w.isPublishedVisit) return;
       if (payload.gravityScale !== undefined) {
         const g = sanitizeWorldGravity(payload.gravityScale);
+        const changed = Math.abs(sanitizeWorldGravity(w.gravityScale) - g) > 0.001;
         w.gravityScale = g;
         state.gravityScale = g;
         updatePhysUI();
+        if (changed) showToast(`WORLD GRAVITY: ${formatGravityLabel(g)}`);
       }
     });
 
@@ -1963,7 +2009,9 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq) return;
       if (status === 'SUBSCRIBED') {
         cloudState.roomStatus = 'live';
+        roomLiveAt = Date.now();
         await trackHangoutPresence();
+        for (const pid of runtime.remotePeers.keys()) knownRoomPeerIds.add(pid);
         trackOnlineLobbyPresence();
         broadcastMyPosition(true);
         // Second quick position ping catches peers whose presence sync completes right after subscribe
@@ -2108,6 +2156,7 @@ export function setRoomBuildMode(mode) {
     });
   }
   notifyCloudUI();
+  showToast(next === 'build' ? 'VISITORS CAN BUILD' : 'VISITORS: VIEW ONLY');
   return true;
 }
 

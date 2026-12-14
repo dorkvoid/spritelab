@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { sanitizeWorldGravity } from '../constants.js';
+import { formatGravityLabel, sanitizeWorldGravity } from '../constants.js';
 import {
   appRoot,
   audioAreaBgmSelect,
@@ -712,12 +712,14 @@ export function initTopbarUI() {
         return;
       }
       const nextG = sanitizeWorldGravity(parseFloat(btn.dataset.grav));
+      const changed = Math.abs(sanitizeWorldGravity(world.gravityScale) - nextG) > 0.001;
       world.gravityScale = nextG;
       world.updatedAt = Date.now();
       state.gravityScale = nextG;
       saveWorldsNow(true);
       emitWorldEvent('world:rules-changed', { worldId: world.id, gravityScale: nextG });
       updatePhysUI();
+      if (changed) showToast(`WORLD GRAVITY: ${formatGravityLabel(nextG)}`);
     });
   }
 

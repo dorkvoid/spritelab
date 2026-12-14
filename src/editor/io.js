@@ -1123,6 +1123,7 @@ export function saveCurrentSprite(asCopy = false) {
   closeEditor(true);
   notifyPixoEvent('editorSave');
   SFX.playCreateSuccess();
+  showToast((asCopy ? 'SAVED COPY ' : 'SAVED ') + name, { tone: 'success' });
 }
 
 export function closeEditor(fromSave = false) {

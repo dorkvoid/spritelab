@@ -890,11 +890,21 @@
   line-height: 18px;
   letter-spacing: 0;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
-  z-index: 200;
+  z-index: 960;
   opacity: 0;
   transform: translateY(6px);
   pointer-events: none;
   transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.toast.is-error {
+  border-left-color: var(--danger);
+  color: #ffb8b2;
+}
+
+.toast.is-success {
+  border-left-color: #7be098;
+  color: #cff6da;
 }
 
 .toast.show {

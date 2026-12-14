@@ -1611,6 +1611,7 @@ export function initEditorStaticUI() {
     a.click();
     a.remove();
     setEditorMsg('EXPORTED PNG');
+    showToast('EXPORTED PNG', { tone: 'success' });
   });
 
   if (exportSheetBtn) {
@@ -1637,6 +1638,7 @@ export function initEditorStaticUI() {
       a.remove();
       SFX.playCreateSuccess();
       setEditorMsg(`EXPORTED ${frames.length}-FRAME SPRITESHEET`);
+      showToast(`EXPORTED ${frames.length}-FRAME SPRITESHEET`, { tone: 'success' });
     });
   }
 
@@ -1664,9 +1666,11 @@ export function initEditorStaticUI() {
         setTimeout(() => URL.revokeObjectURL(url), 2500);
         SFX.playCreateSuccess();
         setEditorMsg(`EXPORTED ${seq.length}F GIF (${editor.size * scale}PX)`);
+        showToast(`EXPORTED ${seq.length}F GIF`, { tone: 'success' });
       } catch (err) {
         SFX.playError();
         setEditorMsg('GIF EXPORT FAILED');
+        showToast('GIF EXPORT FAILED', { tone: 'error' });
       }
     });
   }

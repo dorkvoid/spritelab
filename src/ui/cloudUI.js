@@ -385,7 +385,16 @@ export function initCloudUI() {
       if (res.ok) {
         if (cloudPasswordInput) cloudPasswordInput.value = '';
         setCloudAuthMessage(res.confirmed === false ? res.message : '', false);
-        if (res.confirmed === false) showToast('CHECK EMAIL TO CONFIRM');
+        if (res.confirmed === false) {
+          showToast('CHECK EMAIL TO CONFIRM');
+        } else {
+          showToast(
+            mode === 'signup'
+              ? 'ACCOUNT CREATED — SIGNED IN'
+              : `SIGNED IN AS ${cloudState.displayName || 'PLAYER'}`,
+            { tone: 'success' }
+          );
+        }
       } else {
         SFX.playError();
         setCloudAuthMessage(res.message || 'AUTH FAILED', true);
@@ -446,6 +455,7 @@ export function initCloudUI() {
       const val = (cloudDisplayNameInput.value || '').trim().toUpperCase().slice(0, 20);
       if (val && val !== cloudState.displayName) {
         cloudUpdateDisplayName(val);
+        showToast(`DISPLAY NAME: ${val}`);
       } else {
         cloudDisplayNameInput.value = cloudState.displayName || 'PLAYER';
       }
@@ -466,12 +476,19 @@ export function initCloudUI() {
   }
 
   const switchPrivacy = async mode => {
+    const prevMode = cloudState.instanceMode;
     const res = await setInstanceMode(mode);
     if (!res.ok) {
       SFX.playError();
-      showToast(res.message || 'COULD NOT CHANGE INSTANCE');
+      showToast(res.message || 'COULD NOT CHANGE INSTANCE', { tone: 'error' });
     } else {
       SFX.playButton('soft');
+      if (mode !== prevMode) {
+        const label = mode === 'public'
+          ? 'INSTANCE: PUBLIC (OPEN TO JOIN)'
+          : (mode === 'party' ? 'INSTANCE: PARTY (INVITE-ONLY)' : 'INSTANCE: PRIVATE');
+        showToast(label);
+      }
     }
     updateCloudUI();
   };

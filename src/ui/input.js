@@ -602,6 +602,7 @@ export function initWorldPointerEvents() {
       world.spawn = { x: tx, y: ty };
       scheduleWorldAutoSave();
       SFX.playButton('soft');
+      showToast('SPAWN POINT SET');
       return;
     }
 

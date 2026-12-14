@@ -1006,11 +1006,19 @@ export const instDockPiano = document.getElementById('instDockPiano');
 let toastTimer = null;
 let saveDotTimer = null;
 
-export function showToast(msg) {
-  toastEl.textContent = String(msg || '').toUpperCase();
+export function showToast(msg, opts = null) {
+  const text = String(msg || '').trim().toUpperCase();
+  if (!text || !toastEl) return;
+  toastEl.textContent = text;
+  const tone = opts && opts.tone;
+  toastEl.classList.toggle('is-error', tone === 'error');
+  toastEl.classList.toggle('is-success', tone === 'success');
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1450);
+  const duration = Number.isFinite(opts && opts.duration)
+    ? opts.duration
+    : Math.max(1750, Math.min(3400, 1500 + text.length * 28));
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
 }
 
 export function flashSavedDot() {

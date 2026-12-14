@@ -1167,6 +1167,7 @@ export function renderWorldsModal() {
       }
       saveWorldsNow(true);
       renderWorldsModal();
+      showToast('DUPLICATED AS ' + copy.name);
     });
 
     const expBtn = document.createElement('button');
@@ -1212,6 +1213,7 @@ export function renderWorldsModal() {
         if (wasActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
         updateTopUI();
         renderWorldsModal();
+        showToast(subs.length > 0 ? `DELETED ${w.name} (+${subs.length} SUBAREAS)` : `DELETED ${w.name}`);
       } else {
         delBtn.dataset.armed = '1';
         delBtn.classList.add('danger-confirm');
@@ -1256,6 +1258,7 @@ export function renderWorldsModal() {
       const created = createSubareaForWorld(w);
       if (created) {
         renderWorldsModal();
+        showToast(`ADDED SUBAREA ${created.name}`);
       }
     });
     subHead.appendChild(subLbl);
@@ -1302,6 +1305,7 @@ export function renderWorldsModal() {
             if (wasSubActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
             updateTopUI();
             renderWorldsModal();
+            showToast(`DELETED SUBAREA ${sub.name}`);
           } else {
             sDel.dataset.armed = '1';
             sDel.classList.add('armed');
@@ -1671,6 +1675,7 @@ export function initWorldsUI() {
     worldSearchQuery = '';
     if (worldSearchInput) worldSearchInput.value = '';
     renderWorldsModal();
+    showToast('CREATED ' + created.name);
   });
 
   exportDataBtn.addEventListener('click', () => {
