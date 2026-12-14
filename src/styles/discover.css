@@ -1017,14 +1017,14 @@
   transform-origin: left center;
 }
 
-/* OAuth (Discord / Google) Sign-In & Linked Accounts */
+/* OAuth (Discord) Sign-In & Linked Accounts */
 .cloud-oauth-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
   gap: 8px;
 }
 
 .cloud-oauth-btn {
+  width: 100%;
   height: 32px;
   display: inline-flex;
   align-items: center;
@@ -1045,12 +1045,6 @@
 
 .cloud-oauth-btn.is-discord .oauth-ico {
   color: #7984f5;
-}
-
-.cloud-oauth-btn.is-google:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
 }
 
 .oauth-ico {

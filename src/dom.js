@@ -91,7 +91,6 @@ export const cloudHangoutPane = document.getElementById('cloudHangoutPane');
 export const cloudSavesPane = document.getElementById('cloudSavesPane');
 export const cloudSignedOutView = document.getElementById('cloudSignedOutView');
 export const cloudOAuthDiscordBtn = document.getElementById('cloudOAuthDiscordBtn');
-export const cloudOAuthGoogleBtn = document.getElementById('cloudOAuthGoogleBtn');
 export const cloudEmailInput = document.getElementById('cloudEmailInput');
 export const cloudPasswordInput = document.getElementById('cloudPasswordInput');
 export const cloudSignInBtn = document.getElementById('cloudSignInBtn');

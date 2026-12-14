@@ -393,7 +393,6 @@ function clearPendingOAuth() {
 function formatProviderName(provider) {
   const p = String(provider || '').toLowerCase();
   if (p === 'discord') return 'DISCORD';
-  if (p === 'google') return 'GOOGLE';
   if (p === 'email') return 'EMAIL';
   return p ? p.toUpperCase() : 'ACCOUNT';
 }
@@ -1164,7 +1163,7 @@ async function checkOAuthProviderEnabled(provider) {
 
 export async function cloudSignInWithOAuth(rawProvider) {
   const provider = String(rawProvider || '').toLowerCase();
-  if (provider !== 'discord' && provider !== 'google') {
+  if (provider !== 'discord') {
     return { ok: false, message: 'UNSUPPORTED SIGN-IN PROVIDER' };
   }
   if (!isBrowserOnline()) {
@@ -1187,10 +1186,7 @@ export async function cloudSignInWithOAuth(rawProvider) {
     const redirectTo = getAuthRedirectUrl();
     const { data, error } = await sb.auth.signInWithOAuth({
       provider,
-      options: {
-        redirectTo,
-        queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined
-      }
+      options: { redirectTo }
     });
     if (error) {
       clearPendingOAuth();
@@ -1208,7 +1204,7 @@ export async function cloudSignInWithOAuth(rawProvider) {
 
 export async function cloudLinkProvider(rawProvider) {
   const provider = String(rawProvider || '').toLowerCase();
-  if (provider !== 'discord' && provider !== 'google') {
+  if (provider !== 'discord') {
     return { ok: false, message: 'UNSUPPORTED PROVIDER' };
   }
   if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
@@ -1228,10 +1224,7 @@ export async function cloudLinkProvider(rawProvider) {
     const redirectTo = getAuthRedirectUrl();
     const { data, error } = await sb.auth.linkIdentity({
       provider,
-      options: {
-        redirectTo,
-        queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined
-      }
+      options: { redirectTo }
     });
     if (error) {
       clearPendingOAuth();
