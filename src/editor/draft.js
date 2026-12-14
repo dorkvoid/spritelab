@@ -247,7 +247,7 @@ export function renderDraftBar() {
   }
   const dMig = migrateLegacyType(draft.type, draft.subType);
   const maxSz = maxSizeForType(dMig.type, dMig.subType);
-  const size = clamp(Math.round(Number(draft.size)) || 19, 8, maxSz);
+  const size = clamp(Math.round(Number(draft.size)) || defaultSizeForType(dMig.type, dMig.subType), 8, maxSz);
   const firstFrame = decodeFrame(draft.frames[0], size);
   draftThumbCanvas.width = size;
   draftThumbCanvas.height = size;

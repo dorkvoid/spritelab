@@ -484,9 +484,20 @@ export const envSys = (() => {
     SFX.stopEnvironmentAudio();
   }
 
+  let particleOverwriteIdx = 0;
   function spawnEnvParticle(pt) {
-    if (particles.length >= 560) particles.shift();
-    particles.push(pt);
+    if (particles.length >= 560) {
+      particles[particleOverwriteIdx] = pt;
+      particleOverwriteIdx = (particleOverwriteIdx + 1) % particles.length;
+    } else {
+      particles.push(pt);
+    }
+  }
+
+  function removeAtFast(arr, idx) {
+    const last = arr.length - 1;
+    if (idx !== last) arr[idx] = arr[last];
+    arr.pop();
   }
 
   /* Helper: crisp pixel-stepped line/ribbon segment (zero blurry vector hairlines) */
@@ -815,7 +826,7 @@ export const envSys = (() => {
       const ss = shootingStars[i];
       ss.life -= dt;
       if (ss.life <= 0) {
-        shootingStars.splice(i, 1);
+        removeAtFast(shootingStars, i);
         continue;
       }
       ss.x += ss.vx * dt;
@@ -827,7 +838,7 @@ export const envSys = (() => {
       const sp = splashes[i];
       sp.life -= dt;
       if (sp.life <= 0) {
-        splashes.splice(i, 1);
+        removeAtFast(splashes, i);
         continue;
       }
       if (sp.kind !== 'ring') {
@@ -843,7 +854,7 @@ export const envSys = (() => {
       const p = particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        particles.splice(i, 1);
+        removeAtFast(particles, i);
         continue;
       }
 
@@ -883,12 +894,12 @@ export const envSys = (() => {
               });
             }
           }
-          particles.splice(i, 1);
+          removeAtFast(particles, i);
           continue;
         }
         p.x = nx;
         p.y = ny;
-        if (p.y > botRight.wy + 28) particles.splice(i, 1);
+        if (p.y > botRight.wy + 28) removeAtFast(particles, i);
       } else if (p.kind === 'SNOW') {
         if (p.stuck) continue;
         const freq = p.freq || 2.0;
@@ -916,7 +927,7 @@ export const envSys = (() => {
         }
         p.x = nx;
         p.y = ny;
-        if (p.y > botRight.wy + 24) particles.splice(i, 1);
+        if (p.y > botRight.wy + 24) removeAtFast(particles, i);
       } else if (p.kind === 'VILLAGE DUST') {
         const amp = p.variant === 'fluff' ? 14 : 9.5;
         const driftX = Math.sin(envTime * 1.15 + p.phase) * amp;
@@ -967,7 +978,9 @@ export const envSys = (() => {
     }
   }
 
-  /* Draw a single depth-matched cloud band for interleaving between Farback parallax layers */
+  /* Draw a single depth-matched cloud band for interleaving between Farback parallax layers.
+     All camera offsets live in zoom-invariant layer units anchored at screen center (cx, cy)
+     so zooming scales clouds optically without ever sliding them backwards or forwards. */
   function drawCloudBand(ctx, slotIdx, slotCount, bandDepth, opts = null) {
     const cloudA = clamp(levels.CLOUDS, 0, 1);
     if (cloudA <= 0.002 || !ctx) return false;
@@ -976,6 +989,8 @@ export const envSys = (() => {
     const vpH = (opts && Number.isFinite(opts.vpH)) ? opts.vpH : viewport.height;
     const camX = (opts && Number.isFinite(opts.camX)) ? opts.camX : camera.x;
     const camY = (opts && Number.isFinite(opts.camY)) ? opts.camY : camera.y;
+    const cx = (opts && Number.isFinite(opts.cx)) ? opts.cx : (vpW * 0.5 - camera.offsetX);
+    const cy = (opts && Number.isFinite(opts.cy)) ? opts.cy : (vpH * 0.5 + camera.offsetY);
     const zoom = (opts && Number.isFinite(opts.zoom)) ? opts.zoom : camera.zoom;
     const hasExplicitUnit = Boolean(opts && Number.isFinite(opts.baseUnit));
     const refUnit = hasExplicitUnit ? opts.baseUnit : clamp(vpH / 185, 2.2, 5.5);
@@ -985,15 +1000,17 @@ export const envSys = (() => {
     const t = clamp((depth - 0.04) / 0.62, 0, 1);
     const zoomResponse = 0.22 + depth * 0.65;
     const layerZoomMult = hasExplicitUnit ? 1.0 : Math.pow(zoomRatio, zoomResponse);
-
-    // Exact Farback-matched parallax speed so clouds stay strictly depth-ordered between backdrop layers
-    const parX = depth * 0.50 * refUnit * layerZoomMult;
-    const parY = depth * 0.24 * refUnit * layerZoomMult;
+    const layerScale = refUnit * layerZoomMult;
 
     const tier = t < 0.30 ? 0 : (t < 0.66 ? 1 : 2);
     const totalSlots = Math.max(1, slotCount | 0);
     const perBand = totalSlots <= 2 ? 5 : (totalSlots <= 4 ? 4 : 3);
-    const spanW = Math.max(vpW + 420, 1520);
+    // Zoom-invariant wrap span wide enough to cover the viewport cleanly even at 1.0X zoom
+    const invRef = 1 / Math.max(1, refUnit);
+    const bandSpanUnits = Math.max(540, Math.ceil(vpW * invRef * 2.4 + 140));
+    const halfSpanUnits = bandSpanUnits * 0.5;
+    const camUnitX = camX * (depth * 0.50);
+    const camUnitY = camY * (depth * 0.24 * 0.35);
     const bandAlpha = clamp(cloudA * (0.24 + t * 0.28), 0, 0.78);
     const slotOffset = ((slotIdx * 0.371) + 0.11) % 1;
     const scaleBias = hasExplicitUnit ? clamp(refUnit / 3.4, 0.5, 1.0) : 1.0;
@@ -1009,19 +1026,22 @@ export const envSys = (() => {
         : (tier === 1 ? (2 + (seed.v % 3)) : (5 + (seed.v % 2)));
       const sp = cloudSprites[spriteIdx];
       const basePx = tier === 0 ? 2 : (tier === 1 ? 3 : (((j + slotIdx) & 1) === 0 ? 3 : 4));
-      const pxScale = Math.max(1, Math.round(basePx * scaleBias));
-      const drawW = sp.width * pxScale;
-      const drawH = sp.height * pxScale;
+      const pxScale = Math.max(1, basePx * scaleBias * layerZoomMult);
+      const drawW = Math.max(4, Math.round(sp.width * pxScale));
+      const drawH = Math.max(2, Math.round(sp.height * pxScale));
 
-      const baseX = ((j + slotOffset + seed.xJitter) / perBand) * spanW;
+      const baseUnitX = ((j + slotOffset + seed.xJitter) / perBand) * bandSpanUnits;
       const speedMult = 0.28 + t * 0.78 + seed.speedJitter;
-      const rawX = baseX + cloudScroll * speedMult - camX * parX;
-      const sx = Math.round((((rawX % spanW) + spanW) % spanW) - drawW - 20);
+      const rawUnitX = baseUnitX + cloudScroll * speedMult * invRef - camUnitX;
+      const relUnitX = (((rawUnitX % bandSpanUnits) + bandSpanUnits) % bandSpanUnits) - halfSpanUnits;
+      const sx = Math.round(cx + relUnitX * layerScale - drawW * 0.5);
+      if (sx + drawW < -24 || sx > vpW + 24) continue;
 
       const bandSpan = (j / Math.max(1, perBand)) * 0.26;
       const yFrac = clamp(0.05 + t * 0.16 + bandSpan + seed.yJitter * 0.65, 0.04, 0.56);
+      const baseUnitY = (yFrac - 0.5) * vpH * invRef;
       const bob = Math.sin(envTime * (0.28 + t * 0.16) + seed.phase) * (1.4 + t * 1.8);
-      const sy = Math.round(yFrac * vpH - camY * parY * 0.35 + bob);
+      const sy = Math.round(cy + (baseUnitY - camUnitY) * layerScale + bob - drawH * 0.5);
       if (sy < -drawH - 20 || sy > vpH + 20) continue;
       ctx.drawImage(sp, sx, sy, drawW, drawH);
     }
@@ -1080,19 +1100,19 @@ export const envSys = (() => {
         const alpha = clamp(starA * (0.36 + f2 * 0.64) * twinkle, 0, 1);
         const isHero = f3 > 0.86;
         const sz = isHero ? 2 : 1;
-        const tint = f3 > 0.72
-          ? [255, 232, 188]
-          : (f3 < 0.28 ? [174, 212, 255] : [238, 243, 255]);
-        wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${alpha.toFixed(3)})`;
+        const hex = f3 > 0.72 ? '#ffe8bc' : (f3 < 0.28 ? '#aed4ff' : '#eef3ff');
+        wCtx.globalAlpha = alpha;
+        wCtx.fillStyle = hex;
         wCtx.fillRect(sx, sy, sz, sz);
         // Hero 4-point pixel diamond twinkle flare
         if (isHero && twinkle > 0.68) {
           const flare = clamp((twinkle - 0.68) / 0.32, 0, 1);
           const arm = flare > 0.6 ? 3 : 2;
-          wCtx.fillStyle = `rgba(${tint[0]}, ${tint[1]}, ${tint[2]}, ${(alpha * 0.46 * flare).toFixed(3)})`;
+          wCtx.globalAlpha = alpha * 0.46 * flare;
           wCtx.fillRect(sx - arm, sy, sz + arm * 2, 1);
           wCtx.fillRect(sx, sy - arm, 1, sz + arm * 2);
-          wCtx.fillStyle = `rgba(255, 255, 255, ${(alpha * 0.85).toFixed(3)})`;
+          wCtx.globalAlpha = alpha * 0.85;
+          wCtx.fillStyle = '#ffffff';
           wCtx.fillRect(sx, sy, 2, 2);
         }
       }
@@ -1135,23 +1155,42 @@ export const envSys = (() => {
     wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
     wCtx.imageSmoothingEnabled = false;
 
-    // 1. CLOUDS — 3-layer pre-baked sculpted pixel-art cumulus & cirrus clouds with wind parallax
+    // 1. CLOUDS — 3-layer pre-baked sculpted pixel-art cumulus & cirrus clouds with zoom-invariant center projection
     // (Skipped here when renderFarBacks already interleaved clouds across every Farback depth plane)
     if (!skipClouds && cloudA > 0.002) {
-      const spanW = Math.max(viewport.width + 380, 1480);
+      const vpW = viewport.width;
+      const vpH = viewport.height;
+      const cx = vpW * 0.5 - camera.offsetX;
+      const cy = vpH * 0.5 + camera.offsetY;
+      const refUnit = clamp(vpH / 185, 2.2, 5.5);
+      const invRef = 1 / Math.max(1, refUnit);
+      const zoomRatio = clamp(camera.zoom / 3.0, 0.25, 2.5);
+      const spanUnits = Math.max(540, Math.ceil(vpW * invRef * 2.4 + 140));
+      const halfSpanUnits = spanUnits * 0.5;
       for (let depth = 0; depth < 3; depth++) {
         const layerAlpha = clamp(cloudA * (depth === 0 ? 0.24 : (depth === 1 ? 0.36 : 0.48)), 0, 0.82);
+        const par = 0.09 + depth * 0.11;
+        const zoomResp = 0.16 + depth * 0.14;
+        const zMult = Math.pow(zoomRatio, zoomResp);
+        const layerScale = refUnit * zMult;
+        const camUnitX = camera.x * par * invRef;
+        const camUnitY = camera.y * (par * 0.32) * invRef;
         wCtx.globalAlpha = layerAlpha;
         for (let i = 0; i < clouds.length; i++) {
           const cl = clouds[i];
           if (cl.layer !== depth) continue;
-          const par = 0.09 + cl.layer * 0.11;
-          const rawX = cl.x + cloudScroll * cl.speedMult - camera.x * par;
-          const sx = Math.round((((rawX % spanW) + spanW) % spanW) - cl.drawW - 20);
+          const drawW = Math.max(4, Math.round(cl.drawW * zMult));
+          const drawH = Math.max(2, Math.round(cl.drawH * zMult));
+          const baseUnitX = (cl.x / 1560) * spanUnits;
+          const rawUnitX = baseUnitX + cloudScroll * cl.speedMult * invRef - camUnitX;
+          const relUnitX = (((rawUnitX % spanUnits) + spanUnits) % spanUnits) - halfSpanUnits;
+          const sx = Math.round(cx + relUnitX * layerScale - drawW * 0.5);
+          if (sx + drawW < -24 || sx > vpW + 24) continue;
+          const baseUnitY = (cl.yFrac - 0.5) * vpH * invRef;
           const bob = Math.sin(envTime * (0.32 + cl.layer * 0.08) + cl.phase) * (1.8 + cl.layer * 1.1);
-          const sy = Math.round(cl.yFrac * viewport.height - camera.y * (par * 0.32) + bob);
-          if (sy < -cl.drawH - 20 || sy > viewport.height + 20) continue;
-          wCtx.drawImage(cl.sprite, sx, sy, cl.drawW, cl.drawH);
+          const sy = Math.round(cy + (baseUnitY - camUnitY) * layerScale + bob - drawH * 0.5);
+          if (sy < -drawH - 20 || sy > vpH + 20) continue;
+          wCtx.drawImage(cl.sprite, sx, sy, drawW, drawH);
         }
       }
       wCtx.globalAlpha = 1;

@@ -1,6 +1,7 @@
 import { SFX } from './audio.js';
 import {
   defaultInteractOpts,
+  getSpriteWorldDrawSize,
   getWearableSlot,
   isDynamicCompanion,
   isHoldableInstrument,
@@ -31,6 +32,7 @@ import {
   getEquippedWearableSprites,
   getRootWorld,
   getSpriteById,
+  invalidateWorldTileIndex,
   player,
   resolveWarpDestination,
   runtime,
@@ -289,6 +291,7 @@ function applyTemporaryPlacements(world, tx, ty, sp, act) {
       map[pKey] = targetSp.id;
       setTileOrient(world, layer, pKey, 0);
     }
+    invalidateWorldTileIndex();
 
     if (!act.visualFree) {
       const fx = getTileFxColors(targetSp, '#f28c38');
@@ -310,13 +313,14 @@ export function restoreAllTempInteractTiles(world) {
     }
   }
   runtime.interactTempTiles.length = 0;
+  invalidateWorldTileIndex();
 }
 
 function executeLiveStep(world, key, tx, ty, sp, mem, step) {
   const opts = sp.interactOpts || defaultInteractOpts();
   const worldCtx = buildLiveWorldCtx(world);
   const wx = (tx + 0.5) * TILE;
-  const wy = opts.affectsBelow ? (ty + 1) * TILE : ty * TILE;
+  const wy = opts.affectsBelow ? (ty + 1) * TILE : ((ty + 1) * TILE - getSpriteWorldDrawSize(sp));
   const fx = getTileFxColors(sp, '#f28c38');
   let fontOverride = null;
 
@@ -873,6 +877,7 @@ export function stepInteractingTiles(world, dt) {
           setTileOrient(world, t.layer, t.key, t.prevOrient || 0);
         }
         runtime.interactTempTiles.splice(i, 1);
+        invalidateWorldTileIndex();
       }
     }
   }

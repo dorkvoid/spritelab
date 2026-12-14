@@ -2,12 +2,15 @@ import { SFX } from './audio.js';
 import { FIXED_DT, isDynamicThingSubType, isEmergingHarmSubType, isMovingHarmSubType, MAX_FRAME_DT } from './constants.js';
 import {
   appRoot,
+  discoverModal,
   edBrushHud,
   editorModal,
   isAnyModalOpen,
   sceneryModal,
   showToast,
   worldCanvas,
+  worldMapModal,
+  worldsModal,
   worldStage
 } from './dom.js';
 import { editorHasDraftableContent, flushEditorDraftNow, loadEditorDraft, renderDraftBar } from './editor/draft.js';
@@ -61,6 +64,8 @@ let wasStudioModalOpen = false;
    ========================================================================= */
 function resizeWorldCanvas() {
   const rect = worldStage.getBoundingClientRect();
+  viewport.stageLeft = rect.left;
+  viewport.stageTop = rect.top;
   viewport.width = Math.max(1, Math.floor(rect.width));
   viewport.height = Math.max(1, Math.floor(rect.height));
   viewport.dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -77,12 +82,19 @@ function resizeWorldCanvas() {
 function mainLoop(now) {
   const rawDt = (now - lastFrameTime) / 1000;
   lastFrameTime = now;
+  // Skip rendering & simulation work while the browser tab is hidden to save CPU/GPU/battery
+  if (document.hidden) {
+    SFX.updateEnvironmentAudio(envSys.levels, envSys.windX, 0.016, 0);
+    requestAnimationFrame(mainLoop);
+    return;
+  }
   const frameDt = clamp(rawDt, 0, MAX_FRAME_DT);
 
   state.uiTime += frameDt;
 
+  const modalOpen = isAnyModalOpen();
   // Physics & simulation ONLY advance in PLAY mode when no modal is open (supports Slow-Mo timeScale)
-  if (state.mode === 'PLAY' && !isAnyModalOpen()) {
+  if (state.mode === 'PLAY' && !modalOpen) {
     const tScale = clamp(Number(state.timeScale) || 1.0, 0.1, 2.0);
     accumulator += frameDt * tScale;
     while (accumulator >= FIXED_DT) {
@@ -92,33 +104,39 @@ function mainLoop(now) {
   } else {
     accumulator = 0;
     // Live Blueprint Wire schematic preview: propagate test switches, timers & logic gates without moving physics
-    if (state.mode === 'BUILD' && state.buildTool === 'WIRE' && !isAnyModalOpen()) {
+    if (state.mode === 'BUILD' && state.buildTool === 'WIRE' && !modalOpen) {
       evaluateWireNetwork(getActiveWorld(), frameDt, true);
     }
   }
 
-  updateCamera(frameDt);
-  const modalOpen = isAnyModalOpen();
-  const studioModalOpen = editorModal.classList.contains('open') || Boolean(sceneryModal && sceneryModal.classList.contains('open'));
-  if (studioModalOpen !== wasStudioModalOpen) {
-    wasStudioModalOpen = studioModalOpen;
+  const heavyModalOpen =
+    editorModal.classList.contains('open') ||
+    Boolean(sceneryModal && sceneryModal.classList.contains('open')) ||
+    worldsModal.classList.contains('open') ||
+    Boolean(discoverModal && discoverModal.classList.contains('open')) ||
+    Boolean(worldMapModal && worldMapModal.classList.contains('open'));
+  if (heavyModalOpen !== wasStudioModalOpen) {
+    wasStudioModalOpen = heavyModalOpen;
     worldBackdropDirty = true;
+  }
+  if (!heavyModalOpen) {
+    updateCamera(frameDt);
   }
   if (!modalOpen) {
     envSys.update(getActiveWorld(), frameDt);
   }
-  const envAudioScale = (modalOpen || document.hidden)
+  const envAudioScale = modalOpen
     ? 0
     : (state.mode === 'PLAY' ? 1.0 : 0.55);
   SFX.updateEnvironmentAudio(envSys.levels, envSys.windX, frameDt, envAudioScale);
-  // Skip redundant background world & dock re-renders while full-screen Create Editor or Scenery Studio is open
-  if (!studioModalOpen || worldBackdropDirty) {
+  // Skip redundant background world & dock re-renders while full-backdrop modals (Editor, Scenery, Worlds, Discover, World Map) are open
+  if (!heavyModalOpen || worldBackdropDirty) {
     renderWorld(state.mode === 'PLAY' ? clamp(accumulator / FIXED_DT, 0, 1) : 1);
     worldBackdropDirty = false;
   }
-  updateDialoguePosition();
-  updateViewableAnimation();
-  if (!studioModalOpen) {
+  if (!heavyModalOpen) {
+    updateDialoguePosition();
+    updateViewableAnimation();
     updateDockThumbAnimations();
   }
   tickSceneryStudioPreview(frameDt);

@@ -59,6 +59,7 @@ export const LEGACY_DYNAMIC_SUBTYPES = ['SPIN', 'FLOAT', 'PULSE', 'SWAY', 'FADE'
 export const DYNAMIC_MAX_CELS = 9;
 export const DYNAMIC_DEFAULT_SIZE = 29;
 export const DYNAMIC_MAX_SIZE = 57;
+export const INTERACT_DEFAULT_SIZE = 29;
 export const INTERACT_SUBTYPES = ['INTERACTING', 'TOGGLE', 'CYCLE'];
 export const INTERACT_MAX_REFS = 16;
 export const INTERACT_FONTS = [
@@ -501,6 +502,28 @@ export function maxSizeForType(type, subType) {
     return DYNAMIC_MAX_SIZE;
   }
   return 32;
+}
+
+/* True 1:1 logical-pixel world size & bottom-center anchored draw rect for any placed sprite */
+export function getSpriteWorldDrawSize(sp) {
+  if (!sp) return TILE;
+  if (sp.type === 'BIG_THING') return TILE * getBigThingTileMult(sp);
+  const raw = Number(sp.size);
+  if (Number.isFinite(raw) && raw >= 8) return Math.round(raw);
+  if (sp.type === 'BODY' || sp.type === 'DYNAMIC') return DYNAMIC_DEFAULT_SIZE;
+  if (sp.type === 'INTERACTING') return INTERACT_DEFAULT_SIZE;
+  if (sp.type === 'PLACES') return 32;
+  return TILE;
+}
+
+export function getSpriteWorldDrawRect(sp, tx, ty) {
+  const sz = getSpriteWorldDrawSize(sp);
+  return {
+    dx: tx * TILE - (sz - TILE) * 0.5,
+    dy: ty * TILE - (sz - TILE),
+    dw: sz,
+    dh: sz
+  };
 }
 export const LIGHT_CORE_RADIUS = TILE * 11;
 export const LIGHT_PROXIMITY_RADIUS = TILE * 28;

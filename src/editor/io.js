@@ -740,6 +740,7 @@ export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubTyp
                 startUiTime: state.uiTime + Math.min(0.08, dissolvedActive * 0.008),
                 duration: 0.24,
                 canvas: (prevVisual && prevVisual.canvas) || null,
+                size: (prevVisual && prevVisual.canvas && prevVisual.canvas.width) || TILE,
                 orient: prevOrient,
                 color: (fxCols && fxCols.main) || '#f28c38',
                 secondaryColor: (fxCols && fxCols.secondary) || '#ffd48c',

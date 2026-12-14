@@ -73,6 +73,7 @@ import {
   pointer,
   runtime,
   state,
+  viewport,
   worldFX,
   worldHistory
 } from '../state.js';
@@ -147,9 +148,8 @@ function findDynamicAtWorld(wx, wy) {
 }
 
 export function updatePointerCoords(e) {
-  const rect = worldCanvas.getBoundingClientRect();
-  pointer.screenX = e.clientX - rect.left;
-  pointer.screenY = e.clientY - rect.top;
+  pointer.screenX = e.clientX - (viewport.stageLeft || 0);
+  pointer.screenY = e.clientY - (viewport.stageTop || 0);
   const w = screenToWorld(pointer.screenX, pointer.screenY);
   pointer.tileX = Math.floor(w.wx / TILE);
   pointer.tileY = Math.floor(w.wy / TILE);
@@ -219,7 +219,7 @@ export function finishWorldPointer(e) {
   }
 
   if (act === 'rect' && state.selectedSpriteId) {
-    beginWorldBatch();
+    beginWorldBatch(true);
     const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, pointer.shiftKey);
     let changed = false;
     for (const [tx, ty] of pts) {
@@ -228,7 +228,7 @@ export function finishWorldPointer(e) {
     commitWorldBatch();
     if (changed) scheduleWorldAutoSave();
   } else if (act === 'line' && state.selectedSpriteId) {
-    beginWorldBatch();
+    beginWorldBatch(true);
     const pts = getWorldLineTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY);
     let changed = false;
     for (const [tx, ty] of pts) {
@@ -237,7 +237,7 @@ export function finishWorldPointer(e) {
     commitWorldBatch();
     if (changed) scheduleWorldAutoSave();
   } else if (act === 'eraseBox') {
-    beginWorldBatch();
+    beginWorldBatch(true);
     const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, false);
     let changed = false;
     for (const [tx, ty] of pts) {

@@ -1,6 +1,7 @@
 import { SFX } from '../audio.js';
 import {
   defaultInteractOpts,
+  INTERACT_DEFAULT_SIZE,
   INTERACT_MAX_REFS,
   isGearType,
   TILE
@@ -753,8 +754,8 @@ export function renderInteractingStudioPreview() {
   if (!replaced) {
     const fIdx = clamp(sim.frameIdx, 0, Math.max(0, editor.frames.length - 1));
     const px = fIdx === editor.frameIdx ? getCompositeFramePixels(editor.frames[fIdx]) : editor.frames[fIdx];
-    const s = editor.size || 19;
-    const drawScale = clamp(Math.floor(58 / Math.max(19, s)), 2, 3);
+    const s = editor.size || INTERACT_DEFAULT_SIZE;
+    const drawScale = s > 40 ? 1 : pScale;
     const drawDim = s * drawScale;
     const dx = Math.round(objCx - drawDim * 0.5);
     const dy = Math.round(floorY - drawDim);

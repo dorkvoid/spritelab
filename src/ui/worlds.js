@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, getBigThingTileMult, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, getBigThingTileMult, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -510,25 +510,14 @@ export function renderWorldPreviewCanvas(world, canvas) {
     const canvasImg = sp._canvases && sp._canvases[0];
     if (!canvasImg) continue;
 
-    let dx = originX + e.tx * tilePx;
-    let dy = originY + e.ty * tilePx;
-    let dw = tilePx;
-    let dh = tilePx;
+    const mult = getSpriteWorldDrawSize(sp) / TILE;
+    const dw = tilePx * mult;
+    const dh = tilePx * mult;
+    const dx = originX + (e.tx + 0.5) * tilePx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tilePx - dh;
     let alpha = 1;
 
-    if (sp.type === 'BIG_THING') {
-      const mult = getBigThingTileMult(sp);
-      dw = tilePx * mult;
-      dh = tilePx * mult;
-      dx = originX + (e.tx - (mult - 1) * 0.5) * tilePx;
-      dy = originY + (e.ty - (mult - 1)) * tilePx;
-    } else if (sp.type === 'PLACES') {
-      const mult = (sp.size || TILE) / TILE;
-      dw = tilePx * mult;
-      dh = tilePx * mult;
-      dx = originX + (e.tx + 0.5) * tilePx - dw * 0.5;
-      dy = originY + (e.ty + 1) * tilePx - dh;
-    } else if (sp.type === 'BACK' && sp.subType === 'FAR BACK') {
+    if (sp.type === 'BACK' && sp.subType === 'FAR BACK') {
       alpha = 0.55;
     } else if (sp.type === 'LIGHT' && sp.subType !== 'LIGHT GLOW') {
       alpha = 0.52;
@@ -554,11 +543,14 @@ export function renderWorldPreviewCanvas(world, canvas) {
       : (e.sp && e.sp._canvases && e.sp._canvases[0]);
     if (!img) continue;
 
-    const dx = originX + e.tx * tilePx;
-    const dy = originY + e.ty * tilePx;
-    if (!isInFrame(dx, dy, tilePx, tilePx)) continue;
+    const mult = e.sp ? (getSpriteWorldDrawSize(e.sp) / TILE) : 1;
+    const dw = tilePx * mult;
+    const dh = tilePx * mult;
+    const dx = originX + (e.tx + 0.5) * tilePx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tilePx - dh;
+    if (!isInFrame(dx, dy, dw, dh)) continue;
 
-    drawPreviewTile(ctx, img, dx, dy, tilePx, tilePx, e.orient, 1);
+    drawPreviewTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
 
     // Subtle crisp water surface crest on exposed top-row LIQUID tiles
     if (e.sp && e.sp.type === 'LIQUID') {
@@ -566,7 +558,7 @@ export function renderWorldPreviewCanvas(world, canvas) {
       const aboveSp = aboveId && aboveId !== STARTER_TILE_ID ? getSpriteById(aboveId) : null;
       if (!aboveSp || aboveSp.type !== 'LIQUID') {
         ctx.fillStyle = 'rgba(235, 248, 255, 0.34)';
-        ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.round(tilePx)), 1);
+        ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.round(dw)), 1);
       }
     }
   }
@@ -591,17 +583,11 @@ export function renderWorldPreviewCanvas(world, canvas) {
     const sp = e.sp;
     const img = sp && sp._canvases && sp._canvases[0];
     if (!img) continue;
-    let dx = originX + e.tx * tilePx;
-    let dy = originY + e.ty * tilePx;
-    let dw = tilePx;
-    let dh = tilePx;
-    if (sp.type === 'BIG_THING') {
-      const mult = getBigThingTileMult(sp);
-      dw = tilePx * mult;
-      dh = tilePx * mult;
-      dx = originX + (e.tx - (mult - 1) * 0.5) * tilePx;
-      dy = originY + (e.ty - (mult - 1)) * tilePx;
-    }
+    const mult = getSpriteWorldDrawSize(sp) / TILE;
+    const dw = tilePx * mult;
+    const dh = tilePx * mult;
+    const dx = originX + (e.tx + 0.5) * tilePx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tilePx - dh;
     if (!isInFrame(dx, dy, dw, dh)) continue;
     drawPreviewTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
   }

@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { getBigThingTileMult, isGearType, STARTER_TILE_ID, TILE } from '../constants.js';
+import { getSpriteWorldDrawSize, isGearType, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldMapBtn,
   closeWorldMapX,
@@ -162,8 +162,8 @@ function buildMapSnapshot(world) {
     const arr = all[li];
     for (let i = 0; i < arr.length; i++) {
       const e = arr[i];
-      if (e.sp && e.sp.type === 'BIG_THING') {
-        const mult = getBigThingTileMult(e.sp);
+      if (e.sp) {
+        const mult = getSpriteWorldDrawSize(e.sp) / TILE;
         const x0 = e.tx - (mult - 1) * 0.5;
         const y0 = e.ty - (mult - 1);
         includeBounds(x0, y0, x0 + mult, y0 + mult);
@@ -397,25 +397,12 @@ export function renderWorldMapCanvas() {
       continue;
     }
 
-    let dx = originX + e.tx * tPx;
-    let dy = originY + e.ty * tPx;
-    let dw = tPx;
-    let dh = tPx;
-    let alpha = sp.type === 'BACK' && sp.subType === 'FAR BACK' ? 0.5 : (sp.type === 'ENVIRONMENT' ? 0.35 : 0.82);
-
-    if (sp.type === 'BIG_THING') {
-      const mult = getBigThingTileMult(sp);
-      dw = tPx * mult;
-      dh = tPx * mult;
-      dx = originX + (e.tx - (mult - 1) * 0.5) * tPx;
-      dy = originY + (e.ty - (mult - 1)) * tPx;
-    } else if (sp.type === 'PLACES') {
-      const mult = (sp.size || TILE) / TILE;
-      dw = tPx * mult;
-      dh = tPx * mult;
-      dx = originX + (e.tx + 0.5) * tPx - dw * 0.5;
-      dy = originY + (e.ty + 1) * tPx - dh;
-    }
+    const mult = getSpriteWorldDrawSize(sp) / TILE;
+    const dw = tPx * mult;
+    const dh = tPx * mult;
+    const dx = originX + (e.tx + 0.5) * tPx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tPx - dh;
+    const alpha = sp.type === 'BACK' && sp.subType === 'FAR BACK' ? 0.5 : (sp.type === 'ENVIRONMENT' ? 0.35 : 0.82);
     if (!inView(dx, dy, dw, dh)) continue;
 
     if (macroMode) {
@@ -436,16 +423,19 @@ export function renderWorldMapCanvas() {
   for (let i = 0; i < main.length; i++) {
     const e = main[i];
     if (e.sp && e.sp.type === 'CAMERA' && (!e.sp.camOpts || e.sp.camOpts.hideInPlay !== false)) continue;
-    const dx = originX + e.tx * tPx;
-    const dy = originY + e.ty * tPx;
-    if (!inView(dx, dy, tPx, tPx)) continue;
+    const mult = e.sp ? (getSpriteWorldDrawSize(e.sp) / TILE) : 1;
+    const dw = tPx * mult;
+    const dh = tPx * mult;
+    const dx = originX + (e.tx + 0.5) * tPx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tPx - dh;
+    if (!inView(dx, dy, dw, dh)) continue;
 
     if (macroMode) {
       ctx.fillStyle = e.color;
-      ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(tPx)), Math.max(1, Math.ceil(tPx)));
+      ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(dw)), Math.max(1, Math.ceil(dh)));
     } else {
       const img = e.id === STARTER_TILE_ID ? starterTileCanvas : (e.sp && e.sp._canvases && e.sp._canvases[0]);
-      if (img) drawOrientedTile(ctx, img, dx, dy, tPx, tPx, e.orient, 1);
+      if (img) drawOrientedTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
     }
 
     if (e.sp && e.sp.type === 'LIQUID') {
@@ -453,7 +443,7 @@ export function renderWorldMapCanvas() {
       const aboveSp = aboveId && aboveId !== STARTER_TILE_ID ? getSpriteById(aboveId) : null;
       if (!aboveSp || aboveSp.type !== 'LIQUID') {
         ctx.fillStyle = 'rgba(235, 248, 255, 0.48)';
-        ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(tPx)), Math.max(1, Math.round(tPx * 0.14)));
+        ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(dw)), Math.max(1, Math.round(tPx * 0.14)));
       }
     }
   }
@@ -463,15 +453,18 @@ export function renderWorldMapCanvas() {
   for (let i = 0; i < fg.length; i++) {
     const e = fg[i];
     if (!e.sp) continue;
-    const dx = originX + e.tx * tPx;
-    const dy = originY + e.ty * tPx;
-    if (!inView(dx, dy, tPx, tPx)) continue;
+    const mult = getSpriteWorldDrawSize(e.sp) / TILE;
+    const dw = tPx * mult;
+    const dh = tPx * mult;
+    const dx = originX + (e.tx + 0.5) * tPx - dw * 0.5;
+    const dy = originY + (e.ty + 1) * tPx - dh;
+    if (!inView(dx, dy, dw, dh)) continue;
     if (macroMode) {
       ctx.fillStyle = e.color;
-      ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(tPx)), Math.max(1, Math.ceil(tPx)));
+      ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(dw)), Math.max(1, Math.ceil(dh)));
     } else {
       const img = e.sp._canvases && e.sp._canvases[0];
-      if (img) drawOrientedTile(ctx, img, dx, dy, tPx, tPx, e.orient, 1);
+      if (img) drawOrientedTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
     }
   }
 

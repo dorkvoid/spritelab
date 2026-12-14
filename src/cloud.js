@@ -194,6 +194,11 @@ function saveLocalGuestName(name) {
 }
 
 function notifyCloudUI() {
+  if (runtime.onlineRoom) {
+    runtime.onlineRoom.active = Boolean(isBrowserOnline() && cloudState.roomStatus === 'live');
+    runtime.onlineRoom.name = String(cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20);
+    runtime.onlineRoom.color = clientColor;
+  }
   emitWorldEvent('cloud:status', { ...cloudState });
 }
 

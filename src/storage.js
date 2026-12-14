@@ -2,6 +2,7 @@ import { SFX } from './audio.js';
 import {
   BODY_STATES,
   DYNAMIC_DEFAULT_SIZE,
+  INTERACT_DEFAULT_SIZE,
   isDynamicCompanion,
   isGearType,
   KEY_PREFS,
@@ -814,7 +815,9 @@ export function sanitizeSprite(raw) {
   const type = migrated.type;
   const subType = migrated.subType;
   const maxSz = maxSizeForType(type, subType);
-  const defSz = type === 'BIG_THING' ? maxSz : (type === 'DYNAMIC' ? DYNAMIC_DEFAULT_SIZE : 19);
+  const defSz = type === 'BIG_THING'
+    ? maxSz
+    : (type === 'DYNAMIC' ? DYNAMIC_DEFAULT_SIZE : (type === 'INTERACTING' ? INTERACT_DEFAULT_SIZE : (type === 'BODY' ? 29 : (type === 'PLACES' ? 32 : 19))));
   const size = clamp(Math.round(Number(raw.size)) || defSz, 8, maxSz);
   const customText = typeof raw.customText === 'string' ? raw.customText.replace(/\r\n/g, '\n').slice(0, 240) : '';
   const fps = clamp(parseInt(raw.fps, 10) || 6, 1, 24);

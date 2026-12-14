@@ -9,7 +9,9 @@ export const viewport = {
   height: window.innerHeight,
   dpr: Math.min(window.devicePixelRatio || 1, 2),
   sidebarW: 312,
-  topbarH: 42
+  topbarH: 42,
+  stageLeft: 0,
+  stageTop: 0
 };
 
 /* =========================================================================
@@ -162,6 +164,7 @@ export const runtime = {
   motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
   remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, sitting, laying, swimming, chatText, chatUntil, noteText, noteUntil, lastSeen }
   remoteSprites: new Map(),   // Ephemeral in-room peer sprites (never persisted to localStorage so locked creations stay protected!)
+  onlineRoom: { active: false, name: 'PLAYER', color: '#7be098' }, // Live server presence mirror for under-player nameplates
   visitingWorld: null         // Ephemeral visited room map (never overwrites or saves into player's local worlds!)
 };
 
@@ -432,6 +435,7 @@ let spriteMapSyncedLen = -1;
 export const bgEffectCache = {
   world: null,
   dirty: true,
+  version: 0,
   hasBackTiles: false, // O(1) flag: true if any BACK wall tile exists on bg layer (gates Smart-Fill & drop-shadow pass)
   bgLights: [],        // LIGHT (LIGHT, TOP LIGHT, FILL LIGHT) in placement order
   surroundLights: [],  // LIGHT (SURROUND LIGHT)
@@ -441,8 +445,149 @@ export const bgEffectCache = {
   farbacks: []         // FARBACK (placeable multi-depth parallax biome backdrops)
 };
 
+/* 16x16 spatial tile chunk index + Smart-Fill BACK memoization (eliminates per-frame full-world scans) */
+const TILE_CHUNK_SHIFT = 4;
+const TILE_CHUNK_BIAS = 32768;
+const TILE_CHUNK_STRIDE = 65536;
+
+function tileChunkIntKey(cx, cy) {
+  return (cx + TILE_CHUNK_BIAS) * TILE_CHUNK_STRIDE + (cy + TILE_CHUNK_BIAS);
+}
+
+export const worldTileCache = {
+  world: null,
+  dirty: true,
+  version: 0,
+  chunks: new Map(),         // intKey -> { bg: [], main: [], fg: [] }
+  smartFillCache: new Map()  // 'tx,ty' -> { id, sp, orient } | null
+};
+
+export function invalidateWorldTileIndex() {
+  worldTileCache.dirty = true;
+  worldTileCache.version++;
+  worldTileCache.smartFillCache.clear();
+}
+
+export function updateWorldTileIndexCell(world, layer, key, tx, ty, id) {
+  if (layer === 'bg') {
+    worldTileCache.smartFillCache.clear();
+  }
+  if (worldTileCache.dirty || worldTileCache.world !== world) return;
+  if (layer !== 'bg' && layer !== 'main' && layer !== 'fg') return;
+
+  const ck = tileChunkIntKey(tx >> TILE_CHUNK_SHIFT, ty >> TILE_CHUNK_SHIFT);
+  let chunk = worldTileCache.chunks.get(ck);
+  if (!id) {
+    if (!chunk) return;
+    const arr = chunk[layer];
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i].key === key) {
+        const last = arr.length - 1;
+        if (i !== last) arr[i] = arr[last];
+        arr.pop();
+        break;
+      }
+    }
+    if (chunk.bg.length === 0 && chunk.main.length === 0 && chunk.fg.length === 0) {
+      worldTileCache.chunks.delete(ck);
+    }
+    worldTileCache.version++;
+    return;
+  }
+
+  if (!chunk) {
+    chunk = { bg: [], main: [], fg: [] };
+    worldTileCache.chunks.set(ck, chunk);
+  }
+  const arr = chunk[layer];
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i].key === key) {
+      arr[i].id = id;
+      worldTileCache.version++;
+      return;
+    }
+  }
+  arr.push({ key, tx, ty, id });
+  worldTileCache.version++;
+}
+
+export function getWorldTileIndex(world) {
+  if (!world || !world.layers) {
+    worldTileCache.chunks.clear();
+    worldTileCache.smartFillCache.clear();
+    worldTileCache.world = null;
+    worldTileCache.dirty = true;
+    return worldTileCache;
+  }
+  if (!worldTileCache.dirty && worldTileCache.world === world) {
+    return worldTileCache;
+  }
+
+  const chunks = worldTileCache.chunks;
+  chunks.clear();
+  worldTileCache.smartFillCache.clear();
+
+  const indexLayer = (layerName, map) => {
+    if (!map) return;
+    for (const key in map) {
+      const id = map[key];
+      if (!id) continue;
+      const comma = key.indexOf(',');
+      if (comma <= 0) continue;
+      const tx = parseInt(key.slice(0, comma), 10);
+      const ty = parseInt(key.slice(comma + 1), 10);
+      if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+      const ck = tileChunkIntKey(tx >> TILE_CHUNK_SHIFT, ty >> TILE_CHUNK_SHIFT);
+      let chunk = chunks.get(ck);
+      if (!chunk) {
+        chunk = { bg: [], main: [], fg: [] };
+        chunks.set(ck, chunk);
+      }
+      chunk[layerName].push({ key, tx, ty, id });
+    }
+  };
+
+  indexLayer('bg', world.layers.bg);
+  indexLayer('main', world.layers.main);
+  indexLayer('fg', world.layers.fg);
+
+  worldTileCache.world = world;
+  worldTileCache.dirty = false;
+  worldTileCache.version++;
+  return worldTileCache;
+}
+
+export function collectVisibleLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, outArr) {
+  outArr.length = 0;
+  const idx = getWorldTileIndex(world);
+  const chunks = idx.chunks;
+  if (chunks.size === 0) return outArr;
+  const minCx = minTx >> TILE_CHUNK_SHIFT;
+  const maxCx = maxTx >> TILE_CHUNK_SHIFT;
+  const minCy = minTy >> TILE_CHUNK_SHIFT;
+  const maxCy = maxTy >> TILE_CHUNK_SHIFT;
+
+  for (let cy = minCy; cy <= maxCy; cy++) {
+    const rowOff = (cy + TILE_CHUNK_BIAS);
+    for (let cx = minCx; cx <= maxCx; cx++) {
+      const chunk = chunks.get((cx + TILE_CHUNK_BIAS) * TILE_CHUNK_STRIDE + rowOff);
+      if (!chunk) continue;
+      const arr = chunk[layer];
+      for (let i = 0; i < arr.length; i++) {
+        const entry = arr[i];
+        if (entry.tx >= minTx && entry.tx <= maxTx && entry.ty >= minTy && entry.ty <= maxTy) {
+          outArr.push(entry);
+        }
+      }
+    }
+  }
+  return outArr;
+}
+
 export function invalidateBgEffectIndex() {
   bgEffectCache.dirty = true;
+  bgEffectCache.version++;
+  invalidateWorldTileIndex();
 }
 
 export function rebuildSpriteIndex() {

@@ -2732,17 +2732,12 @@ export const SFX = (() => {
     envAudio.eventCounts.thunder++;
   }
 
-  // Hushed snowy crystal flurry + delicate frost chime shimmer
+  // Hushed snowy winter flurry breeze (pure soft wind/snow hush, no chimes)
   function playEnvSnowFlurry(snowLevel, scale) {
     const t = ctx.currentTime;
     const pan = rand(-0.62, 0.62);
     const vol = clamp((0.016 + Math.min(1.4, snowLevel) * 0.014) * scale, 0.004, 0.038);
     playFilteredNoise(true, t, rand(0.95, 1.85), rand(1800, 2500), rand(1100, 1600), 1.6, vol, 0.46, 'bandpass', pan, 0.32);
-    if (Math.random() < 0.65) {
-      const frostNotes = [1760, 2093, 2349.32, 2637.02, 3135.96];
-      const f = frostNotes[Math.floor(Math.random() * frostNotes.length)];
-      playCrystalBell(f, t + rand(0.08, 0.35), clamp(0.014 * scale, 0.003, 0.022), rand(0.45, 0.85), 0.62, pan);
-    }
     envAudio.eventCounts.snow++;
   }
 

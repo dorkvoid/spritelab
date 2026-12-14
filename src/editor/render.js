@@ -1319,6 +1319,9 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
 
   bodyStateTabsWrap.style.display = nowBodyRig ? 'flex' : 'none';
   if (edSizeGroup) edSizeGroup.classList.toggle('locked', nowLightGlow || nowBigThing || nowChanging);
+  const typeMaxSz = String(maxSizeForType(editor.type, editor.subType));
+  if (sizeValInput) sizeValInput.max = typeMaxSz;
+  if (sizeValInput2) sizeValInput2.max = typeMaxSz;
   editorCustomTextWrap.style.display = def.hasText ? 'block' : 'none';
   if (def.hasText) {
     editorCustomTextLbl.textContent = def.textLabel || 'TEXT';
@@ -2448,13 +2451,14 @@ export function renderEditorPreview() {
     basePixels = idx === editor.frameIdx ? activeComposite : editor.frames[idx];
   }
 
-  // When authoring an OVERLAY Motion, draw the user's equipped Body STAND cel behind it for crisp alignment
+  // When authoring an OVERLAY Motion, draw the user's equipped Body STAND cel behind it for crisp 1:1 alignment
   if (editor.type === 'BODY' && editor.subType === 'MOTION' && editor.motionOpts && editor.motionOpts.renderMode === 'OVERLAY' && tileCount === 1) {
     const eqBody = state.equippedBodyId ? state.sprites.find(sp => sp.id === state.equippedBodyId) : null;
     if (eqBody && eqBody._canvases && eqBody._canvases[0] && !editor.motionOpts.hideBody) {
+      const bDim = (eqBody.size || 29) * scale;
       pCtx.save();
       pCtx.globalAlpha = 0.55;
-      pCtx.drawImage(eqBody._canvases[0], 0, 0, outDim, outDim);
+      pCtx.drawImage(eqBody._canvases[0], Math.round((outDim - bDim) * 0.5), Math.round(outDim - bDim), bDim, bDim);
       pCtx.restore();
     }
   }

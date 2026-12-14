@@ -6,6 +6,8 @@ import {
   defaultMotionOpts,
   findLayMotionSprite,
   getBigThingTileMult,
+  getSpriteWorldDrawRect,
+  getSpriteWorldDrawSize,
   getWireNodeMeta,
   isDynamicCompanion,
   isDynamicThingSubType,
@@ -30,6 +32,7 @@ import { farbackHasArt } from './constants.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
 import {
   camera,
+  collectVisibleLayerTiles,
   getActiveWorld,
   getBgEffectFadeIn,
   getBgEffectFadeOut,
@@ -44,7 +47,8 @@ import {
   runtime,
   state,
   viewport,
-  worldFX
+  worldFX,
+  worldTileCache
 } from './state.js';
 import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, parseTileKey, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
 import {
@@ -247,6 +251,30 @@ export function getAtmosphereProximity(tx, ty, refX, refY, coreR, maxR) {
   return t * t * (3 - 2 * t);
 }
 
+/* Cached pre-baked 64x64 radial halo sprites (eliminates per-lantern createRadialGradient every frame) */
+const _radialHaloCache = new Map();
+function getRadialHaloSprite(r, g, b, midStop = 0.45, midRatio = 0.42) {
+  const qr = (r & 252);
+  const qg = (g & 252);
+  const qb = (b & 252);
+  const key = `${qr},${qg},${qb}|${midStop}|${midRatio}`;
+  let c = _radialHaloCache.get(key);
+  if (c) return c;
+  if (_radialHaloCache.size >= 96) _radialHaloCache.clear();
+  c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const gctx = c.getContext('2d');
+  const grad = gctx.createRadialGradient(32, 32, 2.5, 32, 32, 32);
+  grad.addColorStop(0, `rgba(${qr}, ${qg}, ${qb}, 1)`);
+  grad.addColorStop(midStop, `rgba(${qr}, ${qg}, ${qb}, ${midRatio})`);
+  grad.addColorStop(1, `rgba(${qr}, ${qg}, ${qb}, 0)`);
+  gctx.fillStyle = grad;
+  gctx.fillRect(0, 0, 64, 64);
+  _radialHaloCache.set(key, c);
+  return c;
+}
+
 export function drawLightGlowOverlay(ctx, glowCanvas, cx, cy, drawSize, opts, tNow, seed = 0, haloRgb = null, orient = 0) {
   if (!glowCanvas) return;
   const behavior = (opts && opts.glowBehavior) || 'PULSATING';
@@ -277,7 +305,7 @@ export function drawLightGlowOverlay(ctx, glowCanvas, cx, cy, drawSize, opts, tN
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Luminous soft radial halo behind the crisp 38x38 pixel glow art
+  // Luminous soft radial halo behind the crisp 38x38 pixel glow art (pre-baked cached halo sprite)
   if (haloRgb) {
     const haloR = drawSize * (style === 'SOFT HAZE' ? 1.15 : (style === 'ADDITIVE GLOW' ? 1.05 : 0.82)) * scale;
     const haloCoreA = clamp(
@@ -285,14 +313,12 @@ export function drawLightGlowOverlay(ctx, glowCanvas, cx, cy, drawSize, opts, tN
       0,
       0.75
     );
-    const grad = ctx.createRadialGradient(0, 0, Math.max(1, haloR * 0.08), 0, 0, haloR);
-    grad.addColorStop(0, `rgba(${haloRgb.r}, ${haloRgb.g}, ${haloRgb.b}, ${haloCoreA})`);
-    grad.addColorStop(0.45, `rgba(${haloRgb.r}, ${haloRgb.g}, ${haloRgb.b}, ${haloCoreA * 0.42})`);
-    grad.addColorStop(1, `rgba(${haloRgb.r}, ${haloRgb.g}, ${haloRgb.b}, 0)`);
+    const haloImg = getRadialHaloSprite(haloRgb.r, haloRgb.g, haloRgb.b, 0.45, 0.42);
     ctx.save();
     if (style !== 'TRANSLUCENT') ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = grad;
-    ctx.fillRect(-haloR, -haloR, haloR * 2, haloR * 2);
+    ctx.globalAlpha = ctx.globalAlpha * haloCoreA;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(haloImg, -haloR, -haloR, haloR * 2, haloR * 2);
     ctx.restore();
   }
 
@@ -941,14 +967,12 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     const ly = e.ty * TILE + TILE * 0.5;
     const radius = TILE * (opts.thick ? 5.2 : 3.7) * (0.94 + pulse * 0.08);
     const coreA = clamp((opts.thick ? 0.30 : 0.22) * fade * pulse, 0, 0.45);
-    const grad = wCtx.createRadialGradient(lx, ly, 2, lx, ly, radius);
-    grad.addColorStop(0, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${coreA})`);
-    grad.addColorStop(0.45, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${coreA * 0.38})`);
-    grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
+    const haloImg = getRadialHaloSprite(rgb.r, rgb.g, rgb.b, 0.45, 0.38);
     wCtx.save();
     wCtx.globalCompositeOperation = 'lighter';
-    wCtx.fillStyle = grad;
-    wCtx.fillRect(lx - radius, ly - radius, radius * 2, radius * 2);
+    wCtx.globalAlpha = coreA;
+    wCtx.imageSmoothingEnabled = true;
+    wCtx.drawImage(haloImg, lx - radius, ly - radius, radius * 2, radius * 2);
     wCtx.restore();
   }
 
@@ -1011,15 +1035,18 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
       const flick = 0.94 + 0.06 * Math.sin(state.uiTime * 6.5) + 0.03 * Math.sin(state.uiTime * 17.2);
       const r = TILE * 4.2 * flick;
       const rgb = hSp._glowHaloRgb || { r: 255, g: 214, b: 146 };
-      const mixCore = c => Math.min(255, Math.round(c + (255 - c) * 0.42));
-      const grad = wCtx.createRadialGradient(lx, ly, 1.5, lx, ly, r);
-      grad.addColorStop(0, `rgba(${mixCore(rgb.r)}, ${mixCore(rgb.g)}, ${mixCore(rgb.b)}, ${0.40 * flick})`);
-      grad.addColorStop(0.38, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${0.20 * flick})`);
-      grad.addColorStop(1, `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0)`);
+      const haloImg = getRadialHaloSprite(
+        Math.min(255, Math.round(rgb.r + (255 - rgb.r) * 0.22)),
+        Math.min(255, Math.round(rgb.g + (255 - rgb.g) * 0.22)),
+        Math.min(255, Math.round(rgb.b + (255 - rgb.b) * 0.22)),
+        0.38,
+        0.50
+      );
       wCtx.save();
       wCtx.globalCompositeOperation = 'lighter';
-      wCtx.fillStyle = grad;
-      wCtx.fillRect(lx - r, ly - r, r * 2, r * 2);
+      wCtx.globalAlpha = clamp(0.40 * flick, 0, 0.75);
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.drawImage(haloImg, lx - r, ly - r, r * 2, r * 2);
       wCtx.restore();
     }
   }
@@ -1094,7 +1121,8 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
       const frames = sp._canvases;
       const fIdx = frames.length > 1 ? (Math.floor(state.uiTime * (sp.fps || 6)) % frames.length) : 0;
       const img = frames[fIdx] || frames[0];
-      const pos = worldToScreen(bestView.tx * TILE + TILE * 0.5, bestView.ty * TILE - 4);
+      const vTopY = (bestView.ty + 1) * TILE - getSpriteWorldDrawSize(sp);
+      const pos = worldToScreen(bestView.tx * TILE + TILE * 0.5, vTopY - 4);
       const artSz = 56;
       const pad = 6;
       wCtx.save();
@@ -1129,7 +1157,10 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     const nearSeat = findNearbySeat(world);
     if (nearSeat) {
       const label = nearSeat.mode === 'LAY' ? 'LAY (SPACE)' : 'SIT (SPACE)';
-      const anchorY = nearSeat.solidTop ? ((nearSeat.ty - 1) * TILE - 4) : (nearSeat.ty * TILE - 4);
+      const seatTop = nearSeat.sp
+        ? ((nearSeat.ty + 1) * TILE - getSpriteWorldDrawSize(nearSeat.sp) - 4)
+        : (nearSeat.ty * TILE - 4);
+      const anchorY = nearSeat.solidTop ? Math.min((nearSeat.ty - 1) * TILE - 4, seatTop) : seatTop;
       const pos = worldToScreen(nearSeat.tx * TILE + TILE * 0.5, anchorY);
       wCtx.save();
       wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
@@ -1287,11 +1318,13 @@ thingClothCanvas.width = TILE + THING_PAD_X * 2;
 thingClothCanvas.height = TILE + THING_PAD_Y * 2;
 const thingClothCtx = thingClothCanvas.getContext('2d');
 thingClothCtx.imageSmoothingEnabled = false;
+const _clothRowSlopes = new Float32Array(64);
 
 /* Crisp 1:1 pixel-strip deformation, parting, eddy swirl & fold shading for FURRY, DRIFTY & CLOTHY */
 function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, originX, originY, scale, alpha = 1) {
   const sub = sp.subType;
   const opts = sp.thingOpts || {};
+  const { dx: baseWorldX, dy: baseWorldY, dw: baseSz } = getSpriteWorldDrawRect(sp, tx, ty);
   let srcCanvas = canvas;
   if (orient) {
     const sw = canvas.width;
@@ -1311,11 +1344,19 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
   const srcH = srcCanvas.height;
   const t = state.mode === 'PLAY' ? state.simTime : state.uiTime;
   const seed = tx * 1.37 + ty * 2.19;
-  const windNorm = clamp((envSys.wind || 0) / 85, -1.6, 1.6);
+  const windNorm = clamp((envSys.windX || 0) / 85, -1.6, 1.6);
   const m = runtime.thingMotion.get(`${layer}:${key}`) || null;
 
-  const padW = TILE + THING_PAD_X * 2;
-  const padH = TILE + THING_PAD_Y * 2;
+  const padW = baseSz + THING_PAD_X * 2;
+  const padH = baseSz + THING_PAD_Y * 2;
+  if (thingScratchCanvas.width < padW || thingScratchCanvas.height < padH) {
+    thingScratchCanvas.width = Math.max(thingScratchCanvas.width, padW);
+    thingScratchCanvas.height = Math.max(thingScratchCanvas.height, padH);
+  }
+  if (thingClothCanvas.width < padW || thingClothCanvas.height < padH) {
+    thingClothCanvas.width = Math.max(thingClothCanvas.width, padW);
+    thingClothCanvas.height = Math.max(thingClothCanvas.height, padH);
+  }
   thingScratchCtx.setTransform(1, 0, 0, 1, 0, 0);
   thingScratchCtx.globalAlpha = 1;
   thingScratchCtx.globalCompositeOperation = 'source-over';
@@ -1324,7 +1365,7 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
 
   let drawAlpha = alpha;
   const upVec = orient ? transformOrientVec(0, -1, orient) : { x: 0, y: -1 };
-  const invSpan = 1 / Math.max(1, TILE - 1);
+  const invSpan = 1 / Math.max(1, baseSz - 1);
 
   if (sub === 'FURRY') {
     // Furry: root-anchored elastic bending, footstep squash/rebound & true outward tuft parting
@@ -1344,12 +1385,12 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
     const stampFurry = (baseOx, baseOy, extraBend, copySeed, copyScale = 1, sideSpread = 0) => {
       const sqY = clamp(1 - reactSq * 0.34, 0.72, 1.18);
       const sqX = clamp(1 + reactSq * 0.16, 0.9, 1.16);
-      const dstW = Math.max(4, Math.round(TILE * copyScale * sqX));
-      const dstH = Math.max(4, Math.round(TILE * copyScale * sqY));
+      const dstW = Math.max(4, Math.round(baseSz * copyScale * sqX));
+      const dstH = Math.max(4, Math.round(baseSz * copyScale * sqY));
       const rowInv = 1 / Math.max(1, dstH - 1);
       const partOffsetX = sideSpread * reactPart * 2.4;
-      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx + partOffsetX);
-      const localY0 = Math.round(THING_PAD_Y + (anchorTop ? 0 : (TILE - dstH)) + baseOy);
+      const localX0 = Math.round(THING_PAD_X + (baseSz - dstW) * 0.5 + baseOx + partOffsetX);
+      const localY0 = Math.round(THING_PAD_Y + (anchorTop ? 0 : (baseSz - dstH)) + baseOy);
       const weedJitter = style === 'WEEDY' ? Math.sin(t * 3.1 + copySeed * 2.1) * (0.95 + energy * 1.35) : 0;
       const partBend = sideSpread * reactPart * 3.1;
       const tipShift = clamp(idleSway + reactBend + extraBend + partBend + weedJitter, -10.2, 10.2);
@@ -1423,16 +1464,16 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
       thingClothCtx.setTransform(1, 0, 0, 1, 0, 0);
       thingClothCtx.clearRect(0, 0, padW, padH);
       thingClothCtx.imageSmoothingEnabled = false;
-      for (let y = 0; y < TILE; y++) {
+      for (let y = 0; y < baseSz; y++) {
         const u = y * invSpan - 0.5;
-        const sy = clamp(Math.floor((y / TILE) * srcH), 0, srcH - 1);
+        const sy = clamp(Math.floor((y / baseSz) * srcH), 0, srcH - 1);
         const wisp = Math.sin(t * (2.6 + energy * 1.8) + seed + y * 0.36) * wispAmp + swirl * u * 0.82;
         const sxOff = Math.round(clamp(wisp, -THING_PAD_X + 2, THING_PAD_X - 2));
-        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, THING_PAD_X + sxOff, THING_PAD_Y + y, TILE, 1);
+        thingClothCtx.drawImage(srcCanvas, 0, sy, srcW, 1, THING_PAD_X + sxOff, THING_PAD_Y + y, baseSz, 1);
       }
 
-      const cx = THING_PAD_X + TILE * 0.5 + offX;
-      const cy = THING_PAD_Y + TILE * 0.5 + offY;
+      const cx = THING_PAD_X + baseSz * 0.5 + offX;
+      const cy = THING_PAD_Y + baseSz * 0.5 + offY;
       const breath = 1 + Math.sin(t * 2.1 + seed) * 0.035 + sq * 0.14;
       const stretchX = clamp(breath + Math.min(0.14, Math.abs(pushVx) * 0.0018), 0.9, 1.18);
       const stretchY = clamp(breath + Math.min(0.12, Math.abs(pushVy) * 0.0016), 0.9, 1.16);
@@ -1445,7 +1486,7 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
       if (Math.abs(stretchX - 1) > 0.02 || Math.abs(stretchY - 1) > 0.02) {
         thingScratchCtx.scale(stretchX, stretchY);
       }
-      thingScratchCtx.drawImage(thingClothCanvas, -Math.round(THING_PAD_X + TILE * 0.5), -Math.round(THING_PAD_Y + TILE * 0.5));
+      thingScratchCtx.drawImage(thingClothCanvas, 0, 0, padW, padH, -Math.round(THING_PAD_X + baseSz * 0.5), -Math.round(THING_PAD_Y + baseSz * 0.5), padW, padH);
       thingScratchCtx.restore();
     };
 
@@ -1473,11 +1514,11 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
     const waveAmp = (0.78 + Math.abs(windNorm) * 0.95 + energy * 1.45) * lw;
 
     const stampCloth = (baseOx, baseOy, extraSkew, copySeed, copyScale = 1, sideSpread = 0) => {
-      const dstW = Math.max(4, Math.round(TILE * copyScale));
-      const dstH = Math.max(4, Math.round(TILE * copyScale));
+      const dstW = Math.max(4, Math.round(baseSz * copyScale));
+      const dstH = Math.max(4, Math.round(baseSz * copyScale));
       const partOff = sideSpread * reactPart * 2.2;
-      const localX0 = Math.round(THING_PAD_X + (TILE - dstW) * 0.5 + baseOx + partOff);
-      const localY0 = Math.round(THING_PAD_Y + (TILE - dstH) * 0.5 + baseOy);
+      const localX0 = Math.round(THING_PAD_X + (baseSz - dstW) * 0.5 + baseOx + partOff);
+      const localY0 = Math.round(THING_PAD_Y + (baseSz - dstH) * 0.5 + baseOy);
 
       // Compute smooth monotonic vertical hem lift (compresses height cleanly with ZERO horizontal row gaps!)
       const panelSwing = swing + sideSpread * reactPart * 2.5 + reactPushX * 0.65;
@@ -1497,7 +1538,7 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
       thingClothCtx.clearRect(0, 0, padW, padH);
       thingClothCtx.imageSmoothingEnabled = false;
 
-      const rowSlopes = new Float32Array(effH);
+      const rowSlopes = effH <= _clothRowSlopes.length ? _clothRowSlopes : new Float32Array(effH);
       let prevRawShift = 0;
       let prevShiftX = 0;
 
@@ -1547,7 +1588,7 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
         thingClothCtx.globalCompositeOperation = 'source-over';
       }
 
-      thingScratchCtx.drawImage(thingClothCanvas, 0, 0);
+      thingScratchCtx.drawImage(thingClothCanvas, 0, 0, padW, padH, 0, 0, padW, padH);
     };
 
     if (layout === 'CLUSTER') {
@@ -1568,12 +1609,20 @@ function drawDynamicThingTile(ctx, canvas, sp, layer, key, tx, ty, orient, origi
     }
   }
 
-  if (drawAlpha < 0.999) {
-    ctx.globalAlpha = clamp(drawAlpha, 0, 1);
-    drawSnappedWorldImage(ctx, thingScratchCanvas, tx * TILE - THING_PAD_X, ty * TILE - THING_PAD_Y, padW, padH, originX, originY, scale);
-    ctx.globalAlpha = 1;
-  } else {
-    drawSnappedWorldImage(ctx, thingScratchCanvas, tx * TILE - THING_PAD_X, ty * TILE - THING_PAD_Y, padW, padH, originX, originY, scale);
+  const px0 = Math.round(originX + (baseWorldX - THING_PAD_X) * scale);
+  const py0 = Math.round(originY + (baseWorldY - THING_PAD_Y) * scale);
+  const px1 = Math.round(originX + (baseWorldX - THING_PAD_X + padW) * scale);
+  const py1 = Math.round(originY + (baseWorldY - THING_PAD_Y + padH) * scale);
+  const pw = px1 - px0;
+  const ph = py1 - py0;
+  if (pw > 0 && ph > 0) {
+    if (drawAlpha < 0.999) {
+      ctx.globalAlpha = clamp(drawAlpha, 0, 1);
+      ctx.drawImage(thingScratchCanvas, 0, 0, padW, padH, px0, py0, pw, ph);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.drawImage(thingScratchCanvas, 0, 0, padW, padH, px0, py0, pw, ph);
+    }
   }
 }
 
@@ -1602,7 +1651,7 @@ function drawThingParticles(targetLayer) {
       a = clamp((1 - progress) / 0.42, 0, 1) * 0.94;
     }
     if (a <= 0.02) continue;
-    const drawSz = Math.max(4, Math.round(TILE * dynScale));
+    const drawSz = Math.max(4, Math.round(getSpriteWorldDrawSize(sp) * dynScale));
     const { flip, rot } = orientToTransform(p.orient || 0);
     wCtx.save();
     wCtx.globalAlpha = a;
@@ -1632,8 +1681,7 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
     drawOrientedCanvas(liquidOrientCtx, canvas, sw * 0.5, sh * 0.5, sw, sh, orient);
     srcCanvas = liquidOrientCanvas;
   }
-  const baseX = tx * TILE;
-  const baseY = ty * TILE;
+  const { dx: baseX, dy: baseY, dw: baseSz } = getSpriteWorldDrawRect(sp, tx, ty);
   const srcW = srcCanvas.width;
   const srcH = srcCanvas.height;
   const t = state.mode === 'PLAY' ? state.simTime : state.uiTime;
@@ -1649,21 +1697,25 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
   let rippleEnergy = 0;
   for (let i = 0; i < worldFX.waterRipples.length; i++) {
     const r = worldFX.waterRipples[i];
-    if (Math.abs(r.y - baseY) > TILE * 1.4) continue;
-    const dx = Math.abs(r.x - (baseX + TILE * 0.5));
+    if (Math.abs(r.y - baseY) > baseSz * 1.4) continue;
+    const dx = Math.abs(r.x - (baseX + baseSz * 0.5));
     if (dx < TILE * 3.2) {
       const p = clamp(r.timer / r.maxTimer, 0, 1);
       rippleEnergy += (1 - p) * (1 - dx / (TILE * 3.2)) * 1.45;
     }
   }
 
-  // Composite all 19 softly rolling pixel columns at 1:1 integer pixels without vertical stretching or harsh top crust
-  liquidScratchCtx.clearRect(0, 0, TILE, TILE + LIQUID_PAD_TOP);
+  // Composite all softly rolling pixel columns at 1:1 integer pixels without vertical stretching or harsh top crust
+  const totalH = LIQUID_PAD_TOP + baseSz;
+  if (liquidScratchCanvas.width < baseSz || liquidScratchCanvas.height < totalH) {
+    liquidScratchCanvas.width = Math.max(liquidScratchCanvas.width, baseSz);
+    liquidScratchCanvas.height = Math.max(liquidScratchCanvas.height, totalH);
+  }
+  liquidScratchCtx.clearRect(0, 0, baseSz, totalH);
   liquidScratchCtx.imageSmoothingEnabled = false;
 
-  const totalH = LIQUID_PAD_TOP + TILE;
-  const stepW = TILE / srcW;
-  for (let cx = 0; cx < TILE; cx++) {
+  const stepW = baseSz / srcW;
+  for (let cx = 0; cx < baseSz; cx++) {
     const worldPx = baseX + cx;
     const wave1 = Math.sin(worldPx * 0.13 + t * 1.65);
     const wave2 = Math.sin(worldPx * 0.24 - t * 1.15 + 1.3);
@@ -1673,9 +1725,9 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
     const bob = -Math.round(clamp(crestAmt, -1.5, 1.5));
     const localTopY = clamp(LIQUID_PAD_TOP + 1 + bob, 1, totalH - 1);
     const remainH = totalH - localTopY;
-    const visibleH = Math.min(TILE, remainH);
+    const visibleH = Math.min(baseSz, remainH);
     const sx = clamp(Math.floor(cx / stepW), 0, srcW - 1);
-    const srcSliceH = clamp(Math.round((visibleH / TILE) * srcH), 1, srcH);
+    const srcSliceH = clamp(Math.round((visibleH / baseSz) * srcH), 1, srcH);
 
     // 1:1 non-stretched body draw + seamless bottom fill when wave lifts above base top edge
     liquidScratchCtx.drawImage(srcCanvas, sx, 0, 1, srcSliceH, cx, localTopY, 1, visibleH);
@@ -1697,17 +1749,13 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
     }
   }
 
-  drawSnappedWorldImage(
-    ctx,
-    liquidScratchCanvas,
-    baseX,
-    baseY - LIQUID_PAD_TOP,
-    TILE,
-    TILE + LIQUID_PAD_TOP,
-    originX,
-    originY,
-    scale
-  );
+  const px0 = Math.round(originX + baseX * scale);
+  const py0 = Math.round(originY + (baseY - LIQUID_PAD_TOP) * scale);
+  const px1 = Math.round(originX + (baseX + baseSz) * scale);
+  const py1 = Math.round(originY + (baseY + baseSz) * scale);
+  if (px1 > px0 && py1 > py0) {
+    ctx.drawImage(liquidScratchCanvas, 0, 0, baseSz, totalH, px0, py0, px1 - px0, py1 - py0);
+  }
 }
 
 function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale) {
@@ -1716,6 +1764,7 @@ function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale
   const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, tNow, true);
   const canvases = sp._canvases;
   if (!canvases || canvases.length === 0) return;
+  const { dx: baseDx, dy: baseDy, dw, dh } = getSpriteWorldDrawRect(sp, tx, ty);
 
   if (canvases.length > 1) {
     // Multi-frame DEADLY EMERGING: frame 0 retracted/shaking -> intermediate -> last frame emerged
@@ -1727,10 +1776,10 @@ function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale
     drawSnappedOrientedWorldImage(
       ctx,
       frameC,
-      tx * TILE + em.shakeX,
-      ty * TILE + em.shakeY,
-      TILE,
-      TILE,
+      baseDx + em.shakeX,
+      baseDy + em.shakeY,
+      dw,
+      dh,
       orient,
       originX,
       originY,
@@ -1740,10 +1789,10 @@ function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale
   }
 
   // Single-frame DEADLY EMERGING: clipped slide out from base edge (ghosted in BUILD when hidden so editable)
-  const px0 = Math.round(originX + tx * TILE * scale);
-  const py0 = Math.round(originY + ty * TILE * scale);
-  const px1 = Math.round(originX + (tx + 1) * TILE * scale);
-  const py1 = Math.round(originY + (ty + 1) * TILE * scale);
+  const px0 = Math.round(originX + baseDx * scale);
+  const py0 = Math.round(originY + baseDy * scale);
+  const px1 = Math.round(originX + (baseDx + dw) * scale);
+  const py1 = Math.round(originY + (baseDy + dh) * scale);
   const pw = px1 - px0;
   const ph = py1 - py0;
   if (pw <= 0 || ph <= 0) return;
@@ -1752,7 +1801,7 @@ function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale
     if (isBuild) {
       ctx.save();
       ctx.globalAlpha = 0.34;
-      drawSnappedOrientedWorldImage(ctx, canvases[0], tx * TILE, ty * TILE, TILE, TILE, orient, originX, originY, scale);
+      drawSnappedOrientedWorldImage(ctx, canvases[0], baseDx, baseDy, dw, dh, orient, originX, originY, scale);
       ctx.restore();
     }
     return;
@@ -1762,10 +1811,10 @@ function drawEmergingHazardTile(ctx, sp, tx, ty, orient, originX, originY, scale
   ctx.beginPath();
   ctx.rect(px0, py0, pw, ph);
   ctx.clip();
-  const slideOff = (1 - em.amount) * TILE;
-  const dx = tx * TILE - em.dirX * slideOff + em.shakeX;
-  const dy = ty * TILE - em.dirY * slideOff + em.shakeY;
-  drawSnappedOrientedWorldImage(ctx, canvases[0], dx, dy, TILE, TILE, orient, originX, originY, scale);
+  const slideOff = (1 - em.amount) * dw;
+  const dx = baseDx - em.dirX * slideOff + em.shakeX;
+  const dy = baseDy - em.dirY * slideOff + em.shakeY;
+  drawSnappedOrientedWorldImage(ctx, canvases[0], dx, dy, dw, dh, orient, originX, originY, scale);
   if (em.phase === 'shake') {
     ctx.globalAlpha = 0.72;
     ctx.fillStyle = '#f28c38';
@@ -1785,10 +1834,17 @@ function isPlaceableTileId(id) {
   return Boolean(sp && !isGearType(sp.type));
 }
 
-/* Manyland-style Smart-Fill BACK: auto-fills behind foreground objects surrounded by BACK tiles */
-function resolveSmartFillBack(world, tx, ty) {
+/* Manyland-style Smart-Fill BACK: auto-fills behind foreground objects surrounded by BACK tiles (memoized per world edit) */
+function resolveSmartFillBack(world, tx, ty, keyOpt = null) {
   const bg = world.layers.bg;
   if (!bg) return null;
+  if (!getBgEffectIndex(world).hasBackTiles) return null;
+
+  const cacheKey = keyOpt || `${tx},${ty}`;
+  if (worldTileCache.world === world && !worldTileCache.dirty) {
+    const cached = worldTileCache.smartFillCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+  }
 
   const probe = (nx, ny) => {
     const k = `${nx},${ny}`;
@@ -1815,26 +1871,31 @@ function resolveSmartFillBack(world, tx, ty) {
       + (probe(tx + 1, ty + 1) ? 1 : 0);
     if (diagCount >= 2) qualified = true;
   }
-  if (!qualified) return null;
+  let best = null;
+  if (qualified) {
+    // Deterministic majority vote among orthogonal BACK neighbors
+    const list = [];
+    if (nTop) list.push(nTop);
+    if (nLft) list.push(nLft);
+    if (nRgt) list.push(nRgt);
+    if (nBot) list.push(nBot);
 
-  // Deterministic majority vote among orthogonal BACK neighbors
-  const list = [];
-  if (nTop) list.push(nTop);
-  if (nLft) list.push(nLft);
-  if (nRgt) list.push(nRgt);
-  if (nBot) list.push(nBot);
-
-  let best = list[0];
-  let bestVotes = 0;
-  for (let i = 0; i < list.length; i++) {
-    let votes = 0;
-    for (let j = 0; j < list.length; j++) {
-      if (list[j].id === list[i].id) votes++;
+    best = list[0];
+    let bestVotes = 0;
+    for (let i = 0; i < list.length; i++) {
+      let votes = 0;
+      for (let j = 0; j < list.length; j++) {
+        if (list[j].id === list[i].id) votes++;
+      }
+      if (votes > bestVotes) {
+        bestVotes = votes;
+        best = list[i];
+      }
     }
-    if (votes > bestVotes) {
-      bestVotes = votes;
-      best = list[i];
-    }
+  }
+  if (worldTileCache.world === world && !worldTileCache.dirty) {
+    if (worldTileCache.smartFillCache.size > 16384) worldTileCache.smartFillCache.clear();
+    worldTileCache.smartFillCache.set(cacheKey, best);
   }
   return best;
 }
@@ -1907,26 +1968,28 @@ function getCrumbleRenderState(key, tx, ty) {
   return null;
 }
 
-function drawCrumbleCracks(ctx, dx, dy, tx, ty, progress, originX, originY, scale) {
+function drawCrumbleCracks(ctx, dx, dy, tx, ty, progress, originX, originY, scale, dw = TILE, dh = TILE) {
   if (progress < 0.14) return;
   const path = CRUMBLE_CRACK_PATHS[(tx * 31 + ty * 17) & 3];
   const count = progress >= 0.72
     ? path.length
     : (progress >= 0.42 ? Math.min(path.length, 13) : Math.min(path.length, 6));
   const pxSz = Math.max(1, Math.round(scale));
+  const rx = dw / TILE;
+  const ry = dh / TILE;
   ctx.save();
   // Subtle light fracture rim (keeps cracks visible on dark sprites)
   ctx.fillStyle = 'rgba(255, 250, 240, 0.28)';
   for (let i = 0; i < count; i++) {
-    const sx = Math.round(originX + (dx + path[i][0] + 1) * scale);
-    const sy = Math.round(originY + (dy + path[i][1]) * scale);
+    const sx = Math.round(originX + (dx + path[i][0] * rx + 1) * scale);
+    const sy = Math.round(originY + (dy + path[i][1] * ry) * scale);
     ctx.fillRect(sx, sy, pxSz, pxSz);
   }
   // Crisp dark fracture fissure pixels
   ctx.fillStyle = `rgba(10, 12, 16, ${(0.58 + progress * 0.28).toFixed(2)})`;
   for (let i = 0; i < count; i++) {
-    const sx = Math.round(originX + (dx + path[i][0]) * scale);
-    const sy = Math.round(originY + (dy + path[i][1]) * scale);
+    const sx = Math.round(originX + (dx + path[i][0] * rx) * scale);
+    const sy = Math.round(originY + (dy + path[i][1] * ry) * scale);
     ctx.fillRect(sx, sy, pxSz, pxSz);
   }
   ctx.restore();
@@ -1934,6 +1997,11 @@ function drawCrumbleCracks(ctx, dx, dy, tx, ty, progress, originX, originY, scal
 
 const _frontWorldDynamics = [];
 const _seenSmartBack = new Set();
+const _visBg = [];
+const _visMain = [];
+const _visFg = [];
+const _visFallback = [];
+let _frameVisReady = false;
 
 function evaluateWorldDynamic(world, sp, key) {
   const opts = sp.dynamicOpts || defaultDynamicOpts('WORLD');
@@ -2177,6 +2245,10 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
   const map = world.layers[layer];
   if (!map) return false;
 
+  const entries = _frameVisReady
+    ? (layer === 'bg' ? _visBg : (layer === 'main' ? _visMain : _visFg))
+    : collectVisibleLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, _visFallback);
+
   const isBgBackPass = layer === 'bg' && !inFrontPass && subPass === 'back';
   const isBgPropsPass = layer === 'bg' && !inFrontPass && subPass === 'props';
   const isMainNonSolidPass = layer === 'main' && !inFrontPass && subPass === 'nonSolid';
@@ -2187,14 +2259,12 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
   wCtx.setTransform(1, 0, 0, 1, 0, 0);
   wCtx.imageSmoothingEnabled = false;
 
-  for (const key in map) {
-    const id = map[key];
-    if (!id) continue;
-    const pt = parseTileKey(key);
-    if (!pt) continue;
-    const tx = pt.tx;
-    const ty = pt.ty;
-    if (tx < minTx || tx > maxTx || ty < minTy || ty > maxTy) continue;
+  for (let ei = 0; ei < entries.length; ei++) {
+    const entry = entries[ei];
+    const key = entry.key;
+    const id = entry.id;
+    const tx = entry.tx;
+    const ty = entry.ty;
     const orient = getTileOrient(world, layer, key);
 
     if (id === STARTER_TILE_ID) {
@@ -2295,9 +2365,11 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         continue;
       }
       const isMovie = sp.subType === 'MOVIE CAMERA';
-      const camImg = spriteHasCustomPixels(sp) ? resolveTileFrameCanvas(sp, layer, key) : getCameraGadgetCanvas(isMovie);
+      const hasCustomCam = spriteHasCustomPixels(sp);
+      const camImg = hasCustomCam ? resolveTileFrameCanvas(sp, layer, key) : getCameraGadgetCanvas(isMovie);
       if (camImg) {
-        drawSnappedOrientedWorldImage(wCtx, camImg, tx * TILE, ty * TILE, TILE, TILE, orient, originX, originY, scale);
+        const cr = hasCustomCam ? getSpriteWorldDrawRect(sp, tx, ty) : { dx: tx * TILE, dy: ty * TILE, dw: TILE, dh: TILE };
+        drawSnappedOrientedWorldImage(wCtx, camImg, cr.dx, cr.dy, cr.dw, cr.dh, orient, originX, originY, scale);
       }
       continue;
     }
@@ -2454,24 +2526,20 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       continue;
     }
 
-    let dx = tx * TILE;
-    let dy = ty * TILE;
-    let dw = TILE;
-    let dh = TILE;
+    const baseRect = getSpriteWorldDrawRect(sp, tx, ty);
+    let dx = baseRect.dx;
+    let dy = baseRect.dy;
+    let dw = baseRect.dw;
+    let dh = baseRect.dh;
     let alpha = 1;
     let crumbleCrack = 0;
     let dynRot = 0;
 
     if (sp.type === 'BIG_THING') {
-      const mult = getBigThingTileMult(sp);
-      dw = TILE * mult;
-      dh = TILE * mult;
-      dx = tx * TILE - (dw - TILE) * 0.5;
-      dy = ty * TILE - (dh - TILE);
       const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
       const tBig = state.mode === 'PLAY' ? state.simTime : state.uiTime;
       if (bFx === 'SWAY') {
-        const windBias = clamp((envSys.wind || 0) * 0.014, -1.6, 1.6);
+        const windBias = clamp((envSys.windX || 0) * 0.014, -1.6, 1.6);
         dx += Math.sin(tBig * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
       } else if (bFx === 'FADE') {
         if (sp.subType === 'TRANSFORMING') {
@@ -2486,18 +2554,14 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         const cyScr = Math.round(originY + (dy + dh * 0.5) * scale);
         const radScr = Math.max(4, Math.round(dw * 0.62 * scale));
         const pulse = 0.16 + Math.sin(tBig * 2.6 + tx * 0.7) * 0.06;
-        const grad = wCtx.createRadialGradient(cxScr, cyScr, 1, cxScr, cyScr, radScr);
-        grad.addColorStop(0, `rgba(${gRgb.r},${gRgb.g},${gRgb.b},${pulse})`);
-        grad.addColorStop(1, `rgba(${gRgb.r},${gRgb.g},${gRgb.b},0)`);
-        wCtx.fillStyle = grad;
-        wCtx.fillRect(cxScr - radScr, cyScr - radScr, radScr * 2, radScr * 2);
+        const haloImg = getRadialHaloSprite(gRgb.r, gRgb.g, gRgb.b, 0.5, 0.35);
+        wCtx.save();
+        wCtx.globalAlpha = pulse;
+        wCtx.imageSmoothingEnabled = true;
+        wCtx.drawImage(haloImg, cxScr - radScr, cyScr - radScr, radScr * 2, radScr * 2);
+        wCtx.restore();
       }
     } else if (sp.type === 'PLACES') {
-      const pSz = sp.size || TILE;
-      dw = pSz;
-      dh = pSz;
-      dx = tx * TILE - (dw - TILE) * 0.5;
-      dy = ty * TILE - (dh - TILE);
       alpha = getBgEffectFadeIn(key);
     } else if (sp.type === 'BACK' && sp.subType === 'FAR BACK') {
       alpha = 0.58;
@@ -2649,7 +2713,7 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     }
 
     if (crumbleCrack > 0.14) {
-      drawCrumbleCracks(wCtx, dx, dy, tx, ty, crumbleCrack, originX, originY, scale);
+      drawCrumbleCracks(wCtx, dx, dy, tx, ty, crumbleCrack, originX, originY, scale, dw, dh);
     }
 
     if (popGlow && popGlow.alpha > 0.02) {
@@ -2706,8 +2770,9 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       const fade = getBgEffectFadeOut(e);
       if (fade <= 0.002 || !e.sp || !e.sp._canvases || !e.sp._canvases[0]) continue;
       if (e.sp.type === 'FARBACK' && state.mode !== 'BUILD') continue;
+      const fr = getSpriteWorldDrawRect(e.sp, e.tx, e.ty);
       wCtx.globalAlpha = (e.sp.type === 'LIGHT' && e.sp.subType !== 'LIGHT GLOW') ? (0.5 * fade) : fade;
-      drawSnappedWorldImage(wCtx, e.sp._canvases[0], e.tx * TILE, e.ty * TILE, TILE, TILE, originX, originY, scale);
+      drawSnappedWorldImage(wCtx, e.sp._canvases[0], fr.dx, fr.dy, fr.dw, fr.dh, originX, originY, scale);
     }
     wCtx.globalAlpha = 1;
   }
@@ -2740,7 +2805,8 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     if (!c) continue;
     const dmx = (dm.prevX !== undefined ? dm.prevX : dm.x) + (dm.x - (dm.prevX !== undefined ? dm.prevX : dm.x)) * alpha;
     const dmy = (dm.prevY !== undefined ? dm.prevY : dm.y) + (dm.y - (dm.prevY !== undefined ? dm.prevY : dm.y)) * alpha;
-    drawOrientedCanvas(wCtx, c, dmx + TILE * 0.5, dmy + TILE * 0.5, TILE, TILE, dm.orient || 0);
+    const dmSz = getSpriteWorldDrawSize(sp);
+    drawOrientedCanvas(wCtx, c, dmx + TILE * 0.5, dmy + TILE - dmSz * 0.5, dmSz, dmSz, dm.orient || 0);
   }
   if (drawFront) return hasInFront;
 
@@ -2757,10 +2823,11 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       const ly = (lv.prevY !== undefined ? lv.prevY : lv.y) + (lv.y - (lv.prevY !== undefined ? lv.prevY : lv.y)) * alpha;
       const isMoving = lv.subType === 'WANDER' && Math.abs(lv.vx) > 2 && Math.abs(lv.vy) < 4;
       const hopY = isMoving ? -Math.abs(Math.sin(state.simTime * 10 + (lv.hopPhase || 0))) * 1.15 : 0;
+      const lSz = getSpriteWorldDrawSize(sp);
       wCtx.save();
-      wCtx.translate(lx + TILE * 0.5, ly + TILE * 0.5 + hopY);
+      wCtx.translate(lx + TILE * 0.5, ly + TILE - lSz * 0.5 + hopY);
       if (lv.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(c, -TILE * 0.5, -TILE * 0.5, TILE, TILE);
+      wCtx.drawImage(c, -lSz * 0.5, -lSz * 0.5, lSz, lSz);
       wCtx.restore();
     }
   }
@@ -2775,7 +2842,8 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     if (!c) continue;
     const mx = (m.prevX !== undefined ? m.prevX : m.x) + (m.x - (m.prevX !== undefined ? m.prevX : m.x)) * alpha;
     const my = (m.prevY !== undefined ? m.prevY : m.y) + (m.y - (m.prevY !== undefined ? m.prevY : m.y)) * alpha;
-    drawOrientedCanvas(wCtx, c, mx + TILE * 0.5, my + TILE * 0.5, TILE, TILE, m.orient || 0);
+    const mSz = getSpriteWorldDrawSize(sp);
+    drawOrientedCanvas(wCtx, c, mx + TILE * 0.5, my + TILE - mSz * 0.5, mSz, mSz, m.orient || 0);
   }
 
   // 3. DYNAMIC solid crates, balls, heavy metal, wheels, thrusters & explosives
@@ -2787,6 +2855,9 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     if (!c) continue;
     const dx = (dyn.prevX !== undefined ? dyn.prevX : dyn.x) + (dyn.x - (dyn.prevX !== undefined ? dyn.prevX : dyn.x)) * alpha;
     const dy = (dyn.prevY !== undefined ? dyn.prevY : dyn.y) + (dyn.y - (dyn.prevY !== undefined ? dyn.prevY : dyn.y)) * alpha;
+    const dSz = getSpriteWorldDrawSize(sp);
+    const drawLeft = dx - (dSz - TILE) * 0.5;
+    const drawTop = dy - (dSz - TILE);
     const sx = dyn.scaleX || 1;
     const sy = dyn.scaleY || 1;
     const rot = (dyn.prevRot !== undefined ? dyn.prevRot : (dyn.rot || 0))
@@ -2797,23 +2868,23 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       wCtx.save();
       wCtx.translate(dx + TILE * 0.5, dy + TILE);
       wCtx.scale(sx, sy);
-      wCtx.translate(0, -TILE * 0.5);
+      wCtx.translate(0, -dSz * 0.5);
       if (Math.abs(totalRot) > 0.004) wCtx.rotate(totalRot);
       if (dynTr && dynTr.flip) wCtx.scale(-1, 1);
-      wCtx.drawImage(c, -TILE * 0.5, -TILE * 0.5, TILE, TILE);
+      wCtx.drawImage(c, -dSz * 0.5, -dSz * 0.5, dSz, dSz);
       wCtx.restore();
     } else {
-      wCtx.drawImage(c, dx, dy, TILE, TILE);
+      wCtx.drawImage(c, drawLeft, drawTop, dSz, dSz);
     }
 
     // Cyan pin corners on frozen mid-air DYNAMIC rigid bodies (People Playground style)
     if (dyn.frozen) {
       wCtx.save();
       wCtx.fillStyle = '#6fe6ff';
-      wCtx.fillRect(dx, dy, 3, 1); wCtx.fillRect(dx, dy, 1, 3);
-      wCtx.fillRect(dx + TILE - 3, dy, 3, 1); wCtx.fillRect(dx + TILE - 1, dy, 1, 3);
-      wCtx.fillRect(dx, dy + TILE - 1, 3, 1); wCtx.fillRect(dx, dy + TILE - 3, 1, 3);
-      wCtx.fillRect(dx + TILE - 3, dy + TILE - 1, 3, 1); wCtx.fillRect(dx + TILE - 1, dy + TILE - 3, 1, 3);
+      wCtx.fillRect(drawLeft, drawTop, 3, 1); wCtx.fillRect(drawLeft, drawTop, 1, 3);
+      wCtx.fillRect(drawLeft + dSz - 3, drawTop, 3, 1); wCtx.fillRect(drawLeft + dSz - 1, drawTop, 1, 3);
+      wCtx.fillRect(drawLeft, drawTop + dSz - 1, 3, 1); wCtx.fillRect(drawLeft, drawTop + dSz - 3, 1, 3);
+      wCtx.fillRect(drawLeft + dSz - 3, drawTop + dSz - 1, 3, 1); wCtx.fillRect(drawLeft + dSz - 1, drawTop + dSz - 3, 1, 3);
       wCtx.restore();
     }
 
@@ -2824,7 +2895,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       wCtx.save();
       wCtx.strokeStyle = isGrabbed ? '#ffb86b' : 'rgba(242, 140, 56, 0.78)';
       wCtx.lineWidth = (isGrabbed ? 1.5 : 1.0) / camera.zoom;
-      wCtx.strokeRect(dx - 0.5, dy - 0.5, TILE + 1, TILE + 1);
+      wCtx.strokeRect(drawLeft - 0.5, drawTop - 0.5, dSz + 1, dSz + 1);
       wCtx.restore();
     }
   }
@@ -2838,7 +2909,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       const thrownSp = pr.holdableId ? getSpriteById(pr.holdableId) : null;
       if (thrownSp && thrownSp._canvases && thrownSp._canvases[0]) {
         const c = thrownSp._canvases[0];
-        const sz = Math.min(TILE, Math.max(12, thrownSp.size || TILE));
+        const sz = getSpriteWorldDrawSize(thrownSp);
         wCtx.save();
         wCtx.translate(pr.x, pr.y);
         if (pr.spin) wCtx.rotate(pr.spin);
@@ -4363,73 +4434,100 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   // Fast O(1) check: skip entire shadow pass if zero BACK wall tiles exist in this world
   if (!getBgEffectIndex(world).hasBackTiles) return;
 
-  const originX = Math.floor(topLeft.wx) - 4;
-  const originY = Math.floor(topLeft.wy) - 4;
-  const spanW = Math.ceil(botRight.wx - originX) + 8;
-  const spanH = Math.ceil(botRight.wy - originY) + 8;
-  const { w: logW, h: logH } = ensureObjShadowBufferSize(spanW, spanH);
+  // Pass 1: Collect ONLY visible BACK + Smart-Fill receiver surfaces and compute tight world-space bounds!
+  // This avoids clearing/compositing the entire viewport when zero or only a small patch of BACK walls are visible.
+  const bgEntries = _frameVisReady ? _visBg : collectVisibleLayerTiles(world, 'bg', minTx, maxTx, minTy, maxTy, _visBg);
+  const mainEntries = _frameVisReady ? _visMain : collectVisibleLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, _visMain);
+  const fgEntries = _frameVisReady ? _visFg : collectVisibleLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, _visFg);
+
+  const receivers = [];
+  const bgPropsVisible = [];
+  let minRx = Infinity;
+  let minRy = Infinity;
+  let maxRx = -Infinity;
+  let maxRy = -Infinity;
+
+  for (let i = 0; i < bgEntries.length; i++) {
+    const e = bgEntries[i];
+    const id = e.id;
+    if (!id || id === STARTER_TILE_ID) continue;
+    const sp = getSpriteById(id);
+    if (!sp || isGearType(sp.type) || isDynamicCompanion(sp)) continue;
+    if (sp.type === 'BACK') {
+      const c = resolveTileFrameCanvas(sp, 'bg', e.key);
+      if (!c) continue;
+      const orient = getTileOrient(world, 'bg', e.key);
+      receivers.push({ c, tx: e.tx, ty: e.ty, orient });
+      const wx = e.tx * TILE;
+      const wy = e.ty * TILE;
+      if (wx < minRx) minRx = wx;
+      if (wy < minRy) minRy = wy;
+      if (wx + TILE > maxRx) maxRx = wx + TILE;
+      if (wy + TILE > maxRy) maxRy = wy + TILE;
+    } else if (!isBgEffectType(sp.type)) {
+      bgPropsVisible.push({ key: e.key, tx: e.tx, ty: e.ty, sp });
+      const sf = resolveSmartFillBack(world, e.tx, e.ty, e.key);
+      if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
+        receivers.push({ c: sf.sp._canvases[0], tx: e.tx, ty: e.ty, orient: sf.orient });
+        const wx = e.tx * TILE;
+        const wy = e.ty * TILE;
+        if (wx < minRx) minRx = wx;
+        if (wy < minRy) minRy = wy;
+        if (wx + TILE > maxRx) maxRx = wx + TILE;
+        if (wy + TILE > maxRy) maxRy = wy + TILE;
+      }
+    }
+  }
+
+  _seenSmartBack.clear();
+  const collectSmartReceivers = list => {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (!isPlaceableTileId(e.id) || bgMap[e.key] || _seenSmartBack.has(e.key)) continue;
+      _seenSmartBack.add(e.key);
+      const sf = resolveSmartFillBack(world, e.tx, e.ty, e.key);
+      if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
+        receivers.push({ c: sf.sp._canvases[0], tx: e.tx, ty: e.ty, orient: sf.orient });
+        const wx = e.tx * TILE;
+        const wy = e.ty * TILE;
+        if (wx < minRx) minRx = wx;
+        if (wy < minRy) minRy = wy;
+        if (wx + TILE > maxRx) maxRx = wx + TILE;
+        if (wy + TILE > maxRy) maxRy = wy + TILE;
+      }
+    }
+  };
+  collectSmartReceivers(mainEntries);
+  collectSmartReceivers(fgEntries);
+
+  if (receivers.length === 0) return;
+
+  const vpMinX = Math.floor(topLeft.wx) - 4;
+  const vpMinY = Math.floor(topLeft.wy) - 4;
+  const vpMaxX = Math.ceil(botRight.wx) + 4;
+  const vpMaxY = Math.ceil(botRight.wy) + 4;
+  const originX = Math.max(vpMinX, Math.floor(minRx) - 2);
+  const originY = Math.max(vpMinY, Math.floor(minRy) - 2);
+  const endX = Math.min(vpMaxX, Math.ceil(maxRx) + 2);
+  const endY = Math.min(vpMaxY, Math.ceil(maxRy) + 2);
+  if (endX <= originX || endY <= originY) return;
+
+  const { w: logW, h: logH } = ensureObjShadowBufferSize(endX - originX, endY - originY);
   const viewR = originX + logW;
   const viewB = originY + logH;
 
-  // Pass 1: Rasterize opaque alpha of all visible BACK walls + Smart-Fill BACKs onto objShadowMaskCanvas
+  // Rasterize opaque alpha of visible BACK receivers strictly inside the tight cropped rect
   objShadowMaskCtx.save();
   objShadowMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
   objShadowMaskCtx.imageSmoothingEnabled = false;
   objShadowMaskCtx.clearRect(0, 0, logW, logH);
   objShadowMaskCtx.translate(-originX, -originY);
 
-  let hasBackSurface = false;
-  const bgPropsVisible = [];
-
-  for (const key in bgMap) {
-    const id = bgMap[key];
-    if (!id || id === STARTER_TILE_ID) continue;
-    const pt = parseTileKey(key);
-    if (!pt) continue;
-    const tx = pt.tx;
-    const ty = pt.ty;
-    if (tx < minTx || tx > maxTx || ty < minTy || ty > maxTy) continue;
-    const sp = getSpriteById(id);
-    if (!sp || isGearType(sp.type) || isDynamicCompanion(sp)) continue;
-
-    if (sp.type === 'BACK') {
-      const c = resolveTileFrameCanvas(sp, 'bg', key);
-      if (!c) continue;
-      const orient = getTileOrient(world, 'bg', key);
-      drawOrientedCanvas(objShadowMaskCtx, c, tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, TILE, TILE, orient);
-      hasBackSurface = true;
-    } else if (!isBgEffectType(sp.type)) {
-      bgPropsVisible.push({ key, tx, ty, sp });
-      const sf = resolveSmartFillBack(world, tx, ty);
-      if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
-        drawOrientedCanvas(objShadowMaskCtx, sf.sp._canvases[0], tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, TILE, TILE, sf.orient);
-        hasBackSurface = true;
-      }
-    }
+  for (let i = 0; i < receivers.length; i++) {
+    const r = receivers[i];
+    drawOrientedCanvas(objShadowMaskCtx, r.c, r.tx * TILE + TILE * 0.5, r.ty * TILE + TILE * 0.5, TILE, TILE, r.orient);
   }
-
-  // Also include Smart-Fill BACK cells behind main / fg objects in the receiver mask
-  _seenSmartBack.clear();
-  const maskSmartLayer = fgMap => {
-    if (!fgMap) return;
-    for (const fKey in fgMap) {
-      if (!isPlaceableTileId(fgMap[fKey]) || bgMap[fKey] || _seenSmartBack.has(fKey)) continue;
-      const fPt = parseTileKey(fKey);
-      if (!fPt) continue;
-      if (fPt.tx < minTx || fPt.tx > maxTx || fPt.ty < minTy || fPt.ty > maxTy) continue;
-      _seenSmartBack.add(fKey);
-      const sf = resolveSmartFillBack(world, fPt.tx, fPt.ty);
-      if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
-        drawOrientedCanvas(objShadowMaskCtx, sf.sp._canvases[0], fPt.tx * TILE + TILE * 0.5, fPt.ty * TILE + TILE * 0.5, TILE, TILE, sf.orient);
-        hasBackSurface = true;
-      }
-    }
-  };
-  maskSmartLayer(world.layers.main);
-  maskSmartLayer(world.layers.fg);
   objShadowMaskCtx.restore();
-
-  if (!hasBackSurface) return;
 
   // Pass 2: Rasterize ALL foreground object silhouettes at (+3, +2) offset onto ONE unified shadow buffer
   objShadowCtx.save();
@@ -4471,21 +4569,17 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   for (let i = 0; i < bgPropsVisible.length; i++) {
     const { key, tx, ty, sp } = bgPropsVisible[i];
     const orient = getTileOrient(world, 'bg', key);
-    let dx = tx * TILE;
-    let dy = ty * TILE;
-    let dw = TILE;
-    let dh = TILE;
+    const baseRect = getSpriteWorldDrawRect(sp, tx, ty);
+    let dx = baseRect.dx;
+    let dy = baseRect.dy;
+    let dw = baseRect.dw;
+    let dh = baseRect.dh;
     let tAlpha = 1;
 
     if (sp.type === 'BIG_THING') {
-      const mult = getBigThingTileMult(sp);
-      dw = TILE * mult;
-      dh = TILE * mult;
-      dx = tx * TILE - (dw - TILE) * 0.5;
-      dy = ty * TILE - (dh - TILE);
       const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
       if (bFx === 'SWAY') {
-        const windBias = clamp((envSys.wind || 0) * 0.014, -1.6, 1.6);
+        const windBias = clamp((envSys.windX || 0) * 0.014, -1.6, 1.6);
         dx += Math.sin(tNow * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
       } else if (bFx === 'FADE') {
         tAlpha = sp.subType === 'TRANSFORMING'
@@ -4516,18 +4610,21 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     }
   }
 
-  // 2b. Main layer static tiles (excluding LIQUID & runtime entities)
-  const mainMap = world.layers.main;
-  if (mainMap) {
-    for (const key in mainMap) {
-      const id = mainMap[key];
-      if (!id) continue;
-      const pt = parseTileKey(key);
-      if (!pt) continue;
-      const tx = pt.tx;
-      const ty = pt.ty;
-      if (tx < minTx || tx > maxTx || ty < minTy || ty > maxTy) continue;
-      const orient = getTileOrient(world, 'main', key);
+  // 2b. Main layer static tiles (from pre-collected visible chunks, culled to tight shadow bounds)
+  const castMinX = originX - CHAR_SHADOW_OFF_X - TILE;
+  const castMaxX = viewR - CHAR_SHADOW_OFF_X + TILE;
+  const castMinY = originY - CHAR_SHADOW_OFF_Y - TILE;
+  const castMaxY = viewB - CHAR_SHADOW_OFF_Y + TILE;
+  for (let ei = 0; ei < mainEntries.length; ei++) {
+    const entry = mainEntries[ei];
+    const key = entry.key;
+    const id = entry.id;
+    const tx = entry.tx;
+    const ty = entry.ty;
+    const wx = tx * TILE;
+    const wy = ty * TILE;
+    if (wx + TILE * 2 < castMinX || wx - TILE > castMaxX || wy + TILE * 2 < castMinY || wy - TILE > castMaxY) continue;
+    const orient = getTileOrient(world, 'main', key);
 
       if (id === STARTER_TILE_ID) {
         const popped = applyBuildPop(`main:${key}`, tx * TILE, ty * TILE, TILE, TILE);
@@ -4546,25 +4643,26 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       if (sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) continue;
 
       if (sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType) && !worldFX.buildPops.has(`main:${key}`)) {
-        const em = evalEmergingHazard(sp.harmOpts, orient, tx, ty, tNow);
+        const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, tNow, true);
         if (em.amount <= 0.01 || !sp._canvases || !sp._canvases[0]) continue;
+        const er = getSpriteWorldDrawRect(sp, tx, ty);
         if (sp._canvases.length > 1) {
           const fIdx = clamp(Math.round(em.amount * (sp._canvases.length - 1)), 0, sp._canvases.length - 1);
           const fc = sp._canvases[fIdx] || sp._canvases[0];
-          drawOrientedCanvas(objShadowCtx, fc, tx * TILE + em.shakeX + TILE * 0.5, ty * TILE + em.shakeY + TILE * 0.5, TILE, TILE, orient);
+          drawOrientedCanvas(objShadowCtx, fc, er.dx + em.shakeX + er.dw * 0.5, er.dy + em.shakeY + er.dh * 0.5, er.dw, er.dh, orient);
         } else {
-          const slideOff = (1 - em.amount) * TILE;
+          const slideOff = (1 - em.amount) * er.dw;
           objShadowCtx.save();
           objShadowCtx.beginPath();
-          objShadowCtx.rect(tx * TILE, ty * TILE, TILE, TILE);
+          objShadowCtx.rect(er.dx, er.dy, er.dw, er.dh);
           objShadowCtx.clip();
           drawOrientedCanvas(
             objShadowCtx,
             sp._canvases[0],
-            tx * TILE - em.dirX * slideOff + em.shakeX + TILE * 0.5,
-            ty * TILE - em.dirY * slideOff + em.shakeY + TILE * 0.5,
-            TILE,
-            TILE,
+            er.dx - em.dirX * slideOff + em.shakeX + er.dw * 0.5,
+            er.dy - em.dirY * slideOff + em.shakeY + er.dh * 0.5,
+            er.dw,
+            er.dh,
             orient
           );
           objShadowCtx.restore();
@@ -4588,10 +4686,11 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       const c = resolveTileFrameCanvas(sp, 'main', key);
       if (!c) continue;
 
-      let dx = tx * TILE;
-      let dy = ty * TILE;
-      let dw = TILE;
-      let dh = TILE;
+      const baseRect = getSpriteWorldDrawRect(sp, tx, ty);
+      let dx = baseRect.dx;
+      let dy = baseRect.dy;
+      let dw = baseRect.dw;
+      let dh = baseRect.dh;
       let tAlpha = 1;
       let dynRot = 0;
 
@@ -4656,38 +4755,48 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       }
       if (tAlpha < 0.999) objShadowCtx.globalAlpha = 1;
       hasCaster = true;
-    }
   }
 
   // 2c. Runtime entities (MOVING, DYNAMIC, LIVING, DEADLY MOVING)
   for (const dm of runtime.deadlyMoving.values()) {
+    const sp = getSpriteById(dm.id);
+    if (!sp || isGearType(sp.type)) continue;
+    const sz = getSpriteWorldDrawSize(sp);
     const dmx = (dm.prevX !== undefined ? dm.prevX : dm.x) + (dm.x - (dm.prevX !== undefined ? dm.prevX : dm.x)) * alpha;
     const dmy = (dm.prevY !== undefined ? dm.prevY : dm.y) + (dm.y - (dm.prevY !== undefined ? dm.prevY : dm.y)) * alpha;
-    if (dmx + TILE <= originX || dmx >= viewR || dmy + TILE <= originY || dmy >= viewB) continue;
-    const sp = getSpriteById(dm.id);
-    const c = (sp && !isGearType(sp.type)) ? resolveTileFrameCanvas(sp, 'main', dm.key) : null;
+    const left = dmx - (sz - TILE) * 0.5;
+    const top = dmy - (sz - TILE);
+    if (left + sz <= originX || left >= viewR || top + sz <= originY || top >= viewB) continue;
+    const c = resolveTileFrameCanvas(sp, 'main', dm.key);
     if (c) {
-      drawOrientedCanvas(objShadowCtx, c, dmx + TILE * 0.5, dmy + TILE * 0.5, TILE, TILE, dm.orient || 0);
+      drawOrientedCanvas(objShadowCtx, c, dmx + TILE * 0.5, dmy + TILE - sz * 0.5, sz, sz, dm.orient || 0);
       hasCaster = true;
     }
   }
   for (const m of runtime.moving.values()) {
+    const sp = getSpriteById(m.id);
+    if (!sp || isGearType(sp.type)) continue;
+    const sz = getSpriteWorldDrawSize(sp);
     const mx = (m.prevX !== undefined ? m.prevX : m.x) + (m.x - (m.prevX !== undefined ? m.prevX : m.x)) * alpha;
     const my = (m.prevY !== undefined ? m.prevY : m.y) + (m.y - (m.prevY !== undefined ? m.prevY : m.y)) * alpha;
-    if (mx + TILE <= originX || mx >= viewR || my + TILE <= originY || my >= viewB) continue;
-    const sp = getSpriteById(m.id);
-    const c = (sp && !isGearType(sp.type)) ? resolveTileFrameCanvas(sp, 'main', m.key) : null;
+    const left = mx - (sz - TILE) * 0.5;
+    const top = my - (sz - TILE);
+    if (left + sz <= originX || left >= viewR || top + sz <= originY || top >= viewB) continue;
+    const c = resolveTileFrameCanvas(sp, 'main', m.key);
     if (c) {
-      drawOrientedCanvas(objShadowCtx, c, mx + TILE * 0.5, my + TILE * 0.5, TILE, TILE, m.orient || 0);
+      drawOrientedCanvas(objShadowCtx, c, mx + TILE * 0.5, my + TILE - sz * 0.5, sz, sz, m.orient || 0);
       hasCaster = true;
     }
   }
   for (const lv of runtime.living.values()) {
-    const lx = (lv.prevX !== undefined ? lv.prevX : lv.x) + (lv.x - (lv.prevX !== undefined ? lv.prevX : lv.x)) * alpha;
-    const ly = (lv.prevY !== undefined ? lv.prevY : lv.y) + (lv.y - (lv.prevY !== undefined ? lv.prevY : lv.y)) * alpha;
-    if (lx + TILE <= originX || lx >= viewR || ly + TILE <= originY || ly >= viewB) continue;
     const sp = getSpriteById(lv.id);
     if (!sp || isGearType(sp.type)) continue;
+    const sz = getSpriteWorldDrawSize(sp);
+    const lx = (lv.prevX !== undefined ? lv.prevX : lv.x) + (lv.x - (lv.prevX !== undefined ? lv.prevX : lv.x)) * alpha;
+    const ly = (lv.prevY !== undefined ? lv.prevY : lv.y) + (lv.y - (lv.prevY !== undefined ? lv.prevY : lv.y)) * alpha;
+    const left = lx - (sz - TILE) * 0.5;
+    const top = ly - (sz - TILE);
+    if (left + sz <= originX || left >= viewR || top + sz <= originY || top >= viewB) continue;
     const c = (lv.subType === 'CHANGING' && sp._canvases && sp._canvases.length > 0)
       ? sp._canvases[(lv.frameIdx || 0) % sp._canvases.length]
       : resolveTileFrameCanvas(sp, 'main', lv.key);
@@ -4695,19 +4804,23 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     const isMoving = lv.subType === 'WANDER' && Math.abs(lv.vx) > 2 && Math.abs(lv.vy) < 4;
     const hopY = isMoving ? -Math.abs(Math.sin(state.simTime * 10 + (lv.hopPhase || 0))) * 1.15 : 0;
     objShadowCtx.save();
-    objShadowCtx.translate(lx + TILE * 0.5, ly + TILE * 0.5 + hopY);
+    objShadowCtx.translate(lx + TILE * 0.5, ly + TILE - sz * 0.5 + hopY);
     if (lv.facing < 0) objShadowCtx.scale(-1, 1);
-    objShadowCtx.drawImage(c, -TILE * 0.5, -TILE * 0.5, TILE, TILE);
+    objShadowCtx.drawImage(c, -sz * 0.5, -sz * 0.5, sz, sz);
     objShadowCtx.restore();
     hasCaster = true;
   }
   for (const dyn of runtime.dynamics.values()) {
     if (dyn.exploded) continue;
+    const sp = getSpriteById(dyn.id);
+    if (!sp || isGearType(sp.type)) continue;
+    const sz = getSpriteWorldDrawSize(sp);
     const dx = (dyn.prevX !== undefined ? dyn.prevX : dyn.x) + (dyn.x - (dyn.prevX !== undefined ? dyn.prevX : dyn.x)) * alpha;
     const dy = (dyn.prevY !== undefined ? dyn.prevY : dyn.y) + (dyn.y - (dyn.prevY !== undefined ? dyn.prevY : dyn.y)) * alpha;
-    if (dx + TILE <= originX || dx >= viewR || dy + TILE <= originY || dy >= viewB) continue;
-    const sp = getSpriteById(dyn.id);
-    const c = (sp && !isGearType(sp.type)) ? resolveTileFrameCanvas(sp, 'main', dyn.key) : null;
+    const left = dx - (sz - TILE) * 0.5;
+    const top = dy - (sz - TILE);
+    if (left + sz <= originX || left >= viewR || top + sz <= originY || top >= viewB) continue;
+    const c = resolveTileFrameCanvas(sp, 'main', dyn.key);
     if (!c) continue;
     const sx = dyn.scaleX || 1;
     const sy = dyn.scaleY || 1;
@@ -4719,13 +4832,13 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       objShadowCtx.save();
       objShadowCtx.translate(dx + TILE * 0.5, dy + TILE);
       objShadowCtx.scale(sx, sy);
-      objShadowCtx.translate(0, -TILE * 0.5);
+      objShadowCtx.translate(0, -sz * 0.5);
       if (Math.abs(totalRot) > 0.004) objShadowCtx.rotate(totalRot);
       if (dynTr && dynTr.flip) objShadowCtx.scale(-1, 1);
-      objShadowCtx.drawImage(c, -TILE * 0.5, -TILE * 0.5, TILE, TILE);
+      objShadowCtx.drawImage(c, -sz * 0.5, -sz * 0.5, sz, sz);
       objShadowCtx.restore();
     } else {
-      objShadowCtx.drawImage(c, dx, dy, TILE, TILE);
+      objShadowCtx.drawImage(c, left, top, sz, sz);
     }
     hasCaster = true;
   }
@@ -4770,52 +4883,46 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     }
   }
 
-  // 2d. Foreground layer tiles (THING IN FRONT, BIG_THING IN FRONT)
-  const fgMap = world.layers.fg;
-  if (fgMap) {
-    for (const key in fgMap) {
-      const id = fgMap[key];
-      if (!id || id === STARTER_TILE_ID) continue;
-      const pt = parseTileKey(key);
-      if (!pt) continue;
-      const tx = pt.tx;
-      const ty = pt.ty;
-      if (tx < minTx || tx > maxTx || ty < minTy || ty > maxTy) continue;
-      const sp = getSpriteById(id);
-      if (!sp || isGearType(sp.type)) continue;
-      const c = resolveTileFrameCanvas(sp, 'fg', key);
-      if (!c) continue;
-      const orient = getTileOrient(world, 'fg', key);
-      let dx = tx * TILE;
-      let dy = ty * TILE;
-      let dw = TILE;
-      let dh = TILE;
-      let tAlpha = 1;
-      if (sp.type === 'BIG_THING') {
-        const mult = getBigThingTileMult(sp);
-        dw = TILE * mult;
-        dh = TILE * mult;
-        dx = tx * TILE - (dw - TILE) * 0.5;
-        dy = ty * TILE - (dh - TILE);
-        const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
-        if (bFx === 'SWAY') {
-          const windBias = clamp((envSys.wind || 0) * 0.014, -1.6, 1.6);
-          dx += Math.sin(tNow * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
-        } else if (bFx === 'FADE') {
-          tAlpha = sp.subType === 'TRANSFORMING'
-            ? resolveTransformingBigCell(sp, 'fg', key).fadeAlpha
-            : (0.72 + Math.sin(tNow * 2.0 + tx * 0.6 + ty * 0.4) * 0.24);
-        }
+  // 2d. Foreground layer tiles (from pre-collected visible chunks)
+  for (let ei = 0; ei < fgEntries.length; ei++) {
+    const entry = fgEntries[ei];
+    const key = entry.key;
+    const id = entry.id;
+    if (!id || id === STARTER_TILE_ID) continue;
+    const tx = entry.tx;
+    const ty = entry.ty;
+    const sp = getSpriteById(id);
+    if (!sp || isGearType(sp.type)) continue;
+    const isBig = sp.type === 'BIG_THING';
+    const baseRect = getSpriteWorldDrawRect(sp, tx, ty);
+    let dx = baseRect.dx;
+    let dy = baseRect.dy;
+    let dw = baseRect.dw;
+    let dh = baseRect.dh;
+    if (dx + dw < castMinX || dx > castMaxX || dy + dh < castMinY || dy > castMaxY) continue;
+    const c = resolveTileFrameCanvas(sp, 'fg', key);
+    if (!c) continue;
+    const orient = getTileOrient(world, 'fg', key);
+    let tAlpha = 1;
+    if (isBig) {
+      const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
+      if (bFx === 'SWAY') {
+        const windBias = clamp((envSys.windX || 0) * 0.014, -1.6, 1.6);
+        dx += Math.sin(tNow * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
+      } else if (bFx === 'FADE') {
+        tAlpha = sp.subType === 'TRANSFORMING'
+          ? resolveTransformingBigCell(sp, 'fg', key).fadeAlpha
+          : (0.72 + Math.sin(tNow * 2.0 + tx * 0.6 + ty * 0.4) * 0.24);
       }
-      const popped = applyBuildPop(`fg:${key}`, dx, dy, dw, dh);
-      if (popped.skip) continue;
-      dx = popped.dx; dy = popped.dy; dw = popped.dw; dh = popped.dh; tAlpha *= popped.alpha;
-      if (tAlpha <= 0.02) continue;
-      if (tAlpha < 0.999) objShadowCtx.globalAlpha = tAlpha;
-      drawOrientedCanvas(objShadowCtx, c, dx + dw * 0.5, dy + dh * 0.5, dw, dh, orient);
-      if (tAlpha < 0.999) objShadowCtx.globalAlpha = 1;
-      hasCaster = true;
     }
+    const popped = applyBuildPop(`fg:${key}`, dx, dy, dw, dh);
+    if (popped.skip) continue;
+    dx = popped.dx; dy = popped.dy; dw = popped.dw; dh = popped.dh; tAlpha *= popped.alpha;
+    if (tAlpha <= 0.02) continue;
+    if (tAlpha < 0.999) objShadowCtx.globalAlpha = tAlpha;
+    drawOrientedCanvas(objShadowCtx, c, dx + dw * 0.5, dy + dh * 0.5, dw, dh, orient);
+    if (tAlpha < 0.999) objShadowCtx.globalAlpha = 1;
+    hasCaster = true;
   }
 
   if (!hasCaster) {
@@ -4913,19 +5020,10 @@ export function drawPlayerBackdropShadow(world, alpha) {
           : resolveTileFrameCanvas(sp, 'bg', key);
         if (!c) continue;
 
-        if (sp.type === 'BIG_THING') {
-          const mult = getBigThingTileMult(sp);
-          const dw = TILE * mult;
-          const dh = TILE * mult;
-          const dx = tx * TILE - (dw - TILE) * 0.5;
-          const dy = ty * TILE - (dh - TILE);
-          if (dx + dw <= boxX || dx >= boxR || dy + dh <= boxY || dy >= boxB) continue;
-          drawOrientedCanvas(charShadowMaskCtx, c, dx + dw * 0.5, dy + dh * 0.5, dw, dh, orient);
-          hasSurface = true;
-        } else if (tx >= ptx - 2 && tx <= ptx + 2 && ty >= pty - 2 && ty <= pty + 2) {
-          drawOrientedCanvas(charShadowMaskCtx, c, tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, TILE, TILE, orient);
-          hasSurface = true;
-        }
+        const br = getSpriteWorldDrawRect(sp, tx, ty);
+        if (br.dx + br.dw <= boxX || br.dx >= boxR || br.dy + br.dh <= boxY || br.dy >= boxB) continue;
+        drawOrientedCanvas(charShadowMaskCtx, c, br.dx + br.dw * 0.5, br.dy + br.dh * 0.5, br.dw, br.dh, orient);
+        hasSurface = true;
       }
     }
   }
@@ -4956,13 +5054,14 @@ export function drawPlayerBackdropShadow(world, alpha) {
       if (sp.type === 'MOUNTABLE' && runtime.mount && runtime.mount.tx === tx && runtime.mount.ty === ty) continue;
       const orient = getTileOrient(world, 'main', key);
       if (sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType)) {
-        const em = evalEmergingHazard(sp.harmOpts, orient, tx, ty, state.mode === 'PLAY' ? state.simTime : state.uiTime);
+        const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, state.mode === 'PLAY' ? state.simTime : state.uiTime, true);
         if (em.phase === 'hidden' || em.amount <= 0.02) continue;
       }
 
       const c = resolveTileFrameCanvas(sp, 'main', key);
       if (!c) continue;
-      let dy = ty * TILE;
+      const mr = getSpriteWorldDrawRect(sp, tx, ty);
+      let dy = mr.dy;
       let tileAlpha = 1;
       if (sp.type === 'ACTIVATOR' && sp.subType === 'DOOR') {
         const openP = runtime.doorAnim.get(key) || (runtime.doorsOpen.has(key) ? 1 : 0);
@@ -4972,7 +5071,7 @@ export function drawPlayerBackdropShadow(world, alpha) {
         }
       }
       if (tileAlpha < 0.999) charShadowMaskCtx.globalAlpha = tileAlpha;
-      drawOrientedCanvas(charShadowMaskCtx, c, tx * TILE + TILE * 0.5, dy + TILE * 0.5, TILE, TILE, orient);
+      drawOrientedCanvas(charShadowMaskCtx, c, mr.dx + mr.dw * 0.5, dy + mr.dh * 0.5, mr.dw, mr.dh, orient);
       if (tileAlpha < 0.999) charShadowMaskCtx.globalAlpha = 1;
       hasSurface = true;
     }
@@ -5044,11 +5143,12 @@ export function drawPlayerBackdropShadow(world, alpha) {
       const mSp = getSpriteById(runtime.mount.id);
       if (mSp && mSp.type === 'MOUNTABLE' && mSp._canvases && mSp._canvases[0]) {
         const mIdx = Math.floor(state.simTime * (mSp.fps || 6)) % mSp._canvases.length;
+        const mSz = getSpriteWorldDrawSize(mSp);
         charShadowCtx.save();
         if (player.facing < 0) charShadowCtx.scale(-1, 1);
-        charShadowCtx.drawImage(mSp._canvases[mIdx], -Math.floor(TILE * 0.5), -TILE, TILE, TILE);
+        charShadowCtx.drawImage(mSp._canvases[mIdx], -Math.floor(mSz * 0.5), -mSz, mSz, mSz);
         charShadowCtx.restore();
-        charShadowCtx.translate(0, -5);
+        charShadowCtx.translate(0, -Math.round(mSz * 0.26));
       }
     }
 
@@ -5211,12 +5311,13 @@ export function drawPlayer(alpha) {
         mScY = clamp(1 - bounce * 0.24, 0.74, 1.18);
         if (mp < 0.45) mTint = `rgba(255, 236, 192, ${(Math.pow(1 - mp / 0.45, 2) * 0.42).toFixed(3)})`;
       }
+      const mSz = getSpriteWorldDrawSize(mSp);
       wCtx.save();
       wCtx.scale(mScX, mScY);
       if (player.facing < 0) wCtx.scale(-1, 1);
-      drawSpriteWithOptionalTint(wCtx, mSp._canvases[mIdx], -TILE * 0.5, -TILE, TILE, TILE, mTint);
+      drawSpriteWithOptionalTint(wCtx, mSp._canvases[mIdx], -mSz * 0.5, -mSz, mSz, mSz, mTint);
       wCtx.restore();
-      wCtx.translate(0, -5);
+      wCtx.translate(0, -Math.round(mSz * 0.26));
     }
   }
 
@@ -5538,7 +5639,7 @@ export function drawWorldFX() {
         wCtx.globalAlpha = fade * 0.85;
         wCtx.translate(wx, wy);
         wCtx.scale(f * scX, scY);
-        drawSpriteWithOptionalTint(wCtx, pv.canvas, -TILE * 0.5, -TILE, TILE, TILE, `rgba(216, 232, 250, ${(q * 0.45).toFixed(3)})`);
+        drawSpriteWithOptionalTint(wCtx, pv.canvas, -sz * 0.5, -sz, sz, sz, `rgba(216, 232, 250, ${(q * 0.45).toFixed(3)})`);
         wCtx.restore();
       }
     }
@@ -5557,13 +5658,14 @@ export function drawWorldFX() {
         worldFX.buildDissolves.splice(i, 1);
         continue;
       }
+      const baseSz = d.size || TILE;
       const cx = d.tx * TILE + TILE * 0.5;
-      const cy = d.ty * TILE + TILE * 0.5;
+      const cy = d.ty * TILE + TILE - baseSz * 0.5;
       if (p < 0) {
         // Hold outgoing sprite smoothly until its staggered wave slice starts shrinking
         if (d.canvas) {
           wCtx.globalAlpha = 0.92;
-          drawOrientedCanvas(wCtx, d.canvas, cx, cy, TILE, TILE, d.orient || 0);
+          drawOrientedCanvas(wCtx, d.canvas, cx, cy, baseSz, baseSz, d.orient || 0);
         }
         continue;
       }
@@ -5574,7 +5676,7 @@ export function drawWorldFX() {
       if (d.canvas) {
         const popBump = p < 0.2 ? Math.sin((p / 0.2) * Math.PI * 0.5) * 0.08 : 0;
         const sc = Math.max(0.12, (1 + popBump) * (1 - easeIn * 0.84));
-        const sz = TILE * sc;
+        const sz = baseSz * sc;
         const tilt = isErase ? ((((d.tx * 7 + d.ty * 13) & 1) ? 1 : -1) * easeIn * 0.22) : 0;
         const dropY = isErase ? easeIn * 2.5 : 0;
         wCtx.globalAlpha = fade * 0.94;
@@ -5728,19 +5830,30 @@ export function drawLocalizedBuildGrid() {
   const centerTx = pointer.tileX;
   const centerTy = pointer.tileY;
 
+  // Batch cells into 4 radial alpha rings (4 stroke calls instead of 121 individual strokeRect + string allocs)
+  const ringMax = [1.5, 2.8, 4.1, 5.35];
+  const ringAlpha = [0.22, 0.13, 0.065, 0.025];
+
   wCtx.save();
   wCtx.lineWidth = 1 / camera.zoom;
+  wCtx.strokeStyle = '#e6eaf2';
 
-  for (let ty = centerTy - radius; ty <= centerTy + radius; ty++) {
-    for (let tx = centerTx - radius; tx <= centerTx + radius; tx++) {
-      const dist = Math.hypot(tx - centerTx, ty - centerTy);
-      if (dist > radius + 0.35) continue;
-      const falloff = clamp(1 - dist / (radius + 0.45), 0, 1);
-      const cellAlpha = falloff * falloff * 0.24 * alpha;
-      if (cellAlpha < 0.01) continue;
-      wCtx.strokeStyle = `rgba(230, 234, 242, ${cellAlpha})`;
-      wCtx.strokeRect(tx * TILE, ty * TILE, TILE, TILE);
+  for (let r = 0; r < 4; r++) {
+    const lo = r === 0 ? -1 : ringMax[r - 1];
+    const hi = ringMax[r];
+    const a = ringAlpha[r] * alpha;
+    if (a < 0.008) continue;
+    wCtx.globalAlpha = a;
+    wCtx.beginPath();
+    for (let ty = centerTy - radius; ty <= centerTy + radius; ty++) {
+      for (let tx = centerTx - radius; tx <= centerTx + radius; tx++) {
+        const dist = Math.hypot(tx - centerTx, ty - centerTy);
+        if (dist > lo && dist <= hi) {
+          wCtx.rect(tx * TILE, ty * TILE, TILE, TILE);
+        }
+      }
     }
+    wCtx.stroke();
   }
   wCtx.restore();
 }
@@ -6191,11 +6304,12 @@ export function drawBrushPreview() {
     const maxY = Math.max(pointer.dragStartTy, pointer.tileY);
     const wTiles = maxX - minX + 1;
     const hTiles = maxY - minY + 1;
+    const brushSz = meta.sprite ? getSpriteWorldDrawSize(meta.sprite) : TILE;
 
     wCtx.save();
     wCtx.globalAlpha = 0.55;
     for (const [tx, ty] of pts) {
-      drawAnimatedBrushSprite(wCtx, meta.canvas, tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, TILE, anim.angle, anim.scaleX);
+      drawAnimatedBrushSprite(wCtx, meta.canvas, tx * TILE + TILE * 0.5, ty * TILE + TILE - brushSz * 0.5, brushSz, anim.angle, anim.scaleX);
     }
     wCtx.globalAlpha = 0.9;
     wCtx.strokeStyle = '#f28c38';
@@ -6209,10 +6323,11 @@ export function drawBrushPreview() {
 
   if (pointer.action === 'line' && meta && meta.canvas) {
     const pts = getWorldLineTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY);
+    const brushSz = meta.sprite ? getSpriteWorldDrawSize(meta.sprite) : TILE;
     wCtx.save();
     wCtx.globalAlpha = 0.55;
     for (const [tx, ty] of pts) {
-      drawAnimatedBrushSprite(wCtx, meta.canvas, tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, TILE, anim.angle, anim.scaleX);
+      drawAnimatedBrushSprite(wCtx, meta.canvas, tx * TILE + TILE * 0.5, ty * TILE + TILE - brushSz * 0.5, brushSz, anim.angle, anim.scaleX);
     }
     wCtx.globalAlpha = 0.85;
     wCtx.strokeStyle = '#f28c38';
@@ -6331,15 +6446,12 @@ export function drawBrushPreview() {
     const scaleY = 1 + flipMid * 0.10;
     const isBigBrush = meta.type === 'BIG_THING';
     const isDynBrush = meta.type === 'DYNAMIC' && meta.sprite && !isDynamicCompanion(meta.sprite);
-    const isPlacesBrush = meta.type === 'PLACES' && meta.sprite;
-    const bigMult = isBigBrush ? getBigThingTileMult(meta) : 1;
-    const baseSz = isDynBrush
-      ? (meta.sprite.size || 29)
-      : (isPlacesBrush ? (meta.sprite.size || TILE) : (TILE * bigMult));
+    const isDefaultCamBrush = meta.type === 'CAMERA' && meta.sprite && !spriteHasCustomPixels(meta.sprite);
+    const baseSz = (meta.sprite && !isDefaultCamBrush) ? getSpriteWorldDrawSize(meta.sprite) : TILE;
     const sz = baseSz * sc;
-    const isOversize = isBigBrush || isDynBrush || (isPlacesBrush && baseSz !== TILE);
-    const baseDx = isOversize ? (tx * TILE - (baseSz - TILE) * 0.5) : (tx * TILE);
-    const baseDy = isOversize ? (ty * TILE - (baseSz - TILE)) : (ty * TILE);
+    const isOversize = baseSz !== TILE;
+    const baseDx = tx * TILE - (baseSz - TILE) * 0.5;
+    const baseDy = ty * TILE - (baseSz - TILE);
     const cx = baseDx + baseSz * 0.5;
     const cy = baseDy + baseSz * 0.5;
     const ox = cx - sz * 0.5;
@@ -6845,8 +6957,31 @@ function drawRemotePeers(world) {
   }
 }
 
-function drawRemotePeerOverlays(world) {
-  if (!runtime.remotePeers || runtime.remotePeers.size === 0) return;
+function drawPlayerNameplate(footSx, footSy, rawName, accentColor, maxViewX) {
+  const label = String(rawName || 'PLAYER').trim().toUpperCase().slice(0, 20);
+  if (!label) return;
+  const tw = Math.ceil(wCtx.measureText(label).width);
+  const bw = tw + 14;
+  const bh = 16;
+  const bx = Math.round(clamp(footSx - bw * 0.5, 6, maxViewX - bw - 6));
+  const by = Math.round(footSy + 5);
+  if (by > viewport.height + 24 || by + bh < -24) return;
+
+  wCtx.fillStyle = 'rgba(11, 13, 18, 0.78)';
+  wCtx.fillRect(bx, by, bw, bh);
+  wCtx.fillStyle = accentColor || '#7be098';
+  wCtx.fillRect(bx + 4, Math.round(by + bh * 0.5 - 1.5), 3, 3);
+  wCtx.fillStyle = '#090a0d';
+  wCtx.fillText(label, bx + 11, Math.round(by + bh * 0.5 + 1));
+  wCtx.fillStyle = '#f2f4f8';
+  wCtx.fillText(label, bx + 10, Math.round(by + bh * 0.5));
+}
+
+function drawOnlinePlayerOverlays(world, alpha) {
+  const inOnlineServer = Boolean(runtime.onlineRoom && runtime.onlineRoom.active);
+  const hasPeers = Boolean(runtime.remotePeers && runtime.remotePeers.size > 0);
+  if (!inOnlineServer && !hasPeers) return;
+
   const myArea = world ? getWorldDisplayName(world) : 'WORLD 1';
   const sideW = state.menusHidden ? 0 : viewport.sidebarW;
   const maxViewX = Math.max(120, viewport.width - sideW);
@@ -6854,73 +6989,77 @@ function drawRemotePeerOverlays(world) {
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
-  wCtx.font = '16px "Pixellari", monospace';
+  wCtx.textAlign = 'left';
   wCtx.textBaseline = 'middle';
 
-  for (const peer of runtime.remotePeers.values()) {
-    if (!peer || peer.areaName !== myArea) continue;
-    const scr = worldToScreen(peer.x + TILE * 0.5, peer.y - 3);
-    if (scr.sx < -120 || scr.sx > maxViewX + 120 || scr.sy < -80 || scr.sy > viewport.height + 80) continue;
+  // Remote peer under-foot nameplates + above-head notes & chat bubbles
+  if (hasPeers) {
+    for (const peer of runtime.remotePeers.values()) {
+      if (!peer || peer.areaName !== myArea) continue;
+      const pColor = peer.color || '#7be098';
+      const footScr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE);
+      const headScr = worldToScreen(peer.x + TILE * 0.5, peer.y - 4);
+      if (footScr.sx < -120 || footScr.sx > maxViewX + 120 || footScr.sy < -100 || headScr.sy > viewport.height + 100) continue;
 
-    const pColor = peer.color || '#7be098';
-    const label = String(peer.name || 'PLAYER').toUpperCase().slice(0, 20);
-    const tw = Math.ceil(wCtx.measureText(label).width);
-    const bw = tw + 18;
-    const bh = 20;
-    const bx = Math.round(clamp(scr.sx - bw * 0.5, 6, maxViewX - bw - 6));
-    const by = Math.round(scr.sy - bh - 2);
+      if (inOnlineServer) {
+        wCtx.font = '13px "Pixellari", monospace';
+        drawPlayerNameplate(footScr.sx, footScr.sy, peer.name || 'PLAYER', pColor, maxViewX);
+      }
 
-    wCtx.fillStyle = 'rgba(13, 15, 20, 0.9)';
-    wCtx.fillRect(bx, by, bw, bh);
-    wCtx.strokeStyle = pColor;
-    wCtx.lineWidth = 1;
-    wCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-    wCtx.fillStyle = pColor;
-    wCtx.fillRect(bx + 5, Math.round(by + bh * 0.5 - 2.5), 5, 5);
-    wCtx.fillStyle = '#f2f4f8';
-    wCtx.fillText(label, bx + 13, Math.round(by + bh * 0.5));
+      wCtx.font = '16px "Pixellari", monospace';
+      let nextTopY = Math.round(headScr.sy - 2);
 
-    let nextTopY = by - 5;
+      if (peer.noteUntil > state.uiTime && peer.noteText) {
+        const rem = clamp(peer.noteUntil - state.uiTime, 0, 1.4);
+        const lift = (1.4 - rem) * 14;
+        const nAlpha = clamp(rem / 0.45, 0, 1);
+        const nTxt = `♪ ${peer.noteText}`;
+        const nw = Math.ceil(wCtx.measureText(nTxt).width) + 10;
+        const nx = Math.round(headScr.sx - nw * 0.5);
+        const ny = Math.round(nextTopY - 20 - lift);
+        wCtx.save();
+        wCtx.globalAlpha = nAlpha;
+        wCtx.fillStyle = 'rgba(20, 24, 34, 0.92)';
+        wCtx.fillRect(nx, ny, nw, 20);
+        wCtx.strokeStyle = '#ffd48c';
+        wCtx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 19);
+        wCtx.fillStyle = '#ffd48c';
+        wCtx.fillText(nTxt, nx + 5, ny + 10);
+        wCtx.restore();
+        nextTopY -= 24;
+      }
 
-    if (peer.noteUntil > state.uiTime && peer.noteText) {
-      const rem = clamp(peer.noteUntil - state.uiTime, 0, 1.4);
-      const lift = (1.4 - rem) * 14;
-      const nAlpha = clamp(rem / 0.45, 0, 1);
-      const nTxt = `♪ ${peer.noteText}`;
-      const nw = Math.ceil(wCtx.measureText(nTxt).width) + 10;
-      const nx = Math.round(scr.sx - nw * 0.5);
-      const ny = Math.round(nextTopY - 20 - lift);
-      wCtx.save();
-      wCtx.globalAlpha = nAlpha;
-      wCtx.fillStyle = 'rgba(20, 24, 34, 0.92)';
-      wCtx.fillRect(nx, ny, nw, 20);
-      wCtx.strokeStyle = '#ffd48c';
-      wCtx.strokeRect(nx + 0.5, ny + 0.5, nw - 1, 19);
-      wCtx.fillStyle = '#ffd48c';
-      wCtx.fillText(nTxt, nx + 5, ny + 10);
-      wCtx.restore();
-      nextTopY -= 24;
+      if (peer.chatUntil > state.uiTime && peer.chatText) {
+        const rem = peer.chatUntil - state.uiTime;
+        const cAlpha = clamp(rem / 0.6, 0, 1);
+        const cTxt = String(peer.chatText).slice(0, 64);
+        const cw = Math.ceil(wCtx.measureText(cTxt).width) + 14;
+        const ch = 24;
+        const cx = Math.round(clamp(headScr.sx - cw * 0.5, 8, maxViewX - cw - 8));
+        const cy = Math.round(Math.max(48, nextTopY - ch));
+        wCtx.save();
+        wCtx.globalAlpha = cAlpha;
+        wCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        wCtx.fillRect(cx + 2, cy + 2, cw, ch);
+        wCtx.fillStyle = 'rgba(18, 20, 26, 0.95)';
+        wCtx.fillRect(cx, cy, cw, ch);
+        wCtx.strokeStyle = pColor;
+        wCtx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
+        wCtx.fillStyle = '#f4eee6';
+        wCtx.fillText(cTxt, cx + 7, cy + Math.round(ch * 0.5));
+        wCtx.restore();
+      }
     }
+  }
 
-    if (peer.chatUntil > state.uiTime && peer.chatText) {
-      const rem = peer.chatUntil - state.uiTime;
-      const cAlpha = clamp(rem / 0.6, 0, 1);
-      const cTxt = String(peer.chatText).slice(0, 64);
-      const cw = Math.ceil(wCtx.measureText(cTxt).width) + 14;
-      const ch = 24;
-      const cx = Math.round(clamp(scr.sx - cw * 0.5, 8, maxViewX - cw - 8));
-      const cy = Math.round(Math.max(48, nextTopY - ch));
-      wCtx.save();
-      wCtx.globalAlpha = cAlpha;
-      wCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-      wCtx.fillRect(cx + 2, cy + 2, cw, ch);
-      wCtx.fillStyle = 'rgba(18, 20, 26, 0.95)';
-      wCtx.fillRect(cx, cy, cw, ch);
-      wCtx.strokeStyle = pColor;
-      wCtx.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1);
-      wCtx.fillStyle = '#f4eee6';
-      wCtx.fillText(cTxt, cx + 7, cy + Math.round(ch * 0.5));
-      wCtx.restore();
+  // Local player's own nameplate underneath feet when live in an online server
+  if (inOnlineServer && !player.dead) {
+    const px = player.prevX + (player.x - player.prevX) * alpha;
+    const py = player.prevY + (player.y - player.prevY) * alpha;
+    const selfFoot = worldToScreen(px + player.w * 0.5, py + player.h);
+    if (selfFoot.sx >= -120 && selfFoot.sx <= maxViewX + 120) {
+      wCtx.font = '13px "Pixellari", monospace';
+      drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX);
     }
   }
 
@@ -6975,6 +7114,12 @@ export function renderWorld(alpha) {
   const minTy = Math.floor(topLeft.wy / TILE) - 3;
   const maxTy = Math.ceil(botRight.wy / TILE) + 3;
 
+  // Single spatial chunk query per layer for the entire frame (O(visible chunks), zero full-world scans!)
+  collectVisibleLayerTiles(world, 'bg', minTx, maxTx, minTy, maxTy, _visBg);
+  collectVisibleLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, _visMain);
+  collectVisibleLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, _visFg);
+  _frameVisReady = true;
+
   // Layer order: BACK walls -> object shadows on BACK -> bg/non-solid props -> player shadow -> behind companion -> player -> front companion/dynamics -> SOLIDS (always in front of player/objects/shadows!) -> water/front/fg!
   _frontWorldDynamics.length = 0;
   drawLayerTiles(world, 'bg', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'back');
@@ -6995,6 +7140,7 @@ export function renderWorld(alpha) {
   if (hasMainFront1 || hasMainFront2) drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, true);
   if (hasRtFront1 || hasRtFront2) drawRuntimeEntities(world, alpha, 'front');
   drawLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false);
+  _frameVisReady = false;
   drawThingParticles('fg');
   drawMachinesAndLinks(world, alpha, minTx, maxTx, minTy, maxTy);
   drawWorldFX();
@@ -7015,7 +7161,7 @@ export function renderWorld(alpha) {
   drawBlueprintScreenFrame();
   drawCameraLetterbox();
   drawSpeechBubbles(alpha);
-  drawRemotePeerOverlays(world);
+  drawOnlinePlayerOverlays(world, alpha);
   drawBreathBar(alpha);
 
   // Guard zoom readout DOM write so it only mutates when formatted zoom changes

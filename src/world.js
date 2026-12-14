@@ -4,6 +4,7 @@ import {
   getBigThingIntervalSec,
   getBigThingTileMult,
   getPhysicsSpec,
+  getSpriteWorldDrawSize,
   getTypeDef,
   getWireNodeMeta,
   isDynamicCompanion,
@@ -39,6 +40,7 @@ import {
   getActiveWorld,
   getSpriteById,
   invalidateBgEffectIndex,
+  invalidateWorldTileIndex,
   isBgEffectType,
   keys,
   player,
@@ -49,6 +51,7 @@ import {
   startBgEffectFadeOut,
   state,
   unequipWearableSprite,
+  updateWorldTileIndexCell,
   viewport,
   worldFX,
   worldHistory
@@ -308,10 +311,45 @@ export function cleanupRuntimeSpriteRefs(spriteId, spriteAfter = null) {
   return result;
 }
 
-export function beginWorldBatch() {
+let _deferRuntimeSync = false;
+let _pendingRuntimeSync = false;
+
+function isRuntimeSyncedMeta(meta) {
+  if (!meta) return false;
+  const t = meta.type;
+  if (
+    t === 'MOVING' ||
+    t === 'LIVING' ||
+    t === 'PHYSICS' ||
+    t === 'ACTIVATOR' ||
+    t === 'PUSHING' ||
+    t === 'CAMERA' ||
+    t === 'INTERACTING' ||
+    t === 'SOUND' ||
+    t === 'MUSIC' ||
+    t === 'CHANGING' ||
+    t === 'BIG_THING'
+  ) {
+    return true;
+  }
+  if (t === 'THING' && isDynamicThingSubType(meta.subType)) return true;
+  if (t === 'HARMFUL' && isMovingHarmSubType(meta.subType)) return true;
+  return false;
+}
+
+function requestRuntimeSync(world) {
+  if (_deferRuntimeSync) {
+    _pendingRuntimeSync = true;
+    return;
+  }
+  syncRuntimeEntities(world, false);
+}
+
+export function beginWorldBatch(deferSync = false) {
   if (!worldHistory.activeBatch) {
     worldHistory.activeBatch = new Map();
   }
+  if (deferSync) _deferRuntimeSync = true;
 }
 
 export function recordWorldCellBefore(world, tx, ty) {
@@ -335,6 +373,12 @@ export function recordWorldCellBefore(world, tx, ty) {
 export function commitWorldBatch() {
   const batch = worldHistory.activeBatch;
   worldHistory.activeBatch = null;
+  const flushSync = _pendingRuntimeSync;
+  _deferRuntimeSync = false;
+  _pendingRuntimeSync = false;
+  if (flushSync) {
+    syncRuntimeEntities(getActiveWorld(), false);
+  }
   if (!batch || batch.size === 0) return;
 
   const world = getActiveWorld();
@@ -460,6 +504,7 @@ export function applyWorldChanges(changes, useAfter) {
               startUiTime,
               duration: 0.22,
               canvas: oldMeta ? oldMeta.canvas : null,
+              size: oldMeta && oldMeta.sprite ? getSpriteWorldDrawSize(oldMeta.sprite) : TILE,
               orient: oldOrient,
               color: animColor,
               kind: isRedo ? 'redo' : 'undo'
@@ -496,6 +541,7 @@ export function applyWorldChanges(changes, useAfter) {
     worldFX.buildDissolves.splice(0, worldFX.buildDissolves.length - 220);
   }
   if (bgChanged) invalidateBgEffectIndex();
+  else invalidateWorldTileIndex();
   syncRuntimeEntities(world, false);
   scheduleWorldAutoSave();
 
@@ -873,6 +919,7 @@ export function resetRuntimeWorld(world) {
       }
     }
     runtime.interactTempTiles.length = 0;
+    invalidateWorldTileIndex();
   }
   state.simTime = 0;
   runtime.crumbling.clear();
@@ -2009,12 +2056,10 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
 
   world.layers[meta.layer][key] = spriteId;
   setTileOrient(world, meta.layer, key, nextOrient);
+  updateWorldTileIndexCell(world, meta.layer, key, tx, ty, spriteId);
 
   const prevMeta = prevId ? getTileMeta(prevId) : null;
-  const needsBgFgSync =
-    meta.type === 'BIG_THING' ||
-    (meta.type === 'THING' && isDynamicThingSubType(meta.subType)) ||
-    Boolean(prevMeta && (prevMeta.type === 'BIG_THING' || (prevMeta.type === 'THING' && isDynamicThingSubType(prevMeta.subType))));
+  const needsRuntimeSync = isRuntimeSyncedMeta(meta) || isRuntimeSyncedMeta(prevMeta);
 
   if (meta.layer === 'bg') {
     worldFX.bgPlaceOrder.set(key, ++worldFX.bgOrderCounter);
@@ -2024,11 +2069,11 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     invalidateBgEffectIndex();
     runtime.transforming.delete(`bg:${key}`);
     runtime.thingMotion.delete(`bg:${key}`);
-    if (needsBgFgSync) syncRuntimeEntities(world, false);
+    if (needsRuntimeSync) requestRuntimeSync(world);
   } else if (meta.layer === 'fg') {
     runtime.transforming.delete(`fg:${key}`);
     runtime.thingMotion.delete(`fg:${key}`);
-    if (needsBgFgSync) syncRuntimeEntities(world, false);
+    if (needsRuntimeSync) requestRuntimeSync(world);
   } else if (meta.layer === 'main') {
     runtime.crumbling.delete(key);
     runtime.flexOffsets.delete(key);
@@ -2038,7 +2083,9 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     runtime.doorsOpen.delete(key);
     runtime.collected.delete(key);
     runtime.interactFrames.delete(key);
-    syncRuntimeEntities(world, false);
+    const minAbyss = (ty + 16) * TILE;
+    if (minAbyss > runtime.abyssKillY) runtime.abyssKillY = minAbyss;
+    if (needsRuntimeSync) requestRuntimeSync(world);
     // Live PLAY placement safety: if a solid block is placed overlapping the player, lift them smoothly onto it
     if (state.mode === 'PLAY' && !player.dead && isFullSolidAt(world, tx, ty)) {
       const tileL = tx * TILE;
@@ -2087,10 +2134,9 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
   recordWorldCellBefore(world, tx, ty);
   delete world.layers[targetLayer][key];
   setTileOrient(world, targetLayer, key, 0);
+  updateWorldTileIndexCell(world, targetLayer, key, tx, ty, null);
 
-  const erasedNeedsSync = Boolean(
-    meta && (meta.type === 'BIG_THING' || (meta.type === 'THING' && isDynamicThingSubType(meta.subType)))
-  );
+  const erasedNeedsSync = isRuntimeSyncedMeta(meta);
 
   if (targetLayer === 'bg') {
     startBgEffectFadeOut(tx, ty, prevId);
@@ -2102,11 +2148,11 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
       world.wires = world.wires.filter(w => w.from !== key && w.to !== key);
       syncWiredTargets(world);
     }
-    if (erasedNeedsSync) syncRuntimeEntities(world, false);
+    if (erasedNeedsSync) requestRuntimeSync(world);
   } else if (targetLayer === 'fg') {
     runtime.transforming.delete(`fg:${key}`);
     runtime.thingMotion.delete(`fg:${key}`);
-    if (erasedNeedsSync) syncRuntimeEntities(world, false);
+    if (erasedNeedsSync) requestRuntimeSync(world);
   } else if (targetLayer === 'main') {
     runtime.crumbling.delete(key);
     runtime.activators.delete(key);
@@ -2119,13 +2165,16 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
     if (runtime.grabbedDyn && runtime.grabbedDyn.key === key) runtime.grabbedDyn = null;
     runtime.collected.delete(key);
     runtime.interactFrames.delete(key);
-    if (Array.isArray(world.wires)) {
+    let wiresChanged = false;
+    if (Array.isArray(world.wires) && world.wires.length > 0) {
+      const prevLen = world.wires.length;
       world.wires = world.wires.filter(w => w.from !== key && w.to !== key);
+      wiresChanged = world.wires.length !== prevLen;
     }
-    if (Array.isArray(world.joints)) {
+    if (Array.isArray(world.joints) && world.joints.length > 0) {
       world.joints = world.joints.filter(j => j.a !== key && j.b !== key);
     }
-    syncRuntimeEntities(world, false);
+    if (erasedNeedsSync || wiresChanged) requestRuntimeSync(world);
   }
 
   if (withFx) {
@@ -2136,6 +2185,7 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
       startUiTime: state.uiTime,
       duration: 0.21,
       canvas: meta ? meta.canvas : null,
+      size: meta && meta.sprite ? getSpriteWorldDrawSize(meta.sprite) : TILE,
       orient: prevOrient,
       color: fxCols.main,
       secondaryColor: fxCols.secondary,

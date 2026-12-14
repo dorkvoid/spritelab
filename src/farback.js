@@ -232,6 +232,7 @@ export function getTintedSceneryLayerCanvas(layer, skyRgb) {
 }
 
 /* Sample the active world's live sky tone (TOP LIGHT / FILL LIGHT / LIGHT over dark studio abyss) */
+const _skyColorCache = { world: null, sig: '', result: null };
 export function sampleWorldSkyColor(world) {
   const baseR = 19;
   const baseG = 24;
@@ -249,6 +250,14 @@ export function sampleWorldSkyColor(world) {
 
   const refX = state.mode === 'PLAY' ? (player.x + player.w * 0.5) : camera.x;
   const refY = state.mode === 'PLAY' ? (player.y + player.h * 0.5) : camera.y;
+  const hasActiveFade = hasFadeOuts || worldFX.bgFadeIns.size > 0;
+  const bgVer = bgIdx ? bgIdx.version : 0;
+  if (!hasActiveFade) {
+    const sig = `${bgVer}|${Math.round(refX * 0.125)},${Math.round(refY * 0.125)}`;
+    if (_skyColorCache.world === world && _skyColorCache.sig === sig && _skyColorCache.result) {
+      return _skyColorCache.result;
+    }
+  }
 
   const stdBucket = createLightBlendBucket();
   const topBucket = createLightBlendBucket();
@@ -326,7 +335,13 @@ export function sampleWorldSkyColor(world) {
     g: Math.round(horizon.g * 0.65 + topCol.g * 0.35),
     b: Math.round(horizon.b * 0.65 + topCol.b * 0.35)
   };
-  return { top: topCol, horizon, tint };
+  const result = { top: topCol, horizon, tint };
+  if (!hasActiveFade) {
+    _skyColorCache.world = world;
+    _skyColorCache.sig = `${bgVer}|${Math.round(refX * 0.125)},${Math.round(refY * 0.125)}`;
+    _skyColorCache.result = result;
+  }
+  return result;
 }
 
 export function drawScenerySkyBackdrop(ctx, w, h, world) {
@@ -347,7 +362,7 @@ function computeLayerDriftPx(layer, timeSec) {
   if (layer.drift === 'LEFT') return timeSec * speed;
   if (layer.drift === 'RIGHT') return -timeSec * speed;
   if (layer.drift === 'WIND') {
-    const wVel = Number.isFinite(envSys.wind) && Math.abs(envSys.wind) > 1 ? envSys.wind : 16;
+    const wVel = Number.isFinite(envSys.windX) && Math.abs(envSys.windX) > 1 ? envSys.windX : 16;
     return -timeSec * wVel * (0.14 + depth * 0.34);
   }
   return 0;
@@ -392,7 +407,8 @@ function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
   ctx.globalAlpha = clamp((layer.opacity ?? 95) / 100, 0.05, 1) * masterAlpha;
 
   if (layer.tileX !== false) {
-    const anchorScrX = cx - (img.width * 0.5 + layerCenterX) * pxScale;
+    const wrappedCenterX = (((img.width * 0.5 + layerCenterX) % img.width) + img.width) % img.width;
+    const anchorScrX = cx - wrappedCenterX * pxScale;
     const startX = Math.round(((anchorScrX % drawW) + drawW) % drawW) - drawW;
     for (let x = startX; x < vpW + drawW; x += drawW) {
       if (x + drawW <= 0) continue;
@@ -461,7 +477,7 @@ export function renderSceneryComposite(ctx, vpW, vpH, layers, opts = {}) {
   const doClouds = Boolean(opts.interleaveClouds && envSys.levels && envSys.levels.CLOUDS > 0.002);
   const drawParams = { camX, camY, cx, cy, timeSec, masterAlpha, hasExplicitUnit, refUnit, zoomRatio };
   const cloudOpts = doClouds
-    ? { vpW, vpH, camX, camY, zoom, baseUnit: hasExplicitUnit ? opts.baseUnit : undefined }
+    ? { vpW, vpH, camX, camY, cx, cy, zoom, baseUnit: hasExplicitUnit ? opts.baseUnit : undefined }
     : null;
 
   ctx.save();
@@ -546,6 +562,15 @@ export function renderFarbackPreviewToCanvas(ctx, w, h, layers, world = null) {
 
 /* Collect proximity-weighted placed FARBACK objects (deduplicated per sprite ID for seamless biome zones) */
 export function collectActiveFarbacks(world, refX, refY, includeFades = true) {
+  const bgIdx = getBgEffectIndex(world);
+  const entries = bgIdx ? bgIdx.farbacks : null;
+  const hasEntries = Boolean(entries && entries.length > 0);
+  const hasFades = Boolean(includeFades && worldFX.bgFadeOuts.length > 0);
+  const legacyLayers = (world && world.scenery && Array.isArray(world.scenery.layers) && world.scenery.layers.length > 0)
+    ? world.scenery.layers
+    : null;
+  if (!hasEntries && !hasFades && !legacyLayers) return [];
+
   const bySprite = new Map();
   const consider = (sp, tx, ty, fade, order) => {
     if (!sp || sp.type !== 'FARBACK' || fade <= 0.004) return;
@@ -565,16 +590,14 @@ export function collectActiveFarbacks(world, refX, refY, includeFades = true) {
     }
   };
 
-  const bgIdx = getBgEffectIndex(world);
-  const entries = bgIdx ? bgIdx.farbacks : null;
-  if (entries) {
+  if (hasEntries) {
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const fade = includeFades ? getBgEffectFadeIn(e.key) : 1;
       consider(e.sp, e.tx, e.ty, fade, e.order);
     }
   }
-  if (includeFades && worldFX.bgFadeOuts.length > 0) {
+  if (hasFades) {
     for (let i = 0; i < worldFX.bgFadeOuts.length; i++) {
       const e = worldFX.bgFadeOuts[i];
       if (e.sp && e.sp.type === 'FARBACK') {
@@ -591,9 +614,6 @@ export function collectActiveFarbacks(world, refX, refY, includeFades = true) {
   }
 
   const out = [];
-  const legacyLayers = (world && world.scenery && Array.isArray(world.scenery.layers) && world.scenery.layers.length > 0)
-    ? world.scenery.layers
-    : null;
   if (legacyLayers) {
     const legW = clamp(1 - maxOverrideZoneW, 0, 1);
     if (legW > 0.004) {
@@ -703,9 +723,10 @@ export function renderWorldScenery(world) {
   }
 
   const totalCloudSlots = groups.length + 1;
+  const cloudOpts = { vpW, vpH, camX: camera.x, camY: camera.y, cx, cy, zoom: camera.zoom };
   for (let g = 0; g <= groups.length; g++) {
     const bandDepth = computeCloudBandDepth(groups, g);
-    envSys.drawCloudBand(wCtx, g, totalCloudSlots, bandDepth);
+    envSys.drawCloudBand(wCtx, g, totalCloudSlots, bandDepth, cloudOpts);
     if (g < groups.length) {
       const grpItems = groups[g].items;
       for (let k = 0; k < grpItems.length; k++) {

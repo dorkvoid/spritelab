@@ -23,6 +23,7 @@ import {
   DYNAMIC_DEFAULT_SIZE,
   getCelPolicy,
   getTypeDef,
+  INTERACT_DEFAULT_SIZE,
   isDynamicCompanion,
   isGearType,
   isVeryBigThingSubType,
@@ -307,6 +308,7 @@ export function updateEditorRightsUI() {
 export function defaultSizeForType(type, subType) {
   if (type === 'BODY') return 29;
   if (type === 'DYNAMIC') return DYNAMIC_DEFAULT_SIZE;
+  if (type === 'INTERACTING') return INTERACT_DEFAULT_SIZE;
   if (type === 'PLACES') return 32;
   if (type === 'BIG_THING') {
     return isVeryBigThingSubType(subType) ? VERY_BIG_THING_SIZE : BIG_THING_SIZE;
