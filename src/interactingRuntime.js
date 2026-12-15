@@ -115,7 +115,7 @@ function buildLiveWorldCtx(world) {
   const rootW = getRootWorld(world);
   return {
     now: state.simTime,
-    playerName: 'Player',
+    playerName: (runtime.onlineRoom && runtime.onlineRoom.name) || 'PLAYER',
     areaName: (world && world.name) || 'WORLD',
     mainAreaName: (rootW && rootW.name) || (world && world.name) || 'WORLD',
     playerStates: runtime.playerStates,

@@ -59,7 +59,7 @@ export const INTERACT_RECIPES = [
       'A cozy spot here!  Feel free to look around.',
       'Hears hi or hello: Hey there, **friend**! /plays chime',
       'Hears story: Want to hear a quick secret? /plays voice',
-      '- Hears yes or sure: Try wiring me to a door with /activates! >',
+      '- Hears yes or sure: Try wiring me to a door with \\/activates! /plays chime >',
       '- Hears no or bye: Alright, another time! >',
       '- Say "yes" or "no"!',
       'Hears bye: See you later, [name]! /plays pop'
@@ -301,8 +301,9 @@ function parseSinglePredicate(rawAtom, inheritedVerb = null) {
       }
     }
     const q = parseQuotedOrWild(rest);
-    // Special case: HEARS HI acts as exact word match
-    const exactWord = !q.any && q.value.toLowerCase() === 'hi';
+    // Short words act as exact word matches so "this"/"they"/"know" don't falsely trigger "hi"/"hey"/"no"
+    const lowVal = q.value.toLowerCase();
+    const exactWord = !q.any && (lowVal === 'hi' || lowVal === 'hey' || lowVal === 'no' || lowVal === 'yo');
     return {
       kind: 'hears',
       peer,
@@ -1369,7 +1370,10 @@ export function evaluateInteractingEvent(program, memory, event, worldCtx) {
   const globalRules = program.contexts.__global__ || [];
 
   // Events that can trigger non-event (state/default) conversation lines:
-  const allowDefaultLines = event.type === 'act' || event.type === 'hears' || event.type === 'touches';
+  // - Sub-contexts (`- `) catch unmatched chat (`hears`) so dialogue prompts can gently re-prompt.
+  // - Global `ON SPACE` lines only fire on `act` / `touches` (never interrupting unrelated player chat unless `Hears *:` is scripted).
+  const allowLocalDefaultLines = event.type === 'act' || event.type === 'hears' || event.type === 'touches';
+  const allowGlobalDefaultLines = event.type === 'act' || event.type === 'touches';
 
   // Priority 1: Local context event-matching rules
   let chosen = null;
@@ -1384,16 +1388,16 @@ export function evaluateInteractingEvent(program, memory, event, worldCtx) {
     chosen = pickRandomRule(matches, memory.lastRuleId);
   }
 
-  // Priority 3: Local context state/default rules (when acting/speaking in a context)
-  if (!chosen && allowDefaultLines && localRules.length > 0) {
+  // Priority 3: Local context state/default rules (when acting/speaking in an active sub-context)
+  if (!chosen && allowLocalDefaultLines && localRules.length > 0) {
     // Prefer conditional state lines over bare unconditional fallback lines if any match
     const condMatches = localRules.filter(r => !r.hasEvent && r.cond.branches.length > 0 && evalCondition(r.cond, memory, event, worldCtx));
     const bareMatches = localRules.filter(r => !r.hasEvent && r.cond.branches.length === 0);
     chosen = pickRandomRule(condMatches.length > 0 ? condMatches : bareMatches, memory.lastRuleId);
   }
 
-  // Priority 4: Global context state/default rules
-  if (!chosen && allowDefaultLines && (localId === '__global__' || localRules.length === 0)) {
+  // Priority 4: Global context state/default rules (Space / touch interactions)
+  if (!chosen && allowGlobalDefaultLines && (localId === '__global__' || localRules.length === 0)) {
     const condMatches = globalRules.filter(r => !r.hasEvent && r.cond.branches.length > 0 && evalCondition(r.cond, memory, event, worldCtx));
     const bareMatches = globalRules.filter(r => !r.hasEvent && r.cond.branches.length === 0);
     chosen = pickRandomRule(condMatches.length > 0 ? condMatches : bareMatches, memory.lastRuleId);

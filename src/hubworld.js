@@ -2907,15 +2907,13 @@ function buildHubSpritesOnce() {
 
   // 20. Detailed 29x29 PIXO KEEPER SHRINE (INTERACTING NPC, 4 animated hover & blink frames)
   const pixoProgram = [
-    'when touched',
-    'then say WELCOME TO SPRITELAB HUB! PRESS SPACE TO CHAT OR EXPLORE.',
-    'then play sound sparkle',
-    'when talked to',
-    'then say WEST: HELP GARDEN & HOME GATE. EAST: FOUNTAIN, PIANO & POOL!',
-    'then play sound voice',
-    'when greeted',
-    'then say HI FRIEND! CLIMB THE VINES OR BOUNCE TO THE SKY-GAZEBO!',
-    'then play sound cheer'
+    'WELCOME TO SPRITELAB HUB, [name]! PRESS T TO CHAT OR EXPLORE. /plays sparkle',
+    'WEST: HELP GARDEN & HOME GATE. EAST: FOUNTAIN, PIANO & POOL! /plays voice',
+    'CLIMB THE VINES OR BOUNCE ON THE GARDEN PAD TO REACH THE SKY-GAZEBO! /plays cheer',
+    'Reaches: WELCOME TO SPRITELAB HUB, [name]! PRESS SPACE NEAR ME FOR TIPS. /plays sparkle',
+    'Hears hi or hello or hey: HI [name]! CLIMB THE VINES OR BOUNCE TO THE SKY-GAZEBO! /plays cheer',
+    'Hears help or guide or tips: WEST HAS THE HELP GARDEN & HOME GATE. EAST HAS THE PIANO, HARP & POOL! /plays voice',
+    'Hears music or piano or harp: HEAD EAST TO THE CONSERVATORY TO PLAY THE CONCERT PIANO & HARP! /plays chime'
   ].join('\n');
 
   registerHubSprite({
