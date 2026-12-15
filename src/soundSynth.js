@@ -515,7 +515,7 @@ export function getSoundDuration(rawOpts) {
    MULTI-STAGE DYNAMIC ACOUSTIC ENGINE IMPLEMENTATION
    ========================================================================= */
 function renderDynamicPatch(ctx, dryDest, reverbDest, o, deterministic = false) {
-  const t0 = ctx.currentTime + 0.005;
+  const t0 = deterministic ? (ctx.currentTime + 0.005) : (ctx.currentTime + 0.016);
   const rng = deterministic ? (() => 0.5) : Math.random;
   const rRange = (lo, hi) => lo + rng() * (hi - lo);
 
@@ -532,7 +532,7 @@ function renderDynamicPatch(ctx, dryDest, reverbDest, o, deterministic = false) 
   masterFilter.frequency.setValueAtTime(clamp(650 + Math.pow(bright, 1.55) * 10500, 450, 14000), t0);
 
   const masterGain = ctx.createGain();
-  masterGain.gain.setValueAtTime(clamp(o.volume * 0.82, 0.05, 1.0), t0);
+  masterGain.gain.setValueAtTime(clamp(o.volume * 0.38, 0.04, 0.45), t0);
   masterFilter.connect(masterGain);
   masterGain.connect(dryDest);
   if (reverbDest && o.reverb > 0.01) {
@@ -1313,7 +1313,7 @@ function renderDynamicPatch(ctx, dryDest, reverbDest, o, deterministic = false) 
    OPTIONAL RETRO CHIPTUNE ENGINE ('RETRO' MODE)
    ========================================================================= */
 function renderRetroPatch(ctx, dryDest, reverbDest, o) {
-  const t = ctx.currentTime + 0.004;
+  const t = ctx.currentTime + 0.016;
   const totalDur = Math.max(0.05, o.attack + o.decay);
   const endT = t + totalDur + 0.04;
 
@@ -1329,7 +1329,7 @@ function renderRetroPatch(ctx, dryDest, reverbDest, o) {
   }
 
   const amp = ctx.createGain();
-  const peak = clamp(o.volume * (o.wave === 'SQUARE' || o.wave === 'SAWTOOTH' ? 0.22 : 0.32), 0.02, 0.42);
+  const peak = clamp(o.volume * (o.wave === 'SQUARE' || o.wave === 'SAWTOOTH' ? 0.16 : 0.22), 0.02, 0.26);
   amp.gain.setValueAtTime(0.0001, t);
   amp.gain.linearRampToValueAtTime(peak, t + o.attack);
   amp.gain.exponentialRampToValueAtTime(0.0001, t + totalDur);
@@ -1428,7 +1428,7 @@ function renderClipPatch(ctx, dryDest, reverbDest, o) {
     dst[sliceLen - 1 - i] *= f;
   }
 
-  const t = ctx.currentTime + 0.004;
+  const t = ctx.currentTime + 0.016;
   const rate = clamp(o.clipRate, 0.4, 2.2);
   const playDur = sliceLen / sr / rate;
 
@@ -1469,7 +1469,7 @@ function renderClipPatch(ctx, dryDest, reverbDest, o) {
   }
 
   const outGain = ctx.createGain();
-  outGain.gain.setValueAtTime(clamp(o.volume * 0.92, 0.05, 1.0), t);
+  outGain.gain.setValueAtTime(clamp(o.volume * 0.36, 0.04, 0.42), t);
   node.connect(outGain);
   outGain.connect(dryDest);
 

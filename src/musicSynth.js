@@ -450,12 +450,12 @@ function makeKarplusNoteBuffer(ctx, freq, durSec, brightness, damping) {
 
 export function synthPlayDrumHit(ctx, dryDest, reverbDest, laneOrIdx, when = null, vol = 0.8, reverbAmt = 0.22) {
   if (!ctx || !dryDest) return;
-  const t = when !== null ? when : (ctx.currentTime + 0.004);
+  const t = when !== null ? when : (ctx.currentTime + 0.016);
   const lane = typeof laneOrIdx === 'number' ? (laneOrIdx % 4) : Math.max(0, MUSIC_DRUM_LANES.indexOf(String(laneOrIdx).toUpperCase()));
   const noiseBuf = getNoiseBuf(ctx);
 
   const outG = ctx.createGain();
-  outG.gain.setValueAtTime(clamp(vol * 0.62, 0.05, 0.85), t);
+  outG.gain.setValueAtTime(clamp(vol * 0.36, 0.04, 0.45), t);
   outG.connect(dryDest);
   if (reverbDest && reverbAmt > 0.01) {
     const rg = ctx.createGain();
@@ -509,7 +509,7 @@ export function synthPlayDrumHit(ctx, dryDest, reverbDest, laneOrIdx, when = nul
 
 export function synthPlayInstrumentNote(ctx, dryDest, reverbDest, voiceId, midi, opts = null, when = null) {
   if (!ctx || !dryDest) return;
-  const t = when !== null ? when : (ctx.currentTime + 0.004);
+  const t = when !== null ? when : (ctx.currentTime + 0.016);
   const v = INSTRUMENT_VOICE_IDS.includes(voiceId) ? voiceId : 'FELT_PIANO';
   const rawSustain = opts && opts.sustain !== undefined ? Number(opts.sustain) : NaN;
   const rawBright = opts && opts.brightness !== undefined ? Number(opts.brightness) : NaN;
@@ -531,7 +531,7 @@ export function synthPlayInstrumentNote(ctx, dryDest, reverbDest, voiceId, midi,
       osc.frequency.setValueAtTime(tomF * 1.4, t);
       osc.frequency.exponentialRampToValueAtTime(tomF, t + 0.07);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(vol * 0.52, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      g.gain.setValueAtTime(vol * 0.32, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
       osc.connect(g); g.connect(dryDest);
       osc.start(t); osc.stop(t + 0.30);
       return;

@@ -193,11 +193,13 @@ export const SFX = (() => {
     masterTone.gain.value = -2.8;
 
     masterComp = ctx.createDynamicsCompressor();
-    masterComp.threshold.value = -15;
-    masterComp.knee.value = 20;
-    masterComp.ratio.value = 3.5;
-    masterComp.attack.value = 0.005;
-    masterComp.release.value = 0.18;
+    // Transparent safety limiter (engages only on stacked loud peaks > -6 dB)
+    // so ambient music or earlier SFX never pump/duck UI button clicks!
+    masterComp.threshold.value = -6;
+    masterComp.knee.value = 6;
+    masterComp.ratio.value = 6;
+    masterComp.attack.value = 0.003;
+    masterComp.release.value = 0.08;
 
     masterTone.connect(masterComp);
     masterComp.connect(ctx.destination);
@@ -350,6 +352,16 @@ export const SFX = (() => {
       const a = i / fadeLen;
       pd[i] = pd[i] * a + tail[i] * (1 - a);
     }
+    // RMS-normalize the opening short-transient window of whiteBuf so ultra-short UI click
+    // bursts hit the exact same crisp energy on every single press (zero random quiet pockets!)
+    const clickWin = Math.min(2048, bufLen);
+    let sqSum = 0;
+    for (let i = 0; i < clickWin; i++) sqSum += wd[i] * wd[i];
+    const rms = Math.sqrt(sqSum / Math.max(1, clickWin)) || 0.577;
+    const normScale = 0.577 / rms;
+    for (let i = 0; i < clickWin; i++) {
+      wd[i] = clamp(wd[i] * normScale, -1, 1);
+    }
     return ctx;
   }
 
@@ -385,90 +397,104 @@ export const SFX = (() => {
     routeOut(node, sfxGain, sfxReverb, wet, pan);
   }
 
+  // Guarantee a hardware-safe render-quantum lookahead (~16ms, imperceptible to the ear)
+  // so OS audio buffers (e.g. 10ms WASAPI) and frame jitter NEVER slice off the attack
+  // peak of short UI clicks or foley transients (eliminates random quiet clicks!)
+  function safeStartTime(startT) {
+    const baseLat = Number.isFinite(ctx && ctx.baseLatency) ? ctx.baseLatency : 0.01;
+    const lookahead = clamp(baseLat + 0.008, 0.016, 0.026);
+    return Math.max(ctx.currentTime + lookahead, startT);
+  }
+
   /* =====================================================================
      SHARED ACOUSTIC SYNTHESIS PRIMITIVES
      Physical-inspired wooden marimba, crystal bell, and shaped noise foley.
      ===================================================================== */
   function playFilteredNoise(pink, startT, dur, f0, f1, Q, vol, wet = 0.14, type = 'bandpass', pan = 0, attack = 0.008) {
+    const st = safeStartTime(startT);
     const src = makeNoise(pink);
     const filt = ctx.createBiquadFilter();
     filt.type = type;
     filt.Q.value = Q;
-    filt.frequency.setValueAtTime(Math.max(40, f0), startT);
+    filt.frequency.setValueAtTime(Math.max(40, f0), st);
     if (Math.abs(f1 - f0) > 1) {
-      filt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), startT + dur);
+      filt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), st + dur);
     }
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, startT);
-    g.gain.linearRampToValueAtTime(vol, startT + Math.min(attack, dur * 0.45));
-    g.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.linearRampToValueAtTime(vol, st + Math.min(attack, dur * 0.45));
+    g.gain.exponentialRampToValueAtTime(0.0001, st + dur);
     src.connect(filt);
     filt.connect(g);
     sendOut(g, wet, pan);
-    src.start(startT, rand(0, 1.4), dur + 0.02);
+    // Deterministic normalized opening slice for ultra-short transients (<35ms) prevents click-to-click jitter
+    const offset = (!pink && dur < 0.035) ? 0 : rand(0.08, 1.4);
+    src.start(st, offset, dur + 0.02);
   }
 
   /* Warm tactile wooden marimba / kalimba bar (fundamental + 2.756x woody overtone) */
   function playWoodBar(freq, startT, vol = 0.14, dur = 0.14, wet = 0.18, pan = 0, pitchDrop = 0.97) {
+    const st = safeStartTime(startT);
     const o1 = ctx.createOscillator();
     o1.type = 'sine';
-    o1.frequency.setValueAtTime(freq, startT);
+    o1.frequency.setValueAtTime(freq, st);
     if (pitchDrop !== 1) {
-      o1.frequency.exponentialRampToValueAtTime(Math.max(40, freq * pitchDrop), startT + Math.min(0.06, dur));
+      o1.frequency.exponentialRampToValueAtTime(Math.max(40, freq * pitchDrop), st + Math.min(0.06, dur));
     }
 
     const g1 = ctx.createGain();
-    g1.gain.setValueAtTime(0.0001, startT);
-    g1.gain.linearRampToValueAtTime(vol, startT + 0.003);
-    g1.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    g1.gain.setValueAtTime(0.0001, st);
+    g1.gain.linearRampToValueAtTime(vol, st + 0.003);
+    g1.gain.exponentialRampToValueAtTime(0.0001, st + dur);
     o1.connect(g1);
     sendOut(g1, wet, pan);
-    o1.start(startT);
-    o1.stop(startT + dur + 0.02);
+    o1.start(st);
+    o1.stop(st + dur + 0.02);
 
     // Classic marimba/woodblock 2.756x overtone strike (decays rapidly into warm wood body)
     const o2 = ctx.createOscillator();
     o2.type = 'sine';
-    o2.frequency.setValueAtTime(Math.min(7200, freq * 2.756), startT);
+    o2.frequency.setValueAtTime(Math.min(7200, freq * 2.756), st);
     const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(0.0001, startT);
-    g2.gain.linearRampToValueAtTime(vol * 0.24, startT + 0.002);
-    g2.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.036, dur * 0.35));
+    g2.gain.setValueAtTime(0.0001, st);
+    g2.gain.linearRampToValueAtTime(vol * 0.24, st + 0.002);
+    g2.gain.exponentialRampToValueAtTime(0.0001, st + Math.min(0.036, dur * 0.35));
     o2.connect(g2);
     sendOut(g2, wet * 0.5, pan);
-    o2.start(startT);
-    o2.stop(startT + Math.min(0.045, dur * 0.4) + 0.01);
+    o2.start(st);
+    o2.stop(st + Math.min(0.045, dur * 0.4) + 0.01);
   }
 
   /* Soft crystalline music-box / celesta pluck with silky harmonic bloom */
   function playCrystalBell(freq, startT, vol = 0.11, dur = 0.42, wet = 0.42, pan = 0) {
+    const st = safeStartTime(startT);
     const o1 = ctx.createOscillator();
     o1.type = 'sine';
-    o1.frequency.setValueAtTime(freq, startT);
+    o1.frequency.setValueAtTime(freq, st);
 
     const o2 = ctx.createOscillator();
     o2.type = 'sine';
-    o2.frequency.setValueAtTime(freq * 2.0, startT);
-    o2.detune.setValueAtTime(rand(-3, 3), startT);
+    o2.frequency.setValueAtTime(freq * 2.0, st);
+    o2.detune.setValueAtTime(rand(-2, 2), st);
 
     const g1 = ctx.createGain();
-    g1.gain.setValueAtTime(0.0001, startT);
-    g1.gain.linearRampToValueAtTime(vol, startT + 0.007);
-    g1.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+    g1.gain.setValueAtTime(0.0001, st);
+    g1.gain.linearRampToValueAtTime(vol, st + 0.006);
+    g1.gain.exponentialRampToValueAtTime(0.0001, st + dur);
 
     const g2 = ctx.createGain();
-    g2.gain.setValueAtTime(0.0001, startT);
-    g2.gain.linearRampToValueAtTime(vol * 0.28, startT + 0.004);
-    g2.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.14, dur * 0.42));
+    g2.gain.setValueAtTime(0.0001, st);
+    g2.gain.linearRampToValueAtTime(vol * 0.28, st + 0.004);
+    g2.gain.exponentialRampToValueAtTime(0.0001, st + Math.min(0.14, dur * 0.42));
 
     o1.connect(g1);
     o2.connect(g2);
     g2.connect(g1);
     sendOut(g1, wet, pan);
-    o1.start(startT);
-    o2.start(startT);
-    o1.stop(startT + dur + 0.03);
-    o2.stop(startT + Math.min(0.16, dur * 0.45) + 0.02);
+    o1.start(st);
+    o2.start(st);
+    o1.stop(st + dur + 0.03);
+    o2.stop(st + Math.min(0.16, dur * 0.45) + 0.02);
   }
 
   function cancelFileFade() {
@@ -1973,6 +1999,7 @@ export const SFX = (() => {
   }
 
   function playMetalRing(freq, startT, vol, dur, pan = 0) {
+    const st = safeStartTime(startT);
     const partials = [
       [1.0, 1.0, dur],
       [1.87, 0.55, dur * 0.72],
@@ -1982,33 +2009,33 @@ export const SFX = (() => {
       const [mult, amp, pDur] = partials[i];
       const o = ctx.createOscillator();
       o.type = i === 0 ? 'triangle' : 'sine';
-      o.frequency.setValueAtTime(freq * mult, startT);
+      o.frequency.setValueAtTime(freq * mult, st);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, startT);
-      g.gain.linearRampToValueAtTime(vol * amp, startT + 0.002);
-      g.gain.exponentialRampToValueAtTime(0.0001, startT + pDur);
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(vol * amp, st + 0.002);
+      g.gain.exponentialRampToValueAtTime(0.0001, st + pDur);
       o.connect(g);
       sendOut(g, 0.24, pan);
-      o.start(startT);
-      o.stop(startT + pDur + 0.015);
+      o.start(st);
+      o.stop(st + pDur + 0.015);
     }
   }
 
   function playSurfaceFoley(material, intensity, isLand, pan = 0, pitchMult = 1.0, startOffset = 0) {
-    const t = ctx.currentTime + startOffset;
+    const t = safeStartTime(ctx.currentTime + startOffset);
     const imp = clamp(intensity, 0.2, 1.15);
-    const p = pitchMult * rand(0.95, 1.05);
+    const p = pitchMult * rand(0.96, 1.04);
     const mat = normalizeMaterial(material);
 
     if (mat === 'ICE') {
-      playFilteredNoise(true, t, isLand ? (0.095 + imp * 0.05) : 0.088, 2800 * p, 4200 * p, 3.4, (isLand ? 0.11 : 0.068) * imp, 0.22, 'bandpass', pan, 0.012);
-      playCrystalBell(1860 * p, t, (isLand ? 0.052 : 0.026) * imp, isLand ? 0.11 : 0.065, 0.24, pan);
+      playFilteredNoise(true, t, isLand ? (0.095 + imp * 0.05) : 0.088, 2800 * p, 4200 * p, 3.0, (isLand ? 0.135 : 0.098) * imp, 0.22, 'bandpass', pan, 0.01);
+      playCrystalBell(1860 * p, t, (isLand ? 0.072 : 0.052) * imp, isLand ? 0.11 : 0.065, 0.24, pan);
       return;
     }
 
     if (mat === 'GRASS') {
       // Soft leafy rustle + muted springy earth pat
-      playFilteredNoise(true, t, isLand ? (0.11 + imp * 0.05) : 0.072, 1950 * p, 3300 * p, 1.6, (isLand ? 0.15 : 0.082) * imp, 0.16, 'bandpass', pan, 0.008);
+      playFilteredNoise(true, t, isLand ? (0.11 + imp * 0.05) : 0.072, 1950 * p, 3300 * p, 1.5, (isLand ? 0.145 : 0.098) * imp, 0.16, 'bandpass', pan, 0.008);
       if (isLand) {
         playFilteredNoise(true, t + 0.02, 0.09, 980 * p, 420, 1.1, 0.095 * imp, 0.12, 'bandpass', pan, 0.01);
       }
@@ -2018,7 +2045,7 @@ export const SFX = (() => {
       osc.frequency.exponentialRampToValueAtTime(42, t + (isLand ? 0.085 : 0.045));
       const og = ctx.createGain();
       og.gain.setValueAtTime(0.0001, t);
-      og.gain.linearRampToValueAtTime((isLand ? 0.14 : 0.065) * imp, t + 0.006);
+      og.gain.linearRampToValueAtTime((isLand ? 0.14 : 0.088) * imp, t + 0.006);
       og.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? 0.095 : 0.052));
       osc.connect(og);
       sendOut(og, 0.08, pan);
@@ -2104,25 +2131,25 @@ export const SFX = (() => {
 
     if (mat === 'WOOD') {
       // Warm hollow wooden plank / floorboard knock
-      playWoodBar((isLand ? 196 : 246) * p, t, (isLand ? 0.16 : 0.11) * imp, isLand ? 0.11 : 0.065, 0.18, pan, 0.86);
+      playWoodBar((isLand ? 196 : 246) * p, t, (isLand ? 0.145 : 0.11) * imp, isLand ? 0.11 : 0.065, 0.18, pan, 0.86);
       if (isLand) {
-        playWoodBar(146 * p, t + 0.022, 0.13 * imp, 0.09, 0.16, -pan * 0.5, 0.75);
+        playWoodBar(146 * p, t + 0.022, 0.115 * imp, 0.09, 0.16, -pan * 0.5, 0.75);
       }
-      playFilteredNoise(true, t, 0.032, 1100 * p, 480, 1.4, (isLand ? 0.075 : 0.04) * imp, 0.08, 'bandpass', pan, 0.003);
+      playFilteredNoise(true, t, 0.032, 1100 * p, 480, 1.4, (isLand ? 0.082 : 0.055) * imp, 0.08, 'bandpass', pan, 0.003);
       return;
     }
 
     if (mat === 'STONE') {
       // Hard resonant cobblestone tap + dry grit
-      playWoodBar((isLand ? 380 : 560) * p, t, (isLand ? 0.12 : 0.075) * imp, isLand ? 0.062 : 0.036, 0.22, pan, 1.18);
-      playFilteredNoise(false, t, isLand ? 0.048 : 0.024, 2100 * p, 840, 1.5, (isLand ? 0.105 : 0.062) * imp, 0.16, 'bandpass', pan, 0.002);
+      playWoodBar((isLand ? 380 : 560) * p, t, (isLand ? 0.12 : 0.088) * imp, isLand ? 0.062 : 0.036, 0.22, pan, 1.18);
+      playFilteredNoise(false, t, isLand ? 0.048 : 0.024, 2100 * p, 840, 1.5, (isLand ? 0.105 : 0.068) * imp, 0.16, 'bandpass', pan, 0.002);
       const sub = ctx.createOscillator();
       sub.type = 'sine';
       sub.frequency.setValueAtTime((isLand ? 114 : 132) * p, t);
       sub.frequency.exponentialRampToValueAtTime(42, t + (isLand ? 0.09 : 0.045));
       const sg = ctx.createGain();
       sg.gain.setValueAtTime(0.0001, t);
-      sg.gain.linearRampToValueAtTime((isLand ? 0.21 : 0.10) * imp, t + 0.004);
+      sg.gain.linearRampToValueAtTime((isLand ? 0.165 : 0.10) * imp, t + 0.004);
       sg.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? 0.10 : 0.05));
       sub.connect(sg);
       sendOut(sg, 0.14, pan);
@@ -2133,14 +2160,14 @@ export const SFX = (() => {
 
     if (mat === 'DIRT') {
       // Dry gritty earth crunch + low ground pat
-      playFilteredNoise(true, t, isLand ? (0.10 + imp * 0.05) : 0.055, 1080 * p, 390, 1.25, (isLand ? 0.16 : 0.085) * imp, 0.12, 'bandpass', pan, 0.005);
+      playFilteredNoise(true, t, isLand ? (0.10 + imp * 0.05) : 0.055, 1080 * p, 390, 1.25, (isLand ? 0.145 : 0.092) * imp, 0.12, 'bandpass', pan, 0.005);
       const sub = ctx.createOscillator();
       sub.type = 'sine';
       sub.frequency.setValueAtTime(98 * p, t);
       sub.frequency.exponentialRampToValueAtTime(38, t + (isLand ? 0.095 : 0.048));
       const sg = ctx.createGain();
       sg.gain.setValueAtTime(0.0001, t);
-      sg.gain.linearRampToValueAtTime((isLand ? 0.18 : 0.09) * imp, t + 0.005);
+      sg.gain.linearRampToValueAtTime((isLand ? 0.155 : 0.095) * imp, t + 0.005);
       sg.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? 0.11 : 0.056));
       sub.connect(sg);
       sendOut(sg, 0.10, pan);
@@ -2150,15 +2177,15 @@ export const SFX = (() => {
     }
 
     if (mat === 'CARPET') {
-      // Soft plush deadened wooly step
-      playFilteredNoise(true, t, isLand ? 0.085 : 0.048, 520 * p, 190, 0.85, (isLand ? 0.11 : 0.055) * imp, 0.06, 'lowpass', pan, 0.008);
+      // Soft plush deadened wooly step (leveled with other floor materials)
+      playFilteredNoise(true, t, isLand ? 0.085 : 0.048, 520 * p, 190, 0.85, (isLand ? 0.135 : 0.092) * imp, 0.06, 'lowpass', pan, 0.008);
       const sub = ctx.createOscillator();
       sub.type = 'sine';
       sub.frequency.setValueAtTime(76 * p, t);
       sub.frequency.exponentialRampToValueAtTime(32, t + (isLand ? 0.08 : 0.045));
       const sg = ctx.createGain();
       sg.gain.setValueAtTime(0.0001, t);
-      sg.gain.linearRampToValueAtTime((isLand ? 0.11 : 0.055) * imp, t + 0.007);
+      sg.gain.linearRampToValueAtTime((isLand ? 0.135 : 0.092) * imp, t + 0.007);
       sg.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? 0.09 : 0.05));
       sub.connect(sg);
       sendOut(sg, 0.05, pan);
@@ -2176,24 +2203,24 @@ export const SFX = (() => {
       osc.frequency.exponentialRampToValueAtTime(118 * p, t + (isLand ? 0.13 : 0.085));
       const og = ctx.createGain();
       og.gain.setValueAtTime(0.0001, t);
-      og.gain.linearRampToValueAtTime((isLand ? 0.15 : 0.09) * imp, t + 0.008);
+      og.gain.linearRampToValueAtTime((isLand ? 0.145 : 0.098) * imp, t + 0.008);
       og.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? 0.145 : 0.095));
       osc.connect(og);
       sendOut(og, 0.24, pan);
       osc.start(t);
       osc.stop(t + 0.16);
-      spawnBubblePop(t + 0.022, 240 * p, 520 * p, (isLand ? 0.075 : 0.045) * imp, 0.058, pan);
+      spawnBubblePop(t + 0.022, 240 * p, 520 * p, (isLand ? 0.075 : 0.052) * imp, 0.058, pan);
       return;
     }
 
-    // DEFAULT studio slate / classic shoe tap
+    // DEFAULT studio slate / classic shoe tap (leveled so landings stay balanced with all SFX)
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime((isLand ? (98 + imp * 26) : rand(112, 128)) * p, t);
     osc.frequency.exponentialRampToValueAtTime(isLand ? (34 + (1 - imp) * 12) : 44, t + (isLand ? (0.085 + imp * 0.07) : 0.045));
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
-    og.gain.linearRampToValueAtTime(isLand ? (0.14 + imp * 0.24) : 0.115, t + (isLand ? 0.005 : 0.004));
+    og.gain.linearRampToValueAtTime(isLand ? (0.11 + imp * 0.08) : 0.108, t + (isLand ? 0.005 : 0.004));
     og.gain.exponentialRampToValueAtTime(0.0001, t + (isLand ? (0.10 + imp * 0.085) : 0.052));
     osc.connect(og);
     sendOut(og, isLand ? 0.14 : 0.08, pan);
@@ -2207,14 +2234,14 @@ export const SFX = (() => {
       isLand ? (580 + imp * 750) : (rand(920, 1280) * p),
       isLand ? 190 : 620,
       isLand ? 0.9 : 1.5,
-      isLand ? (0.085 + imp * 0.13) : 0.055,
+      isLand ? (0.075 + imp * 0.075) : 0.058,
       isLand ? 0.16 : 0.1,
       isLand ? 'lowpass' : 'bandpass',
       pan,
       isLand ? 0.005 : 0.004
     );
     if (isLand && imp > 0.52) {
-      playWoodBar(138, t + 0.048, 0.065 * imp, 0.055, 0.1, rand(-0.15, 0.15), 0.72);
+      playWoodBar(138, t + 0.048, 0.072 * imp, 0.055, 0.1, rand(-0.15, 0.15), 0.72);
     }
   }
 
@@ -2234,19 +2261,19 @@ export const SFX = (() => {
   // 1b. Climbing ladder / vine rung tap (crisp hollow wooden rung knock)
   function playClimbStep() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     stepFootToggle = 1 - stepFootToggle;
     const base = stepFootToggle ? 330 : 392;
     const pan = stepFootToggle ? -0.15 : 0.15;
-    playWoodBar(base * rand(0.96, 1.04), t, 0.11, 0.075, 0.16, pan, 0.88);
-    playFilteredNoise(true, t, 0.025, 1400, 900, 1.8, 0.03, 0.06, 'bandpass', pan, 0.003);
+    playWoodBar(base * rand(0.97, 1.03), t, 0.11, 0.075, 0.16, pan, 0.88);
+    playFilteredNoise(true, t, 0.025, 1400, 900, 1.8, 0.042, 0.06, 'bandpass', pan, 0.003);
   }
 
   // 2. Jumping Sound (tactile organic spring-pop + material takeoff accent)
   function playJump(isWallJump = false, material = 'DEFAULT') {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    const p = rand(0.96, 1.05) * (isWallJump ? 1.14 : 1.0);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.97, 1.03) * (isWallJump ? 1.14 : 1.0);
     const mat = normalizeMaterial(material);
 
     // Warm resonant upward wooden-pop lift
@@ -2257,7 +2284,7 @@ export const SFX = (() => {
     osc.frequency.exponentialRampToValueAtTime(295 * p, t + 0.14);
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.0001, t);
-    og.gain.linearRampToValueAtTime(0.155, t + 0.009);
+    og.gain.linearRampToValueAtTime(0.14, t + 0.009);
     og.gain.exponentialRampToValueAtTime(0.0001, t + 0.145);
     osc.connect(og);
     sendOut(og, 0.22);
@@ -2268,7 +2295,7 @@ export const SFX = (() => {
     if (mat !== 'DEFAULT') {
       playSurfaceFoley(mat, 0.55, false, 0, 1.12, 0);
     } else {
-      playWoodBar((isWallJump ? 440 : 293.66) * p, t, isWallJump ? 0.085 : 0.055, 0.055, 0.14, 0, 1.12);
+      playWoodBar((isWallJump ? 440 : 293.66) * p, t, isWallJump ? 0.095 : 0.085, 0.055, 0.14, 0, 1.12);
     }
 
     // Silky cloth & air whoosh
@@ -2278,7 +2305,7 @@ export const SFX = (() => {
   // 2b. Bouncy Spring Block launch (juicy elastic rubber-drum boing + harmonic chime)
   function playBounce(boosted = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const pitch = boosted ? 1.16 : 1.0;
 
     const osc = ctx.createOscillator();
@@ -2296,7 +2323,7 @@ export const SFX = (() => {
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(boosted ? 0.23 : 0.21, t + 0.01);
+    g.gain.linearRampToValueAtTime(boosted ? 0.175 : 0.165, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
     osc.connect(g);
     sendOut(g, 0.32);
@@ -2305,18 +2332,18 @@ export const SFX = (() => {
     osc.stop(t + 0.36);
     lfo.stop(t + 0.36);
 
-    playWoodBar(587.33 * pitch, t + 0.018, boosted ? 0.085 : 0.075, 0.15, 0.28, 0, 1.04);
+    playWoodBar(587.33 * pitch, t + 0.018, boosted ? 0.105 : 0.095, 0.15, 0.28, 0, 1.04);
     if (boosted) {
-      playWoodBar(783.99, t + 0.048, 0.065, 0.14, 0.26, 0, 1.06);
+      playWoodBar(783.99, t + 0.048, 0.088, 0.14, 0.26, 0, 1.06);
     }
   }
 
   // Light upward harmonic ping when the player holds Up during the 90ms post-bounce grace window
   function playBounceLift() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playWoodBar(783.99, t, 0.068, 0.14, 0.24, 0, 1.06);
-    playFilteredNoise(true, t, 0.09, 680, 2100, 1.4, 0.055, 0.15, 'bandpass', 0, 0.01);
+    const t = safeStartTime(ctx.currentTime);
+    playWoodBar(783.99, t, 0.105, 0.14, 0.24, 0, 1.06);
+    playFilteredNoise(true, t, 0.09, 680, 2100, 1.4, 0.068, 0.15, 'bandpass', 0, 0.01);
   }
 
   // 3. Fall Impact / Landing Sound (material-aware acoustic impact)
@@ -2338,15 +2365,15 @@ export const SFX = (() => {
   // 3c. Cozy sit / lay settle cushion foley
   function playSit(isLay = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playFilteredNoise(true, t, isLay ? 0.14 : 0.095, isLay ? 620 : 820, 220, 0.9, 0.09, 0.14, 'lowpass', 0, 0.012);
-    playWoodBar(isLay ? 220 : 285, t, 0.065, 0.07, 0.14, 0, 0.85);
+    const t = safeStartTime(ctx.currentTime);
+    playFilteredNoise(true, t, isLay ? 0.14 : 0.095, isLay ? 620 : 820, 220, 0.9, 0.105, 0.14, 'lowpass', 0, 0.012);
+    playWoodBar(isLay ? 220 : 285, t, 0.105, 0.07, 0.14, 0, 0.85);
   }
 
   // 4. Death Sound (expressive wooden-marionette collapse or deep underwater drown)
   function playDeath(reason = 'deadly') {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
 
     if (reason === 'drown') {
       const sub = ctx.createOscillator();
@@ -2355,14 +2382,14 @@ export const SFX = (() => {
       sub.frequency.exponentialRampToValueAtTime(48, t + 0.42);
       const sg = ctx.createGain();
       sg.gain.setValueAtTime(0.0001, t);
-      sg.gain.linearRampToValueAtTime(0.22, t + 0.02);
+      sg.gain.linearRampToValueAtTime(0.175, t + 0.02);
       sg.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
       sub.connect(sg);
       sendOut(sg, 0.42);
       sub.start(t);
       sub.stop(t + 0.48);
 
-      playFilteredNoise(true, t, 0.38, 680, 140, 0.9, 0.17, 0.35, 'lowpass', 0, 0.02);
+      playFilteredNoise(true, t, 0.38, 680, 140, 0.9, 0.14, 0.35, 'lowpass', 0, 0.02);
       for (let i = 0; i < 4; i++) {
         const f0 = rand(250, 480) - i * 25;
         spawnBubblePop(t + 0.03 + i * 0.065, f0, f0 * 1.85, 0.075 - i * 0.01, 0.055, (i % 2 === 0 ? -0.25 : 0.25));
@@ -2385,7 +2412,7 @@ export const SFX = (() => {
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.20, t + 0.014);
+    g.gain.linearRampToValueAtTime(0.165, t + 0.014);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
     osc1.connect(filt);
     filt.connect(g);
@@ -2401,16 +2428,16 @@ export const SFX = (() => {
       [0.245, 261.63, 0.18]
     ];
     clacks.forEach(([off, freq, pan], idx) => {
-      playWoodBar(freq * rand(0.95, 1.05), t + off, 0.105 - idx * 0.016, 0.085, 0.22, pan, 0.82);
+      playWoodBar(freq * rand(0.95, 1.05), t + off, 0.11 - idx * 0.014, 0.085, 0.22, pan, 0.82);
     });
 
     // Soft dusty poof
-    playFilteredNoise(true, t, 0.22, 760, 140, 0.85, 0.14, 0.2, 'lowpass', 0, 0.01);
+    playFilteredNoise(true, t, 0.22, 760, 140, 0.85, 0.12, 0.2, 'lowpass', 0, 0.01);
   }
 
   function playHurt() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     // Punchy muted wooden knock + warm low impact thump
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
@@ -2422,7 +2449,7 @@ export const SFX = (() => {
     lp.frequency.exponentialRampToValueAtTime(180, t + 0.14);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.21, t + 0.006);
+    g.gain.linearRampToValueAtTime(0.165, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
     osc.connect(lp);
     lp.connect(g);
@@ -2430,51 +2457,53 @@ export const SFX = (() => {
     osc.start(t);
     osc.stop(t + 0.18);
 
-    playWoodBar(310 * rand(0.94, 1.06), t, 0.09, 0.06, 0.14, 0, 0.78);
-    playFilteredNoise(true, t, 0.075, 1100, 320, 1.2, 0.095, 0.12, 'bandpass', 0, 0.004);
+    playWoodBar(310 * rand(0.96, 1.04), t, 0.105, 0.06, 0.14, 0, 0.78);
+    playFilteredNoise(true, t, 0.075, 1100, 320, 1.2, 0.09, 0.12, 'bandpass', 0, 0.004);
   }
 
   function playRespawn() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     // Warm comforting D-major ascending revival bloom
     const notes = [293.66, 440.00, 587.33, 739.99];
     notes.forEach((f, i) => {
       const pan = -0.24 + i * 0.16;
-      playCrystalBell(f, t + i * 0.055, 0.085, 0.34, 0.44, pan);
+      playCrystalBell(f, t + i * 0.055, 0.105, 0.34, 0.44, pan);
     });
-    playFilteredNoise(true, t, 0.24, 420, 1650, 1.2, 0.05, 0.28, 'bandpass', 0, 0.04);
+    playFilteredNoise(true, t, 0.24, 420, 1650, 1.2, 0.065, 0.28, 'bandpass', 0, 0.04);
   }
 
   // 5. Liquid Sounds: Splash Entry / Exit, Liquid Jump, Swim Strokes, Breath & Gasp
   function spawnBubblePop(startT, startFreq, endFreq, vol = 0.075, dur = 0.058, pan = 0) {
+    const st = safeStartTime(startT);
     const o = ctx.createOscillator();
     o.type = 'sine';
-    o.frequency.setValueAtTime(startFreq, startT);
-    o.frequency.exponentialRampToValueAtTime(endFreq, startT + dur);
+    o.frequency.setValueAtTime(startFreq, st);
+    o.frequency.exponentialRampToValueAtTime(endFreq, st + dur);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, startT);
-    g.gain.linearRampToValueAtTime(vol, startT + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, startT + dur + 0.014);
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.linearRampToValueAtTime(vol, st + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + dur + 0.014);
     o.connect(g);
     sendOut(g, 0.36, pan);
-    o.start(startT);
-    o.stop(startT + dur + 0.022);
+    o.start(st);
+    o.stop(st + dur + 0.022);
   }
 
   function spawnDropletPlink(startT, freq, vol = 0.055, pan = 0) {
+    const st = safeStartTime(startT);
     const o = ctx.createOscillator();
     o.type = 'sine';
-    o.frequency.setValueAtTime(freq, startT);
-    o.frequency.exponentialRampToValueAtTime(freq * 1.56, startT + 0.026);
+    o.frequency.setValueAtTime(freq, st);
+    o.frequency.exponentialRampToValueAtTime(freq * 1.56, st + 0.026);
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, startT);
-    g.gain.linearRampToValueAtTime(vol, startT + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, startT + 0.036);
+    g.gain.setValueAtTime(0.0001, st);
+    g.gain.linearRampToValueAtTime(vol, st + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, st + 0.036);
     o.connect(g);
     sendOut(g, 0.40, pan);
-    o.start(startT);
-    o.stop(startT + 0.044);
+    o.start(st);
+    o.stop(st + 0.044);
   }
 
   function playSplash(exiting = false, impact = 0.65, thick = false) {
@@ -2483,8 +2512,8 @@ export const SFX = (() => {
     if (nowMs - throttle.splash < 140) return;
     throttle.splash = nowMs;
 
-    const t = ctx.currentTime;
-    const imp = clamp(impact, 0.25, 1.2);
+    const t = safeStartTime(ctx.currentTime);
+    const imp = clamp(impact, 0.25, 1.15);
     const pMult = thick ? 0.62 : 1.0;
 
     if (exiting) {
@@ -2495,7 +2524,7 @@ export const SFX = (() => {
       breakOsc.frequency.exponentialRampToValueAtTime(420 * pMult, t + (thick ? 0.14 : 0.10));
       const bg = ctx.createGain();
       bg.gain.setValueAtTime(0.0001, t);
-      bg.gain.linearRampToValueAtTime(0.13 * imp, t + 0.012);
+      bg.gain.linearRampToValueAtTime(0.125 * imp, t + 0.012);
       bg.gain.exponentialRampToValueAtTime(0.0001, t + (thick ? 0.20 : 0.15));
       breakOsc.connect(bg);
       sendOut(bg, 0.26);
@@ -2503,7 +2532,7 @@ export const SFX = (() => {
       breakOsc.stop(t + 0.22);
 
       // Lightweight frothy shedding wash
-      playFilteredNoise(true, t, 0.25, 680 * pMult, 2100 * pMult, 1.0, 0.18 * imp, 0.30, 'bandpass', 0, 0.018);
+      playFilteredNoise(true, t, 0.25, 680 * pMult, 2100 * pMult, 1.0, 0.145 * imp, 0.30, 'bandpass', 0, 0.018);
 
       // 2 stereo settling drips
       spawnDropletPlink(t + 0.065, rand(720, 1080) * pMult, 0.05 * imp, -0.25);
@@ -2519,7 +2548,7 @@ export const SFX = (() => {
     gulp.frequency.exponentialRampToValueAtTime(172 * pMult, t + 0.19);
     const gulpG = ctx.createGain();
     gulpG.gain.setValueAtTime(0.0001, t);
-    gulpG.gain.linearRampToValueAtTime(0.22 * imp, t + 0.01);
+    gulpG.gain.linearRampToValueAtTime(0.16 * imp, t + 0.01);
     gulpG.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
     gulp.connect(gulpG);
     sendOut(gulpG, 0.28);
@@ -2527,7 +2556,7 @@ export const SFX = (() => {
     gulp.stop(t + 0.24);
 
     // 2. Velvety water-curtain wash (single lightweight bandpass graph)
-    playFilteredNoise(true, t, 0.30, 1180 * pMult, 460 * pMult, 0.95, 0.24 * imp, 0.32, 'bandpass', 0, 0.016);
+    playFilteredNoise(true, t, 0.30, 1180 * pMult, 460 * pMult, 0.95, 0.175 * imp, 0.32, 'bandpass', 0, 0.016);
 
     // 3. 2-3 stereo underwater bubbles + 1 crisp droplet plink
     const bubbleCount = imp > 0.75 ? 3 : 2;
@@ -2537,7 +2566,7 @@ export const SFX = (() => {
         t + 0.03 + i * rand(0.042, 0.064),
         f0,
         f0 * rand(1.85, 2.2),
-        rand(0.045, 0.078) * Math.min(1.05, imp + 0.1),
+        rand(0.045, 0.072) * Math.min(1.05, imp + 0.1),
         rand(0.048, 0.068),
         (i % 2 === 0 ? -0.28 : 0.28)
       );
@@ -2547,21 +2576,21 @@ export const SFX = (() => {
 
   function playLiquidJump() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const o = ctx.createOscillator();
     o.type = 'sine';
     o.frequency.setValueAtTime(195, t);
     o.frequency.exponentialRampToValueAtTime(520, t + 0.13);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.16, t + 0.012);
+    g.gain.linearRampToValueAtTime(0.14, t + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
     o.connect(g);
     sendOut(g, 0.32);
     o.start(t);
     o.stop(t + 0.18);
 
-    playFilteredNoise(true, t, 0.24, 780, 2600, 1.1, 0.18, 0.34, 'bandpass', 0, 0.016);
+    playFilteredNoise(true, t, 0.24, 780, 2600, 1.1, 0.145, 0.34, 'bandpass', 0, 0.016);
     spawnBubblePop(t + 0.02, 440, 980, 0.07, 0.055, -0.2);
     spawnDropletPlink(t + 0.10, rand(860, 1220), 0.05, 0.24);
   }
@@ -2572,7 +2601,7 @@ export const SFX = (() => {
     if (nowMs - throttle.swim < 270) return;
     throttle.swim = nowMs;
 
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const pan = rand(-0.22, 0.22);
     // Soft cupped-hand underwater displacement pulse
     const push = ctx.createOscillator();
@@ -2581,36 +2610,36 @@ export const SFX = (() => {
     push.frequency.exponentialRampToValueAtTime(48, t + 0.11);
     const pg = ctx.createGain();
     pg.gain.setValueAtTime(0.0001, t);
-    pg.gain.linearRampToValueAtTime(0.09, t + 0.026);
+    pg.gain.linearRampToValueAtTime(0.105, t + 0.026);
     pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
     push.connect(pg);
     sendOut(pg, 0.24, pan);
     push.start(t);
     push.stop(t + 0.15);
 
-    playFilteredNoise(true, t, 0.22, upward ? 320 : 250, upward ? 840 : 620, 1.6, 0.135, 0.34, 'bandpass', pan, 0.04);
+    playFilteredNoise(true, t, 0.22, upward ? 320 : 250, upward ? 840 : 620, 1.6, 0.125, 0.34, 'bandpass', pan, 0.04);
     const b0 = rand(280, 440);
-    spawnBubblePop(t + 0.035, b0, b0 * 1.95, 0.052, 0.055, -pan);
+    spawnBubblePop(t + 0.035, b0, b0 * 1.95, 0.055, 0.055, -pan);
   }
 
   function playBreathPop(remaining = 5) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const urgent = remaining <= 2;
     const baseF = urgent ? rand(540, 680) : rand(390, 510);
-    spawnBubblePop(t, baseF, baseF * (urgent ? 2.2 : 1.92), urgent ? 0.095 : 0.068, 0.048, rand(-0.15, 0.15));
+    spawnBubblePop(t, baseF, baseF * (urgent ? 2.2 : 1.92), urgent ? 0.115 : 0.102, 0.048, rand(-0.15, 0.15));
   }
 
   function playGasp() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playFilteredNoise(true, t, 0.17, 780, 2150, 1.4, 0.095, 0.22, 'bandpass', 0, 0.035);
-    playCrystalBell(587.33, t + 0.02, 0.032, 0.18, 0.32, 0);
+    const t = safeStartTime(ctx.currentTime);
+    playFilteredNoise(true, t, 0.17, 780, 2150, 1.4, 0.115, 0.22, 'bandpass', 0, 0.035);
+    playCrystalBell(587.33, t + 0.02, 0.088, 0.18, 0.32, 0);
   }
 
   function playDrownHurt() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(132, t);
@@ -2620,7 +2649,7 @@ export const SFX = (() => {
     lp.frequency.value = 380;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.17, t + 0.015);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
     osc.connect(lp);
     lp.connect(g);
@@ -2635,10 +2664,10 @@ export const SFX = (() => {
   // 6. Creation Success Sound (warm wooden anchor + sparkling Dmaj9 celesta bloom)
   function playCreateSuccess() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
 
     // Warm marimba root anchor (D4)
-    playWoodBar(293.66, t, 0.14, 0.45, 0.34, -0.15, 1.0);
+    playWoodBar(293.66, t, 0.125, 0.45, 0.34, -0.15, 1.0);
 
     // Sparkling ascending Dmaj9 music-box cascade spread across stereo
     const notes = [587.33, 739.99, 880.00, 1108.73, 1318.51];
@@ -2646,7 +2675,7 @@ export const SFX = (() => {
       const st = t + i * 0.048;
       const pan = -0.36 + (i / (notes.length - 1)) * 0.72;
       const dur = i === notes.length - 1 ? 0.75 : 0.40;
-      playCrystalBell(freq, st, i === notes.length - 1 ? 0.135 : 0.10, dur, 0.48, pan);
+      playCrystalBell(freq, st, i === notes.length - 1 ? 0.12 : 0.098, dur, 0.48, pan);
     });
   }
 
@@ -2657,21 +2686,21 @@ export const SFX = (() => {
     if (nowMs - throttle.crunch < 48) return;
     throttle.crunch = nowMs;
 
-    const t = ctx.currentTime;
-    const p = rand(0.91, 1.11);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.94, 1.06);
 
     // Warm dry wooden bite weight
     playWoodBar(195 * p, t, 0.115, 0.045, 0.08, rand(-0.15, 0.15), 0.58);
 
-    // 3 tight stereo-spread crispy biscuit fracture grains (organic & ultra-lightweight)
+    // 3 tight stereo-spread crispy biscuit fracture grains (leveled with block placement)
     const grains = [
-      { off: 0.000, freq: 2350, q: 1.7, dur: 0.026, amp: 0.24, pan: -0.22 },
-      { off: 0.022, freq: 1480, q: 2.0, dur: 0.030, amp: 0.21, pan: 0.24 },
-      { off: 0.048, freq: 3150, q: 1.9, dur: 0.024, amp: 0.18, pan: -0.10 }
+      { off: 0.000, freq: 2350, q: 1.7, dur: 0.026, amp: 0.165, pan: -0.22 },
+      { off: 0.022, freq: 1480, q: 2.0, dur: 0.030, amp: 0.145, pan: 0.24 },
+      { off: 0.048, freq: 3150, q: 1.9, dur: 0.024, amp: 0.125, pan: -0.10 }
     ];
     for (let i = 0; i < grains.length; i++) {
       const gr = grains[i];
-      const gt = t + gr.off + rand(0, 0.006);
+      const gt = t + gr.off + rand(0, 0.005);
       playFilteredNoise(false, gt, gr.dur, gr.freq * p, gr.freq * p * 0.78, gr.q, gr.amp, 0.08, 'bandpass', gr.pan, 0.0025);
     }
   }
@@ -2683,11 +2712,11 @@ export const SFX = (() => {
     if (nowMs - throttle.crumbleShake < 75) return;
     throttle.crumbleShake = nowMs;
 
-    const t = ctx.currentTime;
-    const p = rand(0.92, 1.12);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.94, 1.08);
     // Dry gritty creak + two small pebble rattles
-    playWoodBar(168 * p, t, 0.085, 0.042, 0.06, rand(-0.18, 0.18), 0.52);
-    playFilteredNoise(false, t, 0.032, 1850 * p, 1250 * p, 2.2, 0.14, 0.06, 'bandpass', -0.14, 0.003);
+    playWoodBar(168 * p, t, 0.11, 0.042, 0.06, rand(-0.18, 0.18), 0.52);
+    playFilteredNoise(false, t, 0.032, 1850 * p, 1250 * p, 2.2, 0.125, 0.06, 'bandpass', -0.14, 0.003);
     playFilteredNoise(false, t + 0.038, 0.028, 2450 * p, 1650 * p, 2.1, 0.10, 0.05, 'bandpass', 0.16, 0.003);
   }
 
@@ -2697,20 +2726,20 @@ export const SFX = (() => {
     if (nowMs - throttle.crumbleBreak < 55) return;
     throttle.crumbleBreak = nowMs;
 
-    const t = ctx.currentTime;
-    const p = rand(0.88, 1.08);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.92, 1.06);
     // Low hollow drop + cascading dry fracture pebbles
-    playWoodBar(138 * p, t, 0.14, 0.072, 0.12, rand(-0.14, 0.14), 0.48);
-    playWoodBar(225 * p, t + 0.018, 0.09, 0.048, 0.09, rand(-0.22, 0.22), 0.62);
+    playWoodBar(138 * p, t, 0.13, 0.072, 0.12, rand(-0.14, 0.14), 0.48);
+    playWoodBar(225 * p, t + 0.018, 0.105, 0.048, 0.09, rand(-0.22, 0.22), 0.62);
     const grains = [
-      { off: 0.000, freq: 1950, q: 1.5, dur: 0.036, amp: 0.24, pan: -0.24 },
-      { off: 0.024, freq: 1220, q: 1.8, dur: 0.044, amp: 0.22, pan: 0.22 },
-      { off: 0.056, freq: 2780, q: 2.0, dur: 0.032, amp: 0.16, pan: -0.12 },
-      { off: 0.092, freq: 1580, q: 2.2, dur: 0.034, amp: 0.11, pan: 0.18 }
+      { off: 0.000, freq: 1950, q: 1.5, dur: 0.036, amp: 0.16, pan: -0.24 },
+      { off: 0.024, freq: 1220, q: 1.8, dur: 0.044, amp: 0.145, pan: 0.22 },
+      { off: 0.056, freq: 2780, q: 2.0, dur: 0.032, amp: 0.12, pan: -0.12 },
+      { off: 0.092, freq: 1580, q: 2.2, dur: 0.034, amp: 0.095, pan: 0.18 }
     ];
     for (let i = 0; i < grains.length; i++) {
       const gr = grains[i];
-      const gt = t + gr.off + rand(0, 0.007);
+      const gt = t + gr.off + rand(0, 0.006);
       playFilteredNoise(false, gt, gr.dur, gr.freq * p, gr.freq * p * 0.72, gr.q, gr.amp, 0.10, 'bandpass', gr.pan, 0.002);
     }
   }
@@ -2721,66 +2750,66 @@ export const SFX = (() => {
     if (nowMs - throttle.crumbleReform < 95) return;
     throttle.crumbleReform = nowMs;
 
-    const t = ctx.currentTime;
-    const p = rand(0.96, 1.06);
-    // Gentle soft airy pop as block finishes fading back in
-    playCrystalBell(523.25 * p, t, 0.038, 0.22, 0.34, rand(-0.18, 0.18));
-    playWoodBar(330 * p, t + 0.012, 0.065, 0.04, 0.08, rand(-0.12, 0.12), 0.72);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.97, 1.04);
+    // Crisp airy pop as block finishes fading back in
+    playCrystalBell(523.25 * p, t, 0.095, 0.22, 0.34, rand(-0.18, 0.18));
+    playWoodBar(330 * p, t + 0.012, 0.108, 0.04, 0.08, rand(-0.12, 0.12), 0.72);
   }
 
-  // 7b. Place Block / Background Effect Placement (addictive tactile woodblock snap or airy shimmer)
+  // 7b. Place Block / Background Effect Placement (tactile woodblock snap or airy shimmer)
   function playPlaceBlock(isBgEffect = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const nowMs = performance.now();
     if (nowMs - throttle.place < 36) return;
     throttle.place = nowMs;
 
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     if (isBgEffect) {
-      // Soft atmospheric shimmer bloom (D5 + A5)
-      playCrystalBell(587.33 * rand(0.99, 1.01), t, 0.068, 0.42, 0.52, -0.2);
-      playCrystalBell(880.00 * rand(0.99, 1.01), t + 0.045, 0.056, 0.46, 0.55, 0.2);
-      playFilteredNoise(true, t, 0.22, 900, 1800, 1.2, 0.03, 0.35, 'bandpass', 0, 0.05);
+      // Soft atmospheric shimmer bloom (D5 + A5) leveled cleanly with block snaps
+      playCrystalBell(587.33 * rand(0.99, 1.01), t, 0.108, 0.42, 0.48, -0.2);
+      playCrystalBell(880.00 * rand(0.99, 1.01), t + 0.045, 0.095, 0.46, 0.50, 0.2);
+      playFilteredNoise(true, t, 0.22, 900, 1800, 1.2, 0.052, 0.32, 'bandpass', 0, 0.05);
       return;
     }
 
-    // Tactile Nintendo/wooden-toy block snap
-    const p = rand(0.93, 1.09);
-    playWoodBar(355 * p, t, 0.135, 0.058, 0.14, rand(-0.12, 0.12), 0.76);
-    playFilteredNoise(false, t, 0.014, 2400 * p, 1400 * p, 1.8, 0.042, 0.05, 'bandpass', 0, 0.002);
+    // Tactile wooden-toy block snap
+    const p = rand(0.97, 1.03);
+    playWoodBar(355 * p, t, 0.125, 0.058, 0.14, rand(-0.10, 0.10), 0.76);
+    playFilteredNoise(false, t, 0.016, 2400 * p, 1400 * p, 1.8, 0.055, 0.05, 'bandpass', 0, 0.002);
   }
 
   // 7c. Block Pickup / Redo (crisp bouncy two-note wooden pop)
   function playPickup() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    const p = rand(0.97, 1.03);
-    playWoodBar(440 * p, t, 0.105, 0.065, 0.18, -0.1, 1.15);
-    playWoodBar(659.25 * p, t + 0.028, 0.095, 0.09, 0.24, 0.12, 1.04);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.985, 1.015);
+    playWoodBar(440 * p, t, 0.118, 0.065, 0.18, -0.1, 1.15);
+    playWoodBar(659.25 * p, t + 0.028, 0.112, 0.09, 0.24, 0.12, 1.04);
   }
 
   // 8. Deselect / Undo Sound (soft downward wooden tuck + velvety air flick)
   function playDeselect() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    const p = rand(0.97, 1.03);
-    playWoodBar(587.33 * p, t, 0.095, 0.075, 0.20, 0.1, 0.9);
-    playWoodBar(392.00 * p, t + 0.034, 0.088, 0.095, 0.22, -0.12, 0.86);
-    playFilteredNoise(true, t, 0.085, 1650, 520, 1.25, 0.048, 0.18, 'bandpass', 0, 0.01);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.985, 1.015);
+    playWoodBar(587.33 * p, t, 0.114, 0.075, 0.20, 0.1, 0.9);
+    playWoodBar(392.00 * p, t + 0.034, 0.11, 0.095, 0.22, -0.12, 0.86);
+    playFilteredNoise(true, t, 0.085, 1650, 520, 1.25, 0.058, 0.18, 'bandpass', 0, 0.01);
   }
 
   // 8b. Held Block Rotate / Flip Click (crisp tactile wooden tick + airy card-flip snap on mirror)
   function playRotate(isFlip = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    const p = rand(0.97, 1.04);
+    const t = safeStartTime(ctx.currentTime);
+    const p = rand(0.985, 1.015);
     if (isFlip) {
-      playWoodBar(520 * p, t, 0.088, 0.042, 0.12, -0.14, 1.08);
-      playWoodBar(780 * p, t + 0.026, 0.082, 0.056, 0.16, 0.14, 1.04);
-      playFilteredNoise(true, t, 0.068, 1200, 2800, 1.6, 0.044, 0.10, 'bandpass', 0, 0.008);
+      playWoodBar(520 * p, t, 0.114, 0.048, 0.12, -0.12, 1.08);
+      playWoodBar(780 * p, t + 0.026, 0.11, 0.058, 0.16, 0.12, 1.04);
+      playFilteredNoise(true, t, 0.068, 1200, 2800, 1.6, 0.055, 0.10, 'bandpass', 0, 0.008);
     } else {
-      playWoodBar(620 * p, t, 0.082, 0.036, 0.10, rand(-0.08, 0.08), 0.92);
-      playFilteredNoise(false, t, 0.015, 2900 * p, 1900 * p, 2.0, 0.032, 0.05, 'bandpass', 0, 0.002);
+      playWoodBar(620 * p, t, 0.118, 0.044, 0.10, 0, 0.92);
+      playFilteredNoise(false, t, 0.018, 2900 * p, 1900 * p, 2.0, 0.052, 0.05, 'bandpass', 0, 0.002);
     }
   }
 
@@ -2793,8 +2822,8 @@ export const SFX = (() => {
     if (nowMs - lastPixoVoiceMs < 54) return;
     lastPixoVoiceMs = nowMs;
 
-    const t = ctx.currentTime;
-    const baseFreq = PIXO_VOICE_NOTES[Math.abs(charIdx | 0) % PIXO_VOICE_NOTES.length] * rand(0.985, 1.02);
+    const t = safeStartTime(ctx.currentTime);
+    const baseFreq = PIXO_VOICE_NOTES[Math.abs(charIdx | 0) % PIXO_VOICE_NOTES.length] * rand(0.99, 1.01);
 
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
@@ -2814,8 +2843,8 @@ export const SFX = (() => {
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, t);
-    env.gain.linearRampToValueAtTime(0.072, t + 0.006);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.044);
+    env.gain.linearRampToValueAtTime(0.11, t + 0.006);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.046);
 
     osc.connect(lp);
     sub.connect(subGain);
@@ -2825,34 +2854,36 @@ export const SFX = (() => {
 
     osc.start(t);
     sub.start(t);
-    osc.stop(t + 0.05);
-    sub.stop(t + 0.05);
+    osc.stop(t + 0.052);
+    sub.stop(t + 0.052);
   }
 
   function playPixoCheer() {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const notes = [587.33, 739.99, 880.00, 1174.66];
     for (let i = 0; i < notes.length; i++) {
       const st = t + i * 0.044;
-      playCrystalBell(notes[i], st, i === notes.length - 1 ? 0.11 : 0.082, i === notes.length - 1 ? 0.34 : 0.18, 0.28, -0.22 + i * 0.06);
+      playCrystalBell(notes[i], st, i === notes.length - 1 ? 0.12 : 0.105, i === notes.length - 1 ? 0.34 : 0.18, 0.28, -0.22 + i * 0.06);
     }
   }
 
-  // 9. Tactile Button Sounds (precision dark-studio mechanical switch click)
+  // 9. Tactile Button Sounds (precision dark-studio mechanical switch click — rock-solid equal loudness on every press!)
   function playButton(variant = 'default') {
-    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (cfg.sfxMuted) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
     const nowMs = performance.now();
     if (nowMs - throttle.btn < 28 || nowMs - throttle.err < 95) return;
     throttle.btn = nowMs;
 
-    const t = ctx.currentTime;
-    const p = rand(0.96, 1.05);
-    const baseF = variant === 'primary' ? 680 : (variant === 'soft' ? 490 : 580);
-    const amp = variant === 'soft' ? 0.055 : 0.082;
+    const t = safeStartTime(ctx.currentTime);
+    // Subtle equal-loudness-compensated pitch inflection per variant (zero quiet 'soft' drops & zero random jitter!)
+    const baseF = variant === 'primary' ? 640 : (variant === 'soft' ? 540 : 590);
+    const amp = variant === 'primary' ? 0.118 : (variant === 'soft' ? 0.122 : 0.120);
 
-    playWoodBar(baseF * p, t, amp, 0.032, 0.07, 0, 0.62);
-    playFilteredNoise(false, t, 0.011, 3100 * p, 2200 * p, 2.2, 0.036, 0.04, 'bandpass', 0, 0.0015);
+    playWoodBar(baseF, t, amp, 0.046, 0.08, 0, 0.68);
+    playFilteredNoise(false, t, 0.018, 2950, 2050, 1.9, 0.052, 0.04, 'bandpass', 0, 0.002);
   }
 
   // 9b. Soft Acoustic Error / Blocked Action Cue (warm muted low descending double wood-tap)
@@ -2862,7 +2893,7 @@ export const SFX = (() => {
     if (nowMs - throttle.err < 115) return;
     throttle.err = nowMs;
 
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const notes = [261.63, 196.00];
     for (let i = 0; i < notes.length; i++) {
       const st = t + i * 0.062;
@@ -2887,7 +2918,7 @@ export const SFX = (() => {
       lp.Q.value = 0.7;
 
       const env = ctx.createGain();
-      const peak = i === 0 ? 0.092 : 0.082;
+      const peak = i === 0 ? 0.115 : 0.108;
       const dur = i === 0 ? 0.072 : 0.095;
       env.gain.setValueAtTime(0.0001, st);
       env.gain.linearRampToValueAtTime(peak, st + 0.005);
@@ -2906,10 +2937,10 @@ export const SFX = (() => {
     }
   }
 
-  // 10. Menu Swipe Away / Restore Sound (velvety air swoosh + subtle wooden dock snap)
+  // 10. Menu Swipe Away / Restore Sound (velvety air swoosh + crisp wooden dock snap)
   function playMenuSwipe(hiding = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     playFilteredNoise(
       true,
       t,
@@ -2917,20 +2948,20 @@ export const SFX = (() => {
       hiding ? 1850 : 360,
       hiding ? 320 : 1750,
       1.25,
-      0.125,
+      0.115,
       0.22,
       'bandpass',
       hiding ? 0.2 : -0.2,
       0.04
     );
     const st = hiding ? t + 0.025 : t + 0.085;
-    playWoodBar(hiding ? 440 : 523.25, st, 0.062, 0.075, 0.18, 0, hiding ? 0.72 : 1.18);
+    playWoodBar(hiding ? 440 : 523.25, st, 0.112, 0.075, 0.18, 0, hiding ? 0.72 : 1.18);
   }
 
   // Extra tactile toybox foley for Body & Gear Equip / Swap / Unequip, Gatherables, Switches, Portals, Emitters
   function playBodyEquip(kindOrBool = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const mode = typeof kindOrBool === 'string'
       ? kindOrBool
       : (kindOrBool ? 'equip' : 'unequip');
@@ -2943,7 +2974,7 @@ export const SFX = (() => {
       isUnequip ? 1350 : 620,
       isUnequip ? 480 : (isSwap ? 2350 : 2050),
       1.25,
-      0.058,
+      0.068,
       0.18,
       'bandpass',
       0,
@@ -2953,16 +2984,16 @@ export const SFX = (() => {
       ? [587.33, 440.00, 349.23]
       : (isSwap ? [440.00, 587.33, 880.00] : [392.00, 587.33, 739.99]);
     seq.forEach((f, i) => {
-      playWoodBar(f, t + i * (isSwap ? 0.036 : 0.044), isUnequip ? 0.08 : 0.095, 0.16, 0.28, (i - 1) * 0.18, isUnequip ? 0.94 : 1.04);
+      playWoodBar(f, t + i * (isSwap ? 0.036 : 0.044), isUnequip ? 0.105 : 0.112, 0.16, 0.28, (i - 1) * 0.18, isUnequip ? 0.94 : 1.04);
     });
     if (!isUnequip) {
-      playCrystalBell(isSwap ? 1174.66 : 1108.73, t + 0.085, 0.055, 0.22, 0.34, 0.12);
+      playCrystalBell(isSwap ? 1174.66 : 1108.73, t + 0.085, 0.085, 0.22, 0.34, 0.12);
     }
   }
 
   function playGearEquip(slot = 'BODY', kind = 'equip') {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const isUnequip = kind === 'unequip';
     const isSwap = kind === 'swap';
     const sk = String(slot || 'BODY').toUpperCase();
@@ -2976,116 +3007,116 @@ export const SFX = (() => {
         isUnequip ? 1850 : 950,
         isUnequip ? 620 : 2850,
         1.7,
-        0.055,
+        0.065,
         0.12,
         'bandpass',
         0.12,
         0.008
       );
       if (isUnequip) {
-        playWoodBar(523.25, t + 0.012, 0.072, 0.06, 0.14, 0.08, 0.78);
-        playWoodBar(349.23, t + 0.042, 0.065, 0.075, 0.16, -0.05, 0.85);
+        playWoodBar(523.25, t + 0.012, 0.105, 0.06, 0.14, 0.08, 0.78);
+        playWoodBar(349.23, t + 0.042, 0.100, 0.075, 0.16, -0.05, 0.85);
       } else {
-        playWoodBar(isSwap ? 493.88 : 440.00, t + 0.01, 0.078, 0.055, 0.14, 0.08, 1.15);
-        playWoodBar(659.25, t + 0.042, 0.092, 0.11, 0.20, 0.14, 1.08);
-        playCrystalBell(1318.51, t + 0.056, 0.036, 0.14, 0.24, 0.18);
+        playWoodBar(isSwap ? 493.88 : 440.00, t + 0.01, 0.105, 0.055, 0.14, 0.08, 1.15);
+        playWoodBar(659.25, t + 0.042, 0.112, 0.11, 0.20, 0.14, 1.08);
+        playCrystalBell(1318.51, t + 0.056, 0.065, 0.14, 0.24, 0.18);
       }
       return;
     }
 
     if (sk === 'HAT') {
-      playFilteredNoise(true, t, 0.08, isUnequip ? 1100 : 1650, isUnequip ? 2100 : 880, 1.3, 0.045, 0.14, 'bandpass', 0, 0.012);
+      playFilteredNoise(true, t, 0.08, isUnequip ? 1100 : 1650, isUnequip ? 2100 : 880, 1.3, 0.058, 0.14, 'bandpass', 0, 0.012);
       if (isUnequip) {
-        playWoodBar(659.25, t + 0.01, 0.075, 0.08, 0.18, -0.08, 0.84);
-        playWoodBar(493.88, t + 0.048, 0.065, 0.09, 0.18, 0.06, 0.88);
+        playWoodBar(659.25, t + 0.01, 0.105, 0.08, 0.18, -0.08, 0.84);
+        playWoodBar(493.88, t + 0.048, 0.100, 0.09, 0.18, 0.06, 0.88);
       } else {
-        playWoodBar(523.25, t + 0.032, 0.085, 0.075, 0.18, 0, 1.18);
-        playWoodBar(783.99, t + 0.072, 0.092, 0.12, 0.24, 0.08, 1.04);
+        playWoodBar(523.25, t + 0.032, 0.108, 0.075, 0.18, 0, 1.18);
+        playWoodBar(783.99, t + 0.072, 0.112, 0.12, 0.24, 0.08, 1.04);
       }
       return;
     }
 
     if (sk === 'FACE') {
-      playFilteredNoise(false, t, 0.055, isUnequip ? 2200 : 1400, isUnequip ? 1100 : 2900, 2.0, 0.038, 0.12, 'bandpass', 0.05, 0.006);
+      playFilteredNoise(false, t, 0.055, isUnequip ? 2200 : 1400, isUnequip ? 1100 : 2900, 2.0, 0.052, 0.12, 'bandpass', 0.05, 0.006);
       if (isUnequip) {
-        playWoodBar(698.46, t + 0.01, 0.062, 0.065, 0.16, 0, 0.86);
+        playWoodBar(698.46, t + 0.01, 0.105, 0.065, 0.16, 0, 0.86);
       } else {
-        playWoodBar(587.33, t + 0.012, 0.068, 0.065, 0.16, 0, 1.14);
-        playCrystalBell(1567.98, t + 0.048, 0.048, 0.18, 0.28, 0.1);
+        playWoodBar(587.33, t + 0.012, 0.105, 0.065, 0.16, 0, 1.14);
+        playCrystalBell(1567.98, t + 0.048, 0.085, 0.18, 0.28, 0.1);
       }
       return;
     }
 
     if (sk === 'BACK') {
       // Airy cape / wing unfurl swoosh
-      playFilteredNoise(true, t, 0.13, isUnequip ? 1500 : 520, isUnequip ? 520 : 1900, 1.1, 0.068, 0.22, 'bandpass', -0.1, 0.024);
+      playFilteredNoise(true, t, 0.13, isUnequip ? 1500 : 520, isUnequip ? 520 : 1900, 1.1, 0.078, 0.22, 'bandpass', -0.1, 0.024);
       if (isUnequip) {
-        playWoodBar(587.33, t + 0.015, 0.068, 0.09, 0.20, -0.1, 0.88);
-        playWoodBar(440.00, t + 0.058, 0.062, 0.10, 0.20, -0.15, 0.90);
+        playWoodBar(587.33, t + 0.015, 0.105, 0.09, 0.20, -0.1, 0.88);
+        playWoodBar(440.00, t + 0.058, 0.100, 0.10, 0.20, -0.15, 0.90);
       } else {
-        playWoodBar(440.00, t + 0.02, 0.075, 0.10, 0.22, -0.12, 1.06);
-        playWoodBar(659.25, t + 0.062, 0.085, 0.14, 0.26, -0.06, 1.02);
+        playWoodBar(440.00, t + 0.02, 0.105, 0.10, 0.22, -0.12, 1.06);
+        playWoodBar(659.25, t + 0.062, 0.112, 0.14, 0.26, -0.06, 1.02);
       }
       return;
     }
 
     if (sk === 'COMPANION') {
-      playFilteredNoise(true, t, 0.10, isUnequip ? 1600 : 750, isUnequip ? 600 : 2400, 1.35, 0.048, 0.24, 'bandpass', -0.12, 0.016);
+      playFilteredNoise(true, t, 0.10, isUnequip ? 1600 : 750, isUnequip ? 600 : 2400, 1.35, 0.062, 0.24, 'bandpass', -0.12, 0.016);
       if (isUnequip) {
-        playCrystalBell(880.00, t + 0.008, 0.06, 0.16, 0.30, -0.12);
-        playCrystalBell(587.33, t + 0.052, 0.05, 0.18, 0.30, -0.18);
+        playCrystalBell(880.00, t + 0.008, 0.102, 0.16, 0.30, -0.12);
+        playCrystalBell(587.33, t + 0.052, 0.095, 0.18, 0.30, -0.18);
       } else {
-        playCrystalBell(739.99, t + 0.01, 0.062, 0.18, 0.32, -0.14);
-        playCrystalBell(1108.73, t + 0.048, 0.072, 0.22, 0.36, 0.06);
-        playCrystalBell(1479.98, t + 0.092, 0.058, 0.24, 0.38, 0.18);
+        playCrystalBell(739.99, t + 0.01, 0.100, 0.18, 0.32, -0.14);
+        playCrystalBell(1108.73, t + 0.048, 0.108, 0.22, 0.36, 0.06);
+        playCrystalBell(1479.98, t + 0.092, 0.095, 0.24, 0.38, 0.18);
       }
       return;
     }
 
     if (sk === 'MOUNT') {
-      playFilteredNoise(true, t, 0.09, isUnequip ? 900 : 480, isUnequip ? 1850 : 1250, 1.15, 0.06, 0.16, 'bandpass', 0, 0.012);
+      playFilteredNoise(true, t, 0.09, isUnequip ? 900 : 480, isUnequip ? 1850 : 1250, 1.15, 0.072, 0.16, 'bandpass', 0, 0.012);
       if (isUnequip) {
-        playWoodBar(523.25, t + 0.01, 0.082, 0.08, 0.16, 0, 1.15);
+        playWoodBar(523.25, t + 0.01, 0.108, 0.08, 0.16, 0, 1.15);
       } else {
-        playWoodBar(261.63, t + 0.015, 0.11, 0.09, 0.18, 0, 0.86);
-        playWoodBar(392.00, t + 0.052, 0.095, 0.11, 0.22, 0, 1.08);
+        playWoodBar(261.63, t + 0.015, 0.115, 0.09, 0.18, 0, 0.86);
+        playWoodBar(392.00, t + 0.052, 0.108, 0.11, 0.22, 0, 1.08);
       }
       return;
     }
 
     // Default BODY wearable (shirt / coat / armor): cozy cloth brush + snug pop
-    playFilteredNoise(true, t, 0.085, isUnequip ? 1450 : 680, isUnequip ? 540 : 1700, 1.25, 0.052, 0.16, 'bandpass', 0, 0.014);
+    playFilteredNoise(true, t, 0.085, isUnequip ? 1450 : 680, isUnequip ? 540 : 1700, 1.25, 0.065, 0.16, 'bandpass', 0, 0.014);
     if (isUnequip) {
-      playWoodBar(523.25, t + 0.012, 0.072, 0.08, 0.18, 0, 0.85);
-      playWoodBar(392.00, t + 0.048, 0.065, 0.09, 0.18, 0, 0.90);
+      playWoodBar(523.25, t + 0.012, 0.105, 0.08, 0.18, 0, 0.85);
+      playWoodBar(392.00, t + 0.048, 0.100, 0.09, 0.18, 0, 0.90);
     } else {
-      playWoodBar(392.00, t + 0.018, 0.082, 0.09, 0.18, -0.05, 1.12);
-      playWoodBar(587.33, t + 0.054, 0.088, 0.12, 0.22, 0.06, 1.04);
+      playWoodBar(392.00, t + 0.018, 0.108, 0.09, 0.18, -0.05, 1.12);
+      playWoodBar(587.33, t + 0.054, 0.112, 0.12, 0.22, 0.06, 1.04);
     }
   }
 
   function playCollect() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const seq = [739.99, 1108.73, 1479.98];
     seq.forEach((f, i) => {
-      playCrystalBell(f, t + i * 0.038, 0.095, 0.28, 0.42, (i - 1) * 0.25);
+      playCrystalBell(f, t + i * 0.038, 0.108, 0.28, 0.42, (i - 1) * 0.25);
     });
   }
 
   function playSwitch(on = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     // Two-stage tactile lever click
-    playFilteredNoise(false, t, 0.014, 2800, 1800, 2.0, 0.06, 0.06, 'bandpass', 0, 0.002);
-    playWoodBar(on ? 392.00 : 523.25, t, 0.11, 0.048, 0.14, 0, on ? 1.24 : 0.74);
-    playWoodBar(on ? 587.33 : 349.23, t + 0.026, 0.095, 0.075, 0.18, 0, 1.0);
+    playFilteredNoise(false, t, 0.016, 2800, 1800, 2.0, 0.058, 0.06, 'bandpass', 0, 0.002);
+    playWoodBar(on ? 392.00 : 523.25, t, 0.118, 0.048, 0.14, 0, on ? 1.24 : 0.74);
+    playWoodBar(on ? 587.33 : 349.23, t + 0.026, 0.112, 0.075, 0.18, 0, 1.0);
   }
 
   function playPortal() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playFilteredNoise(true, t, 0.28, 420, 2200, 1.4, 0.085, 0.42, 'bandpass', 0, 0.04);
+    const t = safeStartTime(ctx.currentTime);
+    playFilteredNoise(true, t, 0.28, 420, 2200, 1.4, 0.095, 0.42, 'bandpass', 0, 0.04);
     const freqs = [293.66, 440.00, 587.33, 880.00];
     freqs.forEach((f, i) => {
       const st = t + i * 0.036;
@@ -3095,7 +3126,7 @@ export const SFX = (() => {
       o.frequency.exponentialRampToValueAtTime(f * 1.38, st + 0.24);
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, st);
-      g.gain.linearRampToValueAtTime(0.078, st + 0.022);
+      g.gain.linearRampToValueAtTime(0.098, st + 0.022);
       g.gain.exponentialRampToValueAtTime(0.0001, st + 0.28);
       o.connect(g);
       sendOut(g, 0.48, -0.35 + i * 0.23);
@@ -3107,10 +3138,10 @@ export const SFX = (() => {
   function playPeerTransition(kind = 'enter', volScale = 1) {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
     const v = clamp(Number(volScale) || 1, 0.12, 1.0);
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     if (kind === 'warp_out' || kind === 'warp_in') {
       const freqs = kind === 'warp_out' ? [587.33, 739.99, 987.77] : [392.00, 587.33, 880.00];
-      playFilteredNoise(true, t, 0.20, kind === 'warp_out' ? 600 : 1900, kind === 'warp_out' ? 2400 : 520, 1.5, 0.06 * v, 0.36, 'bandpass', 0, 0.03);
+      playFilteredNoise(true, t, 0.20, kind === 'warp_out' ? 600 : 1900, kind === 'warp_out' ? 2400 : 520, 1.5, 0.075 * v, 0.36, 'bandpass', 0, 0.03);
       freqs.forEach((f, i) => {
         const st = t + i * 0.032;
         const o = ctx.createOscillator();
@@ -3119,7 +3150,7 @@ export const SFX = (() => {
         o.frequency.exponentialRampToValueAtTime(kind === 'warp_out' ? f * 1.32 : f * 1.12, st + 0.20);
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, st);
-        g.gain.linearRampToValueAtTime(0.062 * v, st + 0.018);
+        g.gain.linearRampToValueAtTime(0.088 * v, st + 0.018);
         g.gain.exponentialRampToValueAtTime(0.0001, st + 0.24);
         o.connect(g);
         sendOut(g, 0.44, -0.22 + i * 0.22);
@@ -3130,14 +3161,14 @@ export const SFX = (() => {
     }
     if (kind === 'logoff') {
       // Crisp retro studio power-down: soft CRT dip + descending warm triad + quiet latch click
-      playFilteredNoise(true, t, 0.22, 1600, 260, 1.8, 0.055 * v, 0.30, 'bandpass', 0, 0.02);
+      playFilteredNoise(true, t, 0.22, 1600, 260, 1.8, 0.072 * v, 0.30, 'bandpass', 0, 0.02);
       const glide = ctx.createOscillator();
       glide.type = 'triangle';
       glide.frequency.setValueAtTime(420, t);
       glide.frequency.exponentialRampToValueAtTime(98, t + 0.34);
       const gg = ctx.createGain();
       gg.gain.setValueAtTime(0.0001, t);
-      gg.gain.linearRampToValueAtTime(0.072 * v, t + 0.02);
+      gg.gain.linearRampToValueAtTime(0.095 * v, t + 0.02);
       gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
       glide.connect(gg);
       sendOut(gg, 0.34, 0);
@@ -3145,44 +3176,44 @@ export const SFX = (() => {
       glide.stop(t + 0.38);
       const notes = [659.25, 493.88, 329.63];
       notes.forEach((f, i) => {
-        playCrystalBell(f, t + i * 0.072, 0.048 * v, 0.24, 0.38, -0.18 + i * 0.18);
+        playCrystalBell(f, t + i * 0.072, 0.082 * v, 0.24, 0.38, -0.18 + i * 0.18);
       });
-      playFilteredNoise(false, t + 0.24, 0.014, 2400, 900, 2.2, 0.045 * v, 0.08, 'bandpass', 0, 0.001);
+      playFilteredNoise(false, t + 0.24, 0.014, 2400, 900, 2.2, 0.055 * v, 0.08, 'bandpass', 0, 0.001);
       return;
     }
     if (kind === 'leave') {
       // Ethereal descending veil chime
-      playFilteredNoise(true, t, 0.24, 1500, 420, 1.4, 0.05 * v, 0.42, 'bandpass', 0, 0.035);
+      playFilteredNoise(true, t, 0.24, 1500, 420, 1.4, 0.068 * v, 0.42, 'bandpass', 0, 0.035);
       const notes = [880.00, 659.25, 523.25];
       notes.forEach((f, i) => {
-        playCrystalBell(f, t + i * 0.055, 0.052 * v, 0.28, 0.46, 0.20 - i * 0.20);
+        playCrystalBell(f, t + i * 0.055, 0.088 * v, 0.28, 0.46, 0.20 - i * 0.20);
       });
       return;
     }
     // 'enter': warm ascending arrival shimmer
-    playFilteredNoise(true, t, 0.24, 480, 1950, 1.4, 0.05 * v, 0.44, 'bandpass', 0, 0.035);
+    playFilteredNoise(true, t, 0.24, 480, 1950, 1.4, 0.068 * v, 0.44, 'bandpass', 0, 0.035);
     const notes = [523.25, 659.25, 783.99, 1046.50];
     notes.forEach((f, i) => {
-      playCrystalBell(f, t + i * 0.045, 0.048 * v, 0.30, 0.48, -0.24 + i * 0.16);
+      playCrystalBell(f, t + i * 0.045, 0.088 * v, 0.30, 0.48, -0.24 + i * 0.16);
     });
   }
 
   function playEmit() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playWoodBar(520 * rand(0.95, 1.05), t, 0.105, 0.07, 0.16, 0, 0.56);
-    playFilteredNoise(true, t, 0.065, 1800, 620, 1.5, 0.055, 0.14, 'bandpass', 0, 0.004);
+    const t = safeStartTime(ctx.currentTime);
+    playWoodBar(520 * rand(0.97, 1.03), t, 0.118, 0.07, 0.16, 0, 0.56);
+    playFilteredNoise(true, t, 0.065, 1800, 620, 1.5, 0.065, 0.14, 'bandpass', 0, 0.004);
   }
 
-  // Iconic Switch 2-inspired magnetic slide + tactile snap click + chime
+  // Tactile magnetic rail slide + crisp mechanical snap click + chime
   function playSwitchSnap() {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     // Soft magnetic rail glide into crisp mechanical latch click
-    playFilteredNoise(true, t, 0.065, 580, 2400, 1.8, 0.048, 0.12, 'bandpass', 0, 0.012);
+    playFilteredNoise(true, t, 0.065, 580, 2400, 1.8, 0.055, 0.12, 'bandpass', 0, 0.012);
     const snapT = t + 0.048;
     // Crisp high transient snap
-    playFilteredNoise(false, snapT, 0.014, 3800, 1600, 2.4, 0.115, 0.06, 'bandpass', 0, 0.001);
+    playFilteredNoise(false, snapT, 0.014, 3800, 1600, 2.4, 0.088, 0.06, 'bandpass', 0, 0.001);
     // Low tactile magnetic thud
     const thud = ctx.createOscillator();
     thud.type = 'triangle';
@@ -3190,22 +3221,22 @@ export const SFX = (() => {
     thud.frequency.exponentialRampToValueAtTime(76, snapT + 0.055);
     const thudG = ctx.createGain();
     thudG.gain.setValueAtTime(0.0001, snapT);
-    thudG.gain.linearRampToValueAtTime(0.14, snapT + 0.003);
+    thudG.gain.linearRampToValueAtTime(0.125, snapT + 0.003);
     thudG.gain.exponentialRampToValueAtTime(0.0001, snapT + 0.062);
     thud.connect(thudG);
     routeOut(thudG, sfxGain, sfxReverb, 0.06, 0);
     thud.start(snapT);
     thud.stop(snapT + 0.07);
     // Bright dual-harmonic confirmation snap (wooden click + crystal harmonic)
-    playWoodBar(784.0, snapT, 0.125, 0.052, 0.14, -0.08, 1.18);
-    playCrystalBell(1174.66, snapT + 0.014, 0.092, 0.24, 0.24, 0.08);
+    playWoodBar(784.0, snapT, 0.118, 0.052, 0.14, -0.08, 1.18);
+    playCrystalBell(1174.66, snapT + 0.014, 0.095, 0.24, 0.24, 0.08);
   }
 
   // Deep tactile TNT / physics explosion (sub punch + mid crackle + debris wash)
   function playExplosion(intensity = 1.0) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    const imp = clamp(intensity, 0.4, 1.3);
+    const t = safeStartTime(ctx.currentTime);
+    const imp = clamp(intensity, 0.4, 1.25);
     // Deep sub-bass punch
     const sub = ctx.createOscillator();
     sub.type = 'triangle';
@@ -3213,48 +3244,48 @@ export const SFX = (() => {
     sub.frequency.exponentialRampToValueAtTime(28, t + 0.34);
     const subG = ctx.createGain();
     subG.gain.setValueAtTime(0.0001, t);
-    subG.gain.linearRampToValueAtTime(0.32 * imp, t + 0.008);
+    subG.gain.linearRampToValueAtTime(0.22 * imp, t + 0.008);
     subG.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
     sub.connect(subG);
     sendOut(subG, 0.22, 0);
     sub.start(t);
     sub.stop(t + 0.42);
     // Sharp mid-band crack + rolling low-passed roar
-    playFilteredNoise(false, t, 0.085, 2200, 480, 1.2, 0.22 * imp, 0.24, 'bandpass', rand(-0.15, 0.15), 0.002);
-    playFilteredNoise(true, t + 0.012, 0.44, 620, 140, 0.75, 0.26 * imp, 0.36, 'lowpass', 0, 0.01);
+    playFilteredNoise(false, t, 0.085, 2200, 480, 1.2, 0.16 * imp, 0.24, 'bandpass', rand(-0.15, 0.15), 0.002);
+    playFilteredNoise(true, t + 0.012, 0.44, 620, 140, 0.75, 0.18 * imp, 0.36, 'lowpass', 0, 0.01);
   }
 
   // Crisp pneumatic / mechanical piston thump + hiss
   function playPiston(extending = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playWoodBar(extending ? 240 : 185, t, 0.11, 0.06, 0.12, 0, extending ? 1.28 : 0.78);
-    playFilteredNoise(false, t, 0.075, extending ? 2100 : 1400, extending ? 900 : 620, 1.8, 0.072, 0.12, 'bandpass', 0, 0.004);
+    const t = safeStartTime(ctx.currentTime);
+    playWoodBar(extending ? 240 : 185, t, 0.12, 0.06, 0.12, 0, extending ? 1.28 : 0.78);
+    playFilteredNoise(false, t, 0.075, extending ? 2100 : 1400, extending ? 900 : 620, 1.8, 0.078, 0.12, 'bandpass', 0, 0.004);
   }
 
   // Precision wire / mechanical joint latch click
   function playWire(connect = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playCrystalBell(connect ? 880 : 523.25, t, 0.07, 0.11, 0.18, connect ? 0.12 : -0.12);
-    playWoodBar(connect ? 640 : 420, t + 0.018, 0.06, 0.04, 0.08, 0, 1.0);
+    const t = safeStartTime(ctx.currentTime);
+    playCrystalBell(connect ? 880 : 523.25, t, 0.108, 0.11, 0.18, connect ? 0.12 : -0.12);
+    playWoodBar(connect ? 640 : 420, t + 0.018, 0.105, 0.046, 0.08, 0, 1.0);
   }
 
-  // People Playground-style physics freeze / unfreeze lock chime
+  // Physics freeze / unfreeze lock chime
   function playFreeze(frozen = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
-    playCrystalBell(frozen ? 1318.5 : 784, t, 0.075, 0.16, 0.22, 0);
-    playCrystalBell(frozen ? 1760 : 587.3, t + 0.032, 0.06, 0.14, 0.20, 0.08);
+    const t = safeStartTime(ctx.currentTime);
+    playCrystalBell(frozen ? 1318.5 : 784, t, 0.108, 0.16, 0.22, 0);
+    playCrystalBell(frozen ? 1760 : 587.3, t + 0.032, 0.098, 0.14, 0.20, 0.08);
   }
 
   // Playful hollow glass-pixel cube poke / bounce pop for the 3D start screen cube
   function playCubePoke(pitchMult = 1) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime;
+    const t = safeStartTime(ctx.currentTime);
     const base = 360 * clamp(pitchMult, 0.75, 1.55);
-    playWoodBar(base, t, 0.11, 0.085, 0.24, rand(-0.14, 0.14), 1.24);
-    playCrystalBell(base * 2.5, t + 0.012, 0.045, 0.13, 0.28, rand(-0.18, 0.18));
+    playWoodBar(base, t, 0.118, 0.085, 0.24, rand(-0.14, 0.14), 1.24);
+    playCrystalBell(base * 2.5, t + 0.012, 0.085, 0.13, 0.28, rand(-0.18, 0.18));
   }
 
   /* =====================================================================
@@ -3734,16 +3765,16 @@ export const SFX = (() => {
     const kind = String(soundKind || 'NONE').toUpperCase();
     if (kind === 'NONE') return;
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = ctx.currentTime + 0.004;
+    const t = safeStartTime(ctx.currentTime);
     if (kind === 'CHIME') {
-      playCrystalBell(880, t, 0.095, 0.36, 0.42, 0);
-      playCrystalBell(1318.5, t + 0.04, 0.072, 0.32, 0.38, 0.14);
+      playCrystalBell(880, t, 0.11, 0.36, 0.42, 0);
+      playCrystalBell(1318.5, t + 0.04, 0.095, 0.32, 0.38, 0.14);
     } else if (kind === 'POP') {
-      playWoodBar(520, t, 0.12, 0.06, 0.16, 0, 1.42);
+      playWoodBar(520, t, 0.115, 0.06, 0.16, 0, 1.42);
       playFilteredNoise(false, t, 0.018, 2200, 1400, 2.2, 0.055, 0.10, 'bandpass', 0, 0.002);
     } else if (kind === 'CLICK') {
-      playWoodBar(760, t, 0.11, 0.04, 0.12, 0, 1.18);
-      playFilteredNoise(false, t, 0.014, 3400, 1800, 2.5, 0.065, 0.08, 'bandpass', 0, 0.001);
+      playWoodBar(760, t, 0.112, 0.04, 0.12, 0, 1.18);
+      playFilteredNoise(false, t, 0.014, 3400, 1800, 2.5, 0.058, 0.08, 'bandpass', 0, 0.001);
     } else if (kind === 'WOOD') {
       playSurfaceFoley('WOOD', 0.95, true, 0, 1.08, 0);
     } else if (kind === 'GLASS') {
@@ -3751,11 +3782,11 @@ export const SFX = (() => {
     } else if (kind === 'METAL') {
       playSurfaceFoley('METAL', 0.9, true, 0, 1.05, 0);
     } else if (kind === 'SPARKLE') {
-      playCrystalBell(1396.9, t, 0.07, 0.24, 0.46, -0.14);
-      playCrystalBell(1760.0, t + 0.035, 0.065, 0.28, 0.48, 0.14);
-      playCrystalBell(2093.0, t + 0.075, 0.05, 0.26, 0.46, 0);
+      playCrystalBell(1396.9, t, 0.098, 0.24, 0.46, -0.14);
+      playCrystalBell(1760.0, t + 0.035, 0.095, 0.28, 0.48, 0.14);
+      playCrystalBell(2093.0, t + 0.075, 0.088, 0.26, 0.46, 0);
     } else if (kind === 'WHOOSH') {
-      playFilteredNoise(true, t, 0.22, 420, 1650, 1.6, 0.11, 0.24, 'bandpass', 0, 0.035);
+      playFilteredNoise(true, t, 0.22, 420, 1650, 1.6, 0.115, 0.24, 'bandpass', 0, 0.035);
     }
   }
 
