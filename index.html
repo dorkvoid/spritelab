@@ -2262,6 +2262,17 @@
               <span>OPEN DYNAMIC STUDIO</span>
             </button>
 
+            <div class="light-opt-row" id="dynInspectorFlagsRow" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
+              <label class="light-opt-check" data-tip="Stay still until touched (plays once then restarts by default)">
+                <input type="checkbox" id="dynInspectorTouchCheck">
+                <span>ON TOUCH</span>
+              </label>
+              <label class="light-opt-check" data-tip="Repeat continuously — uncheck to play once then restart to 0s">
+                <input type="checkbox" id="dynInspectorLoopCheck" checked>
+                <span>LOOP</span>
+              </label>
+            </div>
+
             <div class="light-opt-row">
               <span class="dyn-pivot-mini" id="dynInspectorPivotReadout">PIVOT: 14.5, 14.5</span>
               <button type="button" class="btn" id="dynInspectorPivotBtn" style="height:24px;padding:0 8px;flex-shrink:0;" data-tip="Click the drawing canvas to pick the point this layer spins around">PIVOT</button>
@@ -2755,8 +2766,8 @@
             <button type="button" class="btn active" id="dynStudioPlayBtn" data-tip="Play or pause the live animation">PAUSE</button>
             <button type="button" class="btn" id="dynStudioRestartBtn" data-tip="Restart the preview from the beginning">0S</button>
             <div class="row-inline" style="gap:4px;margin-left:auto;">
-              <span class="lbl">LOOP</span>
-              <input type="number" class="ed-text-input" id="dynLoopSecInput" min="0.2" max="15" step="0.5" value="3" style="width:58px;height:26px;padding:0 5px;text-align:right;" data-tip="How many seconds before the animation repeats">
+              <span class="lbl" id="dynLoopSecLbl">LOOP</span>
+              <input type="number" class="ed-text-input" id="dynLoopSecInput" min="0.2" max="15" step="0.5" value="3" style="width:58px;height:26px;padding:0 5px;text-align:right;" data-tip="Animation duration in seconds before restarting">
               <span class="lbl">S</span>
             </div>
           </div>
@@ -2801,9 +2812,13 @@
         <div class="dyn-subcard">
           <div class="lbl" style="margin-bottom:4px;">BEHAVIOR</div>
           <div class="dyn-flags-grid">
-            <label class="light-opt-check" id="dynTouchWrap" data-tip="Stay still until your character walks past it">
+            <label class="light-opt-check" id="dynTouchWrap" data-tip="Stay still until your character touches it (plays once then restarts by default)">
               <input type="checkbox" id="dynStartsOnTouchCheck">
               <span>ON TOUCH</span>
+            </label>
+            <label class="light-opt-check" id="dynLoopWrap" data-tip="Loop continuously — uncheck to play through once then restart to 0s">
+              <input type="checkbox" id="dynLoopCheck" checked>
+              <span>LOOP</span>
             </label>
             <label class="light-opt-check" data-tip="Draw behind your character instead of in front">
               <input type="checkbox" id="dynBehindCheck">

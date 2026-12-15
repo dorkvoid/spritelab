@@ -19,10 +19,16 @@ import {
   dynBehindCheck,
   dynCodeChips,
   dynCodePane,
+  dynInspectorFlagsRow,
+  dynInspectorLoopCheck,
   dynInspectorPivotBtn,
   dynInspectorPivotReadout,
   dynInspectorSummary,
+  dynInspectorTouchCheck,
+  dynLoopCheck,
   dynLoopSecInput,
+  dynLoopSecLbl,
+  dynLoopWrap,
   dynMarkerPills,
   dynMarkerRow,
   dynMarkerSelect,
@@ -74,6 +80,7 @@ import {
   evaluateDynamicFrame,
   extractMarkerTimelineItems,
   formatVisualActionLine,
+  getDynamicDuration,
   setMarkerRestartTime
 } from '../dynamicEngine.js';
 import { drawDefaultWireframe } from '../renderer.js';
@@ -217,10 +224,18 @@ function syncDynScriptStatus(scriptStr) {
     } else if (prog.stepCount === 0) {
       dynInspectorSummary.textContent = 'STILL - OPEN STUDIO TO ANIMATE';
     } else {
-      const loopVal = (editor.dynamicOpts && editor.dynamicOpts.loopSec) || 3;
+      const opts = editor.dynamicOpts || defaultDynamicOpts(editor.subType);
+      const loopVal = opts.loopSec || 3;
+      const isComp = isDynamicCompanion({ type: 'DYNAMIC', subType: opts.mode });
+      const startsTouch = !isComp && Boolean(opts.startsOnTouch);
+      const loops = isComp || (typeof opts.loop === 'boolean' ? opts.loop : !startsTouch);
+      let modeTag = `LOOP ${loopVal}S`;
+      if (startsTouch && !loops) modeTag = `TOUCH ONCE ${loopVal}S`;
+      else if (startsTouch && loops) modeTag = `TOUCH + LOOP ${loopVal}S`;
+      else if (!loops) modeTag = `ONCE ${loopVal}S`;
       dynInspectorSummary.textContent = markerCount > 1
         ? `${prog.stepCount} STEPS - ${markerCount} STATES`
-        : `${prog.stepCount} STEP${prog.stepCount === 1 ? '' : 'S'} - LOOP ${loopVal}S`;
+        : `${prog.stepCount} STEP${prog.stepCount === 1 ? '' : 'S'} - ${modeTag}`;
     }
   }
   return prog;
@@ -345,17 +360,32 @@ export function renderDynamicStudioPreview() {
   const opts = editor.dynamicOpts || defaultDynamicOpts(editor.subType);
   const prog = compileDynamicProgram(opts.script || '');
   const marker = editor.dynPreviewMarker || 'DEFAULT';
-  const rawT = getStudioEvalTime();
+  const isComp = isDynamicCompanion({ type: 'DYNAMIC', subType: opts.mode });
+  const shouldLoop = isComp || (typeof opts.loop === 'boolean' ? opts.loop : !opts.startsOnTouch);
+  const dur = getDynamicDuration(prog, marker, opts.loopSec);
+  let rawT = getStudioEvalTime();
+  if (!shouldLoop && studioPlaying && rawT >= dur) {
+    // One-shot animation finished: cleanly restart back to 0s and pause so PLAY replays once
+    studioPlaying = false;
+    studioPausedAt = 0;
+    rawT = 0;
+    if (dynStudioPlayBtn) {
+      dynStudioPlayBtn.textContent = 'PLAY';
+      dynStudioPlayBtn.classList.remove('active');
+    }
+  }
   const evalRes = evaluateDynamicFrame(prog, marker, rawT, editor.frames.length, s, opts.pivots, {
     playerName: 'Player',
-    worldName: 'Preview'
+    worldName: 'Preview',
+    noLoop: !shouldLoop
   });
 
   if (dynStudioTimeEl) {
     const tStr = (evalRes.t || 0).toFixed(1);
-    dynStudioTimeEl.textContent = evalRes.loopLen
-      ? `${tStr}S / ${evalRes.loopLen.toFixed(1)}S`
-      : `${tStr}S`;
+    const lenNum = evalRes.loopLen || dur;
+    dynStudioTimeEl.textContent = shouldLoop
+      ? (evalRes.loopLen ? `${tStr}S / ${evalRes.loopLen.toFixed(1)}S` : `${tStr}S`)
+      : `${tStr}S / ${lenNum.toFixed(1)}S · ONCE`;
   }
 
   const fitScale = Math.min(6, Math.max(2, Math.floor(168 / Math.max(19, s))));
@@ -498,11 +528,20 @@ export function updateDynamicOptionsUI() {
     dynStudioCelsPill.textContent = `${cnt} CEL${cnt === 1 ? '' : 'S'}`;
   }
 
+  const startsTouch = Boolean(opts.startsOnTouch);
+  const shouldLoop = typeof opts.loop === 'boolean' ? opts.loop : !startsTouch;
+
   if (dynTouchWrap) dynTouchWrap.style.display = isComp ? 'none' : 'inline-flex';
+  if (dynLoopWrap) dynLoopWrap.style.display = isComp ? 'none' : 'inline-flex';
+  if (dynInspectorFlagsRow) dynInspectorFlagsRow.style.display = isComp ? 'none' : 'flex';
   if (dynActionWrap) dynActionWrap.style.display = isComp ? 'inline-flex' : 'none';
   if (dynMarkerRow) dynMarkerRow.style.display = isComp ? 'flex' : 'none';
 
-  if (dynStartsOnTouchCheck) dynStartsOnTouchCheck.checked = Boolean(opts.startsOnTouch);
+  if (dynStartsOnTouchCheck) dynStartsOnTouchCheck.checked = startsTouch;
+  if (dynLoopCheck) dynLoopCheck.checked = shouldLoop;
+  if (dynInspectorTouchCheck) dynInspectorTouchCheck.checked = startsTouch;
+  if (dynInspectorLoopCheck) dynInspectorLoopCheck.checked = shouldLoop;
+  if (dynLoopSecLbl) dynLoopSecLbl.textContent = (!isComp && !shouldLoop) ? 'LEN' : 'LOOP';
   if (dynBehindCheck) dynBehindCheck.checked = Boolean(opts.behind);
   if (dynActionableCheck) dynActionableCheck.checked = Boolean(opts.actionable);
   if (dynReplacesCheck) dynReplacesCheck.checked = Boolean(opts.replaces);
@@ -768,9 +807,8 @@ export function initDynamicStudioUI() {
     dynPivotTopBtn.addEventListener('click', () => setExactPivotForActiveCel(editor.size * 0.5, 0.5, false));
   }
 
-  const syncFlags = () => {
+  const syncOtherFlags = () => {
     if (!editor.dynamicOpts) editor.dynamicOpts = defaultDynamicOpts(editor.subType);
-    editor.dynamicOpts.startsOnTouch = Boolean(dynStartsOnTouchCheck && dynStartsOnTouchCheck.checked);
     editor.dynamicOpts.behind = Boolean(dynBehindCheck && dynBehindCheck.checked);
     editor.dynamicOpts.actionable = Boolean(dynActionableCheck && dynActionableCheck.checked);
     editor.dynamicOpts.replaces = Boolean(dynReplacesCheck && dynReplacesCheck.checked);
@@ -778,10 +816,36 @@ export function initDynamicStudioUI() {
     renderDynamicStudioPreview();
     markEditorDirty();
   };
-  if (dynStartsOnTouchCheck) dynStartsOnTouchCheck.addEventListener('change', syncFlags);
-  if (dynBehindCheck) dynBehindCheck.addEventListener('change', syncFlags);
-  if (dynActionableCheck) dynActionableCheck.addEventListener('change', syncFlags);
-  if (dynReplacesCheck) dynReplacesCheck.addEventListener('change', syncFlags);
+  const applyTouchToggle = nextTouch => {
+    if (!editor.dynamicOpts) editor.dynamicOpts = defaultDynamicOpts(editor.subType);
+    editor.dynamicOpts.startsOnTouch = Boolean(nextTouch);
+    // Smart default: ON TOUCH plays once then restarts (LOOP off); non-touch loops continuously (LOOP on).
+    // User can still toggle LOOP manually afterward for either combination!
+    editor.dynamicOpts.loop = !editor.dynamicOpts.startsOnTouch;
+    studioPlaying = true;
+    resetStudioClock();
+    updateDynamicOptionsUI();
+    renderEditorPreview();
+    renderDynamicStudioPreview();
+    markEditorDirty();
+  };
+  const applyLoopToggle = nextLoop => {
+    if (!editor.dynamicOpts) editor.dynamicOpts = defaultDynamicOpts(editor.subType);
+    editor.dynamicOpts.loop = Boolean(nextLoop);
+    studioPlaying = true;
+    resetStudioClock();
+    updateDynamicOptionsUI();
+    renderEditorPreview();
+    renderDynamicStudioPreview();
+    markEditorDirty();
+  };
+  if (dynStartsOnTouchCheck) dynStartsOnTouchCheck.addEventListener('change', () => applyTouchToggle(dynStartsOnTouchCheck.checked));
+  if (dynInspectorTouchCheck) dynInspectorTouchCheck.addEventListener('change', () => applyTouchToggle(dynInspectorTouchCheck.checked));
+  if (dynLoopCheck) dynLoopCheck.addEventListener('change', () => applyLoopToggle(dynLoopCheck.checked));
+  if (dynInspectorLoopCheck) dynInspectorLoopCheck.addEventListener('change', () => applyLoopToggle(dynInspectorLoopCheck.checked));
+  if (dynBehindCheck) dynBehindCheck.addEventListener('change', syncOtherFlags);
+  if (dynActionableCheck) dynActionableCheck.addEventListener('change', syncOtherFlags);
+  if (dynReplacesCheck) dynReplacesCheck.addEventListener('change', syncOtherFlags);
 
   if (dynTabVisualBtn) dynTabVisualBtn.addEventListener('click', () => setDynamicStudioTab('visual'));
   if (dynTabCodeBtn) dynTabCodeBtn.addEventListener('click', () => setDynamicStudioTab('code'));

@@ -1145,6 +1145,7 @@ export function defaultDynamicOpts(mode = 'WORLD') {
   return {
     mode: safeMode,
     startsOnTouch: false,
+    loop: true,
     behind: false,
     actionable: false,
     replaces: false,
@@ -1163,6 +1164,10 @@ export function sanitizeDynamicOpts(raw, subType = 'WORLD') {
   const parsedLoop = Number(raw.loopSec);
   const loopSec = Number.isFinite(parsedLoop) ? Math.max(0.2, Math.min(15, Math.round(parsedLoop * 10) / 10)) : base.loopSec;
   const script = typeof raw.script === 'string' ? raw.script.slice(0, 4000) : base.script;
+  const startsOnTouch = Boolean(raw.startsOnTouch);
+  // Existing saved sprites without an explicit `loop` flag default to one-shot when startsOnTouch is ON,
+  // and continuous looping when startsOnTouch is OFF.
+  const loop = typeof raw.loop === 'boolean' ? raw.loop : !startsOnTouch;
   const pivots = {};
   if (raw.pivots && typeof raw.pivots === 'object') {
     for (let i = 1; i <= DYNAMIC_MAX_CELS; i++) {
@@ -1178,7 +1183,8 @@ export function sanitizeDynamicOpts(raw, subType = 'WORLD') {
   }
   return {
     mode: safeMode,
-    startsOnTouch: Boolean(raw.startsOnTouch),
+    startsOnTouch,
+    loop,
     behind: Boolean(raw.behind),
     actionable: Boolean(raw.actionable),
     replaces: Boolean(raw.replaces),

@@ -53,7 +53,7 @@ import {
 } from './state.js';
 import { clamp, evalEmergingHazard, getDeadlyMovingParams, getTileFxColors, orientToTransform, parseTileKey, transformOrientVec } from './utils.js';
 import { emitWorldEvent } from './events.js';
-import { compileDynamicProgram, evaluateDynamicFrame } from './dynamicEngine.js';
+import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { savePrefsNow } from './storage.js';
 import { closeChatBar, pushSpeechBubble } from './ui/chat.js';
 import { closeInstrumentDock } from './ui/instrumentPlay.js';
@@ -3273,10 +3273,53 @@ function stepDynamicObjects(world, dt) {
   const ptx = Math.floor(cx / TILE);
   const pty = Math.floor((player.y + player.h * 0.5) / TILE);
 
-  // 7a. World-placed DYNAMIC objects: check STARTS ON TOUCH activation & nearby say/sound side effects
+  // 7a. World-placed DYNAMIC objects: sweep finished one-shot animations, check ON TOUCH activation & side effects
   if (world && world.layers && world.layers.main) {
     const mainMap = world.layers.main;
     const areaName = world.name || 'WORLD';
+    const playerName = (runtime.onlineRoom && runtime.onlineRoom.name) || 'PLAYER';
+
+    // Expire completed non-looping Dynamic triggers even if the player moved far away
+    if (runtime.dynamicTriggers.size > 0) {
+      for (const [tKey, rec] of runtime.dynamicTriggers.entries()) {
+        const tid = mainMap[tKey];
+        const tsp = tid && tid !== STARTER_TILE_ID ? getSpriteById(tid) : null;
+        if (!tsp || tsp.type !== 'DYNAMIC' || isDynamicCompanion(tsp)) {
+          runtime.dynamicTriggers.delete(tKey);
+          continue;
+        }
+        if (Number.isFinite(rec.tx) && Number.isFinite(rec.ty)) {
+          if (Math.abs(rec.tx - ptx) > 3 || Math.abs(rec.ty - pty) > 3) {
+            rec.wasTouching = false;
+          }
+        }
+        const topts = tsp.dynamicOpts || {};
+        const tStartsOnTouch = Boolean(topts.startsOnTouch);
+        const tLoop = typeof topts.loop === 'boolean' ? topts.loop : !tStartsOnTouch;
+        const tWired = Array.isArray(world.wires) && world.wires.some(w => w.to === tKey);
+        const tPowered = !tWired || runtime.poweredTargets.has(tKey);
+        if (!tPowered) {
+          rec.active = false;
+          rec.finished = false;
+          rec.wasPowered = false;
+          rec.lastSoundKey = null;
+          rec.lastSayKey = null;
+          continue;
+        }
+        if (rec.active && !tLoop) {
+          const tprog = tsp._dynProgram || compileDynamicProgram(topts.script || '');
+          const tdur = getDynamicDuration(tprog, 'DEFAULT', topts.loopSec);
+          if ((state.simTime - rec.startTime) >= tdur) {
+            // One-shot animation finished: restart cleanly back to idle (0s) and wait for next trigger
+            rec.active = false;
+            rec.finished = true;
+            rec.lastSoundKey = null;
+            rec.lastSayKey = null;
+          }
+        }
+      }
+    }
+
     for (let dy = -3; dy <= 3; dy++) {
       for (let dx = -3; dx <= 3; dx++) {
         const tx = ptx + dx;
@@ -3288,43 +3331,117 @@ function stepDynamicObjects(world, dt) {
         if (!sp || sp.type !== 'DYNAMIC' || isDynamicCompanion(sp)) continue;
 
         const opts = sp.dynamicOpts || {};
+        const startsOnTouch = Boolean(opts.startsOnTouch);
+        const shouldLoop = typeof opts.loop === 'boolean' ? opts.loop : !startsOnTouch;
         const dSize = sp.size || 29;
         const bx = tx * TILE + TILE * 0.5 - dSize * 0.5;
         const by = (ty + 1) * TILE - dSize;
 
-        if (opts.startsOnTouch && !player.dead) {
-          const overlaps =
+        const isWired = Array.isArray(world.wires) && world.wires.some(w => w.to === key);
+        const powered = !isWired || runtime.poweredTargets.has(key);
+        let trig = runtime.dynamicTriggers.get(key);
+
+        if (!powered) {
+          if (trig) {
+            trig.active = false;
+            trig.finished = false;
+            trig.wasPowered = false;
+            trig.lastSoundKey = null;
+            trig.lastSayKey = null;
+          }
+          continue;
+        }
+
+        if (startsOnTouch) {
+          const overlaps = !player.dead &&
             player.x + player.w > bx && player.x < bx + dSize &&
             player.y + player.h > by && player.y < by + dSize;
-          if (overlaps && !runtime.dynamicTriggers.has(key)) {
-            runtime.dynamicTriggers.set(key, {
-              startTime: state.simTime,
-              active: true,
+          if (overlaps) {
+            // Trigger on fresh contact once idle (never re-loops endlessly while standing on it!)
+            if (!trig || (!trig.active && !trig.wasTouching)) {
+              trig = trig || {
+                tx, ty,
+                startTime: state.simTime,
+                active: true,
+                finished: false,
+                wasTouching: true,
+                wasPowered: true,
+                lastSoundKey: null,
+                lastSayKey: null
+              };
+              trig.tx = tx;
+              trig.ty = ty;
+              trig.startTime = state.simTime;
+              trig.active = true;
+              trig.finished = false;
+              trig.wasTouching = true;
+              trig.wasPowered = true;
+              trig.lastSoundKey = null;
+              trig.lastSayKey = null;
+              runtime.dynamicTriggers.set(key, trig);
+              emitWorldEvent('dynamic:activate', { key, tx, ty, name: sp.name, id: sp.id });
+            }
+          } else if (trig) {
+            trig.wasTouching = false;
+          }
+        } else if (!shouldLoop) {
+          // Non-touch, non-looping one-shot: plays once on load (or wire rising edge), then restarts to 0s
+          if (!trig) {
+            const prog0 = sp._dynProgram || compileDynamicProgram(opts.script || '');
+            const dur0 = getDynamicDuration(prog0, 'DEFAULT', opts.loopSec);
+            const startT = isWired ? state.simTime : 0;
+            const stillRunning = (state.simTime - startT) < dur0;
+            trig = {
+              tx, ty,
+              startTime: startT,
+              active: stillRunning,
+              finished: !stillRunning,
+              wasTouching: false,
+              wasPowered: true,
               lastSoundKey: null,
               lastSayKey: null
-            });
-            emitWorldEvent('dynamic:activate', { key, tx, ty, name: sp.name, id: sp.id });
+            };
+            runtime.dynamicTriggers.set(key, trig);
+          } else if (isWired && !trig.wasPowered) {
+            trig.startTime = state.simTime;
+            trig.active = true;
+            trig.finished = false;
+            trig.wasPowered = true;
+            trig.lastSoundKey = null;
+            trig.lastSayKey = null;
           }
         }
 
         // Check active say/sound side effects for running world Dynamics
-        const isWired = Array.isArray(world.wires) && world.wires.some(w => w.to === key);
-        const powered = !isWired || runtime.poweredTargets.has(key);
-        const trig = runtime.dynamicTriggers.get(key);
-        const running = powered && (!opts.startsOnTouch || Boolean(trig && trig.active));
+        const running = startsOnTouch
+          ? Boolean(trig && trig.active)
+          : (shouldLoop || Boolean(trig && trig.active));
         if (!running) continue;
 
         const prog = sp._dynProgram || compileDynamicProgram(opts.script || '');
-        const t = opts.startsOnTouch && trig ? Math.max(0, state.simTime - trig.startTime) : state.simTime;
+        const dur = getDynamicDuration(prog, 'DEFAULT', opts.loopSec);
+        const t = (startsOnTouch || !shouldLoop) && trig
+          ? Math.max(0, state.simTime - trig.startTime)
+          : state.simTime;
+        if (!shouldLoop && t >= dur) {
+          if (trig) {
+            trig.active = false;
+            trig.finished = true;
+            trig.lastSoundKey = null;
+            trig.lastSayKey = null;
+          }
+          continue;
+        }
         const res = evaluateDynamicFrame(prog, 'DEFAULT', t, (sp._canvases && sp._canvases.length) || 1, dSize, opts.pivots, {
-          name: 'Player',
-          area: areaName
+          name: playerName,
+          area: areaName,
+          noLoop: !shouldLoop
         });
 
         if (res.activeSay || res.activeSoundKey) {
           let rec = trig;
           if (!rec) {
-            rec = { startTime: 0, active: true, lastSoundKey: null, lastSayKey: null };
+            rec = { tx, ty, startTime: 0, active: true, finished: false, wasTouching: false, wasPowered: true, lastSoundKey: null, lastSayKey: null };
             runtime.dynamicTriggers.set(key, rec);
           }
           if (res.activeSay && res.activeSay.key !== rec.lastSayKey) {

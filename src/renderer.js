@@ -27,7 +27,7 @@ import {
   TILE
 } from './constants.js';
 import { isAnyModalOpen, wCtx, zoomReadoutBtn } from './dom.js';
-import { compileDynamicProgram, evaluateDynamicFrame } from './dynamicEngine.js';
+import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { envSys } from './environment.js';
 import { farbackHasArt } from './constants.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
@@ -2052,22 +2052,52 @@ function evaluateWorldDynamic(world, sp, key) {
   const prog = sp._dynProgram || compileDynamicProgram(opts.script || '');
   const celCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
   const dSize = sp.size || 29;
+  const startsOnTouch = Boolean(opts.startsOnTouch);
+  const shouldLoop = typeof opts.loop === 'boolean' ? opts.loop : !startsOnTouch;
+  const dur = getDynamicDuration(prog, 'DEFAULT', opts.loopSec);
   let t = 0;
   if (state.mode === 'PLAY') {
     const isWired = Boolean(world && Array.isArray(world.wires) && world.wires.some(w => w.to === key));
     const powered = !isWired || runtime.poweredTargets.has(key);
     if (powered) {
-      if (opts.startsOnTouch) {
-        const trig = runtime.dynamicTriggers.get(key);
-        t = (trig && trig.active) ? Math.max(0, state.simTime - trig.startTime) : 0;
-      } else {
+      const trig = runtime.dynamicTriggers.get(key);
+      if (startsOnTouch) {
+        if (trig && trig.active) {
+          const elapsed = Math.max(0, state.simTime - trig.startTime);
+          if (!shouldLoop && elapsed >= dur) {
+            trig.active = false;
+            trig.finished = true;
+            t = 0;
+          } else {
+            t = elapsed;
+          }
+        } else {
+          t = 0;
+        }
+      } else if (shouldLoop) {
         t = state.simTime;
+      } else if (trig) {
+        if (trig.active) {
+          const elapsed = Math.max(0, state.simTime - trig.startTime);
+          if (elapsed >= dur) {
+            trig.active = false;
+            trig.finished = true;
+            t = 0;
+          } else {
+            t = elapsed;
+          }
+        } else {
+          t = 0;
+        }
+      } else {
+        t = (!isWired && state.simTime < dur) ? state.simTime : 0;
       }
     }
   }
   return evaluateDynamicFrame(prog, 'DEFAULT', t, celCount, dSize, opts.pivots, {
-    name: 'Player',
-    area: (world && world.name) || 'WORLD'
+    name: (runtime.onlineRoom && runtime.onlineRoom.name) || 'PLAYER',
+    area: (world && world.name) || 'WORLD',
+    noLoop: !shouldLoop
   });
 }
 

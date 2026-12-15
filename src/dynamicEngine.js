@@ -458,6 +458,24 @@ function expandPlaceholders(rawText, ctxInfo) {
   return s;
 }
 
+export function getDynamicDuration(program, markerName = 'DEFAULT', fallbackSec = 3) {
+  const sec = (program && program.markers && (program.markers[markerName] || program.markers.DEFAULT)) || null;
+  if (sec && sec.restartAt !== null && sec.restartAt > 0.02) {
+    return sec.restartAt;
+  }
+  let maxT = 0;
+  if (sec && Array.isArray(sec.commands)) {
+    for (let i = 0; i < sec.commands.length; i++) {
+      const c = sec.commands[i];
+      if (c.end > maxT) maxT = c.end;
+      if (c.start > maxT) maxT = c.start;
+    }
+  }
+  if (maxT > 0.02) return maxT;
+  const fb = Number(fallbackSec);
+  return Number.isFinite(fb) && fb > 0.02 ? fb : 3;
+}
+
 export function evaluateDynamicFrame(program, markerName, rawTime, celCount, size, pivots = null, ctxInfo = null) {
   const count = clamp(celCount || 1, 1, 9);
   const half = (size || 29) * 0.5;
@@ -465,8 +483,9 @@ export function evaluateDynamicFrame(program, markerName, rawTime, celCount, siz
     || { commands: [], restartAt: null, hasVisibilityCmd: false };
 
   const loopLen = (sec.restartAt !== null && sec.restartAt > 0.02) ? sec.restartAt : null;
-  const t = loopLen ? (((rawTime % loopLen) + loopLen) % loopLen) : Math.max(0, rawTime);
-  const cycleNum = loopLen ? Math.floor(Math.max(0, rawTime) / loopLen) : 0;
+  const noLoop = Boolean(ctxInfo && ctxInfo.noLoop);
+  const t = (loopLen && !noLoop) ? (((rawTime % loopLen) + loopLen) % loopLen) : Math.max(0, rawTime);
+  const cycleNum = (loopLen && !noLoop) ? Math.floor(Math.max(0, rawTime) / loopLen) : 0;
 
   const cels = new Array(count);
   for (let i = 0; i < count; i++) {
