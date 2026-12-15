@@ -884,7 +884,7 @@ function buildFeaturedHubCard() {
 
   const sub = document.createElement('div');
   sub.className = 'discover-hub-sub';
-  sub.textContent = 'WORLD BETWEEN WORLDS · ASTRAL CASTLE · HELP GARDEN · HARMONY STAGE';
+  sub.textContent = 'ASTRAL CITADEL · HELP GARDEN · FOUNTAIN PLAZA · HARMONY CONSERVATORY';
 
   const acts = document.createElement('div');
   acts.className = 'discover-hub-acts';

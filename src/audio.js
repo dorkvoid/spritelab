@@ -38,6 +38,10 @@ export const SFX = (() => {
   let musicReverbGain = null;
   let areaBgmReverb = null;
   let areaBgmReverbGain = null;
+  let hubBusGain = null;
+  let hubHallReverb = null;
+  let hubHallReverbGain = null;
+  let hubDelayIn = null;
   let musicDelayL = null;
   let musicDelayR = null;
   let musicDelayIn = null;
@@ -89,6 +93,26 @@ export const SFX = (() => {
     padOscs: [],
     padGain: null,
     padFilter: null,
+    padLfo: null,
+    padLfoGain: null
+  };
+
+  // Dedicated Grand Orchestral-Acoustic Hub Sanctuary Soundtrack ("ASTRAL SANCTUARY")
+  // 72 BPM in warm F Major / F Lydian, 56-bar 7-movement symphonic arc (~3m07s full journey):
+  // Concert Felt Grand Piano, shimmering Concert Harp arpeggios, velvety 4-voice String &
+  // Ethereal Choir ensemble, expressive Breathy Sanctuary Flute, resonant Bowed Cello bass,
+  // and sparkling Celesta starlight chimes inside a lush 2.8s Cathedral Hall reverb.
+  const hubState = {
+    active: false,
+    trackId: '',
+    timer: null,
+    barIdx: 0,
+    nextBarTime: 0,
+    sectionName: 'DAWN AT THE GATES',
+    padOscs: [],
+    padGain: null,
+    padFilter: null,
+    padFormant: null,
     padLfo: null,
     padLfoGain: null
   };
@@ -207,13 +231,58 @@ export const SFX = (() => {
     musicReverb.connect(musicReverbGain);
     musicReverbGain.connect(musicGain);
 
-    // Warm studio hall reverb dedicated to Area BGM & Spritelab Hub theme
+    // Warm studio hall reverb dedicated to Area BGM
     areaBgmReverb = ctx.createConvolver();
     areaBgmReverb.buffer = buildImpulseResponse(1.85, 2.5, 0.3, 0.09, 0.012);
     areaBgmReverbGain = ctx.createGain();
     areaBgmReverbGain.gain.value = 0.42;
     areaBgmReverb.connect(areaBgmReverbGain);
     areaBgmReverbGain.connect(areaBgmGain);
+
+    // Lush 2.8s Cathedral Hall Reverb & silky stereo shimmer echo dedicated to Hub Sanctuary ("ASTRAL SANCTUARY")
+    hubBusGain = ctx.createGain();
+    hubBusGain.gain.value = 0.56;
+    hubBusGain.connect(areaBgmGain);
+
+    hubHallReverb = ctx.createConvolver();
+    hubHallReverb.buffer = buildImpulseResponse(2.85, 2.2, 0.27, 0.055, 0.020);
+    hubHallReverbGain = ctx.createGain();
+    hubHallReverbGain.gain.value = 0.54;
+    hubHallReverb.connect(hubHallReverbGain);
+    hubHallReverbGain.connect(hubBusGain);
+
+    hubDelayIn = ctx.createGain();
+    hubDelayIn.gain.value = 0.20;
+    const hubDelayTone = ctx.createBiquadFilter();
+    hubDelayTone.type = 'lowpass';
+    hubDelayTone.frequency.value = 2150;
+    const hDelayL = ctx.createDelay(1.2);
+    const hDelayR = ctx.createDelay(1.2);
+    hDelayL.delayTime.value = (60 / 72) * 0.5;  // graceful 8th
+    hDelayR.delayTime.value = (60 / 72) * 0.75; // dotted-8th
+    const hFbL = ctx.createGain();
+    const hFbR = ctx.createGain();
+    hFbL.gain.value = 0.26;
+    hFbR.gain.value = 0.24;
+    const hOutL = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    const hOutR = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    if (hasStereoPanner) {
+      hOutL.pan.value = -0.58;
+      hOutR.pan.value = 0.58;
+    }
+    hubDelayIn.connect(hubDelayTone);
+    hubDelayTone.connect(hDelayL);
+    hubDelayTone.connect(hDelayR);
+    hDelayL.connect(hFbL);
+    hFbL.connect(hDelayR);
+    hDelayR.connect(hFbR);
+    hFbR.connect(hDelayL);
+    hDelayL.connect(hOutL);
+    hDelayR.connect(hOutR);
+    hOutL.connect(hubBusGain);
+    hOutR.connect(hubBusGain);
+    hOutL.connect(hubHallReverb);
+    hOutR.connect(hubHallReverb);
 
     // Tempo-synced warm stereo ping-pong tape echo (76 BPM -> 8th = 0.395s, dotted-8th = 0.592s)
     musicDelayIn = ctx.createGain();
@@ -1026,6 +1095,604 @@ export const SFX = (() => {
     notifyUI();
   }
 
+  /* =====================================================================
+     GRAND ORCHESTRAL HUB SANCTUARY SOUNDTRACK ("ASTRAL SANCTUARY")
+     72 BPM in warm F Major / F Lydian — 56-bar 7-movement symphonic arc
+     (~3m07s full journey, evolving across passes):
+       - Warm Concert Felt Grand Piano (noble fifths & resonant voicings)
+       - Sparkling Stereo Concert Harp Arpeggios sweeping each chord
+       - Velvety 4-voice String & Ethereal Choir Ensemble Pad
+       - Expressive Breathy Sanctuary Flute with natural vibrato & rests
+       - Deep Bowed Orchestral Cello / Contrabass foundation
+       - Crystalline Sanctuary Celesta bell shimmer on cadences
+     ===================================================================== */
+  const HUB_BPM = 72;
+  const HUB_BEAT = 60 / HUB_BPM; // ~0.8333s per beat
+  const HUB_BAR = HUB_BEAT * 4;  // ~3.3333s per 4/4 bar
+
+  // 3 deeply musical 8-bar themes in F Major / D Minor / F Lydian
+  // Each chord: { b: cello bass, b2: optional passing bass, p: string/choir[4], h: harp arp[6], k: piano chord[4] }
+  const HUB_THEMES = {
+    // Theme A: Sanctuary Gates (Noble, welcoming, unforgettable rising-fifth main motif!)
+    A: {
+      chords: [
+        { b: 41, b2: 48, p: [53, 60, 64, 69], h: [53, 60, 65, 69, 72, 76], k: [53, 60, 64, 69] }, // Fmaj9
+        { b: 40, b2: 43, p: [52, 60, 67, 74], h: [52, 60, 64, 67, 72, 74], k: [52, 55, 60, 67] }, // C(add9)/E
+        { b: 38, b2: 45, p: [53, 57, 64, 69], h: [50, 57, 62, 65, 69, 76], k: [50, 57, 64, 65] }, // Dm9
+        { b: 45, b2: 43, p: [52, 57, 60, 67], h: [52, 57, 60, 64, 67, 72], k: [52, 57, 60, 67] }, // Am7
+        { b: 46, b2: 41, p: [53, 58, 62, 69], h: [50, 58, 62, 65, 69, 74], k: [50, 58, 62, 69] }, // Bbmaj9
+        { b: 45, b2: 41, p: [53, 57, 60, 67], h: [53, 57, 60, 65, 69, 72], k: [53, 57, 60, 65] }, // F/A
+        { b: 43, b2: 46, p: [53, 55, 62, 69], h: [55, 58, 62, 65, 69, 74], k: [55, 58, 62, 65] }, // Gm9
+        { b: 48, b2: 0,  p: [53, 58, 62, 67], h: [55, 60, 62, 65, 67, 72], k: [55, 58, 62, 67] }  // C9sus4
+      ],
+      melody: [
+        [[0.0, 72, 1.5, 0.068], [1.5, 77, 1.0, 0.072], [2.5, 81, 1.6, 0.078]], // C5 - F5 - A5 (signature call!)
+        [[0.0, 79, 2.2, 0.072], [2.5, 76, 1.5, 0.066]],                         // G5 - E5
+        [[0.0, 77, 1.5, 0.070], [1.5, 76, 1.0, 0.066], [2.5, 74, 1.6, 0.068]], // F5 - E5 - D5
+        [[0.0, 72, 3.0, 0.066]],                                                // C5 (spacious cathedral breath)
+        [[0.0, 74, 1.5, 0.068], [1.5, 77, 1.0, 0.072], [2.5, 81, 1.6, 0.078]], // D5 - F5 - A5 (warm lift!)
+        [[0.0, 79, 1.5, 0.072], [1.5, 77, 1.0, 0.068], [2.5, 72, 1.6, 0.066]], // G5 - F5 - C5
+        [[0.0, 74, 1.5, 0.068], [1.5, 76, 1.0, 0.070], [2.5, 77, 1.6, 0.074]], // D5 - E5 - F5 (gentle climb)
+        [[0.0, 79, 2.4, 0.072], [2.75, 77, 1.3, 0.066]]                         // G5 -> F5 (graceful cadence)
+      ]
+    },
+
+    // Theme B: Hall of Worlds (Grand, Soaring Cathedral Chorus with radiant C6 peak!)
+    B: {
+      chords: [
+        { b: 46, b2: 41, p: [53, 58, 62, 69], h: [50, 58, 62, 65, 69, 74], k: [50, 58, 62, 69] }, // Bbmaj9
+        { b: 48, b2: 43, p: [55, 60, 64, 69], h: [55, 60, 64, 67, 69, 74], k: [55, 60, 64, 69] }, // C6/9
+        { b: 45, b2: 40, p: [52, 57, 60, 67], h: [52, 57, 60, 64, 67, 72], k: [52, 57, 60, 67] }, // Am7
+        { b: 38, b2: 45, p: [53, 57, 64, 69], h: [50, 57, 62, 65, 69, 76], k: [50, 57, 64, 65] }, // Dm9
+        { b: 43, b2: 46, p: [53, 55, 62, 69], h: [55, 58, 62, 65, 69, 74], k: [55, 58, 62, 69] }, // Gm9
+        { b: 48, b2: 43, p: [55, 58, 64, 69], h: [55, 60, 62, 64, 69, 74], k: [55, 58, 64, 69] }, // C13
+        { b: 41, b2: 48, p: [53, 60, 64, 69], h: [53, 60, 65, 69, 72, 76], k: [53, 60, 64, 69] }, // Fmaj9
+        { b: 45, b2: 48, p: [53, 57, 64, 69], h: [53, 57, 60, 64, 69, 72], k: [53, 57, 64, 69] }  // Fmaj7/A
+      ],
+      melody: [
+        [[0.0, 81, 1.5, 0.074], [1.5, 82, 1.0, 0.076], [2.5, 84, 1.7, 0.082]], // A5 - Bb5 - C6 (soaring!)
+        [[0.0, 79, 2.4, 0.074], [2.75, 81, 1.3, 0.074]],                        // G5 - A5
+        [[0.0, 84, 1.5, 0.080], [1.5, 81, 1.0, 0.074], [2.5, 79, 1.6, 0.072]], // C6 - A5 - G5
+        [[0.0, 77, 2.9, 0.072]],                                                // F5 (warm hold)
+        [[0.0, 79, 1.5, 0.072], [1.5, 81, 1.0, 0.074], [2.5, 82, 1.6, 0.078]], // G5 - A5 - Bb5
+        [[0.0, 81, 1.5, 0.076], [1.5, 79, 2.4, 0.074]],                         // A5 - G5
+        [[0.0, 84, 2.0, 0.082], [2.0, 81, 1.0, 0.074], [3.0, 79, 1.1, 0.070]], // C6 - A5 - G5
+        [[0.0, 77, 2.2, 0.072], [2.5, 72, 1.5, 0.068]]                          // F5 - C5
+      ]
+    },
+
+    // Theme C: Starlight Pool (Hushed, Emotional D-Minor -> Magical Ebmaj9 Ghibli Wonder Bridge!)
+    C: {
+      chords: [
+        { b: 38, b2: 0,  p: [53, 57, 64, 69], h: [50, 57, 62, 65, 69, 76], k: [50, 57, 64, 65] }, // Dm9
+        { b: 48, b2: 0,  p: [52, 57, 60, 67], h: [52, 57, 60, 64, 67, 72], k: [52, 57, 60, 67] }, // Am7/C
+        { b: 46, b2: 0,  p: [53, 58, 62, 69], h: [50, 58, 62, 65, 69, 74], k: [50, 58, 62, 69] }, // Bbmaj9
+        { b: 45, b2: 0,  p: [53, 57, 60, 64], h: [53, 57, 60, 64, 69, 72], k: [53, 57, 60, 64] }, // Fmaj7/A
+        { b: 39, b2: 46, p: [55, 58, 62, 67], h: [51, 58, 62, 67, 70, 74], k: [51, 58, 62, 67] }, // Ebmaj9 (magical sky lift!)
+        { b: 38, b2: 41, p: [53, 58, 62, 69], h: [50, 58, 62, 65, 69, 74], k: [50, 58, 62, 69] }, // Bbmaj7/D
+        { b: 43, b2: 46, p: [53, 55, 62, 69], h: [55, 58, 62, 65, 69, 74], k: [55, 58, 62, 65] }, // Gm9
+        { b: 48, b2: 0,  p: [53, 58, 62, 67], h: [55, 60, 62, 65, 67, 72], k: [55, 58, 62, 67] }  // C9sus4
+      ],
+      melody: [
+        [[0.5, 81, 1.5, 0.064], [2.0, 77, 1.9, 0.062]],                         // A5 - F5
+        [[0.5, 79, 1.5, 0.064], [2.0, 76, 1.9, 0.060]],                         // G5 - E5
+        [[0.5, 77, 1.5, 0.064], [2.0, 74, 1.9, 0.060]],                         // F5 - D5
+        [[0.5, 72, 2.8, 0.060]],                                                // C5
+        [[0.0, 79, 1.5, 0.070], [1.5, 82, 1.2, 0.074], [2.75, 86, 1.4, 0.078]], // G5 - Bb5 - D6 (magical!)
+        [[0.0, 84, 1.5, 0.074], [1.5, 81, 2.3, 0.070]],                         // C6 - A5
+        [[0.0, 82, 1.5, 0.070], [1.5, 81, 1.0, 0.068], [2.5, 79, 1.6, 0.068]], // Bb5 - A5 - G5
+        [[0.0, 79, 2.9, 0.066]]                                                 // G5 (luminous suspension)
+      ]
+    }
+  };
+
+  // 7-Movement 56-Bar Cathedral Arc (~3m07s full orchestral journey)
+  const HUB_ARRANGEMENT = [
+    { theme: 'A', name: 'DAWN AT THE GATES',  lead: 'celesta',   harp: 'gentle',  piano: 'warm',  cello: false, padCutoff: 420,  padVol: 0.048, sparkle: false },
+    { theme: 'A', name: 'THE HELP GARDEN',    lead: 'flute',     harp: 'flowing', piano: 'warm',  cello: true,  padCutoff: 640,  padVol: 0.072, sparkle: true  },
+    { theme: 'B', name: 'HALL OF WORLDS',     lead: 'flute+cel', harp: 'grand',   piano: 'grand', cello: true,  padCutoff: 1120, padVol: 0.096, sparkle: true  },
+    { theme: 'C', name: 'STARLIGHT POOL',     lead: 'celesta',   harp: 'gentle',  piano: 'warm',  cello: false, padCutoff: 460,  padVol: 0.056, sparkle: true  },
+    { theme: 'B', name: 'SKYWARD CITADEL',    lead: 'piano+flt', harp: 'flowing', piano: 'grand', cello: true,  padCutoff: 960,  padVol: 0.088, sparkle: true  },
+    { theme: 'A', name: 'ASTRAL SANCTUARY',   lead: 'flute+cel', harp: 'grand',   piano: 'grand', cello: true,  padCutoff: 1180, padVol: 0.098, sparkle: true  },
+    { theme: 'A', name: 'TWILIGHT LANTERNS',  lead: 'celesta',   harp: 'gentle',  piano: 'warm',  cello: false, padCutoff: 390,  padVol: 0.044, sparkle: false }
+  ];
+
+  function routeHub(node, wet = 0.52, pan = 0, delayAmt = 0.22) {
+    if (!hubBusGain) return;
+    routeOut(node, hubBusGain, hubHallReverb, wet, pan);
+    if (hubDelayIn && delayAmt > 0.01) {
+      const ds = ctx.createGain();
+      ds.gain.value = delayAmt;
+      node.connect(ds);
+      ds.connect(hubDelayIn);
+    }
+  }
+
+  /* Warm Concert Felt Grand Piano (rich warm body + soft felt-hammer bloom) */
+  function playHubGrandPiano(freq, startT, dur, peakGain, pan = 0) {
+    if (!ctx || !hubBusGain) return;
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.setValueAtTime(freq, startT);
+    o1.detune.setValueAtTime(rand(-1.8, 1.8), startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.setValueAtTime(freq * 2.0, startT);
+    o2.detune.setValueAtTime(rand(-2.2, 2.2), startT);
+
+    const o3 = ctx.createOscillator();
+    o3.type = 'sine';
+    o3.frequency.setValueAtTime(freq * 3.0, startT);
+
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, startT);
+    g2.gain.linearRampToValueAtTime(0.24, startT + 0.012);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(1.1, dur * 0.48));
+
+    const g3 = ctx.createGain();
+    g3.gain.setValueAtTime(0.0001, startT);
+    g3.gain.linearRampToValueAtTime(0.08, startT + 0.008);
+    g3.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.45, dur * 0.25));
+
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(Math.min(2600, freq * 5.2), startT);
+    filt.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 1.45), startT + dur);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.022);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.42, startT + Math.min(0.85, dur * 0.36));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    o1.connect(filt);
+    o2.connect(g2);
+    g2.connect(filt);
+    o3.connect(g3);
+    g3.connect(filt);
+    filt.connect(env);
+
+    routeHub(env, 0.56, pan, 0.14);
+
+    o1.start(startT);
+    o2.start(startT);
+    o3.start(startT);
+    o1.stop(startT + dur + 0.08);
+    o2.stop(startT + Math.min(1.2, dur * 0.52) + 0.06);
+    o3.stop(startT + Math.min(0.55, dur * 0.30) + 0.05);
+  }
+
+  /* Shimmering Plucked Concert Harp String (sweeping stereo sanctuary arpeggios) */
+  function playHubConcertHarp(freq, startT, dur, peakGain, pan = 0) {
+    if (!ctx || !hubBusGain) return;
+    const o1 = ctx.createOscillator();
+    o1.type = 'triangle';
+    o1.frequency.setValueAtTime(freq, startT);
+    o1.detune.setValueAtTime(rand(-1.5, 1.5), startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.setValueAtTime(freq * 2.0, startT);
+
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, startT);
+    g2.gain.linearRampToValueAtTime(0.28, startT + 0.006);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.32, dur * 0.32));
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(3600, freq * 6.0), startT);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(620, freq * 1.5), startT + dur * 0.72);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.008);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.32, startT + Math.min(0.45, dur * 0.35));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(env);
+
+    routeHub(env, 0.64, pan, 0.34);
+
+    o1.start(startT);
+    o2.start(startT);
+    o1.stop(startT + dur + 0.06);
+    o2.stop(startT + Math.min(0.38, dur * 0.38) + 0.05);
+  }
+
+  /* Crystalline Sanctuary Celesta / Starlight Glockenspiel */
+  function playHubCelesta(freq, startT, dur, peakGain, pan = 0) {
+    if (!ctx || !hubBusGain) return;
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.setValueAtTime(freq, startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'sine';
+    o2.frequency.setValueAtTime(freq * 2.0, startT);
+    o2.detune.setValueAtTime(rand(-2.5, 2.5), startT);
+
+    const o3 = ctx.createOscillator();
+    o3.type = 'sine';
+    o3.frequency.setValueAtTime(Math.min(9200, freq * 4.0), startT);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + 0.009);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.36, startT + Math.min(0.55, dur * 0.34));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(0.0001, startT);
+    g2.gain.linearRampToValueAtTime(peakGain * 0.24, startT + 0.005);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.36, dur * 0.35));
+
+    const g3 = ctx.createGain();
+    g3.gain.setValueAtTime(0.0001, startT);
+    g3.gain.linearRampToValueAtTime(peakGain * 0.08, startT + 0.004);
+    g3.gain.exponentialRampToValueAtTime(0.0001, startT + 0.12);
+
+    o1.connect(env);
+    o2.connect(g2);
+    g2.connect(env);
+    o3.connect(g3);
+    g3.connect(env);
+
+    routeHub(env, 0.72, pan, 0.40);
+
+    o1.start(startT);
+    o2.start(startT);
+    o3.start(startT);
+    o1.stop(startT + dur + 0.08);
+    o2.stop(startT + Math.min(0.42, dur * 0.42) + 0.05);
+    o3.stop(startT + 0.16);
+  }
+
+  /* Expressive Breathy Sanctuary Flute (warm airy onset + singing human vibrato) */
+  function playHubFlute(freq, startT, dur, peakGain, pan = 0) {
+    if (!ctx || !hubBusGain) return;
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.setValueAtTime(freq, startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'triangle';
+    o2.frequency.setValueAtTime(freq * 2.0, startT);
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.11;
+
+    // Expressive delayed human vibrato
+    const vib = ctx.createOscillator();
+    vib.type = 'sine';
+    vib.frequency.setValueAtTime(4.9, startT);
+    const vibG = ctx.createGain();
+    vibG.gain.setValueAtTime(0.0001, startT);
+    vibG.gain.linearRampToValueAtTime(freq * 0.0048, startT + Math.min(0.58, dur * 0.45));
+    vib.connect(vibG);
+    vibG.connect(o1.frequency);
+    vibG.connect(o2.frequency);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2200, startT);
+
+    const env = ctx.createGain();
+    const atk = Math.min(0.24, dur * 0.26);
+    const rel = Math.min(0.55, dur * 0.34);
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
+    env.gain.setValueAtTime(peakGain * 0.88, startT + Math.max(atk + 0.02, dur - rel));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(env);
+
+    // Subtle whisper of real breath-air transient on note onset
+    if (pinkBuf) {
+      const br = makeNoise(true);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(Math.min(3400, freq * 1.85), startT);
+      bp.Q.value = 3.2;
+      const brG = ctx.createGain();
+      brG.gain.setValueAtTime(0.0001, startT);
+      brG.gain.linearRampToValueAtTime(peakGain * 0.12, startT + 0.055);
+      brG.gain.exponentialRampToValueAtTime(0.0001, startT + Math.min(0.22, dur * 0.3));
+      br.connect(bp);
+      bp.connect(brG);
+      brG.connect(env);
+      br.start(startT, rand(0, 1.5), Math.min(0.26, dur * 0.35));
+    }
+
+    routeHub(env, 0.68, pan, 0.26);
+
+    o1.start(startT);
+    o2.start(startT);
+    vib.start(startT);
+    o1.stop(startT + dur + 0.08);
+    o2.stop(startT + dur + 0.08);
+    vib.stop(startT + dur + 0.08);
+  }
+
+  /* Deep Bowed Orchestral Cello / Contrabass Foundation */
+  function playHubCelloBass(freq, startT, dur, peakGain) {
+    if (!ctx || !hubBusGain) return;
+    const o1 = ctx.createOscillator();
+    o1.type = 'sine';
+    o1.frequency.setValueAtTime(freq, startT);
+
+    const o2 = ctx.createOscillator();
+    o2.type = 'sawtooth';
+    o2.frequency.setValueAtTime(freq, startT);
+    o2.detune.setValueAtTime(3.2, startT);
+
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.22;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(360, startT);
+    lp.frequency.exponentialRampToValueAtTime(210, startT + dur);
+    lp.Q.value = 0.9;
+
+    const env = ctx.createGain();
+    const atk = Math.min(0.24, dur * 0.22);
+    env.gain.setValueAtTime(0.0001, startT);
+    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
+    env.gain.setValueAtTime(peakGain * 0.78, startT + Math.max(atk + 0.02, dur * 0.68));
+    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
+
+    o1.connect(lp);
+    o2.connect(g2);
+    g2.connect(lp);
+    lp.connect(env);
+
+    routeHub(env, 0.34, 0, 0);
+
+    o1.start(startT);
+    o2.start(startT);
+    o1.stop(startT + dur + 0.09);
+    o2.stop(startT + dur + 0.09);
+  }
+
+  function scheduleHubSanctuaryBar() {
+    if (!hubState.active || !ctx) return;
+    const nowCtx = ctx.currentTime;
+    if (!hubState.nextBarTime || hubState.nextBarTime < nowCtx + 0.03) {
+      hubState.nextBarTime = nowCtx + 0.08;
+    }
+    const barStart = hubState.nextBarTime;
+    hubState.nextBarTime = barStart + HUB_BAR;
+
+    const barNum = hubState.barIdx++;
+    const formLen = HUB_ARRANGEMENT.length * 8; // 56 bars
+    const formBar = barNum % formLen;
+    const segIdx = Math.floor(formBar / 8);
+    const barInSec = formBar % 8;
+    const arr = HUB_ARRANGEMENT[segIdx];
+    const theme = HUB_THEMES[arr.theme];
+    const chord = theme.chords[barInSec];
+    const bt = HUB_BEAT;
+
+    const prevSec = hubState.sectionName;
+    hubState.sectionName = arr.name;
+    if (prevSec !== arr.name) notifyUI();
+
+    // 1. Glide Lush 4-Voice String & Ethereal Choir Ensemble smoothly to the new chord & movement swell
+    if (hubState.padOscs.length === 4) {
+      chord.p.forEach((m, idx) => {
+        try {
+          hubState.padOscs[idx].frequency.setTargetAtTime(midiHz(m), barStart, 0.42);
+        } catch (_) {}
+      });
+    }
+    if (hubState.padFilter) {
+      try {
+        hubState.padFilter.frequency.setTargetAtTime(arr.padCutoff, barStart, 0.75);
+      } catch (_) {}
+    }
+    if (hubState.padGain) {
+      try {
+        hubState.padGain.gain.setTargetAtTime(arr.padVol, barStart, 0.85);
+      } catch (_) {}
+    }
+
+    // 2. Deep Bowed Orchestral Cello / Contrabass Foundation
+    if (arr.cello) {
+      if (chord.b2) {
+        playHubCelloBass(midiHz(chord.b), barStart, bt * 2.75, 0.145);
+        playHubCelloBass(midiHz(chord.b2), barStart + bt * 2.5, bt * 1.65, 0.105);
+      } else {
+        playHubCelloBass(midiHz(chord.b), barStart, bt * 3.95, 0.145);
+      }
+    }
+
+    // 3. Warm Concert Felt Grand Piano (stately rolled chord on beat 1 + noble beat-3 answer in grand sections)
+    const pVol = arr.piano === 'grand' ? 0.068 : 0.052;
+    chord.k.forEach((m, idx) => {
+      const pan = -0.28 + (idx / Math.max(1, chord.k.length - 1)) * 0.56;
+      playHubGrandPiano(midiHz(m), barStart + idx * 0.048, bt * 3.7, pVol - idx * 0.004, pan);
+    });
+    if (arr.piano === 'grand') {
+      // Noble open-fifth left-hand piano resonance on beat 3
+      playHubGrandPiano(midiHz(chord.b + 12), barStart + bt * 2.0, bt * 2.1, 0.052, -0.22);
+      playHubGrandPiano(midiHz(chord.k[2]), barStart + bt * 2.5, bt * 1.6, 0.040, 0.24);
+    }
+
+    // 4. Sweeping Stereo Concert Harp Arpeggios (gentle 4-note bloom vs flowing/grand 8th-note cascades!)
+    const hNotes = chord.h;
+    if (arr.harp === 'gentle') {
+      [0, 2, 3, 5].forEach((hIdx, step) => {
+        const tH = barStart + bt * (step * 0.75) + 0.02;
+        const pan = -0.44 + (step / 3) * 0.88;
+        playHubConcertHarp(midiHz(hNotes[hIdx % hNotes.length]), tH, bt * 2.2, 0.044, pan);
+      });
+    } else {
+      const seq = arr.harp === 'grand'
+        ? [0, 1, 2, 3, 4, 5, 4, 3]
+        : [0, 2, 3, 4, 5, 4, 3, 2];
+      const hVol = arr.harp === 'grand' ? 0.046 : 0.038;
+      seq.forEach((hIdx, step) => {
+        const tH = barStart + bt * (step * 0.5) + rand(-0.006, 0.006);
+        const pan = -0.48 + (step / 7) * 0.96;
+        playHubConcertHarp(midiHz(hNotes[hIdx % hNotes.length]), tH, bt * 1.9, hVol, pan);
+      });
+    }
+
+    // 5. Singable Hero Melody (STRICTLY clean balanced lead voice per movement!)
+    const melBar = theme.melody[barInSec] || [];
+    melBar.forEach(([bOff, midi, durB, vel], idx) => {
+      const tNote = barStart + bt * bOff + rand(-0.006, 0.006);
+      const pan = (idx % 2 === 0 ? -0.14 : 0.14);
+      if (arr.lead === 'celesta') {
+        playHubCelesta(midiHz(midi), tNote, bt * Math.max(1.6, durB * 1.55), vel * 0.95, pan);
+      } else if (arr.lead === 'flute') {
+        playHubFlute(midiHz(midi), tNote, bt * Math.max(1.1, durB * 1.12), vel * 0.92, pan);
+      } else if (arr.lead === 'flute+cel') {
+        playHubFlute(midiHz(midi), tNote, bt * Math.max(1.1, durB * 1.15), vel * 0.90, pan);
+        if (idx === 0 || idx === melBar.length - 1) {
+          playHubCelesta(midiHz(midi + 12), tNote + 0.015, bt * 2.1, vel * 0.42, -pan * 1.5);
+        }
+      } else if (arr.lead === 'piano+flt') {
+        playHubGrandPiano(midiHz(midi), tNote, bt * Math.max(1.4, durB * 1.3), vel * 0.82, -pan);
+        playHubFlute(midiHz(midi), tNote + 0.01, bt * Math.max(1.1, durB * 1.1), vel * 0.68, pan);
+      }
+    });
+
+    // 6. Delicate Crystalline Starlight Celesta Cadence Glints on bars 3 & 7
+    if (arr.sparkle && (barInSec === 3 || barInSec === 7)) {
+      const topNote = chord.h[chord.h.length - 1] + 12;
+      playHubCelesta(midiHz(topNote), barStart + bt * 2.0, bt * 2.2, 0.032, 0.36);
+      playHubCelesta(midiHz(chord.h[chord.h.length - 2] + 12), barStart + bt * 2.75, bt * 1.8, 0.024, -0.32);
+    }
+
+    const delayMs = Math.max(80, Math.round((hubState.nextBarTime - ctx.currentTime - 0.18) * 1000));
+    hubState.timer = setTimeout(scheduleHubSanctuaryBar, delayMs);
+  }
+
+  function startHubSanctuaryMusic(trackId) {
+    if (!ensureContext() || !hubBusGain) return false;
+    if (hubState.active) {
+      hubState.trackId = trackId || '__area_bgm___spritelab_hub__';
+      return true;
+    }
+    hubState.active = true;
+    hubState.trackId = trackId || '__area_bgm___spritelab_hub__';
+    hubState.barIdx = 0;
+    hubState.nextBarTime = 0;
+
+    const now = ctx.currentTime;
+    const firstArr = HUB_ARRANGEMENT[0];
+    const firstChord = HUB_THEMES[firstArr.theme].chords[0];
+
+    // Lush 4-Voice Velvety String & Ethereal Choir Ensemble Pad
+    const padFilt = ctx.createBiquadFilter();
+    padFilt.type = 'lowpass';
+    padFilt.frequency.value = firstArr.padCutoff;
+    padFilt.Q.value = 0.85;
+
+    // Gentle warm choir formant shelf peaking subtly around 820 Hz
+    const padFormant = ctx.createBiquadFilter();
+    padFormant.type = 'peaking';
+    padFormant.frequency.value = 820;
+    padFormant.Q.value = 1.2;
+    padFormant.gain.value = 2.8;
+
+    const lfo = ctx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.085;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 90;
+    lfo.connect(lfoG);
+    lfoG.connect(padFilt.frequency);
+    lfo.start(now);
+
+    const padG = ctx.createGain();
+    padG.gain.setValueAtTime(0.0001, now);
+    padG.gain.linearRampToValueAtTime(firstArr.padVol, now + 1.8);
+
+    padFilt.connect(padFormant);
+    padFormant.connect(padG);
+    padG.connect(hubBusGain);
+    if (hubHallReverb) {
+      const rv = ctx.createGain();
+      rv.gain.value = 0.62;
+      padG.connect(rv);
+      rv.connect(hubHallReverb);
+    }
+
+    hubState.padOscs = firstChord.p.map((m, i) => {
+      const o = ctx.createOscillator();
+      // Mix of silky sine, warm triangle, and softly filtered sawtooth for orchestral string warmth!
+      o.type = i === 0 ? 'sine' : (i === 3 ? 'sawtooth' : 'triangle');
+      o.frequency.value = midiHz(m);
+      o.detune.value = (i - 1.5) * 4.8;
+      if (i === 3) {
+        const subG = ctx.createGain();
+        subG.gain.value = 0.34;
+        o.connect(subG);
+        subG.connect(padFilt);
+      } else {
+        o.connect(padFilt);
+      }
+      o.start(now);
+      return o;
+    });
+
+    hubState.padGain = padG;
+    hubState.padFilter = padFilt;
+    hubState.padFormant = padFormant;
+    hubState.padLfo = lfo;
+    hubState.padLfoGain = lfoG;
+    hubState.sectionName = firstArr.name;
+
+    scheduleHubSanctuaryBar();
+    notifyUI();
+    return true;
+  }
+
+  function stopHubSanctuaryMusic() {
+    if (!hubState.active) return;
+    hubState.active = false;
+    hubState.trackId = '';
+    hubState.nextBarTime = 0;
+    clearTimeout(hubState.timer);
+    hubState.timer = null;
+    if (ctx && hubState.padGain) {
+      const now = ctx.currentTime;
+      const oldGain = hubState.padGain;
+      const oldFilter = hubState.padFilter;
+      const oldFormant = hubState.padFormant;
+      const oldOscs = hubState.padOscs.slice();
+      const oldLfo = hubState.padLfo;
+      const oldLfoG = hubState.padLfoGain;
+      try {
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setTargetAtTime(0.0001, now, 0.22);
+      } catch (_) {}
+      setTimeout(() => {
+        oldOscs.forEach(o => { try { o.stop(); o.disconnect(); } catch (_) {} });
+        if (oldLfo) { try { oldLfo.stop(); oldLfo.disconnect(); } catch (_) {} }
+        if (oldLfoG) { try { oldLfoG.disconnect(); } catch (_) {} }
+        if (oldFilter) { try { oldFilter.disconnect(); } catch (_) {} }
+        if (oldFormant) { try { oldFormant.disconnect(); } catch (_) {} }
+        if (oldGain) { try { oldGain.disconnect(); } catch (_) {} }
+      }, 900);
+    }
+    hubState.padOscs = [];
+    hubState.padGain = null;
+    hubState.padFilter = null;
+    hubState.padFormant = null;
+    hubState.padLfo = null;
+    hubState.padLfoGain = null;
+  }
+
   /* ---------------------------------------------------------------------
      LOCAL MP3 AMBIENT MUSIC PLAYER (WITH AUTOMATIC SYNTH FALLBACK)
      --------------------------------------------------------------------- */
@@ -1282,6 +1949,7 @@ export const SFX = (() => {
   function suspendForLock() {
     stopFileMusic();
     stopAmbientSynth();
+    stopHubSanctuaryMusic();
     stopEnvironmentAudio();
     notifyUI();
   }
@@ -3214,6 +3882,20 @@ export const SFX = (() => {
     unlock(false);
     if (!ensureContext() || !sfxGain) return false;
     activeCustomTrackId = typeof trackId === 'string' ? trackId : '';
+    const isHubSanctuary = activeCustomTrackId === '__area_bgm___spritelab_hub__'
+      || Boolean(musicOpts && musicOpts.preset === 'HUB_SANCTUARY');
+    if (isHubSanctuary) {
+      if (customSequencer.isPlaying()) customSequencer.stop();
+      const ok = startHubSanctuaryMusic(activeCustomTrackId || '__area_bgm___spritelab_hub__');
+      if (ok) {
+        applyCustomMusicDuck(true);
+        notifyUI();
+      } else {
+        activeCustomTrackId = '';
+      }
+      return ok;
+    }
+    if (hubState.active) stopHubSanctuaryMusic();
     const ok = customSequencer.start(musicOpts, trackId, onStep, playConfig);
     if (ok) {
       applyCustomMusicDuck(true);
@@ -3229,6 +3911,9 @@ export const SFX = (() => {
   }
 
   function stopCustomMusic() {
+    if (hubState.active) {
+      stopHubSanctuaryMusic();
+    }
     if (customSequencer.isPlaying()) {
       customSequencer.stop();
     }
@@ -3238,11 +3923,11 @@ export const SFX = (() => {
   }
 
   function isCustomMusicPlaying() {
-    return customSequencer.isPlaying();
+    return hubState.active || customSequencer.isPlaying();
   }
 
   function getCustomMusicId() {
-    return customSequencer.getTrackId();
+    return hubState.active ? hubState.trackId : customSequencer.getTrackId();
   }
 
   return {
@@ -3257,10 +3942,13 @@ export const SFX = (() => {
       const active = unlocked || Boolean(ctx && ctx.state === 'running');
       if (!musicAllowed) return { playing: false, text: 'STARTS ON PLAY' };
       if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'AMBIENT PAUSED' };
+      if (hubState.active) {
+        return { playing: true, text: 'HUB: ' + (hubState.sectionName || 'ASTRAL SANCTUARY') };
+      }
       if (customSequencer.isPlaying()) {
         const tid = customSequencer.getTrackId() || '';
         if (tid === '__area_bgm___spritelab_hub__') {
-          return { playing: true, text: 'HUB THEME: LANTERN PLAZA' };
+          return { playing: true, text: 'HUB: ASTRAL SANCTUARY' };
         }
         if (tid.startsWith('__area_bgm_')) {
           return { playing: true, text: 'PLAYING: AREA BGM' };
