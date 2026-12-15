@@ -22,6 +22,7 @@ import { editorHasSelection } from './editor/selection.js';
 import { editor, getEditorActiveFps, isBodyRigMode, isLightGlowMode } from './editor/state.js';
 import { initEditorStaticUI } from './editor/ui.js';
 import { envSys } from './environment.js';
+import { updateWorldFX } from './fx.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
 import { renderWorld, triggerPlayerTransition } from './renderer.js';
@@ -109,6 +110,10 @@ function mainLoop(now) {
     // Live Blueprint Wire schematic preview: propagate test switches, timers & logic gates without moving physics
     if (state.mode === 'BUILD' && state.buildTool === 'WIRE' && !modalOpen) {
       evaluateWireNetwork(getActiveWorld(), frameDt, true);
+    }
+    // Keep cosmetic world FX (particles, ripples, rings, bounce squashes, shockwaves) animating & expiring smoothly in BUILD mode
+    if (!modalOpen) {
+      updateWorldFX(frameDt);
     }
   }
 

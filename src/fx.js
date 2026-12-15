@@ -51,20 +51,21 @@ function surfaceDustColor(matOrSlip, blockColor = null, fallback = '#8a94a8') {
    PARTICLE & TILE ANIMATION FX HELPERS
    ========================================================================= */
 export function spawnParticle(x, y, vx, vy, maxLife, color, size = 1.5, gravity = 180, opts = null) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(maxLife) || maxLife <= 0) return;
   if (worldFX.particles.length > 420) {
     worldFX.particles.shift();
   }
   worldFX.particles.push({
     x,
     y,
-    vx,
-    vy,
+    vx: Number.isFinite(vx) ? vx : 0,
+    vy: Number.isFinite(vy) ? vy : 0,
     life: maxLife,
     maxLife,
     color,
     highlight: (opts && opts.highlight) || null,
     size,
-    gravity,
+    gravity: Number.isFinite(gravity) ? gravity : 0,
     noDrag: Boolean(opts && opts.noDrag),
     streak: Boolean(opts && opts.streak),
     bubble: Boolean(opts && opts.bubble),
@@ -1054,18 +1055,19 @@ export function interactNearby() {
 }
 
 export function updateWorldFX(dt) {
+  if (!Number.isFinite(dt) || dt <= 0) return;
   const world = getActiveWorld();
   for (let i = worldFX.particles.length - 1; i >= 0; i--) {
     const p = worldFX.particles[i];
     p.life -= dt;
-    if (p.life <= 0) {
+    if (!(p.life > 0)) {
       worldFX.particles.splice(i, 1);
       continue;
     }
     if (p.bubble) {
       p.vy = Math.max(-52, p.vy + p.gravity * dt);
       p.vx *= Math.exp(-3.2 * dt);
-      p.x += (p.vx + Math.sin(state.simTime * 10 + p.phase) * 10) * dt;
+      p.x += (p.vx + Math.sin(state.uiTime * 10 + p.phase) * 10) * dt;
       p.y += p.vy * dt;
       // Pop underwater bubbles cleanly when they reach open air above the liquid
       const bTx = Math.floor(p.x / TILE);
@@ -1102,5 +1104,36 @@ export function updateWorldFX(dt) {
     const next = rem - dt;
     if (next <= 0) worldFX.bounceTimers.delete(k);
     else worldFX.bounceTimers.set(k, next);
+  }
+
+  for (let i = runtime.shockwaves.length - 1; i >= 0; i--) {
+    const sw = runtime.shockwaves[i];
+    sw.timer += dt;
+    sw.r = 3 + (sw.maxR - 3) * (1 - Math.pow(1 - clamp(sw.timer / sw.maxTimer, 0, 1), 3));
+    if (sw.timer >= sw.maxTimer) runtime.shockwaves.splice(i, 1);
+  }
+
+  if (runtime.motionFxProjectiles.length > 0) {
+    for (let i = runtime.motionFxProjectiles.length - 1; i >= 0; i--) {
+      const p = runtime.motionFxProjectiles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        runtime.motionFxProjectiles.splice(i, 1);
+        continue;
+      }
+      p.vy += 120 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.omega * dt;
+    }
+  }
+
+  if (runtime.speechBubbles.length > 0) {
+    for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
+      const b = runtime.speechBubbles[i];
+      if ((state.uiTime - b.createdAt) >= b.duration) {
+        runtime.speechBubbles.splice(i, 1);
+      }
+    }
   }
 }

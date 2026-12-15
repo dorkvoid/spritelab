@@ -491,8 +491,12 @@ export function applyWorldChanges(changes, useAfter) {
       const newOrient = newId ? normalizeOrient(snap[orientKey] || 0) : 0;
       if (oldId === newId && oldOrient === newOrient) continue;
 
-      if (newId) world.layers[layer][c.key] = newId;
-      else delete world.layers[layer][c.key];
+      if (newId) {
+        if (oldId && oldId !== newId) delete world.layers[layer][c.key];
+        world.layers[layer][c.key] = newId;
+      } else {
+        delete world.layers[layer][c.key];
+      }
       setTileOrient(world, layer, c.key, newOrient);
       syncOps.push({
         action: newId ? 'place' : 'erase',
@@ -2103,6 +2107,9 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     startBgEffectFadeOut(tx, ty, prevId);
   }
 
+  if (prevId && prevId !== spriteId) {
+    delete world.layers[meta.layer][key];
+  }
   world.layers[meta.layer][key] = spriteId;
   setTileOrient(world, meta.layer, key, nextOrient);
   updateWorldTileIndexCell(world, meta.layer, key, tx, ty, spriteId);

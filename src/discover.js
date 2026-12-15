@@ -314,13 +314,19 @@ export async function publishWorldToDiscover(world, description = '') {
     bundledSprites.push(ser);
   }
 
+  const ly = world.layers || { bg: {}, main: {}, fg: {} };
   const worldCopy = {
     id: world.id,
     name: String(world.name || 'WORLD').trim().toUpperCase().slice(0, 40) || 'WORLD',
     spawn: world.spawn ? { x: world.spawn.x, y: world.spawn.y } : { x: 0, y: 0 },
     bgmSpriteId: world.bgmSpriteId || null,
     gravityScale: sanitizeWorldGravity(world.gravityScale),
-    layers: world.layers || { bg: {}, main: {}, fg: {} },
+    layers: ly,
+    _layerOrder: {
+      bg: Object.keys(ly.bg || {}),
+      main: Object.keys(ly.main || {}),
+      fg: Object.keys(ly.fg || {})
+    },
     orient: world.orient || { bg: {}, main: {}, fg: {} },
     wires: Array.isArray(world.wires) ? world.wires : [],
     joints: Array.isArray(world.joints) ? world.joints : [],

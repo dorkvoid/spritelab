@@ -464,9 +464,14 @@ export const worldTileCache = {
   world: null,
   dirty: true,
   version: 0,
+  nextOrder: 0,
   chunks: new Map(),         // intKey -> { bg: [], main: [], fg: [] }
   smartFillCache: new Map()  // 'tx,ty' -> { id, sp, orient } | null
 };
+
+function compareTileDrawOrder(a, b) {
+  return a.order - b.order;
+}
 
 export function invalidateWorldTileIndex() {
   worldTileCache.dirty = true;
@@ -488,9 +493,7 @@ export function updateWorldTileIndexCell(world, layer, key, tx, ty, id) {
     const arr = chunk[layer];
     for (let i = 0; i < arr.length; i++) {
       if (arr[i].key === key) {
-        const last = arr.length - 1;
-        if (i !== last) arr[i] = arr[last];
-        arr.pop();
+        arr.splice(i, 1);
         break;
       }
     }
@@ -508,12 +511,15 @@ export function updateWorldTileIndexCell(world, layer, key, tx, ty, id) {
   const arr = chunk[layer];
   for (let i = 0; i < arr.length; i++) {
     if (arr[i].key === key) {
-      arr[i].id = id;
+      if (arr[i].id !== id) {
+        arr.splice(i, 1);
+        arr.push({ key, tx, ty, id, order: ++worldTileCache.nextOrder });
+      }
       worldTileCache.version++;
       return;
     }
   }
-  arr.push({ key, tx, ty, id });
+  arr.push({ key, tx, ty, id, order: ++worldTileCache.nextOrder });
   worldTileCache.version++;
 }
 
@@ -523,6 +529,7 @@ export function getWorldTileIndex(world) {
     worldTileCache.smartFillCache.clear();
     worldTileCache.world = null;
     worldTileCache.dirty = true;
+    worldTileCache.nextOrder = 0;
     return worldTileCache;
   }
   if (!worldTileCache.dirty && worldTileCache.world === world) {
@@ -532,6 +539,7 @@ export function getWorldTileIndex(world) {
   const chunks = worldTileCache.chunks;
   chunks.clear();
   worldTileCache.smartFillCache.clear();
+  worldTileCache.nextOrder = 0;
 
   const indexLayer = (layerName, map) => {
     if (!map) return;
@@ -549,7 +557,7 @@ export function getWorldTileIndex(world) {
         chunk = { bg: [], main: [], fg: [] };
         chunks.set(ck, chunk);
       }
-      chunk[layerName].push({ key, tx, ty, id });
+      chunk[layerName].push({ key, tx, ty, id, order: ++worldTileCache.nextOrder });
     }
   };
 
@@ -573,6 +581,8 @@ export function collectVisibleLayerTiles(world, layer, minTx, maxTx, minTy, maxT
   const minCy = minTy >> TILE_CHUNK_SHIFT;
   const maxCy = maxTy >> TILE_CHUNK_SHIFT;
 
+  let lastOrder = -1;
+  let needsSort = false;
   for (let cy = minCy; cy <= maxCy; cy++) {
     const rowOff = (cy + TILE_CHUNK_BIAS);
     for (let cx = minCx; cx <= maxCx; cx++) {
@@ -582,11 +592,14 @@ export function collectVisibleLayerTiles(world, layer, minTx, maxTx, minTy, maxT
       for (let i = 0; i < arr.length; i++) {
         const entry = arr[i];
         if (entry.tx >= minTx && entry.tx <= maxTx && entry.ty >= minTy && entry.ty <= maxTy) {
+          if (entry.order < lastOrder) needsSort = true;
+          lastOrder = entry.order;
           outArr.push(entry);
         }
       }
     }
   }
+  if (needsSort) outArr.sort(compareTileDrawOrder);
   return outArr;
 }
 

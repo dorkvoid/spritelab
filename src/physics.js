@@ -1791,13 +1791,6 @@ export function updateRuntimeObjects(world, dt) {
     }
   }
 
-  for (let i = runtime.shockwaves.length - 1; i >= 0; i--) {
-    const sw = runtime.shockwaves[i];
-    sw.timer += dt;
-    sw.r = 3 + (sw.maxR - 3) * (1 - Math.pow(1 - clamp(sw.timer / sw.maxTimer, 0, 1), 3));
-    if (sw.timer >= sw.maxTimer) runtime.shockwaves.splice(i, 1);
-  }
-
   // Step explosive chain-detonation fuses
   if (runtime.explosiveFuses.size > 0) {
     const toBlow = [];
@@ -4236,7 +4229,14 @@ export function stepPhysics(dt) {
         emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, 0.78, 'jump');
         SFX.playJump(false, player.surfaceSound);
         notifyPixoEvent('jump');
-        emitWorldEvent('player:jump', { x: player.x, y: player.y, coyote: wasCoyote });
+        emitWorldEvent('player:jump', {
+          x: player.x,
+          y: player.y,
+          facing: player.facing,
+          surfaceSound: player.surfaceSound,
+          color: player.surfaceColor,
+          coyote: wasCoyote
+        });
       }
     }
 

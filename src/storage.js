@@ -971,16 +971,21 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
   const playerX = raw.playerPos && Number.isFinite(Number(raw.playerPos.x)) ? Number(raw.playerPos.x) : spawnX * TILE;
   const playerY = raw.playerPos && Number.isFinite(Number(raw.playerPos.y)) ? Number(raw.playerPos.y) : spawnY * TILE;
 
-  const cleanLayer = src => {
+  const cleanLayer = (src, orderArr = null) => {
     const out = {};
     if (!src || typeof src !== 'object') return out;
-    for (const k in src) {
+    const put = k => {
+      if (typeof k !== 'string' || !k || out[k] !== undefined) return;
       const id = src[k];
-      if (typeof id !== 'string' || !id) continue;
+      if (typeof id !== 'string' || !id) return;
       const sp = getSpriteById(id);
-      if (sp && isGearType(sp.type)) continue;
+      if (sp && isGearType(sp.type)) return;
       out[k] = id;
+    };
+    if (Array.isArray(orderArr)) {
+      for (let i = 0; i < orderArr.length; i++) put(orderArr[i]);
     }
+    for (const k in src) put(k);
     return out;
   };
 
@@ -1002,10 +1007,11 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
   };
 
   const rawLayers = (raw.layers && typeof raw.layers === 'object') ? raw.layers : {};
+  const rawOrder = (raw._layerOrder && typeof raw._layerOrder === 'object') ? raw._layerOrder : null;
   const rawOrient = (raw.orient && typeof raw.orient === 'object') ? raw.orient : {};
-  const bg = cleanLayer(rawLayers.bg);
-  const main = cleanLayer(rawLayers.main);
-  const fg = cleanLayer(rawLayers.fg);
+  const bg = cleanLayer(rawLayers.bg, rawOrder && rawOrder.bg);
+  const main = cleanLayer(rawLayers.main, rawOrder && rawOrder.main);
+  const fg = cleanLayer(rawLayers.fg, rawOrder && rawOrder.fg);
   const hasAnyTile = k => Boolean(main[k] || bg[k] || fg[k]);
 
   const wires = [];

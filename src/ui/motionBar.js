@@ -253,32 +253,6 @@ export function triggerPlayerMotion(spriteId, opts = null) {
 }
 
 export function stepActiveMotion(dt) {
-  // Update decorative launched motion FX sprites
-  if (runtime.motionFxProjectiles.length > 0) {
-    for (let i = runtime.motionFxProjectiles.length - 1; i >= 0; i--) {
-      const p = runtime.motionFxProjectiles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        runtime.motionFxProjectiles.splice(i, 1);
-        continue;
-      }
-      p.vy += 120 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.omega * dt;
-    }
-  }
-
-  // Expire finished floating speech bubbles
-  if (runtime.speechBubbles.length > 0) {
-    for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
-      const b = runtime.speechBubbles[i];
-      if ((state.uiTime - b.createdAt) >= b.duration) {
-        runtime.speechBubbles.splice(i, 1);
-      }
-    }
-  }
-
   if (!state.activeMotionId) {
     runtime.activeMotion = null;
     return;

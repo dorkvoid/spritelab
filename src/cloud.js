@@ -1,12 +1,12 @@
 import { SFX } from './audio.js';
 import { formatGravityLabel, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
-import { showToast } from './dom.js';
+import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
   spawnBurstParticles,
-  spawnLandingDust,
   spawnLiquidSplash,
   spawnParticle,
+  spawnRunDust,
   toggleActivatorSwitch,
   triggerTileAnim
 } from './fx.js';
@@ -944,14 +944,23 @@ async function upsertWorldsBatch(sb, userId, worldsList) {
   if (!worldsList || worldsList.length === 0) return;
   const CHUNK = 15;
   for (let i = 0; i < worldsList.length; i += CHUNK) {
-    const batch = worldsList.slice(i, i + CHUNK).map(w => ({
-      user_id: userId,
-      world_id: w.id,
-      parent_world_id: w.parentWorldId || null,
-      name: w.name || 'WORLD 1',
-      data: JSON.parse(JSON.stringify(w)),
-      client_updated_at: Number(w.updatedAt) || Date.now()
-    }));
+    const batch = worldsList.slice(i, i + CHUNK).map(w => {
+      const payload = JSON.parse(JSON.stringify(w));
+      const ly = (w && w.layers) || {};
+      payload._layerOrder = {
+        bg: Object.keys(ly.bg || {}),
+        main: Object.keys(ly.main || {}),
+        fg: Object.keys(ly.fg || {})
+      };
+      return {
+        user_id: userId,
+        world_id: w.id,
+        parent_world_id: w.parentWorldId || null,
+        name: w.name || 'WORLD 1',
+        data: payload,
+        client_updated_at: Number(w.updatedAt) || Date.now()
+      };
+    });
     const { error } = await sb.from('user_worlds').upsert(batch, { onConflict: 'user_id,world_id' });
     if (error) throw error;
   }
@@ -2521,11 +2530,15 @@ function applyIncomingAvatarPayload(payload) {
   peer.hydratedAvatarRev = allResolved ? peer.avatarRev : 0;
 
   // Subtle visual transform poof when a visible peer changes Body or Mount right in front of you
-  if (wasHydrated && peer.areaName === getCurrentAreaKey() && (prevBodyId !== peer.bodyId || prevMountId !== peer.mountId)) {
+  if (wasHydrated && canSpawnRemoteCosmeticFx() && peer.areaName === getCurrentAreaKey() && (prevBodyId !== peer.bodyId || prevMountId !== peer.mountId)) {
     const newSp = (peer.bodyId && getSpriteById(peer.bodyId)) || (peer.mountId && getSpriteById(peer.mountId)) || null;
     const fx = getTileFxColors(newSp, peer.color || '#ffd48c');
     spawnBurstParticles(peer.x + TILE * 0.5, peer.y + TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || peer.color);
   }
+}
+
+function canSpawnRemoteCosmeticFx() {
+  return !document.hidden && !isAnyModalOpen();
 }
 
 function syncRoomWorldStateToPeer(targetPeerId) {
@@ -2558,12 +2571,17 @@ function applyRemoteWorldAction(payload) {
 
   const peer = runtime.remotePeers.get(payload.peerId);
   const kind = payload.kind;
+  const allowCosmeticFx = canSpawnRemoteCosmeticFx();
 
   if (kind === 'switch') {
     const tx = Math.round(Number(payload.tx));
     const ty = Math.round(Number(payload.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
-    toggleActivatorSwitch(world, tx, ty, { fromRemote: true, forceState: typeof payload.on === 'boolean' ? payload.on : undefined });
+    toggleActivatorSwitch(world, tx, ty, {
+      fromRemote: true,
+      silent: !allowCosmeticFx,
+      forceState: typeof payload.on === 'boolean' ? payload.on : undefined
+    });
     return;
   }
 
@@ -2582,6 +2600,8 @@ function applyRemoteWorldAction(payload) {
   }
 
   if (kind === 'projectile') {
+    if (peer) peer.swingTimer = 0.22;
+    if (!allowCosmeticFx || state.mode !== 'PLAY') return;
     if (runtime.projectiles.length >= 28) runtime.projectiles.shift();
     runtime.projectiles.push({
       x: Number(payload.x) || 0,
@@ -2593,7 +2613,6 @@ function applyRemoteWorldAction(payload) {
       bounces: Math.min(3, Math.max(0, Math.round(Number(payload.bounces) || 1))),
       fromRemote: true
     });
-    if (peer) peer.swingTimer = 0.22;
     const dist = Math.hypot((Number(payload.x) || 0) - player.x, (Number(payload.y) || 0) - player.y);
     if (dist < TILE * 22) SFX.playEmit();
     return;
@@ -2601,13 +2620,14 @@ function applyRemoteWorldAction(payload) {
 
   if (kind === 'swing') {
     if (peer) peer.swingTimer = 0.22;
-    if (payload.burst && Number.isFinite(Number(payload.x)) && Number.isFinite(Number(payload.y))) {
+    if (allowCosmeticFx && payload.burst && Number.isFinite(Number(payload.x)) && Number.isFinite(Number(payload.y))) {
       spawnBurstParticles(Number(payload.x), Number(payload.y), payload.color || '#f28c38', 7, 46, payload.light || '#ffd48c');
     }
     return;
   }
 
   if (kind === 'splash') {
+    if (!allowCosmeticFx) return;
     const sx = Number(payload.x);
     const sy = Number(payload.y);
     if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
@@ -2619,6 +2639,7 @@ function applyRemoteWorldAction(payload) {
   }
 
   if (kind === 'bounce') {
+    if (!allowCosmeticFx) return;
     const tx = Math.round(Number(payload.tx));
     const ty = Math.round(Number(payload.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
@@ -2630,6 +2651,7 @@ function applyRemoteWorldAction(payload) {
   }
 
   if (kind === 'crumble') {
+    if (!allowCosmeticFx || state.mode !== 'PLAY') return;
     const tx = Math.round(Number(payload.tx));
     const ty = Math.round(Number(payload.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
@@ -2651,6 +2673,7 @@ function applyRemoteWorldAction(payload) {
   }
 
   if (kind === 'sound_tile') {
+    if (!allowCosmeticFx) return;
     const tx = Math.round(Number(payload.tx));
     const ty = Math.round(Number(payload.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
@@ -2682,13 +2705,16 @@ function applyRemoteWorldAction(payload) {
         SFX.startCustomMusic(sp.musicOpts, mKey);
         runtime.activeWorldMusicKey = mKey;
       }
-      worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
-      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
+      if (allowCosmeticFx) {
+        worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
+        spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
+      }
     }
     return;
   }
 
   if (kind === 'holder_sound') {
+    if (!allowCosmeticFx) return;
     if (payload.soundOpts && typeof payload.soundOpts === 'object') {
       SFX.playCustomSound(payload.soundOpts);
     }
@@ -2721,11 +2747,12 @@ function applyRemoteWorldAction(payload) {
       speaker: String(payload.speaker || 'NPC').slice(0, 24),
       font: payload.font || 'BLACKWHITE'
     });
-    SFX.playPixoVoice((txt.length + Math.floor(state.uiTime * 10)) % 12);
+    if (allowCosmeticFx) SFX.playPixoVoice((txt.length + Math.floor(state.uiTime * 10)) % 12);
     return;
   }
 
   if (kind === 'interact_sound') {
+    if (!allowCosmeticFx) return;
     if (payload.soundOpts && typeof payload.soundOpts === 'object') {
       SFX.playCustomSound(payload.soundOpts);
     } else if (payload.soundName) {
@@ -2757,8 +2784,10 @@ function applyRemoteWorldAction(payload) {
     const nextOn = Boolean(payload.on);
     if (nextOn) runtime.interactWireActive.add(key);
     else runtime.interactWireActive.delete(key);
-    SFX.playSwitch(nextOn);
-    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, nextOn ? '#5ee6a0' : '#f28c38', 6, 42, '#ffffff');
+    if (allowCosmeticFx) {
+      SFX.playSwitch(nextOn);
+      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, nextOn ? '#5ee6a0' : '#f28c38', 6, 42, '#ffffff');
+    }
     return;
   }
 
@@ -2777,17 +2806,28 @@ function applyRemoteWorldAction(payload) {
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
     const key = tileKey(tx, ty);
     if (!runtime.collected.has(key)) runtime.collected.add(key);
-    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, payload.color || '#f28c38', 10, 62, payload.light || '#ffd48c');
-    SFX.playCollect();
+    if (allowCosmeticFx) {
+      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, payload.color || '#f28c38', 10, 62, payload.light || '#ffd48c');
+      SFX.playCollect();
+    }
     return;
   }
 
   if (kind === 'explode') {
     const dyn = payload.key && runtime.dynamics ? runtime.dynamics.get(payload.key) : null;
     if (dyn && !dyn.exploded) {
-      detonateExplosive(world, dyn, true);
+      if (allowCosmeticFx) {
+        detonateExplosive(world, dyn, true);
+      } else {
+        dyn.exploded = true;
+        dyn.vx = 0;
+        dyn.vy = 0;
+        runtime.exploded.add(dyn.key);
+        runtime.explosiveFuses.delete(dyn.key);
+      }
       return;
     }
+    if (!allowCosmeticFx) return;
     const ex = Number(payload.x);
     const ey = Number(payload.y);
     if (!Number.isFinite(ex) || !Number.isFinite(ey)) return;
@@ -2812,12 +2852,15 @@ function applyRemoteWorldAction(payload) {
     if (peer) {
       peer.compMarker = 'ACTION';
       peer.compMarkerStart = state.uiTime;
-      worldFX.interactRings.push({ x: peer.compX || peer.x + TILE * 0.5, y: peer.compY || peer.y, timer: 0, maxTimer: 0.26 });
+      if (allowCosmeticFx) {
+        worldFX.interactRings.push({ x: peer.compX || peer.x + TILE * 0.5, y: peer.compY || peer.y, timer: 0, maxTimer: 0.26 });
+      }
     }
     return;
   }
 
   if (kind === 'portal_fx' || kind === 'burst') {
+    if (!allowCosmeticFx) return;
     const x = Number(payload.x);
     const y = Number(payload.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -2831,12 +2874,20 @@ function applyRemoteWorldAction(payload) {
   }
 
   if (kind === 'jump_dust') {
+    if (!allowCosmeticFx) return;
     const x = Number(payload.x);
     const y = Number(payload.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    spawnLandingDust(x, y, 0.45, 'DEFAULT', payload.color || null);
+    let dustColor = (typeof payload.color === 'string' && payload.color) ? payload.color : null;
+    if (!dustColor) {
+      const belowInfo = getMainTileInfo(world, Math.floor(x / TILE), Math.floor((y + 2) / TILE));
+      if (belowInfo) dustColor = getTileFxColors(belowInfo, '#8a94a8').main;
+    }
+    const moveDir = Number(payload.facing) < 0 ? -1 : (peer && peer.facing < 0 ? -1 : 1);
+    const surfSound = typeof payload.surfaceSound === 'string' ? payload.surfaceSound : 'DEFAULT';
+    spawnRunDust(x, y, moveDir, surfSound, true, dustColor);
     const dist = Math.hypot(x - player.x, y - player.y);
-    if (dist < TILE * 22) SFX.playJump();
+    if (dist < TILE * 22) SFX.playJump(false, surfSound);
   }
 }
 
@@ -3313,7 +3364,8 @@ function applyRemoteTileOps(ops, inlineSprites = null, incomingWorldRev = 0) {
     }
   }
 
-  const perTileFx = ops.length <= 4;
+  const allowTileFx = canSpawnRemoteCosmeticFx();
+  const perTileFx = allowTileFx && ops.length <= 4;
   let placedCount = 0;
   let erasedCount = 0;
   let touchedBg = false;
@@ -3366,7 +3418,7 @@ function applyRemoteTileOps(ops, inlineSprites = null, incomingWorldRev = 0) {
     isApplyingRemoteTile = false;
   }
 
-  if (!perTileFx && (placedCount > 0 || erasedCount > 0)) {
+  if (allowTileFx && !perTileFx && (placedCount > 0 || erasedCount > 0)) {
     if (placedCount >= erasedCount) SFX.playPlaceBlock(touchedBg);
     else SFX.playCookieCrunch();
   }
@@ -3729,7 +3781,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           knownRoomPeerIds.add(other.peerId);
           if (isNewAfterHydrate) {
             const joinedPeer = runtime.remotePeers.get(other.peerId);
-            if (joinedPeer && joinedPeer.areaName === getCurrentAreaKey()) {
+            if (!document.hidden && joinedPeer && joinedPeer.areaName === getCurrentAreaKey()) {
               triggerPeerArrivalAnim(joinedPeer, 'enter');
             }
             if (cloudState.roomPeers.length <= 16) {
@@ -3781,7 +3833,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
             runtime.remotePeers.delete(leftId);
             cloudState.roomPeers = cloudState.roomPeers.filter(p => p && p.id !== leftId);
             notifyCloudUI();
-            if (snap && (!snap.areaName || snap.areaName === getCurrentAreaKey())) {
+            if (!document.hidden && snap && (!snap.areaName || snap.areaName === getCurrentAreaKey())) {
               spawnCharDepartureGhost('logoff', snap);
             }
             if (cloudState.roomPeers.length <= 16) {
@@ -3804,20 +3856,24 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         if (sameArea) {
           const fromX = Number.isFinite(Number(payload.fromX)) ? Number(payload.fromX) : (peer ? peer.x : Number(payload.x) || 0);
           const fromY = Number.isFinite(Number(payload.fromY)) ? Number(payload.fromY) : (peer ? peer.y : Number(payload.y) || 0);
-          const snap = capturePeerVisualSnapshot(peer ? { ...peer, x: fromX, y: fromY } : { ...payload, x: fromX, y: fromY }, payload);
-          spawnCharDepartureGhost('warp_out', snap, {
-            color: payload.color,
-            light: payload.light,
-            showNameplate: false
-          });
+          if (!document.hidden) {
+            const snap = capturePeerVisualSnapshot(peer ? { ...peer, x: fromX, y: fromY } : { ...payload, x: fromX, y: fromY }, payload);
+            spawnCharDepartureGhost('warp_out', snap, {
+              color: payload.color,
+              light: payload.light,
+              showNameplate: false
+            });
+          }
           if (peer && Number.isFinite(Number(payload.toX)) && Number.isFinite(Number(payload.toY))) {
             peer.x = peer.targetX = Number(payload.toX);
             peer.y = peer.targetY = Number(payload.toY);
-            triggerPeerArrivalAnim(peer, 'warp_in', {
-              color: payload.color,
-              light: payload.light,
-              force: true
-            });
+            if (!document.hidden) {
+              triggerPeerArrivalAnim(peer, 'warp_in', {
+                color: payload.color,
+                light: payload.light,
+                force: true
+              });
+            }
           }
         }
         return;
@@ -3836,7 +3892,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           if (payload.areaName) peer.areaName = String(payload.areaName).slice(0, 48);
           peer.lastSeen = state.uiTime;
         }
-        if (!payload.areaName || payload.areaName === myArea) {
+        if (!document.hidden && (!payload.areaName || payload.areaName === myArea)) {
           triggerPeerArrivalAnim(peer, kind, {
             color: payload.color,
             light: payload.light
@@ -3851,7 +3907,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         if (leavingRoom) {
           recentBroadcastDepartures.set(pid, { kind, at: Date.now() });
         }
-        if (sameArea) {
+        if (!document.hidden && sameArea) {
           const snap = capturePeerVisualSnapshot(peer, payload);
           spawnCharDepartureGhost(kind, snap, {
             color: payload.color || (peer && peer.color),
@@ -3886,13 +3942,15 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         const nextArea = String(payload.areaName || peer.areaName).slice(0, 48);
         if (prevArea && nextArea && prevArea !== nextArea) {
           if (prevArea === myArea) {
-            const snap = capturePeerVisualSnapshot(peer);
-            spawnCharDepartureGhost('leave', snap);
+            if (!document.hidden) {
+              const snap = capturePeerVisualSnapshot(peer);
+              spawnCharDepartureGhost('leave', snap);
+            }
           } else if (nextArea === myArea) {
             peer.x = peer.targetX = Number(payload.x) || peer.x;
             peer.y = peer.targetY = Number(payload.y) || peer.y;
             peer.areaName = nextArea;
-            triggerPeerArrivalAnim(peer, 'enter');
+            if (!document.hidden) triggerPeerArrivalAnim(peer, 'enter');
           }
         }
         peer.name = String(payload.name || peer.name).slice(0, 20);
@@ -4048,7 +4106,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.noteText = String(payload.fullNote || payload.note || '♪').slice(0, 6);
         peer.noteUntil = state.uiTime + 1.45;
       }
-      if (Number.isFinite(midi) && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
+      if (Number.isFinite(midi) && canSpawnRemoteCosmeticFx() && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
         // Audible across the whole area with gentle presence attenuation when far away
         const distTiles = peer ? (Math.hypot(peer.x - player.x, peer.y - player.y) / TILE) : 0;
         const baseVol = Number.isFinite(Number(payload.volume)) ? Number(payload.volume) : 0.80;
@@ -4726,12 +4784,17 @@ export function initCloudSync() {
 
   onWorldEvent('player:jump', payload => {
     if (!isHangoutSocketLive() || !payload) return;
+    const jx = Number.isFinite(Number(payload.x)) ? Number(payload.x) : player.x;
+    const jy = Number.isFinite(Number(payload.y)) ? Number(payload.y) : player.y;
     sendHangoutBroadcast('world_action', {
       peerId: clientPeerId,
       areaName: getCurrentAreaKey(),
       kind: 'jump_dust',
-      x: Math.round((Number(payload.x) || player.x) + player.w * 0.5),
-      y: Math.round((Number(payload.y) || player.y) + player.h)
+      x: Math.round(jx + player.w * 0.5),
+      y: Math.round(jy + player.h),
+      facing: Number(payload.facing) < 0 ? -1 : 1,
+      surfaceSound: typeof payload.surfaceSound === 'string' ? payload.surfaceSound : 'DEFAULT',
+      color: typeof payload.color === 'string' ? payload.color : null
     });
   });
 
