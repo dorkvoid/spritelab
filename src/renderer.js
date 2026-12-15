@@ -5200,8 +5200,10 @@ function ensureObjShadowBufferSize(reqW, reqH) {
 
 const objShadowCache = {
   world: null,
+  mode: '',
   tileVer: -1,
   bgVer: -1,
+  doorsOpenCount: -1,
   vpOx: 0,
   vpOy: 0,
   vpEx: 0,
@@ -5212,6 +5214,8 @@ const objShadowCache = {
   h: 0,
   hasCaster: false,
   hasAnimated: false,
+  hasFastCaster: false,
+  hadFastDynamics: false,
   bakedAtMs: 0
 };
 
@@ -5229,26 +5233,66 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   const vpMinY = Math.floor(topLeft.wy) - 4;
   const vpMaxX = Math.ceil(botRight.wx) + 4;
   const vpMaxY = Math.ceil(botRight.wy) + 4;
-  const hasLiveDynamics =
+
+  let hasActiveDynTrigger = false;
+  if (state.mode === 'PLAY') {
+    if (runtime.dynamicTriggers.size > 0) {
+      for (const rec of runtime.dynamicTriggers.values()) {
+        if (rec && rec.active) {
+          hasActiveDynTrigger = true;
+          break;
+        }
+      }
+    }
+    if (!hasActiveDynTrigger && runtime.interactMem.size > 0) {
+      for (const m of runtime.interactMem.values()) {
+        if (m && m.activeDynamic) {
+          hasActiveDynTrigger = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // Fast-moving / interactive entities must rebake shadows in lockstep at full 60fps (0ms lag!)
+  const hasFastExternal =
     worldFX.buildPops.size > 0 ||
+    worldFX.bounceTimers.size > 0 ||
     runtime.moving.size > 0 ||
+    runtime.living.size > 0 ||
+    runtime.deadlyMoving.size > 0 ||
     runtime.dynamics.size > 0 ||
     runtime.pistons.size > 0 ||
     runtime.crumbling.size > 0 ||
-    runtime.doorsOpen.size > 0 ||
-    objShadowCache.hasAnimated;
+    runtime.flexOffsets.size > 0 ||
+    runtime.doorAnim.size > 0 ||
+    Boolean(state.equippedDynamicId && !player.dead) ||
+    hasActiveDynTrigger;
+  const hasFastDynamics = hasFastExternal || objShadowCache.hasFastCaster;
+
+  // Force one clean final rebake the exact frame fast motion stops (e.g. ON TOUCH Dynamic finishes & resets to 0s!)
+  const needsFinalResetBake = !hasFastDynamics && objShadowCache.hadFastDynamics;
+  const hasSlowAmbient = objShadowCache.hasAnimated;
 
   const nowMs = performance.now();
   const sameWorldAndTiles =
     objShadowCache.world === world &&
+    objShadowCache.mode === state.mode &&
     objShadowCache.tileVer === worldTileCache.version &&
-    objShadowCache.bgVer === bgIdx.version;
+    objShadowCache.bgVer === bgIdx.version &&
+    objShadowCache.doorsOpenCount === runtime.doorsOpen.size;
   const insideCachedBounds =
     vpMinX >= objShadowCache.vpOx &&
     vpMinY >= objShadowCache.vpOy &&
     vpMaxX <= objShadowCache.vpEx &&
     vpMaxY <= objShadowCache.vpEy;
-  if (sameWorldAndTiles && insideCachedBounds && (!hasLiveDynamics || (nowMs - objShadowCache.bakedAtMs) < 50)) {
+  if (
+    sameWorldAndTiles &&
+    insideCachedBounds &&
+    !hasFastDynamics &&
+    !needsFinalResetBake &&
+    (!hasSlowAmbient || (nowMs - objShadowCache.bakedAtMs) < 33)
+  ) {
     if (objShadowCache.hasCaster && objShadowCache.w > 0 && objShadowCache.h > 0) {
       wCtx.drawImage(objShadowCanvas, 0, 0, objShadowCache.w, objShadowCache.h, objShadowCache.ox, objShadowCache.oy, objShadowCache.w, objShadowCache.h);
     }
@@ -5323,8 +5367,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
 
   if (receivers.length === 0) {
     objShadowCache.world = world;
+    objShadowCache.mode = state.mode;
     objShadowCache.tileVer = worldTileCache.version;
     objShadowCache.bgVer = bgIdx.version;
+    objShadowCache.doorsOpenCount = runtime.doorsOpen.size;
     objShadowCache.vpOx = Math.floor((vpMinX - 24) / 16) * 16;
     objShadowCache.vpOy = Math.floor((vpMinY - 24) / 16) * 16;
     objShadowCache.vpEx = Math.ceil((vpMaxX + 24) / 16) * 16;
@@ -5335,6 +5381,8 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     objShadowCache.h = 0;
     objShadowCache.hasCaster = false;
     objShadowCache.hasAnimated = false;
+    objShadowCache.hasFastCaster = false;
+    objShadowCache.hadFastDynamics = false;
     objShadowCache.bakedAtMs = nowMs;
     return;
   }
@@ -5354,6 +5402,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   const viewR = originX + logW;
   const viewB = originY + logH;
   let foundAnimatedCaster = false;
+  let foundFastCaster = false;
 
   // Rasterize opaque alpha of visible BACK receivers strictly inside the tight cropped rect
   objShadowMaskCtx.save();
@@ -5464,7 +5513,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     const ty = entry.ty;
     const wx = tx * TILE;
     const wy = ty * TILE;
-    if (wx + TILE * 2 < castMinX || wx - TILE > castMaxX || wy + TILE * 2 < castMinY || wy - TILE > castMaxY) continue;
+    if (wx + TILE * 4 < castMinX || wx - TILE * 3 > castMaxX || wy + TILE * 4 < castMinY || wy - TILE * 3 > castMaxY) continue;
     const orient = getTileOrient(world, 'main', key);
 
       if (id === STARTER_TILE_ID) {
@@ -5484,6 +5533,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       if (sp.type === 'MOUNTABLE' && isMountTileOccupied(world, tx, ty)) continue;
 
       if (sp.type === 'HARMFUL' && isEmergingHarmSubType(sp.subType) && !worldFX.buildPops.has(`main:${key}`)) {
+        foundFastCaster = true;
         const em = evalEmergingHazard(tx, ty, sp.harmOpts, orient, tNow, true);
         if (em.amount <= 0.01 || !sp._canvases || !sp._canvases[0]) continue;
         const er = getSpriteWorldDrawRect(sp, tx, ty);
@@ -5520,8 +5570,48 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
             shadowOnly: true
           });
           hasCaster = true;
+          if (state.mode === 'PLAY') {
+            const dOpts = sp.dynamicOpts || {};
+            const dStartsTouch = Boolean(dOpts.startsOnTouch);
+            const dLoop = typeof dOpts.loop === 'boolean' ? dOpts.loop : !dStartsTouch;
+            const dTrig = runtime.dynamicTriggers.get(key);
+            const dWired = Boolean(Array.isArray(world.wires) && world.wires.some(w => w.to === key));
+            const dPowered = !dWired || runtime.poweredTargets.has(key);
+            if (dPowered) {
+              const dDur = evalRes.loopLen || getDynamicDuration(sp._dynProgram || compileDynamicProgram(dOpts.script || ''), 'DEFAULT', dOpts.loopSec);
+              const isPlayingNow = dStartsTouch
+                ? Boolean(dTrig && dTrig.active)
+                : (dLoop || Boolean(dTrig && dTrig.active) || (!dTrig && !dWired && state.simTime < dDur));
+              if (isPlayingNow) foundFastCaster = true;
+            }
+          }
         }
         continue;
+      }
+
+      if (sp.type === 'INTERACTING') {
+        const iMem = runtime.interactMem.get(key);
+        if (iMem && iMem.activeDynamic) {
+          const dynSp = getSpriteById(iMem.activeDynamic.id);
+          if (dynSp && dynSp.type === 'DYNAMIC') {
+            const customT = Math.max(0, state.simTime - iMem.activeDynamic.startTime);
+            const dOpts = dynSp.dynamicOpts || defaultDynamicOpts('WORLD');
+            const prog = dynSp._dynProgram || compileDynamicProgram(dOpts.script || '');
+            const celCount = Math.max(1, (dynSp._canvases && dynSp._canvases.length) || 1);
+            const evalRes = evaluateDynamicFrame(prog, 'DEFAULT', customT, celCount, dynSp.size || 29, dOpts.pivots, {
+              name: (runtime.onlineRoom && runtime.onlineRoom.name) || 'PLAYER',
+              area: (world && world.name) || 'WORLD'
+            });
+            const dynTy = (sp.interactOpts && sp.interactOpts.affectsBelow) ? (ty + 1) : ty;
+            drawLayeredDynamic(objShadowCtx, dynSp, evalRes, tx * TILE + TILE * 0.5, (dynTy + 1) * TILE, {
+              orient,
+              shadowOnly: true
+            });
+            hasCaster = true;
+            foundFastCaster = true;
+            if (iMem.activeDynamic.replaces) continue;
+          }
+        }
       }
 
       const c = resolveTileFrameCanvas(sp, 'main', key);
@@ -5555,8 +5645,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
           dy -= openP * 3.5;
         }
       } else if (sp.type === 'HOLDER') {
+        foundAnimatedCaster = true;
         dy += Math.sin(state.uiTime * 2.6 + tx * 0.7) * 1.2;
       } else if (sp.type === 'GATHERABLE') {
+        foundAnimatedCaster = true;
         dy += Math.sin(tNow * 3.4 + tx * 0.9 + ty * 0.6) * 1.3;
       }
 
@@ -5769,8 +5861,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   }
 
   objShadowCache.world = world;
+  objShadowCache.mode = state.mode;
   objShadowCache.tileVer = worldTileCache.version;
   objShadowCache.bgVer = bgIdx.version;
+  objShadowCache.doorsOpenCount = runtime.doorsOpen.size;
   objShadowCache.vpOx = padMinX;
   objShadowCache.vpOy = padMinY;
   objShadowCache.vpEx = padMaxX;
@@ -5781,6 +5875,8 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   objShadowCache.h = logH;
   objShadowCache.hasCaster = hasCaster;
   objShadowCache.hasAnimated = foundAnimatedCaster;
+  objShadowCache.hasFastCaster = foundFastCaster;
+  objShadowCache.hadFastDynamics = hasFastExternal || foundFastCaster;
   objShadowCache.bakedAtMs = nowMs;
 
   if (!hasCaster) {
