@@ -71,6 +71,8 @@ export function spawnParticle(x, y, vx, vy, maxLife, color, size = 1.5, gravity 
     bubble: Boolean(opts && opts.bubble),
     glimmer: Boolean(opts && opts.glimmer),
     zzz: Boolean(opts && opts.zzz),
+    heart: Boolean(opts && opts.heart),
+    note: Boolean(opts && opts.note),
     phase: (opts && Number.isFinite(opts.phase)) ? opts.phase : (Math.random() * Math.PI * 2)
   });
 }

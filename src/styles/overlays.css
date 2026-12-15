@@ -1447,10 +1447,13 @@
 }
 
 .motion-bar-hint {
-  font-size: 16px;
+  font-size: 13px;
   line-height: 1;
   color: var(--text-dim);
   white-space: nowrap;
+  max-width: 210px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .motion-bar-close {
@@ -1609,7 +1612,7 @@
   padding: 4px 2px;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 600px) {
   .motion-bar-hint {
     display: none;
   }

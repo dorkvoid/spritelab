@@ -57,7 +57,7 @@ import { compileDynamicProgram, evaluateDynamicFrame } from './dynamicEngine.js'
 import { savePrefsNow } from './storage.js';
 import { closeChatBar, pushSpeechBubble } from './ui/chat.js';
 import { closeInstrumentDock } from './ui/instrumentPlay.js';
-import { closeMotionBar, stepActiveMotion, stopActiveMotion } from './ui/motionBar.js';
+import { canMotionContinueOnMove, closeMotionBar, stepActiveMotion, stopActiveMotion } from './ui/motionBar.js';
 import { notifyPixoEvent } from './ui/pixo.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updateTopUI } from './ui/topbar.js';
@@ -3613,7 +3613,7 @@ export function stepPhysics(dt) {
 
   if (moveDir !== 0) {
     player.facing = moveDir;
-    stopActiveMotion(true);
+    if (!canMotionContinueOnMove()) stopActiveMotion(true);
   }
 
   // Check tile overlaps around player's tightened symmetric hitbox
@@ -4224,7 +4224,7 @@ export function stepPhysics(dt) {
         player.jumpTimer = 0.16;
         player.scaleX = wasCoyote ? 0.84 : 0.86;
         player.scaleY = wasCoyote ? 1.18 : 1.16;
-        stopActiveMotion(true);
+        if (!canMotionContinueOnMove()) stopActiveMotion(true);
         spawnRunDust(player.x + player.w * 0.5, player.y + player.h, player.facing, player.surfaceSound, true, player.surfaceColor);
         emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, 0.78, 'jump');
         SFX.playJump(false, player.surfaceSound);

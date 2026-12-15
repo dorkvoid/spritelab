@@ -118,6 +118,8 @@ import {
   liquidHazardSelect,
   liquidThickCheck,
   mirrorXBtn,
+  motionAllowMoveCheck,
+  motionEquipAnimCheck,
   motionHideBodyCheck,
   motionKeywordsInput,
   motionLaunchFxCheck,
@@ -896,6 +898,8 @@ export function initEditorStaticUI() {
     editor.motionOpts.playMode = motionPlayModeSelect ? motionPlayModeSelect.value : 'HOLD';
     editor.motionOpts.keywords = motionKeywordsInput ? motionKeywordsInput.value.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
     editor.motionOpts.particles = motionParticlesSelect ? motionParticlesSelect.value : 'NONE';
+    editor.motionOpts.equipAnim = motionEquipAnimCheck ? motionEquipAnimCheck.checked : false;
+    editor.motionOpts.allowMove = motionAllowMoveCheck ? motionAllowMoveCheck.checked : false;
     editor.motionOpts.hideBody = motionHideBodyCheck ? motionHideBodyCheck.checked : false;
     editor.motionOpts.launchFx = motionLaunchFxCheck ? motionLaunchFxCheck.checked : false;
     updateMotionOptionsUI();
@@ -906,6 +910,8 @@ export function initEditorStaticUI() {
   if (motionPlayModeSelect) motionPlayModeSelect.addEventListener('change', onMotionOptChange);
   if (motionKeywordsInput) motionKeywordsInput.addEventListener('input', onMotionOptChange);
   if (motionParticlesSelect) motionParticlesSelect.addEventListener('change', onMotionOptChange);
+  if (motionEquipAnimCheck) motionEquipAnimCheck.addEventListener('change', onMotionOptChange);
+  if (motionAllowMoveCheck) motionAllowMoveCheck.addEventListener('change', onMotionOptChange);
   if (motionHideBodyCheck) motionHideBodyCheck.addEventListener('change', onMotionOptChange);
   if (motionLaunchFxCheck) motionLaunchFxCheck.addEventListener('change', onMotionOptChange);
 

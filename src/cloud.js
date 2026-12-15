@@ -48,6 +48,7 @@ import {
   scheduleWorldAutoSave,
   serializeSprite
 } from './storage.js';
+import { spawnMotionLaunchProjectileAt, spawnMotionParticleBurstAt } from './ui/motionBar.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
@@ -2338,6 +2339,10 @@ function createPeerRecord(src) {
     mountTy: Number.isFinite(Number(src.mountTy)) ? Number(src.mountTy) : null,
     motionId: src.motionId || null,
     motionStartAt: state.uiTime,
+    motionPlayMode: 'HOLD',
+    motionDuration: 0,
+    motionFxTick: 0,
+    pendingLaunchMotionId: null,
     compId: src.compId || null,
     compX: Number.isFinite(Number(src.compX)) ? Number(src.compX) : sx,
     compY: Number.isFinite(Number(src.compY)) ? Number(src.compY) : sy,
@@ -2511,6 +2516,19 @@ function applyIncomingAvatarPayload(payload) {
   if (peer.motionId !== (payload.motionId || null)) {
     peer.motionId = payload.motionId || null;
     peer.motionStartAt = state.uiTime;
+    const mSp = peer.motionId ? getSpriteById(peer.motionId) : null;
+    peer.motionPlayMode = (mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD';
+    peer.motionDuration = 0;
+    peer.motionFxTick = 0;
+  }
+  if (peer.pendingLaunchMotionId && peer.pendingLaunchMotionId === peer.motionId) {
+    const launchedSp = getSpriteById(peer.pendingLaunchMotionId);
+    if (launchedSp) {
+      peer.pendingLaunchMotionId = null;
+      if (canSpawnRemoteCosmeticFx() && peer.areaName === getCurrentAreaKey()) {
+        spawnMotionLaunchProjectileAt(peer.x + TILE * 0.5, peer.y, peer.facing, launchedSp);
+      }
+    }
   }
   peer.compId = payload.compId || null;
   peer.avatarRev = Math.max(peer.avatarRev || 0, Number(payload.avatarRev) || 1);
@@ -2869,6 +2887,56 @@ function applyRemoteWorldAction(payload) {
       worldFX.interactRings.push({ x, y, timer: 0, maxTimer: 0.32 });
       const dist = Math.hypot(x - player.x, y - player.y);
       if (dist < TILE * 36) SFX.playPortal();
+    }
+    return;
+  }
+
+  if (kind === 'motion_fx') {
+    const sid = typeof payload.spriteId === 'string' ? payload.spriteId : null;
+    const mSp = sid ? getSpriteById(sid) : null;
+    const dur = Number(payload.duration);
+    const playMode = typeof payload.playMode === 'string'
+      ? payload.playMode
+      : ((mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD');
+    if (peer) {
+      if (sid) peer.motionId = sid;
+      peer.motionStartAt = state.uiTime;
+      peer.motionPlayMode = playMode;
+      peer.motionDuration = (Number.isFinite(dur) && dur > 0) ? dur : 0;
+      peer.motionFxTick = 0;
+      if (sid && !mSp) {
+        if (payload.launchFx) peer.pendingLaunchMotionId = sid;
+        requestPeerAvatar(peer.id);
+      } else {
+        peer.pendingLaunchMotionId = null;
+      }
+    }
+    if (!allowCosmeticFx) return;
+    const mx = peer ? (peer.x + TILE * 0.5) : Number(payload.x);
+    const my = peer ? peer.y : Number(payload.y);
+    if (!Number.isFinite(mx) || !Number.isFinite(my)) return;
+    const dir = Number(payload.facing) < 0 ? -1 : (peer && peer.facing < 0 ? -1 : 1);
+    if (typeof payload.particles === 'string' && payload.particles !== 'NONE') {
+      spawnMotionParticleBurstAt(payload.particles, mx, my, dir, mSp);
+    }
+    if (payload.launchFx && mSp) {
+      spawnMotionLaunchProjectileAt(mx, my, dir, mSp);
+    }
+    if (payload.equipAnim) {
+      const fx = getTileFxColors(mSp, (peer && peer.color) || '#ffd48c');
+      spawnBurstParticles(mx, my + TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || (peer && peer.color) || '#f28c38');
+      const dist = Math.hypot(mx - player.x, my - player.y);
+      if (dist < TILE * 26) SFX.playBodyEquip('equip');
+    }
+    return;
+  }
+
+  if (kind === 'motion_stop') {
+    if (peer) {
+      peer.motionId = null;
+      peer.motionDuration = 0;
+      peer.motionFxTick = 0;
+      peer.pendingLaunchMotionId = null;
     }
     return;
   }
@@ -3987,6 +4055,10 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         if (payload.motionId !== undefined && peer.motionId !== (payload.motionId || null)) {
           peer.motionId = payload.motionId || null;
           peer.motionStartAt = state.uiTime;
+          const mSp = peer.motionId ? getSpriteById(peer.motionId) : null;
+          peer.motionPlayMode = (mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD';
+          peer.motionDuration = 0;
+          peer.motionFxTick = 0;
         }
         if (Number.isFinite(Number(payload.compX)) && Number.isFinite(Number(payload.compY))) {
           peer.compTargetX = Number(payload.compX);
@@ -4653,6 +4725,7 @@ export function tickCloudHangout(dt) {
           (peer.bodyId && !getSpriteById(peer.bodyId)) ||
           (peer.holdId && !getSpriteById(peer.holdId)) ||
           (peer.mountId && !getSpriteById(peer.mountId)) ||
+          (peer.motionId && !getSpriteById(peer.motionId)) ||
           (peer.compId && !getSpriteById(peer.compId)) ||
           (peer.wear && (
             (peer.wear.BACK && !getSpriteById(peer.wear.BACK)) ||
@@ -4673,6 +4746,8 @@ export function tickCloudHangout(dt) {
   if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
   broadcastMyPosition(false);
   const lerp = Math.min(1, dt * 15);
+  const myAreaKey = getCurrentAreaKey();
+  const allowPeerFx = canSpawnRemoteCosmeticFx();
   for (const peer of runtime.remotePeers.values()) {
     const prevX = peer.x;
     const prevY = peer.y;
@@ -4686,6 +4761,24 @@ export function tickCloudHangout(dt) {
     if (peer.climbing) {
       const dClimb = Math.hypot(peer.x - prevX, peer.y - prevY);
       if (dClimb > 0.15) peer.climbAnimAcc = (peer.climbAnimAcc || 0) + dClimb * 0.16;
+    }
+    // Same-area remote peer Motion expiry & sustained particle FX (never global!)
+    if (peer.motionId && !peer.dead) {
+      if (peer.motionDuration > 0 && (state.uiTime - (peer.motionStartAt || 0)) >= peer.motionDuration) {
+        peer.motionId = null;
+        peer.motionDuration = 0;
+        peer.motionFxTick = 0;
+      } else if (allowPeerFx && peer.areaName === myAreaKey) {
+        const mSp = getSpriteById(peer.motionId);
+        const pKind = mSp && mSp.motionOpts && mSp.motionOpts.particles;
+        if (pKind && pKind !== 'NONE' && pKind !== 'POOF') {
+          peer.motionFxTick = (peer.motionFxTick || 0) + dt;
+          if (peer.motionFxTick >= 0.72) {
+            peer.motionFxTick = 0;
+            spawnMotionParticleBurstAt(pKind, peer.x + TILE * 0.5, peer.y, peer.facing, mSp);
+          }
+        }
+      }
     }
   }
 }
@@ -4774,7 +4867,14 @@ export function initCloudSync() {
   };
   onWorldEvent('player:body-change', onLocalAvatarChanged);
   onWorldEvent('player:gear-change', onLocalAvatarChanged);
-  onWorldEvent('player:motion', onLocalAvatarChanged);
+  onWorldEvent('player:motion', payload => {
+    if (!isHangoutSocketLive()) return;
+    getMyAvatarSpec();
+    if (payload && payload.spriteId) {
+      broadcastMyAvatar(false);
+    }
+    broadcastMyPosition(true);
+  });
   onWorldEvent('player:dynamic-change', onLocalAvatarChanged);
 
   onWorldEvent('player:dynamic-action', () => {

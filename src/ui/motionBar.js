@@ -12,10 +12,12 @@ import {
   motionBar,
   motionBarBodyName,
   motionBarCloseBtn,
+  motionBarHint,
   motionBarSlots,
   motionPickerList,
   motionPickerPop,
-  showToast
+  showToast,
+  worldCanvas
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
@@ -108,47 +110,48 @@ export function assignMotionSlot(slotIdx, spriteId) {
   return true;
 }
 
-function spawnMotionParticleBurst(kind, sp) {
+export function spawnMotionParticleBurstAt(kind, cx, topY, facing = 1, sp = null) {
   if (!kind || kind === 'NONE') return;
-  const cx = player.x + player.w * 0.5;
-  const topY = player.y - 4;
+  if (!Number.isFinite(cx) || !Number.isFinite(topY)) return;
+  const dir = facing < 0 ? -1 : 1;
   const fxCols = getTileFxColors(sp, '#f28c38');
 
   if (kind === 'HEARTS') {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       spawnParticle(
         cx + (Math.random() - 0.5) * 14,
-        topY - Math.random() * 6,
-        (Math.random() - 0.5) * 24,
-        -(24 + Math.random() * 26),
-        0.72 + Math.random() * 0.35,
-        i % 2 === 0 ? '#ff6b8b' : '#ffb3c6',
+        topY - 3 - Math.random() * 6,
+        (Math.random() - 0.5) * 18,
+        -(20 + Math.random() * 20),
+        0.78 + Math.random() * 0.32,
+        i % 2 === 0 ? '#ff6b8b' : '#ff9cb5',
         2.4,
-        -12,
-        { noDrag: true }
+        -10,
+        { noDrag: true, heart: true, highlight: '#ffe2eb' }
       );
     }
   } else if (kind === 'SPARKLES') {
-    for (let i = 0; i < 8; i++) {
-      const ang = (Math.PI * 2 * i) / 8 + Math.random() * 0.3;
-      const spd = 24 + Math.random() * 34;
+    for (let i = 0; i < 7; i++) {
+      const ang = (Math.PI * 2 * i) / 7 + Math.random() * 0.35;
+      const spd = 20 + Math.random() * 28;
       spawnParticle(
-        cx + Math.cos(ang) * 6,
-        player.y + player.h * 0.4 + Math.sin(ang) * 6,
+        cx + Math.cos(ang) * 7,
+        topY + TILE * 0.45 + Math.sin(ang) * 7,
         Math.cos(ang) * spd,
-        Math.sin(ang) * spd - 10,
-        0.42 + Math.random() * 0.25,
+        Math.sin(ang) * spd - 8,
+        0.48 + Math.random() * 0.28,
         i % 2 === 0 ? '#fff2b2' : fxCols.bright,
         1.8,
-        18
+        8,
+        { glimmer: true }
       );
     }
   } else if (kind === 'SWEAT') {
     for (let i = 0; i < 4; i++) {
       spawnParticle(
-        cx + player.facing * (5 + Math.random() * 4),
+        cx + dir * (5 + Math.random() * 4),
         topY + Math.random() * 4,
-        player.facing * (18 + Math.random() * 20),
+        dir * (18 + Math.random() * 20),
         -(26 + Math.random() * 20),
         0.52 + Math.random() * 0.2,
         i % 2 === 0 ? '#8ec8f6' : '#dff2ff',
@@ -158,49 +161,64 @@ function spawnMotionParticleBurst(kind, sp) {
     }
   } else if (kind === 'NOTES') {
     const noteCols = ['#ffd48c', '#8ec8f6', '#b8f0a8', '#ff9ec2'];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       spawnParticle(
         cx + (Math.random() - 0.5) * 14,
-        topY - Math.random() * 4,
-        (Math.random() - 0.5) * 26,
-        -(22 + Math.random() * 24),
-        0.78 + Math.random() * 0.32,
+        topY - 3 - Math.random() * 5,
+        (Math.random() - 0.5) * 20,
+        -(20 + Math.random() * 20),
+        0.82 + Math.random() * 0.30,
         noteCols[i % noteCols.length],
         2.2,
         -8,
-        { noDrag: true }
+        { noDrag: true, note: true }
       );
     }
   } else if (kind === 'POOF') {
-    spawnBurstParticles(cx, player.y + player.h * 0.5, '#dfe6f2', 11, 56, '#9aa6bc');
+    spawnBurstParticles(cx, topY + TILE * 0.5, '#dfe6f2', 11, 56, '#9aa6bc');
   }
 }
 
-function spawnMotionLaunchProjectile(sp) {
+export function spawnMotionLaunchProjectileAt(cx, topY, facing = 1, sp = null) {
   if (!sp || !sp._canvases || !sp._canvases[0]) return;
+  if (!Number.isFinite(cx) || !Number.isFinite(topY)) return;
+  const dir = facing < 0 ? -1 : 1;
   if (runtime.motionFxProjectiles.length >= 12) runtime.motionFxProjectiles.shift();
-  const cx = player.x + player.w * 0.5 + player.facing * 8;
-  const cy = player.y + player.h * 0.42;
   runtime.motionFxProjectiles.push({
-    x: cx,
-    y: cy,
-    vx: player.facing * 148,
+    x: cx + dir * 8,
+    y: topY + TILE * 0.42,
+    vx: dir * 148,
     vy: -42,
     life: 0.95,
     maxLife: 0.95,
     canvas: sp._canvases[sp._canvases.length - 1] || sp._canvases[0],
     size: clamp(Math.round(sp.size * 0.55), 10, 18),
     rot: 0,
-    omega: player.facing * 5.2
+    omega: dir * 5.2
   });
 }
 
-export function stopActiveMotion(silent = false) {
-  if (!state.activeMotionId && !runtime.activeMotion) return false;
+export function canMotionContinueOnMove() {
+  if (!state.activeMotionId) return false;
+  if (runtime.activeMotion && runtime.activeMotion.id === state.activeMotionId) {
+    return Boolean(runtime.activeMotion.allowMove);
+  }
+  const sp = getSpriteById(state.activeMotionId);
+  if (!sp || sp.type !== 'BODY' || sp.subType !== 'MOTION') return false;
+  return Boolean(sanitizeMotionOpts(sp.motionOpts).allowMove);
+}
+
+export function stopActiveMotion(silent = false, broadcast = true) {
+  const hadActive = Boolean(state.activeMotionId || runtime.activeMotion);
+  if (!hadActive) return false;
   state.activeMotionId = null;
   runtime.activeMotion = null;
   if (state.motionBarOpen) renderMotionBar();
   if (!silent) SFX.playDeselect();
+  if (broadcast) {
+    emitWorldEvent('mp:action', { kind: 'motion_stop' });
+    emitWorldEvent('player:motion', { spriteId: null, name: '', sprite: null });
+  }
   return true;
 }
 
@@ -208,24 +226,26 @@ export function triggerPlayerMotion(spriteId, opts = null) {
   const sp = getSpriteById(spriteId);
   if (!sp || sp.type !== 'BODY' || sp.subType !== 'MOTION') return false;
 
+  const mOpts = sanitizeMotionOpts(sp.motionOpts);
   const toggleOff = Boolean(opts && opts.toggleIfActive);
   if (toggleOff && state.activeMotionId === sp.id) {
-    const prevVis = captureCurrentCharVisual();
-    stopActiveMotion(true);
-    triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp, isMotion: true });
+    const prevVis = mOpts.equipAnim ? captureCurrentCharVisual() : null;
+    stopActiveMotion(true, true);
+    if (mOpts.equipAnim && prevVis) {
+      triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp, isMotion: true });
+    }
     return true;
   }
 
-  const mOpts = sanitizeMotionOpts(sp.motionOpts);
   const forcedQuick = Boolean(opts && opts.forceQuick);
   const playMode = forcedQuick ? 'QUICK' : mOpts.playMode;
   const frameCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
   const fps = clamp(sp.fps || 6, 1, 24);
   const duration = (playMode === 'QUICK' || playMode === 'SPOKEN')
-    ? Math.max(frameCount <= 1 ? 0.85 : 0.55, (frameCount / fps) * (frameCount <= 2 ? 2 : 1))
+    ? (frameCount <= 1 ? 0.95 : Math.max(0.45, frameCount / fps))
     : Infinity;
 
-  const prevVis = captureCurrentCharVisual();
+  const prevVis = mOpts.equipAnim ? captureCurrentCharVisual() : null;
   state.activeMotionId = sp.id;
   runtime.activeMotion = {
     id: sp.id,
@@ -234,20 +254,41 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     playMode,
     renderMode: mOpts.renderMode,
     hideBody: mOpts.hideBody,
+    allowMove: mOpts.allowMove,
+    equipAnim: mOpts.equipAnim,
     particles: mOpts.particles,
     fxTick: 0
   };
 
-  if (mOpts.renderMode !== 'OVERLAY') {
-    triggerBodyAnim('equip', prevVis, 'body', { sprite: sp, isMotion: true });
-  } else {
-    SFX.playBodyEquip('equip');
+  // Optional body equip/transform animation (OFF by default for snappy Manyland/Pictorbit poses)
+  if (mOpts.equipAnim && prevVis) {
+    if (mOpts.renderMode !== 'OVERLAY') {
+      triggerBodyAnim('equip', prevVis, 'body', { sprite: sp, isMotion: true });
+    } else {
+      SFX.playBodyEquip('equip');
+    }
   }
-  spawnMotionParticleBurst(mOpts.particles, sp);
+
+  const cx = player.x + player.w * 0.5;
+  const topY = player.y;
+  spawnMotionParticleBurstAt(mOpts.particles, cx, topY, player.facing, sp);
   if (mOpts.launchFx) {
-    spawnMotionLaunchProjectile(sp);
+    spawnMotionLaunchProjectileAt(cx, topY, player.facing, sp);
   }
+
   emitWorldEvent('player:motion', { spriteId: sp.id, name: sp.name, sprite: sp });
+  emitWorldEvent('mp:action', {
+    kind: 'motion_fx',
+    spriteId: sp.id,
+    x: Math.round(cx),
+    y: Math.round(topY),
+    facing: player.facing,
+    particles: mOpts.particles,
+    launchFx: Boolean(mOpts.launchFx),
+    equipAnim: Boolean(mOpts.equipAnim),
+    playMode,
+    duration: Number.isFinite(duration) ? Math.round(duration * 100) / 100 : 0
+  });
   if (state.motionBarOpen) renderMotionBar();
   return true;
 }
@@ -260,20 +301,25 @@ export function stepActiveMotion(dt) {
 
   const sp = getSpriteById(state.activeMotionId);
   if (!sp || sp.type !== 'BODY' || sp.subType !== 'MOTION') {
-    state.activeMotionId = null;
-    runtime.activeMotion = null;
+    stopActiveMotion(true, true);
     return;
   }
 
   if (!runtime.activeMotion || runtime.activeMotion.id !== sp.id) {
     const mOpts = sanitizeMotionOpts(sp.motionOpts);
+    const frameCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
+    const fps = clamp(sp.fps || 6, 1, 24);
     runtime.activeMotion = {
       id: sp.id,
       startTime: state.simTime,
-      duration: mOpts.playMode === 'QUICK' ? 0.85 : Infinity,
+      duration: (mOpts.playMode === 'QUICK' || mOpts.playMode === 'SPOKEN')
+        ? (frameCount <= 1 ? 0.95 : Math.max(0.45, frameCount / fps))
+        : Infinity,
       playMode: mOpts.playMode,
       renderMode: mOpts.renderMode,
       hideBody: mOpts.hideBody,
+      allowMove: mOpts.allowMove,
+      equipAnim: mOpts.equipAnim,
       particles: mOpts.particles,
       fxTick: 0
     };
@@ -282,18 +328,16 @@ export function stepActiveMotion(dt) {
   const am = runtime.activeMotion;
   const elapsed = state.simTime - am.startTime;
   if (Number.isFinite(am.duration) && elapsed >= am.duration) {
-    state.activeMotionId = null;
-    runtime.activeMotion = null;
-    if (state.motionBarOpen) renderMotionBar();
+    stopActiveMotion(true, true);
     return;
   }
 
-  // Periodic gentle ambient particle trickle during HOLD motions with particle FX
+  // Periodic gentle ambient particle trickle during sustained HOLD / HOLD_LAST motions
   if (am.particles && am.particles !== 'NONE' && am.particles !== 'POOF') {
     am.fxTick += dt;
     if (am.fxTick >= 0.72) {
       am.fxTick = 0;
-      spawnMotionParticleBurst(am.particles, sp);
+      spawnMotionParticleBurstAt(am.particles, player.x + player.w * 0.5, player.y, player.facing, sp);
     }
   }
 }
@@ -355,6 +399,16 @@ export function renderMotionBar() {
   }
 
   const slots = getBodyMotionSlots();
+  if (motionBarHint) {
+    const selIdx = clamp(state.motionBarSlot || 0, 0, MOTION_BAR_SLOTS - 1);
+    const selSp = slots[selIdx] ? getSpriteById(slots[selIdx]) : null;
+    if (selSp) {
+      const activeTag = (state.activeMotionId === selSp.id || state.equippedDynamicId === selSp.id) ? ' · ON' : '';
+      motionBarHint.textContent = `${selIdx + 1}. ${selSp.name}${activeTag} · SPACE USE`;
+    } else {
+      motionBarHint.textContent = 'A/D PICK · SPACE USE · S/ESC CLOSE';
+    }
+  }
   motionBarSlots.innerHTML = '';
 
   for (let i = 0; i < MOTION_BAR_SLOTS; i++) {
@@ -532,7 +586,12 @@ function matchSpokenMotion(normalizedText) {
       if (!w) continue;
       if (normalizedText === w) return true;
       const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(normalizedText)) {
+      const isAlphaNum = /^[a-z0-9]/.test(w) && /[a-z0-9]$/.test(w);
+      if (isAlphaNum) {
+        if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(normalizedText)) {
+          return true;
+        }
+      } else if (new RegExp(`(^|\\s)${escaped}(\\s|$)`, 'i').test(normalizedText)) {
         return true;
       }
     }
@@ -561,8 +620,13 @@ export function initMotionBarUI() {
   }
 
   document.addEventListener('pointerdown', e => {
+    if (!motionBar) return;
     if (pickerSlotIdx >= 0 && motionPickerPop && !motionPickerPop.contains(e.target) && !motionBar.contains(e.target)) {
       closeMotionPicker();
+      return;
+    }
+    if (state.motionBarOpen && worldCanvas && e.target === worldCanvas && !motionBar.contains(e.target)) {
+      closeMotionBar(true);
     }
   });
 

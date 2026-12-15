@@ -164,7 +164,9 @@ import {
   holderSlotsList,
   lightColorChip,
   lightColorInfoRow,
+  motionAllowMoveCheck,
   motionAttrNote,
+  motionEquipAnimCheck,
   motionHideBodyCheck,
   motionKeywordsInput,
   motionKeywordsRow,
@@ -273,7 +275,8 @@ export function isBodyGhostSupported() {
   return (
     editor.type === 'WEARABLE' ||
     editor.type === 'HOLDABLE' ||
-    (editor.type === 'INSTRUMENT' && editor.subType === 'HOLDABLE')
+    (editor.type === 'INSTRUMENT' && editor.subType === 'HOLDABLE') ||
+    (editor.type === 'BODY' && editor.subType === 'MOTION')
   );
 }
 
@@ -297,6 +300,9 @@ function getBodyGhostSource() {
 }
 
 function computeBodyGhostOffset(bodySize, gearSize, type, subType) {
+  if (type === 'BODY' && subType === 'MOTION') {
+    return { x: Math.round((gearSize - bodySize) * 0.5), y: gearSize - bodySize, grip: null };
+  }
   if (type === 'WEARABLE') {
     const gx = Math.round((gearSize - bodySize) * 0.5);
     if (subType === 'HAT') return { x: gx, y: Math.round(gearSize * 0.25), grip: null };
@@ -952,15 +958,21 @@ export function updateMotionOptionsUI() {
     motionParticlesSelect.value = opts.particles || 'NONE';
     syncCustomSelect(motionParticlesSelect);
   }
+  if (motionEquipAnimCheck) motionEquipAnimCheck.checked = Boolean(opts.equipAnim);
+  if (motionAllowMoveCheck) motionAllowMoveCheck.checked = Boolean(opts.allowMove);
   if (motionHideBodyCheck) motionHideBodyCheck.checked = Boolean(opts.hideBody);
   if (motionLaunchFxCheck) motionLaunchFxCheck.checked = Boolean(opts.launchFx);
   if (motionAttrNote) {
     if (opts.playMode === 'SPOKEN') {
-      motionAttrNote.textContent = 'Plays automatically when you chat a keyword!';
+      motionAttrNote.textContent = 'Auto-plays when you chat a keyword! Visible to players in area.';
+    } else if (opts.playMode === 'HOLD_LAST') {
+      motionAttrNote.textContent = 'Plays once, then holds the final pose until you move or cancel.';
+    } else if (opts.playMode === 'QUICK') {
+      motionAttrNote.textContent = 'Plays once cleanly, then returns to your Body.';
     } else if (opts.renderMode === 'OVERLAY') {
-      motionAttrNote.textContent = 'Draws on top of your equipped Body.';
+      motionAttrNote.textContent = 'Layers over your Body. Open Motion Bar with Down/S!';
     } else {
-      motionAttrNote.textContent = 'Plays on your Body. Open Motion Bar with Down/S!';
+      motionAttrNote.textContent = 'Seamless pose on your Body. Open Motion Bar with Down/S!';
     }
   }
 }
@@ -2591,15 +2603,19 @@ export function renderEditorPreview() {
     basePixels = idx === editor.frameIdx ? activeComposite : editor.frames[idx];
   }
 
-  // When authoring an OVERLAY Motion, draw the user's equipped Body STAND cel behind it for crisp 1:1 alignment
-  if (editor.type === 'BODY' && editor.subType === 'MOTION' && editor.motionOpts && editor.motionOpts.renderMode === 'OVERLAY' && tileCount === 1) {
-    const eqBody = state.equippedBodyId ? state.sprites.find(sp => sp.id === state.equippedBodyId) : null;
-    if (eqBody && eqBody._canvases && eqBody._canvases[0] && !editor.motionOpts.hideBody) {
-      const bDim = (eqBody.size || 29) * scale;
-      pCtx.save();
-      pCtx.globalAlpha = 0.55;
-      pCtx.drawImage(eqBody._canvases[0], Math.round((outDim - bDim) * 0.5), Math.round(outDim - bDim), bDim, bDim);
-      pCtx.restore();
+  // When authoring an OVERLAY Motion (or Body Ghost enabled on a Motion), draw the user's equipped Body / wireframe behind it
+  if (editor.type === 'BODY' && editor.subType === 'MOTION' && editor.motionOpts && tileCount === 1) {
+    const showOverlayBody = editor.motionOpts.renderMode === 'OVERLAY' && !editor.motionOpts.hideBody;
+    const showGhostBody = Boolean(editor.showBodyGhost);
+    if (showOverlayBody || showGhostBody) {
+      const ghost = getBodyGhostSource();
+      if (ghost && ghost.canvas) {
+        const bDim = (ghost.size || TILE) * scale;
+        pCtx.save();
+        pCtx.globalAlpha = showOverlayBody ? 0.82 : 0.34;
+        pCtx.drawImage(ghost.canvas, Math.round((outDim - bDim) * 0.5), Math.round(outDim - bDim), bDim, bDim);
+        pCtx.restore();
+      }
     }
   }
 
@@ -2824,7 +2840,7 @@ export function renderEditorPreview() {
   }
 
   // Live equipped-Body preview for WEARABLE / HOLDABLE / HOLDABLE INSTRUMENT when Body Ghost is enabled
-  if (tileCount === 1 && editor.showBodyGhost && isBodyGhostSupported()) {
+  if (tileCount === 1 && editor.showBodyGhost && isBodyGhostSupported() && editor.type !== 'BODY') {
     const ghost = getBodyGhostSource();
     if (ghost && ghost.canvas) {
       const outDim = 114;

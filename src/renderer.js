@@ -3285,6 +3285,15 @@ function drawSpriteWithOptionalTint(ctx, srcCanvas, dx, dy, dw, dh, tintColor) {
   ctx.drawImage(playerTintCanvas, dx, dy, dw, dh);
 }
 
+function resolveMotionFrameIndex(sp, elapsed, playMode) {
+  const len = (sp && sp._canvases && sp._canvases.length) || 0;
+  if (len <= 1) return 0;
+  const fps = clamp(sp.fps || 6, 1, 24);
+  const rawIdx = Math.floor(Math.max(0, elapsed) * fps);
+  if (playMode === 'HOLD') return rawIdx % len;
+  return Math.min(len - 1, rawIdx);
+}
+
 export function resolveBodyPose(sp) {
   // When laying on a LAYABLE bed/object, automatically play a SLEEP/LAY motion if one exists
   if (player.laying) {
@@ -3305,24 +3314,28 @@ export function resolveBodyPose(sp) {
   // Active MOTION sprite overrides Body poses (REPLACE) or layers cleanly on top (OVERLAY)
   let motionOverlay = null;
   let hideBaseBody = false;
+  let hideGear = false;
   if (state.activeMotionId) {
     const mSp = getSpriteById(state.activeMotionId);
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
       const mOpts = mSp.motionOpts || defaultMotionOpts();
       const am = runtime.activeMotion && runtime.activeMotion.id === mSp.id ? runtime.activeMotion : null;
-      const elapsed = am ? Math.max(0, state.simTime - am.startTime) : state.simTime;
-      const idx = Math.floor(elapsed * (mSp.fps || 6)) % mSp._canvases.length;
+      const elapsed = am ? Math.max(0, state.simTime - am.startTime) : 0;
+      const playMode = (am && am.playMode) || mOpts.playMode || 'HOLD';
+      const idx = resolveMotionFrameIndex(mSp, elapsed, playMode);
       const mCanvas = mSp._canvases[idx];
       if (mOpts.renderMode === 'OVERLAY') {
         motionOverlay = { canvas: mCanvas, size: mSp.size };
         hideBaseBody = Boolean(mOpts.hideBody);
+        hideGear = Boolean(mOpts.hideBody);
       } else {
         return {
-          canvas: mOpts.hideBody ? null : mCanvas,
+          canvas: mCanvas,
           blinkOverlay: null,
           talkOverlay: null,
           motionOverlay: null,
-          hideBaseBody: Boolean(mOpts.hideBody),
+          hideBaseBody: false,
+          hideGear: Boolean(mOpts.hideBody),
           flipClimb: false,
           size: mSp.size
         };
@@ -3331,13 +3344,14 @@ export function resolveBodyPose(sp) {
   }
 
   if (!sp || !sp._stateCanvases) {
-    if (motionOverlay || hideBaseBody) {
+    if (motionOverlay || hideBaseBody || hideGear) {
       return {
         canvas: null,
         blinkOverlay: null,
         talkOverlay: null,
         motionOverlay,
         hideBaseBody,
+        hideGear,
         flipClimb: false,
         size: motionOverlay ? motionOverlay.size : TILE
       };
@@ -3424,7 +3438,7 @@ export function resolveBodyPose(sp) {
     }
   }
 
-  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: sp.size, customLayMotion: false };
+  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, hideGear, flipClimb, size: sp.size, customLayMotion: false };
 }
 
 /* Crisp integer 19x19 translucent 2D pixel wireframe square fallback (zero per-frame allocs) */
@@ -6192,7 +6206,8 @@ export function drawPlayer(alpha) {
   const effectiveCharTint = aliveFlashTint || (ctPose && ctPose.tint) || charTr.tint || respawnTint;
 
   // BACK wearables (incoming + outgoing) render behind the body and stay attached during Body swaps!
-  if (wearSlots.BACK || (backAnim && backAnim.prev)) {
+  const hideMotionGear = Boolean(resolved && resolved.hideGear);
+  if (!hideMotionGear && (wearSlots.BACK || (backAnim && backAnim.prev))) {
     wCtx.save();
     if (charTr.gearLiftY !== 0) wCtx.translate(0, charTr.gearLiftY);
     if (Math.abs(charTr.gearTilt) > 0.002) {
@@ -6291,39 +6306,41 @@ export function drawPlayer(alpha) {
   }
 
   // Front wearables (BODY -> FACE -> HAT) & HOLDABLE stay smoothly attached through Body swaps AND play independent item animations!
-  wCtx.save();
-  if (charTr.gearLiftY !== 0) wCtx.translate(0, charTr.gearLiftY);
-  if (Math.abs(charTr.gearTilt) > 0.002) {
-    wCtx.translate(0, -player.h * 0.5);
-    wCtx.rotate(charTr.gearTilt);
-    wCtx.translate(0, player.h * 0.5);
-  }
-  wCtx.scale(charTr.gearScaleX, charTr.gearScaleY);
-
-  const frontWearSpecs = [
-    ['BODY', bodyWearAnim],
-    ['FACE', faceAnim],
-    ['HAT', hatAnim]
-  ];
-  for (let i = 0; i < frontWearSpecs.length; i++) {
-    const [slotKey, wAnim] = frontWearSpecs[i];
-    if (wAnim && wAnim.prev) {
-      drawOutgoingGearVisual(wCtx, wAnim, drawDim, player.facing);
+  if (!hideMotionGear) {
+    wCtx.save();
+    if (charTr.gearLiftY !== 0) wCtx.translate(0, charTr.gearLiftY);
+    if (Math.abs(charTr.gearTilt) > 0.002) {
+      wCtx.translate(0, -player.h * 0.5);
+      wCtx.rotate(charTr.gearTilt);
+      wCtx.translate(0, player.h * 0.5);
     }
-    const wSp = wearSlots[slotKey];
-    if (wSp && wSp._canvases && wSp._canvases[0]) {
-      drawAnimatedWearableSlot(wCtx, slotKey, wSp, drawDim, player.facing, wAnim, true);
-    }
-  }
+    wCtx.scale(charTr.gearScaleX, charTr.gearScaleY);
 
-  // Outgoing stowed / swapped HOLDABLE + active incoming / held HOLDABLE
-  if (holdAnim && holdAnim.prev) {
-    drawOutgoingGearVisual(wCtx, holdAnim, drawDim, player.facing);
+    const frontWearSpecs = [
+      ['BODY', bodyWearAnim],
+      ['FACE', faceAnim],
+      ['HAT', hatAnim]
+    ];
+    for (let i = 0; i < frontWearSpecs.length; i++) {
+      const [slotKey, wAnim] = frontWearSpecs[i];
+      if (wAnim && wAnim.prev) {
+        drawOutgoingGearVisual(wCtx, wAnim, drawDim, player.facing);
+      }
+      const wSp = wearSlots[slotKey];
+      if (wSp && wSp._canvases && wSp._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, slotKey, wSp, drawDim, player.facing, wAnim, true);
+      }
+    }
+
+    // Outgoing stowed / swapped HOLDABLE + active incoming / held HOLDABLE
+    if (holdAnim && holdAnim.prev) {
+      drawOutgoingGearVisual(wCtx, holdAnim, drawDim, player.facing);
+    }
+    if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
+      drawAnimatedHoldable(wCtx, holdSp, drawDim, player.facing, holdAnim, true);
+    }
+    wCtx.restore();
   }
-  if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
-    drawAnimatedHoldable(wCtx, holdSp, drawDim, player.facing, holdAnim, true);
-  }
-  wCtx.restore();
 
   // Crisp foot-level respawn ring + rising golden pixel motes on spawn / revival
   if (player.respawnTimer > 0) {
@@ -6644,6 +6661,27 @@ export function drawWorldFX() {
         wCtx.fillRect(zx + 0.3, zy - 1.1, 1.1, 0.9);
         wCtx.fillRect(zx - 0.8, zy - 0.2, 1.2, 0.9);
         wCtx.fillRect(zx - 1.5, zy + 0.7, 3, 0.9);
+      } else if (pt.heart) {
+        // Tiny crisp 5x4 pixel heart mote for Motion FX
+        const hx = Math.round(pt.x);
+        const hy = Math.round(pt.y);
+        wCtx.fillStyle = pt.color || '#ff6b8b';
+        wCtx.fillRect(hx - 2, hy - 1, 2, 2);
+        wCtx.fillRect(hx + 1, hy - 1, 2, 2);
+        wCtx.fillRect(hx - 1, hy, 3, 2);
+        wCtx.fillRect(hx, hy + 2, 1, 1);
+        if (pt.highlight) {
+          wCtx.fillStyle = pt.highlight;
+          wCtx.fillRect(hx - 1, hy - 1, 1, 1);
+        }
+      } else if (pt.note) {
+        // Tiny crisp 4x5 pixel eighth-note mote for Motion FX
+        const nx = Math.round(pt.x);
+        const ny = Math.round(pt.y);
+        wCtx.fillStyle = pt.color || '#ffd48c';
+        wCtx.fillRect(nx - 1, ny + 1, 2, 2);
+        wCtx.fillRect(nx + 1, ny - 2, 1, 4);
+        wCtx.fillRect(nx + 2, ny - 2, 1, 2);
       } else if (pt.glimmer) {
         const baseA = clamp(pt.life / pt.maxLife, 0, 1);
         const tw = Math.sin(baseA * Math.PI);
@@ -7959,24 +7997,28 @@ function drawCameraLetterbox() {
 function resolvePeerBodyPose(bodySp, peer) {
   let motionOverlay = null;
   let hideBaseBody = false;
+  let hideGear = false;
 
   if (peer.motionId && !peer.dead) {
     const mSp = getSpriteById(peer.motionId);
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
       const mOpts = mSp.motionOpts || defaultMotionOpts();
       const elapsed = Math.max(0, state.uiTime - (peer.motionStartAt || 0));
-      const idx = Math.floor(elapsed * (mSp.fps || 6)) % mSp._canvases.length;
+      const playMode = peer.motionPlayMode || mOpts.playMode || 'HOLD';
+      const idx = resolveMotionFrameIndex(mSp, elapsed, playMode);
       const mCanvas = mSp._canvases[idx];
       if (mOpts.renderMode === 'OVERLAY') {
         motionOverlay = { canvas: mCanvas, size: mSp.size };
         hideBaseBody = Boolean(mOpts.hideBody);
+        hideGear = Boolean(mOpts.hideBody);
       } else {
         return {
-          canvas: mOpts.hideBody ? null : mCanvas,
+          canvas: mCanvas,
           blinkOverlay: null,
           talkOverlay: null,
           motionOverlay: null,
-          hideBaseBody: Boolean(mOpts.hideBody),
+          hideBaseBody: false,
+          hideGear: Boolean(mOpts.hideBody),
           flipClimb: false,
           size: mSp.size
         };
@@ -7985,13 +8027,14 @@ function resolvePeerBodyPose(bodySp, peer) {
   }
 
   if (!bodySp || !bodySp._stateCanvases) {
-    if (motionOverlay || hideBaseBody) {
+    if (motionOverlay || hideBaseBody || hideGear) {
       return {
         canvas: null,
         blinkOverlay: null,
         talkOverlay: null,
         motionOverlay,
         hideBaseBody,
+        hideGear,
         flipClimb: false,
         size: motionOverlay ? motionOverlay.size : TILE
       };
@@ -8080,7 +8123,7 @@ function resolvePeerBodyPose(bodySp, peer) {
     }
   }
 
-  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: bodySp.size };
+  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, hideGear, flipClimb, size: bodySp.size };
 }
 
 function drawPeerCompanionDynamic(world, peer, behindPass) {
@@ -8207,7 +8250,8 @@ function drawRemotePeers(world) {
     }
 
     // 2. BACK Wearable behind body
-    if (!peer.dead && wearBack && wearBack.type === 'WEARABLE' && wearBack._canvases && wearBack._canvases[0]) {
+    const peerHideGear = Boolean(resolved && resolved.hideGear);
+    if (!peer.dead && !peerHideGear && wearBack && wearBack.type === 'WEARABLE' && wearBack._canvases && wearBack._canvases[0]) {
       drawAnimatedWearableSlot(wCtx, 'BACK', wearBack, drawDim, pf, null, false);
     }
 
@@ -8260,7 +8304,7 @@ function drawRemotePeers(world) {
     }
 
     // 5. Front Wearables (BODY -> FACE -> HAT)
-    if (!peer.dead) {
+    if (!peer.dead && !peerHideGear) {
       if (wearBody && wearBody.type === 'WEARABLE' && wearBody._canvases && wearBody._canvases[0]) {
         drawAnimatedWearableSlot(wCtx, 'BODY', wearBody, drawDim, pf, null, false);
       }

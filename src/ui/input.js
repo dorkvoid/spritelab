@@ -91,7 +91,7 @@ import {
   handleInstrumentDockKeyup,
   isInstrumentDockOpen
 } from './instrumentPlay.js';
-import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotionSlot } from './motionBar.js';
+import { closeMotionBar, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { beginSpriteDragToCreate } from './sidebar.js';
@@ -1204,6 +1204,10 @@ export function initGlobalInputEvents() {
         e.preventDefault();
         return;
       }
+      if (state.mode === 'PLAY' && state.activeMotionId && stopActiveMotion(true)) {
+        e.preventDefault();
+        return;
+      }
       if (closeTopbarPopovers()) {
         e.preventDefault();
         return;
@@ -1337,22 +1341,23 @@ export function initGlobalInputEvents() {
     // In-World Speech Bar (Enter or T in PLAY mode) & Holdable Stow (Q)
     if (state.mode === 'PLAY' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (state.motionBarOpen) {
-        if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        const kLow = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.key === 'ArrowLeft' || kLow === 'a') {
           e.preventDefault();
           navigateMotionBar(-1);
           return;
         }
-        if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.key === 'ArrowRight' || kLow === 'd') {
           e.preventDefault();
           navigateMotionBar(1);
           return;
         }
-        if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.key === 'ArrowUp' || kLow === 'w') {
           e.preventDefault();
           closeMotionBar();
           return;
         }
-        if (e.code === 'Space' || e.key === 'Enter') {
+        if (e.code === 'Space' || e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
           if (!e.repeat) triggerSelectedMotionSlot();
           return;
@@ -1362,8 +1367,9 @@ export function initGlobalInputEvents() {
           if (!e.repeat) triggerSelectedMotionSlot(parseInt(e.key, 10) - 1);
           return;
         }
-        if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+        if (e.code === 'KeyS' || e.code === 'ArrowDown' || e.key === 'ArrowDown' || kLow === 's') {
           e.preventDefault();
+          if (!e.repeat) closeMotionBar();
           return;
         }
       }

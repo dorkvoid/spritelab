@@ -434,7 +434,7 @@
         <span class="motion-bar-title">MOTIONS</span>
         <span class="motion-bar-body" id="motionBarBodyName">WIREFRAME</span>
       </div>
-      <span class="motion-bar-hint">A/D PICK | SPACE USE | W/ESC CLOSE</span>
+      <span class="motion-bar-hint" id="motionBarHint">A/D PICK | SPACE USE | S/ESC CLOSE</span>
       <button type="button" class="btn btn-icon motion-bar-close" id="motionBarCloseBtn" title="Close Motion Bar (W / Esc)" aria-label="Close Motion Bar"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
     </div>
     <div class="motion-bar-slots" id="motionBarSlots"></div>
@@ -2193,19 +2193,20 @@
             </div>
             <div class="light-opt-row">
               <span class="lbl">PLAY</span>
-              <select class="light-opt-select" id="motionPlayModeSelect" data-tip="Stay in this pose, play once, or trigger when you type a word">
-                <option value="HOLD">HOLD / LOOP</option>
-                <option value="QUICK">QUICK ONCE</option>
+              <select class="light-opt-select" id="motionPlayModeSelect" data-tip="Loop continuously, play once and hold the final pose, play once, or trigger when spoken">
+                <option value="HOLD">LOOP &amp; HOLD</option>
+                <option value="HOLD_LAST">PLAY &amp; STAY</option>
+                <option value="QUICK">PLAY ONCE</option>
                 <option value="SPOKEN">WHEN SPOKEN</option>
               </select>
             </div>
             <div class="light-opt-row" id="motionKeywordsRow" style="display:none;">
               <span class="lbl">WORDS</span>
-              <input type="text" class="ed-text-input" id="motionKeywordsInput" maxlength="80" placeholder="hi, hello, wave" style="flex:1;height:24px;padding:0 6px;" data-tip="Type chat words separated by commas (like: hi, hello, wave)">
+              <input type="text" class="ed-text-input" id="motionKeywordsInput" maxlength="80" placeholder="hi, wave, :D, <3" style="flex:1;height:24px;padding:0 6px;" data-tip="Type chat words or emotes separated by commas (like: hi, wave, :D, <3)">
             </div>
             <div class="light-opt-row">
               <span class="lbl">FX</span>
-              <select class="light-opt-select" id="motionParticlesSelect" data-tip="Float cute pixel particles while doing this pose">
+              <select class="light-opt-select" id="motionParticlesSelect" data-tip="Pixel FX seen by you and players in the same area">
                 <option value="NONE">NONE</option>
                 <option value="HEARTS">HEARTS</option>
                 <option value="SPARKLES">SPARKLES</option>
@@ -2214,12 +2215,20 @@
                 <option value="POOF">SMOKE POOF</option>
               </select>
             </div>
-            <div class="light-opt-row" style="justify-content:flex-start;flex-wrap:wrap;gap:10px;">
-              <label class="light-opt-check" data-tip="Hide your character underneath while this pose plays">
+            <div class="light-opt-row" style="justify-content:flex-start;flex-wrap:wrap;gap:8px 10px;">
+              <label class="light-opt-check" data-tip="Play the body equip/unequip transform animation when using this motion (off by default)">
+                <input type="checkbox" id="motionEquipAnimCheck">
+                <span>EQUIP ANIM</span>
+              </label>
+              <label class="light-opt-check" data-tip="Keep playing this motion while walking or jumping instead of cancelling on move">
+                <input type="checkbox" id="motionAllowMoveCheck">
+                <span>WALK WITH</span>
+              </label>
+              <label class="light-opt-check" data-tip="Hide your underlying Body &amp; wearables while this motion plays">
                 <input type="checkbox" id="motionHideBodyCheck">
                 <span>HIDE BODY</span>
               </label>
-              <label class="light-opt-check" data-tip="Toss a fun burst of pixels forward when you trigger this">
+              <label class="light-opt-check" data-tip="Launch a spinning visual FX copy forward when triggered (visible to players nearby)">
                 <input type="checkbox" id="motionLaunchFxCheck">
                 <span>LAUNCH FX</span>
               </label>

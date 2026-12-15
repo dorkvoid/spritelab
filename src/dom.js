@@ -715,6 +715,7 @@ export const speechLogHideBtn = document.getElementById('speechLogHideBtn');
 
 export const motionBar = document.getElementById('motionBar');
 export const motionBarBodyName = document.getElementById('motionBarBodyName');
+export const motionBarHint = document.getElementById('motionBarHint');
 export const motionBarSlots = document.getElementById('motionBarSlots');
 export const motionBarCloseBtn = document.getElementById('motionBarCloseBtn');
 export const motionPickerPop = document.getElementById('motionPickerPop');
@@ -727,6 +728,8 @@ export const motionPlayModeSelect = document.getElementById('motionPlayModeSelec
 export const motionKeywordsRow = document.getElementById('motionKeywordsRow');
 export const motionKeywordsInput = document.getElementById('motionKeywordsInput');
 export const motionParticlesSelect = document.getElementById('motionParticlesSelect');
+export const motionEquipAnimCheck = document.getElementById('motionEquipAnimCheck');
+export const motionAllowMoveCheck = document.getElementById('motionAllowMoveCheck');
 export const motionHideBodyCheck = document.getElementById('motionHideBodyCheck');
 export const motionLaunchFxCheck = document.getElementById('motionLaunchFxCheck');
 

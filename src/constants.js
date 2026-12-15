@@ -1080,7 +1080,7 @@ export const ACT_SWITCH_MODES = ['TOGGLE', 'TIMED', 'PULSE'];
 export const ACT_CHANGE_SOLIDS = ['PASSABLE', 'SOLID WHEN ON', 'SOLID WHEN OFF'];
 
 export const MOTION_RENDER_MODES = ['REPLACE', 'OVERLAY'];
-export const MOTION_PLAY_MODES = ['HOLD', 'QUICK', 'SPOKEN'];
+export const MOTION_PLAY_MODES = ['HOLD', 'HOLD_LAST', 'QUICK', 'SPOKEN'];
 export const MOTION_PARTICLES = ['NONE', 'HEARTS', 'SPARKLES', 'SWEAT', 'NOTES', 'POOF'];
 export const MOTION_BAR_SLOTS = 8;
 
@@ -1091,7 +1091,9 @@ export function defaultMotionOpts() {
     keywords: '',
     particles: 'NONE',
     hideBody: false,
-    launchFx: false
+    launchFx: false,
+    equipAnim: false,
+    allowMove: false
   };
 }
 
@@ -1107,7 +1109,9 @@ export function sanitizeMotionOpts(raw) {
     keywords: kw,
     particles: MOTION_PARTICLES.includes(raw.particles) ? raw.particles : base.particles,
     hideBody: Boolean(raw.hideBody),
-    launchFx: Boolean(raw.launchFx)
+    launchFx: Boolean(raw.launchFx),
+    equipAnim: Boolean(raw.equipAnim),
+    allowMove: Boolean(raw.allowMove)
   };
 }
 
