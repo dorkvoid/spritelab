@@ -864,7 +864,7 @@ function buildFeaturedHubCard() {
 
   const sub = document.createElement('div');
   sub.className = 'discover-hub-sub';
-  sub.textContent = 'LIVE SHARED TOWN PLAZA · LANTERN SQUARE · POND · JAM PIANO';
+  sub.textContent = 'WORLD BETWEEN WORLDS · ASTRAL CASTLE · HELP GARDEN · HARMONY STAGE';
 
   const acts = document.createElement('div');
   acts.className = 'discover-hub-acts';

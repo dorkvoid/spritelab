@@ -3294,6 +3294,7 @@ export function resolveBodyPose(sp) {
       return {
         canvas: layMotion._canvases[idx],
         blinkOverlay: null,
+        talkOverlay: null,
         flipClimb: false,
         size: layMotion.size,
         customLayMotion: true
@@ -3319,6 +3320,7 @@ export function resolveBodyPose(sp) {
         return {
           canvas: mOpts.hideBody ? null : mCanvas,
           blinkOverlay: null,
+          talkOverlay: null,
           motionOverlay: null,
           hideBaseBody: Boolean(mOpts.hideBody),
           flipClimb: false,
@@ -3333,6 +3335,7 @@ export function resolveBodyPose(sp) {
       return {
         canvas: null,
         blinkOverlay: null,
+        talkOverlay: null,
         motionOverlay,
         hideBaseBody,
         flipClimb: false,
@@ -3385,14 +3388,25 @@ export function resolveBodyPose(sp) {
     canvas = list[Math.floor(state.simTime * fps) % list.length];
   }
 
-  // BLINK overlay is authored for STAND eye height (and closes eyes peacefully while laying/sleeping!)
-  const shouldBlink = !player.dead && (pose === 'STAND') && (player.laying || player.blinkDur > 0 || state.windowUnfocused);
+  // BLINK & TALK overlays are authored for STAND face height (also work when seated on STAND fallback)
+  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const shouldBlink = !player.dead && usingStandBase && (player.laying || player.blinkDur > 0 || state.windowUnfocused);
   const blinkList = sc.BLINK;
   const blinkOverlay = (shouldBlink && blinkList && blinkList.length > 0)
     ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(sp, 'BLINK')) % blinkList.length]
     : null;
 
-  return { canvas, blinkOverlay, motionOverlay, hideBaseBody, flipClimb, size: sp.size, customLayMotion: false };
+  const shouldTalk = !player.dead && !player.laying && usingStandBase && player.talkTimer > 0;
+  const talkList = sc.TALK;
+  let talkOverlay = null;
+  if (shouldTalk && talkList && talkList.length > 0) {
+    const talkTick = Math.floor(state.simTime * getSpriteStateFps(sp, 'TALK'));
+    talkOverlay = talkList.length > 1
+      ? talkList[talkTick % talkList.length]
+      : ((talkTick % 2 === 0) ? talkList[0] : null);
+  }
+
+  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: sp.size, customLayMotion: false };
 }
 
 /* Crisp integer 19x19 translucent 2D pixel wireframe square fallback (zero per-frame allocs) */
@@ -5510,6 +5524,9 @@ export function drawPlayer(alpha) {
         if (resolved.blinkOverlay) {
           drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
         }
+        if (resolved.talkOverlay) {
+          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
+        }
         wCtx.restore();
       } else {
         const { wfPose, wfStep } = resolveWireframePoseState();
@@ -6698,7 +6715,7 @@ function wrapSpeechText(ctx, rawText, maxW) {
 let speechScratchCanvas = null;
 let speechScratchCtx = null;
 
-function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, lines, padY, lineH, colors) {
+function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, lines, padY, lineH, colors, maxChars = Infinity) {
   const { bg, border, fg, emph } = colors;
 
   // Crisp pixel drop shadow
@@ -6716,32 +6733,90 @@ function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, lines, padY, lineH, colors) 
   ctx.fillRect(ox, oy, 2, bh); // left
   ctx.fillRect(ox + bw - 2, oy, 2, bh); // right
 
-  // Crisp 24px Pixellari text lines
+  // Crisp 24px Pixellari text lines (revealed progressively like a typewriter)
   ctx.font = '24px "Pixellari", monospace';
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
-  for (let l = 0; l < lines.length; l++) {
+  let remaining = maxChars;
+  for (let l = 0; l < lines.length && remaining > 0; l++) {
     const line = lines[l];
     let tx = Math.round(ox + (bw - line.width) * 0.5);
     const ty = Math.round(oy + padY + l * lineH);
-    for (let r = 0; r < line.runs.length; r++) {
+    for (let r = 0; r < line.runs.length && remaining > 0; r++) {
       const run = line.runs[r];
-      ctx.fillStyle = run.emph ? emph : fg;
-      ctx.fillText(run.text, tx, ty);
+      const txt = remaining >= run.text.length ? run.text : run.text.slice(0, remaining);
+      remaining -= txt.length;
+      if (txt.length > 0) {
+        ctx.fillStyle = run.emph ? emph : fg;
+        ctx.fillText(txt, tx, ty);
+      }
       tx += ctx.measureText(run.text).width;
     }
   }
 }
 
+function drawTypingDotsBubble(ctx, scrX, scrY, playW, clipTopY, borderColor, now, stackOffsetY = 0) {
+  const bw = 60;
+  const bh = 30;
+  const minX = 10;
+  const maxX = Math.max(minX, playW - 10 - bw);
+  const bx = Math.round(clamp(scrX - bw * 0.5, minX, maxX));
+  const minHoldY = clipTopY + 10;
+  const by = Math.round(clamp(scrY - bh - 10 - stackOffsetY, minHoldY, viewport.height - bh - 16));
+  if (by + bh + 6 < clipTopY || by > viewport.height + 20) return;
+
+  // Pixel drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.fillRect(bx + 3, by + 3, bw, bh);
+
+  // Dark-studio speech box fill & crisp 2px border
+  ctx.fillStyle = 'rgba(18, 20, 26, 0.96)';
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = borderColor || '#e8dfd4';
+  ctx.fillRect(bx, by, bw, 2);
+  ctx.fillRect(bx, by + bh - 2, bw, 2);
+  ctx.fillRect(bx, by, 2, bh);
+  ctx.fillRect(bx + bw - 2, by, 2, bh);
+
+  // 3 animated bouncing pixel dots
+  const dotSize = 5;
+  const gap = 8;
+  const totalW = dotSize * 3 + gap * 2;
+  const startX = Math.round(bx + (bw - totalW) * 0.5);
+  const baseY = Math.round(by + (bh - dotSize) * 0.5 + 1);
+  for (let d = 0; d < 3; d++) {
+    const wave = Math.max(0, Math.sin(now * 6.8 - d * 1.15));
+    const lift = Math.round(wave * 4);
+    ctx.fillStyle = wave > 0.45 ? '#ffffff' : (wave > 0.12 ? '#ffd48c' : '#8b94a6');
+    ctx.fillRect(startX + d * (dotSize + gap), baseY - lift, dotSize, dotSize);
+  }
+}
+
 function drawSpeechBubbles(alpha) {
-  if (!runtime.speechBubbles || runtime.speechBubbles.length === 0) return;
   const now = state.uiTime;
-  for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
-    if ((now - runtime.speechBubbles[i].createdAt) >= runtime.speechBubbles[i].duration) {
-      runtime.speechBubbles.splice(i, 1);
+  if (runtime.speechBubbles && runtime.speechBubbles.length > 0) {
+    for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
+      if ((now - runtime.speechBubbles[i].createdAt) >= runtime.speechBubbles[i].duration) {
+        runtime.speechBubbles.splice(i, 1);
+      }
     }
   }
-  if (runtime.speechBubbles.length === 0) return;
+
+  const selfTyping = Boolean(state.chatOpen && state.mode === 'PLAY' && !player.dead);
+  const activeWorld = getActiveWorld();
+  const myArea = activeWorld ? getWorldCanonicalAreaKey(activeWorld) : '';
+  let anyPeerTyping = false;
+  if (runtime.remotePeers && runtime.remotePeers.size > 0) {
+    for (const peer of runtime.remotePeers.values()) {
+      if (peer && peer.typing && !peer.dead && peer.areaName === myArea) {
+        anyPeerTyping = true;
+        break;
+      }
+    }
+  }
+
+  const hasBubbles = Boolean(runtime.speechBubbles && runtime.speechBubbles.length > 0);
+  if (!hasBubbles && !selfTyping && !anyPeerTyping) return;
 
   const px = player.prevX + (player.x - player.prevX) * alpha;
   const py = player.prevY + (player.y - player.prevY) * alpha;
@@ -6764,7 +6839,8 @@ function drawSpeechBubbles(alpha) {
   wCtx.textBaseline = 'top';
   wCtx.textAlign = 'left';
 
-  for (let i = 0; i < runtime.speechBubbles.length; i++) {
+  const anchoredHeightByKey = new Map();
+  for (let i = 0; i < (runtime.speechBubbles ? runtime.speechBubbles.length : 0); i++) {
     const b = runtime.speechBubbles[i];
     const age = Math.max(0, now - b.createdAt);
     const holdDur = Number.isFinite(b.holdDur) ? b.holdDur : Math.max(1.2, b.duration - 1.45);
@@ -6826,8 +6902,12 @@ function drawSpeechBubbles(alpha) {
 
     const lines = wrapSpeechText(wCtx, b.text, maxWrapW);
     let maxLineW = 0;
+    let totalChars = 0;
     for (let l = 0; l < lines.length; l++) {
       if (lines[l].width > maxLineW) maxLineW = lines[l].width;
+      for (let r = 0; r < lines[l].runs.length; r++) {
+        totalChars += lines[l].runs[r].text.length;
+      }
     }
 
     const padX = 16;
@@ -6835,6 +6915,14 @@ function drawSpeechBubbles(alpha) {
     const lineH = 28;
     const bw = Math.max(56, Math.ceil(maxLineW) + padX * 2);
     const bh = lines.length * lineH + padY * 2 - 4;
+    if (!b.detached && driftT === 0 && b.key) {
+      anchoredHeightByKey.set(b.key, Math.max(anchoredHeightByKey.get(b.key) || 0, bh + 10));
+    }
+
+    const typeDur = Number.isFinite(b.typeDur) ? b.typeDur : clamp(totalChars * 0.036, 0.25, 2.6);
+    const maxChars = (!b.detached && typeDur > 0 && age < typeDur)
+      ? Math.max(1, Math.ceil((age / typeDur) * totalChars))
+      : Infinity;
 
     // Ease-out pop-in lift + smooth bump-up when stacked + pure gentle upward ease-out float-away
     const popEase = 1 - Math.pow(1 - fadeIn, 3);
@@ -6885,7 +6973,7 @@ function drawSpeechBubbles(alpha) {
     const colors = { bg: bubbleBg, border: bubbleBorder, fg: bubbleFg, emph: bubbleEmph };
 
     if (visAlpha >= 0.995) {
-      renderSpeechBubbleArt(wCtx, bx, by, bw, bh, lines, padY, lineH, colors);
+      renderSpeechBubbleArt(wCtx, bx, by, bw, bh, lines, padY, lineH, colors, maxChars);
     } else {
       // Composite box + shadow + text on one reusable scratch canvas so fading has ZERO shadow bleed-through
       const padS = 2;
@@ -6905,12 +6993,29 @@ function drawSpeechBubbles(alpha) {
       speechScratchCtx.clearRect(0, 0, pxW, pxH);
       speechScratchCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       speechScratchCtx.imageSmoothingEnabled = false;
-      renderSpeechBubbleArt(speechScratchCtx, padS, padS, bw, bh, lines, padY, lineH, colors);
+      renderSpeechBubbleArt(speechScratchCtx, padS, padS, bw, bh, lines, padY, lineH, colors, maxChars);
 
       wCtx.save();
       wCtx.globalAlpha = visAlpha;
       wCtx.drawImage(speechScratchCanvas, 0, 0, pxW, pxH, bx - padS, by - padS, needW, needH);
       wCtx.restore();
+    }
+  }
+
+  // Live 3-dot typing indicators above local player & online peers while their speech box is open
+  if (selfTyping) {
+    const scr = worldToScreen(px + player.w * 0.5, py + player.h - playerTopOff - 8);
+    const stackOff = anchoredHeightByKey.get('__player__') || 0;
+    drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, '#e8dfd4', now, stackOff);
+  }
+  if (anyPeerTyping) {
+    for (const peer of runtime.remotePeers.values()) {
+      if (!peer || !peer.typing || peer.dead || peer.areaName !== myArea) continue;
+      const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+      const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
+      const scr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 8);
+      const stackOff = anchoredHeightByKey.get('peer_' + peer.id) || 0;
+      drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer.color || '#7be098', now, stackOff);
     }
   }
 
@@ -7124,6 +7229,7 @@ function resolvePeerBodyPose(bodySp, peer) {
         return {
           canvas: mOpts.hideBody ? null : mCanvas,
           blinkOverlay: null,
+          talkOverlay: null,
           motionOverlay: null,
           hideBaseBody: Boolean(mOpts.hideBody),
           flipClimb: false,
@@ -7138,6 +7244,7 @@ function resolvePeerBodyPose(bodySp, peer) {
       return {
         canvas: null,
         blinkOverlay: null,
+        talkOverlay: null,
         motionOverlay,
         hideBaseBody,
         flipClimb: false,
@@ -7193,13 +7300,24 @@ function resolvePeerBodyPose(bodySp, peer) {
     canvas = list[Math.floor(state.uiTime * fps) % list.length];
   }
 
-  const shouldBlink = !peer.dead && pose === 'STAND' && (peer.laying || peer.blinking);
+  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const shouldBlink = !peer.dead && usingStandBase && (peer.laying || peer.blinking);
   const blinkList = sc.BLINK;
   const blinkOverlay = (shouldBlink && blinkList && blinkList.length > 0)
     ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'BLINK')) % blinkList.length]
     : null;
 
-  return { canvas, blinkOverlay, motionOverlay, hideBaseBody, flipClimb, size: bodySp.size };
+  const shouldTalk = !peer.dead && !peer.laying && usingStandBase && (Boolean(peer.talking) || (peer.talkUntil || 0) > state.uiTime);
+  const talkList = sc.TALK;
+  let talkOverlay = null;
+  if (shouldTalk && talkList && talkList.length > 0) {
+    const talkTick = Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'TALK'));
+    talkOverlay = talkList.length > 1
+      ? talkList[talkTick % talkList.length]
+      : ((talkTick % 2 === 0) ? talkList[0] : null);
+  }
+
+  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: bodySp.size };
 }
 
 function drawPeerCompanionDynamic(world, peer, behindPass) {
@@ -7312,6 +7430,9 @@ function drawRemotePeers(world) {
         drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
         if (resolved.blinkOverlay) {
           drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+        }
+        if (resolved.talkOverlay) {
+          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
         }
         wCtx.restore();
       } else {

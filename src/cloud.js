@@ -2258,6 +2258,9 @@ function createPeerRecord(src) {
     swimming: Boolean(src.swimming),
     dead: Boolean(src.dead),
     blinking: Boolean(src.blinking),
+    talking: Boolean(src.talking),
+    typing: Boolean(src.typing),
+    talkUntil: 0,
     hurt: Boolean(src.hurt),
     swingTimer: src.swinging ? 0.22 : 0,
     climbAnimAcc: 0,
@@ -3598,6 +3601,8 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.swimming = Boolean(payload.swimming);
         peer.dead = Boolean(payload.dead);
         peer.blinking = Boolean(payload.blinking);
+        peer.talking = Boolean(payload.talking);
+        peer.typing = Boolean(payload.typing);
         peer.hurt = Boolean(payload.hurt);
         if (payload.swinging && peer.swingTimer <= 0.04) peer.swingTimer = 0.22;
         if (payload.mountId !== undefined) peer.mountId = payload.mountId || null;
@@ -3701,6 +3706,8 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (peer && txt) {
         peer.chatText = txt;
         peer.chatUntil = state.uiTime + 5.5;
+        peer.typing = false;
+        peer.talkUntil = state.uiTime + Math.max(0.55, Math.min(2.6, txt.length * 0.036));
         if (!payload.areaName || payload.areaName === getCurrentAreaKey()) {
           emitWorldEvent('peer:say', {
             peerId: peer.id,
@@ -4202,6 +4209,8 @@ function broadcastMyPosition(force = false) {
   const areaName = getCurrentAreaKey();
   const pose = computeMyPoseCode();
   const blinking = Boolean(player.blinkDur > 0 || state.windowUnfocused);
+  const talking = Boolean(!player.dead && !player.laying && player.talkTimer > 0);
+  const typing = Boolean(state.chatOpen && state.mode === 'PLAY' && !player.dead);
   const hurt = Boolean(runtime.hurtFlash > 0 || player.damageFlashTimer > 0);
   const swinging = runtime.holdSwingTimer > 0;
   const mountTx = runtime.mount && Number.isFinite(runtime.mount.tx) ? runtime.mount.tx : null;
@@ -4213,7 +4222,7 @@ function broadcastMyPosition(force = false) {
   const compMarker = comp ? (comp.marker || 'DEFAULT') : undefined;
   const myWorldRev = (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') ? hostWorldRev : 0;
 
-  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
+  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${talking ? 1 : 0}|${typing ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
   if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 2200) return;
 
   lastBroadcastPosAt = now;
@@ -4237,6 +4246,8 @@ function broadcastMyPosition(force = false) {
     swimming: Boolean(player.swimming),
     dead: Boolean(player.dead),
     blinking,
+    talking,
+    typing,
     hurt,
     swinging,
     mountId: av.mountId,
@@ -4429,6 +4440,11 @@ export function initCloudSync() {
       areaName: getCurrentAreaKey(),
       ...payload
     });
+  });
+
+  onWorldEvent('player:typing-change', () => {
+    if (!isHangoutSocketLive()) return;
+    broadcastMyPosition(true);
   });
 
   onWorldEvent('player:say', payload => {

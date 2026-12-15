@@ -961,6 +961,65 @@
   display: flex;
 }
 
+/* Aseprite-Style Selection Transform & RotSprite Context Bar */
+.sel-rot-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 5px 10px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--accent);
+  box-shadow: inset 0 -1px 0 rgba(242, 140, 56, 0.22);
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.sel-rot-bar.visible {
+  display: flex;
+}
+
+.sel-rot-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.sel-rot-lbl {
+  color: var(--accent);
+  font-size: 16px;
+  letter-spacing: 0;
+  margin-right: 2px;
+}
+
+.sel-rot-btn {
+  height: 26px;
+  padding: 0 7px;
+  font-size: 16px;
+}
+
+.sel-rot-slider-wrap {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.sel-rot-slider {
+  flex: 1 1 90px;
+  min-width: 82px;
+  max-width: 180px;
+}
+
+.sel-rot-val {
+  min-width: 44px;
+  text-align: right;
+  color: var(--accent-light);
+  font-size: 16px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .fx-bar-head {
   display: flex;
   align-items: center;
@@ -1200,6 +1259,14 @@
 }
 
 .editor-canvas-frame.move-cursor:active {
+  cursor: grabbing;
+}
+
+.editor-canvas-frame.rotate-cursor {
+  cursor: grab;
+}
+
+.editor-canvas-frame.rotate-cursor:active {
   cursor: grabbing;
 }
 
@@ -1733,6 +1800,12 @@
   color: #f3b8ce;
   font-size: 16px;
   line-height: 19px;
+}
+
+.blink-guide-hint.is-talk {
+  background: rgba(47, 143, 157, 0.16);
+  border-color: #2f8f9d;
+  color: #a9e6ee;
 }
 
 .blink-guide-hint.visible {

@@ -41,7 +41,7 @@ import {
 import { markEditorDirty } from './draft.js';
 import { ensureColorInPalette, renderPaletteSwatches } from './palette.js';
 import { drawEditorCanvas, refreshEditorAll, renderEditorPreview } from './render.js';
-import { commitFloatingSelection, editorHasSelection, hasAnySelectedCell } from './selection.js';
+import { commitFloatingSelection, editorHasSelection, hasAnySelectedCell, updateSelectionUI } from './selection.js';
 import { editor, setEditorMsg, syncLightGlowBuffers } from './state.js';
 import { pushUndo, syncEditorModifierUI } from './tools.js';
 import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbaToHex, rgbToHsv } from '../utils.js';
@@ -254,6 +254,7 @@ function computeFxForFrame(origPixels, useMask) {
 function syncFxUI() {
   const open = Boolean(fxState.mode);
   if (edFxBar) edFxBar.classList.toggle('visible', open);
+  updateSelectionUI();
   if (fxHslBtn) fxHslBtn.classList.toggle('active', fxState.mode === 'hsl');
   if (fxOutlineBtn) fxOutlineBtn.classList.toggle('active', fxState.mode === 'outline');
   if (fxReplaceBtn) fxReplaceBtn.classList.toggle('active', fxState.mode === 'replace');

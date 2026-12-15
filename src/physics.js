@@ -649,6 +649,7 @@ export function loadWorldPlayerPos(world) {
   player.sleepZTimer = 0;
   player.blinkTimer = 2.8 + Math.random() * 2.2;
   player.blinkDur = 0;
+  player.talkTimer = 0;
   player.climbAnimAcc = 0;
   player.scaleX = 1;
   player.scaleY = 1;
@@ -3542,6 +3543,13 @@ export function stepPhysics(dt) {
       player.blinkDur = 0.14;
       player.blinkTimer = 2.6 + Math.random() * 3.4;
     }
+  }
+
+  // Talking mouth cel timer (triggered when typing in chat or speaking)
+  if (player.dead || player.laying) {
+    player.talkTimer = 0;
+  } else if (player.talkTimer > 0) {
+    player.talkTimer = Math.max(0, player.talkTimer - dt);
   }
 
   const moveDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);

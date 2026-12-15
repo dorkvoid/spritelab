@@ -225,7 +225,13 @@ import { updateInteractingOptionsUI } from './interactingUI.js';
 import { updateSoundOptionsUI } from './soundUI.js';
 import { updateInstrumentOptionsUI, updateMusicOptionsUI } from './musicUI.js';
 import { renderPaletteSwatches } from './palette.js';
-import { clearEditorSelection, getCompositeFramePixels } from './selection.js';
+import {
+  clearEditorSelection,
+  editorHasSelection,
+  getCompositeFramePixels,
+  getSelectionTransformGeometry,
+  isSelectionTool
+} from './selection.js';
 import { compileDynamicProgram, evaluateDynamicFrame } from '../dynamicEngine.js';
 import {
   defaultSizeForType,
@@ -1443,8 +1449,8 @@ export function drawEditorCanvas() {
     }
   }
 
-  // BLINK state always shows faint STAND underlay so user only draws changes
-  if (isBodyRigMode() && editor.bodyState === 'BLINK') {
+  // BLINK & TALK overlay states always show faint STAND underlay so user only draws changes
+  if (isBodyRigMode() && (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK')) {
     const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
     if (standBase) drawEditorGhostPixels(standBase, 0.34);
   } else if (editor.onionSkin && !isLightGlowMode() && editor.type !== 'DYNAMIC') {
@@ -1667,6 +1673,111 @@ export function drawEditorCanvas() {
     eCtx.lineDashOffset = dashOff;
     eCtx.stroke();
     eCtx.restore();
+  }
+
+  // Aseprite-style Interactive Selection Rotation Handles (4 corners + top lollipop knob + pivot)
+  const showTransformHandles = Boolean(
+    editorHasSelection() &&
+    !(editor.drawing && (editor.activeStrokeTool === 'marquee' || editor.activeStrokeTool === 'lasso')) &&
+    (isSelectionTool(editor.tool) || editor.tool === 'move' || editor.floating)
+  );
+  if (showTransformHandles) {
+    const geom = getSelectionTransformGeometry();
+    if (geom) {
+      const isRotActive = editor.drawing && editor.activeStrokeTool === 'rotate';
+      const hoverKind = editor.hoverTransformHandle;
+      eCtx.save();
+
+      // Rotated transform bounding box outline
+      eCtx.beginPath();
+      eCtx.moveTo(geom.corners[0].x, geom.corners[0].y);
+      eCtx.lineTo(geom.corners[1].x, geom.corners[1].y);
+      eCtx.lineTo(geom.corners[2].x, geom.corners[2].y);
+      eCtx.lineTo(geom.corners[3].x, geom.corners[3].y);
+      eCtx.closePath();
+      eCtx.lineWidth = 1;
+      eCtx.strokeStyle = 'rgba(13, 14, 17, 0.72)';
+      eCtx.stroke();
+      eCtx.strokeStyle = (geom.isFloating || isRotActive)
+        ? 'rgba(242, 140, 56, 0.85)'
+        : 'rgba(255, 255, 255, 0.45)';
+      eCtx.setLineDash([3, 3]);
+      eCtx.stroke();
+      eCtx.setLineDash([]);
+
+      // Top lollipop stem connecting top edge to rotation handle
+      eCtx.beginPath();
+      eCtx.moveTo(geom.topMid.x, geom.topMid.y);
+      eCtx.lineTo(geom.topHandle.x, geom.topHandle.y);
+      eCtx.lineWidth = 2;
+      eCtx.strokeStyle = '#0d0e11';
+      eCtx.stroke();
+      eCtx.lineWidth = 1;
+      eCtx.strokeStyle = (isRotActive || hoverKind === 'rotate-top') ? '#ffd48c' : '#f28c38';
+      eCtx.stroke();
+
+      // Center rotation pivot crosshair
+      const pcx = Math.round(geom.cx);
+      const pcy = Math.round(geom.cy);
+      eCtx.lineWidth = 1;
+      eCtx.strokeStyle = '#0d0e11';
+      eCtx.beginPath();
+      eCtx.moveTo(pcx - 5, pcy + 0.5); eCtx.lineTo(pcx + 6, pcy + 0.5);
+      eCtx.moveTo(pcx + 0.5, pcy - 5); eCtx.lineTo(pcx + 0.5, pcy + 6);
+      eCtx.stroke();
+      eCtx.strokeStyle = (geom.isFloating || isRotActive) ? '#ffd48c' : '#f28c38';
+      eCtx.beginPath();
+      eCtx.moveTo(pcx - 4, pcy + 0.5); eCtx.lineTo(pcx + 5, pcy + 0.5);
+      eCtx.moveTo(pcx + 0.5, pcy - 4); eCtx.lineTo(pcx + 0.5, pcy + 5);
+      eCtx.stroke();
+
+      // 4 crisp corner rotate handles
+      for (let i = 0; i < geom.cornerHandles.length; i++) {
+        const ch = geom.cornerHandles[i];
+        const hot = isRotActive || hoverKind === 'rotate-corner';
+        const rx = Math.round(ch.x);
+        const ry = Math.round(ch.y);
+        eCtx.fillStyle = '#0d0e11';
+        eCtx.fillRect(rx - 4, ry - 4, 8, 8);
+        eCtx.fillStyle = hot ? '#ffd48c' : (geom.isFloating ? '#f28c38' : '#e6ecf5');
+        eCtx.fillRect(rx - 3, ry - 3, 6, 6);
+        eCtx.fillStyle = '#0d0e11';
+        eCtx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      // Top lollipop rotate knob (distinctive circle-in-pixel-frame)
+      const tx = Math.round(geom.topHandle.x);
+      const ty = Math.round(geom.topHandle.y);
+      const topHot = isRotActive || hoverKind === 'rotate-top';
+      eCtx.fillStyle = '#0d0e11';
+      eCtx.fillRect(tx - 5, ty - 5, 10, 10);
+      eCtx.fillStyle = topHot ? '#ffffff' : '#ffd48c';
+      eCtx.fillRect(tx - 4, ty - 4, 8, 8);
+      eCtx.fillStyle = '#f28c38';
+      eCtx.fillRect(tx - 3, ty - 3, 6, 6);
+      eCtx.fillStyle = '#0d0e11';
+      eCtx.fillRect(tx - 1, ty - 1, 2, 2);
+
+      // Live angle badge while actively dragging a rotation handle
+      if (isRotActive) {
+        const deg = Math.round(geom.angle || 0);
+        const tag = `${deg}° ${editor.rotMode === 'nearest' ? 'FAST' : 'ROTSPRITE'}`;
+        eCtx.font = '12px monospace';
+        const tw = Math.ceil(eCtx.measureText(tag).width) + 10;
+        const bx = clamp(Math.round(geom.cx - tw * 0.5), 4, Math.max(4, editorCanvas.width - tw - 4));
+        const by = clamp(Math.round(geom.topHandle.y - 24), 4, Math.max(4, editorCanvas.height - 20));
+        eCtx.fillStyle = 'rgba(13, 14, 17, 0.92)';
+        eCtx.fillRect(bx, by, tw, 17);
+        eCtx.strokeStyle = '#f28c38';
+        eCtx.lineWidth = 1;
+        eCtx.strokeRect(bx + 0.5, by + 0.5, tw - 1, 16);
+        eCtx.fillStyle = '#ffd48c';
+        eCtx.textBaseline = 'middle';
+        eCtx.fillText(tag, bx + 5, by + 9);
+      }
+
+      eCtx.restore();
+    }
   }
 
   // Live Marquee / Lasso drag preview
@@ -2432,6 +2543,16 @@ export function renderEditorPreview() {
       const blinkPx = bIdx === editor.frameIdx ? activeComposite : list[bIdx];
       const showBlink = !editor.playing || (editor.previewTick % 4 === 0);
       overlayPixels = showBlink ? blinkPx : null;
+    } else if (editor.bodyState === 'TALK') {
+      basePixels = standPx;
+      if (!editor.playing) {
+        overlayPixels = activeComposite;
+      } else if (list.length > 1) {
+        const tIdx = editor.previewIdx % list.length;
+        overlayPixels = tIdx === editor.frameIdx ? activeComposite : list[tIdx];
+      } else {
+        overlayPixels = (editor.previewTick % 2 === 0) ? activeComposite : null;
+      }
     } else if (editor.bodyState === 'WALK' && list.length === 1 && editor.playing) {
       basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;
     } else if (editor.bodyState === 'CLIMB' && list.length === 1 && editor.playing) {

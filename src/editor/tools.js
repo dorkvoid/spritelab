@@ -19,7 +19,8 @@ import {
   symXVal,
   symYVal
 } from '../dom.js';
-import { markEditorDirty } from './draft.js';
+import { editorHasDraftableContent, markEditorDirty } from './draft.js';
+import { notifyPixoEvent } from '../ui/pixo.js';
 import { setDynamicPivotAt } from './dynamicUI.js';
 import {
   handleEditorFxCanvasPick,
@@ -46,9 +47,12 @@ import {
   editorHasSelection,
   getCompositeFramePixels,
   hasAnySelectedCell,
+  hitTestSelectionHandle,
   isSelectionTool,
   liftSelectionToFloating,
+  setFloatingRotation,
   shiftSelectionMask,
+  syncFloatingSelectionMask,
   updateSelectionUI
 } from './selection.js';
 import {
@@ -121,10 +125,13 @@ export function syncEditorModifierUI() {
   const eff = getEffectiveEditorTool();
   const displayCursor = (eff === 'pencil' && (editor.transparent || editor.alpha <= 0.002)) ? 'eraser' : eff;
   editorCanvasFrame.dataset.cursorTool = displayCursor;
-  editorCanvasFrame.classList.toggle('move-cursor', eff === 'move');
+  const hoverRot = editor.hoverTransformHandle === 'rotate-top' || editor.hoverTransformHandle === 'rotate-corner';
+  const hoverMove = editor.hoverTransformHandle === 'move';
+  editorCanvasFrame.classList.toggle('rotate-cursor', hoverRot || (editor.drawing && editor.activeStrokeTool === 'rotate'));
+  editorCanvasFrame.classList.toggle('move-cursor', !hoverRot && (eff === 'move' || hoverMove));
   editorCanvasFrame.classList.toggle('eyedrop-cursor', eff === 'eyedropper');
   editorCanvasFrame.classList.toggle('fill-cursor', eff === 'fill');
-  editorCanvasFrame.classList.toggle('select-cursor', isSelectionTool(eff));
+  editorCanvasFrame.classList.toggle('select-cursor', !hoverRot && !hoverMove && isSelectionTool(eff));
   document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tool === eff);
   });
@@ -529,11 +536,11 @@ export function nudgeEditorFrame(dx, dy) {
   if (editorHasSelection()) {
     if (!editor.floating) {
       pushUndo();
-      liftSelectionToFloating();
+      liftSelectionToFloating({ undoPushed: true });
     }
     editor.floating.ox += dx;
     editor.floating.oy += dy;
-    editor.selection = shiftSelectionMask(editor.floating.baseMask, editor.floating.ox, editor.floating.oy, editor.size);
+    syncFloatingSelectionMask();
     syncLightGlowBuffers();
     updateSelectionUI();
     drawEditorCanvas();
@@ -588,7 +595,7 @@ export function applyEditorStroke(x, y, isStart) {
     if (editor.floating) {
       editor.floating.ox = editor.floating.startOx + dx;
       editor.floating.oy = editor.floating.startOy + dy;
-      editor.selection = shiftSelectionMask(editor.floating.baseMask, editor.floating.ox, editor.floating.oy, editor.size);
+      syncFloatingSelectionMask();
       syncLightGlowBuffers();
       drawEditorCanvas();
       renderEditorPreview();
@@ -663,6 +670,7 @@ export function stopEditorDraw(e) {
   const activeTool = editor.activeStrokeTool;
   const wasEyedropper = activeTool === 'eyedropper';
   const wasSelection = activeTool === 'marquee' || activeTool === 'lasso';
+  const wasRotate = activeTool === 'rotate';
   const wasFill = activeTool === 'fill';
   const fillChanged = editor.fillDragChanged;
   editor.drawing = false;
@@ -671,8 +679,14 @@ export function stopEditorDraw(e) {
   editor.fillDragTarget = undefined;
   editor.fillDragChanged = false;
   editorCanvasFrame.classList.remove('rmb-erasing', 'dragging-move');
+  syncEditorModifierUI();
   if (e) {
     try { editorCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
+
+  if (wasRotate) {
+    drawEditorCanvas();
+    return;
   }
 
   if (wasFill && !fillChanged) {
@@ -707,7 +721,12 @@ export function stopEditorDraw(e) {
 
   syncLightGlowBuffers();
   refreshEditorAll();
-  if (!wasEyedropper && !wasSelection) markEditorDirty();
+  if (!wasEyedropper && !wasSelection) {
+    markEditorDirty();
+    if (editorHasDraftableContent()) {
+      notifyPixoEvent('editorDraw');
+    }
+  }
 }
 
 export function initEditorCanvasEvents() {
@@ -754,6 +773,52 @@ export function initEditorCanvasEvents() {
     }
 
     const effTool = getEffectiveEditorTool();
+
+    // Aseprite-Style On-Canvas Rotation & Floating Move Handles
+    if (
+      e.button === 0 &&
+      !e.shiftKey &&
+      !e.altKey &&
+      editorHasSelection() &&
+      (isSelectionTool(effTool) || effTool === 'move' || editor.floating)
+    ) {
+      const hit = hitTestSelectionHandle(e.clientX, e.clientY);
+      if (hit && (hit.kind === 'rotate-top' || hit.kind === 'rotate-corner')) {
+        if (!editor.floating) {
+          pushUndo();
+          const ok = liftSelectionToFloating({ undoPushed: true, requirePixels: true });
+          if (!ok) {
+            editor.undoStack.pop();
+            setEditorMsg('SELECTION EMPTY');
+            SFX.playError();
+            return;
+          }
+        }
+        const geom = hit.geom;
+        editor.rotDragStartPtrAngle = Math.atan2(hit.py - geom.cy, hit.px - geom.cx) * 180 / Math.PI;
+        editor.rotDragStartAngle = Number(editor.floating.angle) || 0;
+        editor.drawing = true;
+        editor.drawButton = e.button;
+        editor.activeStrokeTool = 'rotate';
+        editor.hoverTransformHandle = hit.kind;
+        syncEditorModifierUI();
+        drawEditorCanvas();
+        try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+      if (hit && hit.kind === 'move' && editor.floating) {
+        editor.floating.startOx = editor.floating.ox;
+        editor.floating.startOy = editor.floating.oy;
+        editor.drawing = true;
+        editor.drawButton = e.button;
+        editor.activeStrokeTool = 'move';
+        editorCanvasFrame.classList.add('dragging-move');
+        editor.startX = x;
+        editor.startY = y;
+        try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        return;
+      }
+    }
 
     // Magic Wand Selection (Shift+Click adds to current selection, Alt+Click subtracts)
     if (effTool === 'wand') {
@@ -889,6 +954,23 @@ export function initEditorCanvasEvents() {
     edCursorCoord.textContent = `${x}, ${y}`;
 
     if (editor.drawing) {
+      if (editor.activeStrokeTool === 'rotate' && editor.floating) {
+        const rect = editorCanvas.getBoundingClientRect();
+        const px = ((e.clientX - rect.left) / rect.width) * editorCanvas.width;
+        const py = ((e.clientY - rect.top) / rect.height) * editorCanvas.height;
+        const fl = editor.floating;
+        const cx = (fl.srcMinX + fl.srcW * 0.5 + (fl.ox || 0)) * editor.zoom;
+        const cy = (fl.srcMinY + fl.srcH * 0.5 + (fl.oy || 0)) * editor.zoom;
+        const curPtrAngle = Math.atan2(py - cy, px - cx) * 180 / Math.PI;
+        let nextAngle = editor.rotDragStartAngle + (curPtrAngle - editor.rotDragStartPtrAngle);
+        if (e.shiftKey) {
+          nextAngle = Math.round(nextAngle / 15) * 15;
+        } else {
+          nextAngle = Math.round(nextAngle);
+        }
+        setFloatingRotation(nextAngle, true);
+        return;
+      }
       if (editor.activeStrokeTool === 'eyedropper') {
         const comp = getCompositeFramePixels();
         const picked = comp[y * editor.size + x];
@@ -897,8 +979,21 @@ export function initEditorCanvasEvents() {
         return;
       }
       if (moved) applyEditorStroke(x, y, false);
-    } else if (moved) {
-      drawEditorCanvas();
+    } else {
+      const eff = getEffectiveEditorTool();
+      let nextHover = null;
+      if (editorHasSelection() && (isSelectionTool(eff) || eff === 'move' || editor.floating)) {
+        const hit = hitTestSelectionHandle(e.clientX, e.clientY);
+        nextHover = hit ? hit.kind : null;
+      }
+      const hoverChanged = nextHover !== editor.hoverTransformHandle;
+      if (hoverChanged) {
+        editor.hoverTransformHandle = nextHover;
+        syncEditorModifierUI();
+      }
+      if (moved || hoverChanged) {
+        drawEditorCanvas();
+      }
     }
   });
 

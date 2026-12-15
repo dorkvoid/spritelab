@@ -137,9 +137,19 @@ import {
   redoBtn,
   resetPaletteBtn,
   resumeDraftBtn,
+  rotAlgoFastBtn,
+  rotAlgoRotSpriteBtn,
   rotateBtn,
+  rotResetBtn,
+  rotStepM15Btn,
+  rotStepM90Btn,
+  rotStepP15Btn,
+  rotStepP90Btn,
   saveCopySpriteBtn,
   saveSpriteBtn,
+  selRotApplyBtn,
+  selRotCancelBtn,
+  selRotSlider,
   setFirstPaletteBtn,
   shapeFillBtn,
   showToast,
@@ -242,12 +252,17 @@ import {
 } from './render.js';
 import { openSceneryModal } from '../ui/scenery.js';
 import {
+  cancelFloatingSelection,
   clearEditorSelection,
+  commitFloatingSelection,
   copyEditorSelection,
   deleteSelectedPixels,
   editorHasSelection,
   getCompositeFramePixels,
   pasteEditorClipboard,
+  setEditorRotMode,
+  setFloatingRotation,
+  stepFloatingRotation,
   transformSelectedPixels
 } from './selection.js';
 import {
@@ -294,6 +309,7 @@ import {
   updateShapeFillBtnUI,
   updateSymmetryUI
 } from './tools.js';
+import { notifyPixoEvent } from '../ui/pixo.js';
 import { closeOpenCustomSelect, initCustomSelects, syncCustomSelect } from '../ui/selects.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { getSpriteById, state } from '../state.js';
@@ -428,6 +444,7 @@ export function openTypePicker() {
   renderTypePickerGrid('');
   setTypePickerDesc(getTypeDef(editor.type));
   typePickerModal.classList.add('open');
+  notifyPixoEvent('typePickerToggle');
 }
 
 export function clearEditorCanvas() {
@@ -451,7 +468,9 @@ export function clearEditorCanvas() {
 }
 
 export function closeTypePicker() {
+  const wasOpen = typePickerModal.classList.contains('open');
   typePickerModal.classList.remove('open');
+  if (wasOpen) notifyPixoEvent('typePickerToggle');
 }
 
 export function initEditorStaticUI() {
@@ -1150,6 +1169,47 @@ export function initEditorStaticUI() {
       SFX.playError();
     }
   });
+
+  // Aseprite-Style Selection RotSprite Context Bar
+  if (rotAlgoRotSpriteBtn) {
+    rotAlgoRotSpriteBtn.addEventListener('click', () => setEditorRotMode('rotsprite'));
+  }
+  if (rotAlgoFastBtn) {
+    rotAlgoFastBtn.addEventListener('click', () => setEditorRotMode('nearest'));
+  }
+  if (rotStepM90Btn) {
+    rotStepM90Btn.addEventListener('click', () => stepFloatingRotation(-90));
+  }
+  if (rotStepM15Btn) {
+    rotStepM15Btn.addEventListener('click', () => stepFloatingRotation(-15));
+  }
+  if (rotStepP15Btn) {
+    rotStepP15Btn.addEventListener('click', () => stepFloatingRotation(15));
+  }
+  if (rotStepP90Btn) {
+    rotStepP90Btn.addEventListener('click', () => stepFloatingRotation(90));
+  }
+  if (rotResetBtn) {
+    rotResetBtn.addEventListener('click', () => setFloatingRotation(0, true));
+  }
+  if (selRotSlider) {
+    selRotSlider.addEventListener('input', () => {
+      setFloatingRotation(Number(selRotSlider.value) || 0, true);
+    });
+    selRotSlider.addEventListener('change', () => selRotSlider.blur());
+    selRotSlider.addEventListener('pointerup', () => selRotSlider.blur());
+  }
+  if (selRotCancelBtn) {
+    selRotCancelBtn.addEventListener('click', () => cancelFloatingSelection(true));
+  }
+  if (selRotApplyBtn) {
+    selRotApplyBtn.addEventListener('click', () => {
+      if (commitFloatingSelection(true)) {
+        refreshEditorAll();
+        setEditorMsg('APPLIED TRANSFORM');
+      }
+    });
+  }
 
   brushSizeBtn.addEventListener('click', () => {
     const presets = [1, 2, 3, 4, 5, 6, 8];

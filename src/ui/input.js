@@ -39,8 +39,11 @@ import {
 } from '../editor/musicUI.js';
 import { applyEditorFx, cancelEditorFx, isEditorFxOpen, openEditorFx } from '../editor/fx.js';
 import { closeEditor, readSystemClipboardIntoEditor } from '../editor/io.js';
+import { refreshEditorAll } from '../editor/render.js';
 import {
+  cancelFloatingSelection,
   clearEditorSelection,
+  commitFloatingSelection,
   copyEditorSelection,
   deleteSelectedPixels,
   editorHasSelection,
@@ -929,6 +932,8 @@ export function initGlobalInputEvents() {
         if (closeOpenCustomSelect(true)) return;
         if (isEditorFxOpen()) {
           cancelEditorFx(false);
+        } else if (editor.floating && Math.abs(editor.floating.angle || 0) > 0.001) {
+          cancelFloatingSelection(true);
         } else if (editorHasSelection()) {
           clearEditorSelection(true, true);
         } else {
@@ -939,6 +944,13 @@ export function initGlobalInputEvents() {
       if (!inTextField && e.key === 'Enter' && isEditorFxOpen()) {
         e.preventDefault();
         applyEditorFx();
+        return;
+      }
+      if (!inTextField && e.key === 'Enter' && editor.floating) {
+        e.preventDefault();
+        commitFloatingSelection(true);
+        refreshEditorAll();
+        setEditorMsg('APPLIED TRANSFORM');
         return;
       }
       // Allow Ctrl+V even when a select/checkbox/button inside the editor has focus

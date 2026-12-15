@@ -227,6 +227,7 @@ export const player = {
   sleepZTimer: 0,
   blinkTimer: 3.2,
   blinkDur: 0,
+  talkTimer: 0,
   climbAnimAcc: 0,
   scaleX: 1,
   scaleY: 1,

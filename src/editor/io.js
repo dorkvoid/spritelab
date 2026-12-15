@@ -1166,4 +1166,5 @@ export function closeEditor(fromSave = false) {
   edDraftStatus.classList.remove('show');
   editorModal.classList.remove('open');
   renderDraftBar();
+  if (!fromSave) notifyPixoEvent('editorClose');
 }

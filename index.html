@@ -1636,6 +1636,30 @@
           </div>
         </div>
 
+        <!-- Aseprite-Style Selection Transform & RotSprite Context Bar -->
+        <div class="sel-rot-bar" id="selTransformBar" role="region" aria-label="Selection Rotate">
+          <div class="sel-rot-group">
+            <span class="sel-rot-lbl">ROTATE</span>
+            <div class="seg-group" aria-label="Rotation Algorithm">
+              <button type="button" class="btn sel-rot-btn active" id="rotAlgoRotSpriteBtn" data-tip="RotSprite (8x Scale2x) — clean pixel-art rotation without jagged breaks">ROTSPRITE</button>
+              <button type="button" class="btn sel-rot-btn" id="rotAlgoFastBtn" data-tip="Fast nearest-neighbor rotation">FAST</button>
+            </div>
+          </div>
+          <div class="sel-rot-group sel-rot-slider-wrap">
+            <button type="button" class="btn sel-rot-btn" id="rotStepM90Btn" data-tip="Rotate 90° counter-clockwise">-90°</button>
+            <button type="button" class="btn sel-rot-btn" id="rotStepM15Btn" data-tip="Rotate 15° counter-clockwise">-15°</button>
+            <input type="range" class="fx-slider sel-rot-slider" id="selRotSlider" min="-180" max="180" step="1" value="0" aria-label="Rotation Angle">
+            <span class="sel-rot-val" id="selRotVal">0°</span>
+            <button type="button" class="btn sel-rot-btn" id="rotStepP15Btn" data-tip="Rotate 15° clockwise">+15°</button>
+            <button type="button" class="btn sel-rot-btn" id="rotStepP90Btn" data-tip="Rotate 90° clockwise">+90°</button>
+            <button type="button" class="btn sel-rot-btn" id="rotResetBtn" data-tip="Reset angle back to 0°">0°</button>
+          </div>
+          <div class="sel-rot-group" id="selRotCommitGroup" style="display:none;">
+            <button type="button" class="btn sel-rot-btn" id="selRotCancelBtn" data-tip="Cancel floating transform (Esc)">CANCEL</button>
+            <button type="button" class="btn ed-save-btn sel-rot-btn" id="selRotApplyBtn" data-tip="Apply transform onto frame (Enter)">APPLY</button>
+          </div>
+        </div>
+
         <div class="ed-stage-scroll" id="editorStageScroll">
           <div class="brush-hud" id="edBrushHud">1PX SQUARE</div>
           <div class="editor-canvas-frame" id="editorCanvasFrame">
@@ -1737,7 +1761,7 @@
           <div class="preview-stage">
             <canvas id="previewCanvas" width="19" height="19"></canvas>
           </div>
-          <!-- BODY Gameplay Action Cels (Manyland 7 gameplay cels; no online Create/Talk) -->
+          <!-- BODY Gameplay Action Cels (Manyland 8 cels: Stand, Walk, Jump, Fall, Climb, Sit, Blink, Talk) -->
           <div id="bodyStateTabsWrap" style="display:none;">
             <div class="state-pill-grid" id="bodyStateTabs">
               <button type="button" class="btn state-tab active" data-bstate="STAND" data-tip="Standing still pose">STAND</button>
@@ -1747,6 +1771,7 @@
               <button type="button" class="btn state-tab" data-bstate="CLIMB" data-tip="Climbing ladders and climbable walls">CLIMB</button>
               <button type="button" class="btn state-tab" data-bstate="SIT" data-tip="Sitting on chairs (also shown when bumped)">SIT</button>
               <button type="button" class="btn state-tab" data-bstate="BLINK" data-tip="Closed eyes drawn on top of your Stand pose">BLINK</button>
+              <button type="button" class="btn state-tab" data-bstate="TALK" data-tip="Talking mouth drawn on top of your Stand pose while typing or speaking">TALK</button>
             </div>
             <div class="blink-guide-hint" id="blinkGuideHint">Draw only the blinking eyes over Stand.</div>
           </div>
@@ -3751,34 +3776,36 @@
   </span>
 </div>
 
-<!-- PIXO TUTORIAL MASCOT & SPEECH BUBBLE (BOTTOM-LEFT) -->
+<!-- PIXO TUTORIAL MASCOT & SPEECH BUBBLE (FLIES TO ACTIVE TARGET) -->
 <div class="pixo-buddy" id="pixoBuddy" role="region" aria-label="Pixo Tutorial Helper">
-  <button type="button" class="pixo-avatar-stage idle" id="pixoAvatarBtn" aria-label="Pixo Mascot">
-    <div class="pixo-shadow" aria-hidden="true"></div>
-    <img class="px-art pixo-sprite" id="pixoSpriteImg" src="assets/pixo_idle.png" alt="Pixo" width="64" height="64">
-    <div class="pixo-sparks" id="pixoSparks" aria-hidden="true"></div>
-  </button>
-  <div class="pixo-bubble" id="pixoBubble">
-    <div class="pixo-bubble-head">
-      <div class="pixo-head-left">
-        <span class="pixo-name">PIXO</span>
-        <span class="pixo-step-badge" id="pixoStepBadge">1/7</span>
+  <div class="pixo-flight-wrap" id="pixoFlightWrap">
+    <button type="button" class="pixo-avatar-stage idle" id="pixoAvatarBtn" aria-label="Pixo Mascot">
+      <div class="pixo-shadow" aria-hidden="true"></div>
+      <img class="px-art pixo-sprite" id="pixoSpriteImg" src="assets/pixo_idle.png" alt="Pixo" width="64" height="64">
+      <div class="pixo-sparks" id="pixoSparks" aria-hidden="true"></div>
+    </button>
+    <div class="pixo-bubble" id="pixoBubble">
+      <div class="pixo-bubble-head">
+        <div class="pixo-head-left">
+          <span class="pixo-name">PIXO</span>
+          <span class="pixo-step-badge" id="pixoStepBadge">1/8</span>
+        </div>
+        <div class="pixo-head-right">
+          <button type="button" class="pixo-mini-toggle" id="pixoBubbleTipsBtn" aria-label="Toggle Pixo Tooltips">TIPS: ON</button>
+        </div>
       </div>
-      <div class="pixo-head-right">
-        <button type="button" class="pixo-mini-toggle" id="pixoBubbleTipsBtn" aria-label="Toggle Pixo Tooltips">TIPS: ON</button>
+      <div class="pixo-bubble-body">
+        <div class="pixo-text" id="pixoText"></div>
+        <div class="pixo-hint-line" id="pixoHintLine"></div>
+        <div class="pixo-tasks" id="pixoTasks"></div>
       </div>
-    </div>
-    <div class="pixo-bubble-body">
-      <div class="pixo-text" id="pixoText"></div>
-      <div class="pixo-hint-line" id="pixoHintLine"></div>
-      <div class="pixo-tasks" id="pixoTasks"></div>
-    </div>
-    <div class="pixo-bubble-foot">
-      <button type="button" class="btn pixo-skip-btn" id="pixoSkipBtn">SKIP</button>
-      <div class="pixo-dots" id="pixoDots"></div>
-      <div class="pixo-nav-btns">
-        <button type="button" class="btn pixo-back-btn" id="pixoBackBtn" style="display:none;">BACK</button>
-        <button type="button" class="btn primary pixo-next-btn" id="pixoNextBtn">NEXT</button>
+      <div class="pixo-bubble-foot">
+        <button type="button" class="btn pixo-skip-btn" id="pixoSkipBtn">SKIP</button>
+        <div class="pixo-dots" id="pixoDots"></div>
+        <div class="pixo-nav-btns">
+          <button type="button" class="btn pixo-back-btn" id="pixoBackBtn" style="display:none;">BACK</button>
+          <button type="button" class="btn primary pixo-next-btn" id="pixoNextBtn">NEXT</button>
+        </div>
       </div>
     </div>
   </div>

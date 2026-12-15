@@ -164,7 +164,11 @@ export const editor = {
   undoStack: [],
   redoStack: [],
   selection: null,            // Uint8Array(size * size) | null
-  floating: null,             // { pixels, ox, oy, startOx, startOy, baseMask } | null
+  floating: null,             // { pixels, ox, oy, startOx, startOy, baseMask, srcPixels, srcW, srcH, srcMinX, srcMinY, angle, rotMode, rotPixels, rotW, rotH, rotOx, rotOy, rotCache, preLiftFrame, undoPushed } | null
+  rotMode: 'rotsprite',       // 'rotsprite' (8x Scale2x) | 'nearest' (fast)
+  hoverTransformHandle: null, // 'rotate-top' | 'rotate-corner' | 'move' | null
+  rotDragStartPtrAngle: 0,
+  rotDragStartAngle: 0,
   selDragMode: 'replace',     // 'replace' | 'add' | 'sub'
   selDragPoints: [],          // [{ x, y }] for active lasso drag
   selDragEndX: 0,
@@ -378,7 +382,15 @@ export function updateBodyStateTabDots() {
     btn.classList.toggle('active', st === editor.bodyState);
     btn.classList.toggle('has-art', hasArt);
   });
-  blinkGuideHint.classList.toggle('visible', editor.bodyState === 'BLINK');
+  const isBlink = editor.bodyState === 'BLINK';
+  const isTalk = editor.bodyState === 'TALK';
+  blinkGuideHint.classList.toggle('visible', isBlink || isTalk);
+  blinkGuideHint.classList.toggle('is-talk', isTalk);
+  if (isTalk) {
+    blinkGuideHint.textContent = 'Draw only the talking mouth over Stand.';
+  } else {
+    blinkGuideHint.textContent = 'Draw only the blinking eyes over Stand.';
+  }
 }
 
 export function selectBodyState(st) {

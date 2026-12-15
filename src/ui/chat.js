@@ -144,10 +144,12 @@ export function pushSpeechBubble(opts) {
   const target = opts.target === 'world' ? 'world' : (opts.target === 'peer' ? 'peer' : 'player');
   const key = opts.key || (target === 'player' ? '__player__' : null);
   const style = opts.style === 'thought' ? 'thought' : 'speech';
+  const typeDur = clamp(text.length * 0.036, 0.25, 2.6);
   const driftDur = 1.45;
-  const holdDur = Number.isFinite(opts.duration)
+  const baseHold = Number.isFinite(opts.duration)
     ? clamp(opts.duration - driftDur, 1.0, 8.2)
-    : clamp(2.3 + text.length * 0.04, 2.4, 4.5);
+    : clamp(2.1 + text.length * 0.045, 2.3, 4.8);
+  const holdDur = Math.max(baseHold, typeDur + 1.65);
   const duration = holdDur + driftDur;
   const estLines = Math.max(1, Math.min(4, Math.ceil(text.length / 26)));
   const bumpStepPx = estLines * 28 + 22;
@@ -209,6 +211,7 @@ export function pushSpeechBubble(opts) {
     font: opts.font || null,
     accentColor: opts.accentColor || null,
     createdAt: now,
+    typeDur,
     holdDur,
     driftDur,
     duration,
@@ -269,6 +272,9 @@ export function speakPlayerMessage(rawText) {
     text,
     style: 'speech'
   });
+  if (!player.dead && !player.laying) {
+    player.talkTimer = Math.max(0.55, clamp(text.length * 0.036, 0.25, 2.6));
+  }
   const selfName = (runtime.onlineRoom && runtime.onlineRoom.active && runtime.onlineRoom.name)
     ? runtime.onlineRoom.name
     : 'YOU';
@@ -297,6 +303,7 @@ export function openChatBar(initialText = '') {
   chatBar.classList.add('open');
   chatInput.value = initialText;
   emitWorldEvent('pocket:sync');
+  emitWorldEvent('player:typing-change', { typing: true });
   // Defer focus to next tick so the opening 'T' keystroke never leaks into #chatInput
   setTimeout(() => {
     if (!state.chatOpen || !chatInput) return;
@@ -319,7 +326,10 @@ export function closeChatBar(clearInput = true) {
   if (document.activeElement && chatBar.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }
-  if (wasOpen) emitWorldEvent('pocket:sync');
+  if (wasOpen) {
+    emitWorldEvent('pocket:sync');
+    emitWorldEvent('player:typing-change', { typing: false });
+  }
   return wasOpen;
 }
 

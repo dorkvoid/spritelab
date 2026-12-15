@@ -63,7 +63,7 @@ export const KEY_SESSION_LOCK = 'sprite_engine_session_lock_v3';
 export const KEY_SESSION_HANDOFF = 'sprite_engine_session_handoff_v3';
 
 export const TILE_ANIM_MODES = ['LOOP', 'PING-PONG', 'TOUCH', 'INTERACT'];
-export const BODY_STATES = ['STAND', 'WALK', 'JUMP', 'FALL', 'CLIMB', 'SIT', 'BLINK'];
+export const BODY_STATES = ['STAND', 'WALK', 'JUMP', 'FALL', 'CLIMB', 'SIT', 'BLINK', 'TALK'];
 export const BODY_STATE_COLORS = {
   STAND: '#3e6fc9',
   WALK: '#3d9460',
@@ -71,7 +71,8 @@ export const BODY_STATE_COLORS = {
   FALL: '#c25240',
   CLIMB: '#8252bd',
   SIT: '#4d60ad',
-  BLINK: '#bd4673'
+  BLINK: '#bd4673',
+  TALK: '#2f8f9d'
 };
 
 /* =========================================================================
