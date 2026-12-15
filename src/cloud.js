@@ -3599,11 +3599,15 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.sitting = Boolean(payload.sitting);
         peer.laying = Boolean(payload.laying);
         peer.swimming = Boolean(payload.swimming);
+        const wasTyping = Boolean(peer.typing);
         peer.dead = Boolean(payload.dead);
         peer.blinking = Boolean(payload.blinking);
         peer.talking = Boolean(payload.talking);
         peer.typing = Boolean(payload.typing);
         peer.hurt = Boolean(payload.hurt);
+        if (peer.typing && !wasTyping && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
+          emitWorldEvent('peer:typing', { peerId: peer.id });
+        }
         if (payload.swinging && peer.swingTimer <= 0.04) peer.swingTimer = 0.22;
         if (payload.mountId !== undefined) peer.mountId = payload.mountId || null;
         peer.mountTx = Number.isFinite(Number(payload.mountTx)) ? Number(payload.mountTx) : null;

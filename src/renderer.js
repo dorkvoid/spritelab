@@ -6698,6 +6698,33 @@ function wrapSpeechText(ctx, rawText, maxW) {
   for (let i = 0; i < words.length; i++) {
     const tok = words[i];
     const tw = ctx.measureText(tok.text).width;
+    if (tw > maxW && tok.text.trim().length > 1) {
+      // Break overly long unbroken words so text never overflows the speech box or viewport
+      if (cur.length > 0) {
+        lines.push({ runs: cur, width: curW });
+        cur = [];
+        curW = 0;
+      }
+      let chunk = '';
+      let chunkW = 0;
+      for (let c = 0; c < tok.text.length; c++) {
+        const ch = tok.text[c];
+        const cw = ctx.measureText(ch).width;
+        if (chunk.length > 0 && chunkW + cw > maxW) {
+          lines.push({ runs: [{ text: chunk, emph: tok.emph }], width: chunkW });
+          chunk = ch;
+          chunkW = cw;
+        } else {
+          chunk += ch;
+          chunkW += cw;
+        }
+      }
+      if (chunk.length > 0) {
+        cur = [{ text: chunk, emph: tok.emph }];
+        curW = chunkW;
+      }
+      continue;
+    }
     if (cur.length > 0 && curW + tw > maxW && tok.text.trim().length > 0) {
       lines.push({ runs: cur, width: curW });
       cur = [tok];
@@ -6755,14 +6782,14 @@ function renderSpeechBubbleArt(ctx, ox, oy, bw, bh, lines, padY, lineH, colors, 
   }
 }
 
-function drawTypingDotsBubble(ctx, scrX, scrY, playW, clipTopY, borderColor, now, stackOffsetY = 0) {
+function drawTypingDotsBubble(ctx, scrX, scrY, playW, clipTopY, borderColor, now) {
   const bw = 60;
   const bh = 30;
   const minX = 10;
   const maxX = Math.max(minX, playW - 10 - bw);
   const bx = Math.round(clamp(scrX - bw * 0.5, minX, maxX));
   const minHoldY = clipTopY + 10;
-  const by = Math.round(clamp(scrY - bh - 10 - stackOffsetY, minHoldY, viewport.height - bh - 16));
+  const by = Math.round(clamp(scrY - bh - 10, minHoldY, viewport.height - bh - 16));
   if (by + bh + 6 < clipTopY || by > viewport.height + 20) return;
 
   // Pixel drop shadow
@@ -6783,7 +6810,7 @@ function drawTypingDotsBubble(ctx, scrX, scrY, playW, clipTopY, borderColor, now
   const gap = 8;
   const totalW = dotSize * 3 + gap * 2;
   const startX = Math.round(bx + (bw - totalW) * 0.5);
-  const baseY = Math.round(by + (bh - dotSize) * 0.5 + 1);
+  const baseY = Math.round(by + (bh - dotSize) * 0.5 + 2);
   for (let d = 0; d < 3; d++) {
     const wave = Math.max(0, Math.sin(now * 6.8 - d * 1.15));
     const lift = Math.round(wave * 4);
@@ -6839,7 +6866,6 @@ function drawSpeechBubbles(alpha) {
   wCtx.textBaseline = 'top';
   wCtx.textAlign = 'left';
 
-  const anchoredHeightByKey = new Map();
   for (let i = 0; i < (runtime.speechBubbles ? runtime.speechBubbles.length : 0); i++) {
     const b = runtime.speechBubbles[i];
     const age = Math.max(0, now - b.createdAt);
@@ -6884,16 +6910,27 @@ function drawSpeechBubbles(alpha) {
     } else {
       if (!b.detached) {
         b.detached = true;
-        if (!b.anchorReady) {
-          if (b.target === 'player') {
-            b.anchorWx = px + player.w * 0.5;
-            b.anchorWy = py + player.h - playerTopOff - 8;
+      }
+      if (!b.anchorReady) {
+        if (b.target === 'player') {
+          b.anchorWx = px + player.w * 0.5;
+          b.anchorWy = py + player.h - playerTopOff - 8;
+        } else if (b.target === 'peer') {
+          const peer = b.peerId && runtime.remotePeers ? runtime.remotePeers.get(b.peerId) : null;
+          if (peer) {
+            const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+            const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
+            b.anchorWx = peer.x + TILE * 0.5;
+            b.anchorWy = peer.y + TILE - pTopOff - 8;
           } else {
             b.anchorWx = b.wx;
             b.anchorWy = b.wy - 8;
           }
-          b.anchorReady = true;
+        } else {
+          b.anchorWx = b.wx;
+          b.anchorWy = b.wy - 8;
         }
+        b.anchorReady = true;
       }
       wx = Number.isFinite(b.anchorWx) ? b.anchorWx : b.wx;
       wy = Number.isFinite(b.anchorWy) ? b.anchorWy : (b.wy - 8);
@@ -6915,9 +6952,6 @@ function drawSpeechBubbles(alpha) {
     const lineH = 28;
     const bw = Math.max(56, Math.ceil(maxLineW) + padX * 2);
     const bh = lines.length * lineH + padY * 2 - 4;
-    if (!b.detached && driftT === 0 && b.key) {
-      anchoredHeightByKey.set(b.key, Math.max(anchoredHeightByKey.get(b.key) || 0, bh + 10));
-    }
 
     const typeDur = Number.isFinite(b.typeDur) ? b.typeDur : clamp(totalChars * 0.036, 0.25, 2.6);
     const maxChars = (!b.detached && typeDur > 0 && age < typeDur)
@@ -7002,11 +7036,10 @@ function drawSpeechBubbles(alpha) {
     }
   }
 
-  // Live 3-dot typing indicators above local player & online peers while their speech box is open
+  // Live 3-dot typing indicators sit steadily right above the speaker's head (older bubbles glide cleanly upward)
   if (selfTyping) {
     const scr = worldToScreen(px + player.w * 0.5, py + player.h - playerTopOff - 8);
-    const stackOff = anchoredHeightByKey.get('__player__') || 0;
-    drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, '#e8dfd4', now, stackOff);
+    drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, '#e8dfd4', now);
   }
   if (anyPeerTyping) {
     for (const peer of runtime.remotePeers.values()) {
@@ -7014,8 +7047,7 @@ function drawSpeechBubbles(alpha) {
       const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
       const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
       const scr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 8);
-      const stackOff = anchoredHeightByKey.get('peer_' + peer.id) || 0;
-      drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer.color || '#7be098', now, stackOff);
+      drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer.color || '#7be098', now);
     }
   }
 

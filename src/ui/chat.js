@@ -131,6 +131,53 @@ export function setSpeechLogOpen(open, persist = true) {
   if (persist) savePrefsNow();
 }
 
+export function bumpSpeakerBubbles(key, bumpStepPx = 38, style = 'speech', onlyAnchored = false) {
+  if (!key || !runtime.speechBubbles || runtime.speechBubbles.length === 0) return;
+  const now = state.uiTime;
+  const defaultDrift = 1.45;
+  let speakerCount = 0;
+  let requiredClearance = Math.max(0, Number(bumpStepPx) || 38);
+
+  for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
+    const prev = runtime.speechBubbles[i];
+    if (prev.key !== key || prev.style !== style) continue;
+    const prevAge = Math.max(0, now - prev.createdAt);
+    const prevHold = Number.isFinite(prev.holdDur) ? prev.holdDur : Math.max(1.2, (prev.duration || 3) - defaultDrift);
+    const prevDriftDur = Number.isFinite(prev.driftDur) ? prev.driftDur : defaultDrift;
+    const prevDriftT = prevAge > prevHold ? clamp((prevAge - prevHold) / Math.max(0.2, prevDriftDur), 0, 1) : 0;
+    const curFloatY = -(1 - Math.pow(1 - prevDriftT, 2)) * 38;
+
+    const prevBumpT = prev.bumpStartAt > 0 ? clamp((now - prev.bumpStartAt) / 0.22, 0, 1) : 1;
+    const prevBumpEase = 1 - Math.pow(1 - prevBumpT, 3);
+    const curBumpY = (prev.bumpStartY || 0) + ((prev.bumpTargetY || 0) - (prev.bumpStartY || 0)) * prevBumpEase;
+    const curLift = -(curBumpY + curFloatY);
+
+    const prevLines = Math.max(1, Math.min(4, Math.ceil(String(prev.text || '').length / 26)));
+    const prevH = prevLines * 28 + 16;
+
+    if (curLift < requiredClearance) {
+      const extraLift = requiredClearance - curLift;
+      prev.bumpStartY = curBumpY;
+      prev.bumpTargetY = curBumpY - extraLift;
+      prev.bumpStartAt = now;
+    }
+
+    if (!prev.detached) {
+      prev.detached = true;
+      if (prevAge < prevHold) {
+        prev.holdDur = prevAge;
+        prev.duration = prevAge + prevDriftDur;
+      }
+    }
+
+    requiredClearance = Math.max(curLift, requiredClearance) + prevH + 8;
+    speakerCount++;
+    if (!onlyAnchored && speakerCount > 3) {
+      runtime.speechBubbles.splice(i, 1);
+    }
+  }
+}
+
 /* =========================================================================
    FLOATING PIXEL SPEECH & THOUGHT BUBBLES + IN-WORLD PLAYER TEXTING
    Press Enter or T in PLAY mode to speak; emits `player:say` for Spoken
@@ -158,35 +205,7 @@ export function pushSpeechBubble(opts) {
   // Smoothly bump & detach any currently visible bubble(s) from the same speaker so consecutive
   // messages stack cleanly above each other and float away without overlapping or teleporting
   if (key) {
-    let speakerCount = 0;
-    for (let i = runtime.speechBubbles.length - 1; i >= 0; i--) {
-      const prev = runtime.speechBubbles[i];
-      if (prev.key !== key || prev.style !== style) continue;
-      const prevAge = Math.max(0, now - prev.createdAt);
-      const prevBumpT = prev.bumpStartAt > 0 ? clamp((now - prev.bumpStartAt) / 0.22, 0, 1) : 1;
-      const prevBumpEase = 1 - Math.pow(1 - prevBumpT, 3);
-      const curBumpY = (prev.bumpStartY || 0) + ((prev.bumpTargetY || 0) - (prev.bumpStartY || 0)) * prevBumpEase;
-      prev.bumpStartY = curBumpY;
-      prev.bumpTargetY = curBumpY - bumpStepPx;
-      prev.bumpStartAt = now;
-
-      if (!prev.detached) {
-        prev.detached = true;
-        if (prev.target === 'player' && !prev.anchorReady) {
-          prev.anchorWx = player.x + player.w * 0.5;
-          prev.anchorWy = player.y - 8;
-          prev.anchorReady = true;
-        }
-        if (prevAge < (prev.holdDur || 0)) {
-          prev.holdDur = prevAge;
-          prev.duration = prevAge + (prev.driftDur || driftDur);
-        }
-      }
-      speakerCount++;
-      if (speakerCount > 3) {
-        runtime.speechBubbles.splice(i, 1);
-      }
-    }
+    bumpSpeakerBubbles(key, bumpStepPx, style, false);
   }
   if (runtime.speechBubbles.length >= 16) {
     runtime.speechBubbles.shift();
@@ -300,6 +319,8 @@ export function openChatBar(initialText = '') {
   if (state.mode !== 'PLAY' || isAnyModalOpen() || player.dead) return false;
   state.chatOpen = true;
   keys.left = keys.right = keys.up = keys.down = keys.space = false;
+  // Lift any currently anchored speech bubble cleanly upward so the 3-dot box sits steadily right above the player
+  bumpSpeakerBubbles('__player__', 38, 'speech', true);
   chatBar.classList.add('open');
   chatInput.value = initialText;
   emitWorldEvent('pocket:sync');
@@ -366,6 +387,11 @@ export function initChatUI() {
     if (state.chatOpen && !chatBar.contains(e.target)) {
       closeChatBar(true);
     }
+  });
+
+  onWorldEvent('peer:typing', payload => {
+    if (!payload || !payload.peerId) return;
+    bumpSpeakerBubbles('peer_' + payload.peerId, 38, 'speech', true);
   });
 
   onWorldEvent('peer:say', payload => {

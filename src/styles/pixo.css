@@ -46,7 +46,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float);
-  z-index: 96;
+  z-index: 170;
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -381,8 +381,9 @@
 /* Dark-Studio Speech Bubble (Compact & nimble so Pixo flies cleanly everywhere) */
 .pixo-bubble {
   position: relative;
-  width: 340px;
+  width: 356px;
   max-width: calc(100vw - 92px);
+  box-sizing: border-box;
   background: rgba(19, 21, 26, 0.97);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-float), inset 0 1px 0 var(--border-highlight);
@@ -442,13 +443,15 @@
 
 .pixo-bubble-head {
   height: 30px;
-  padding: 0 9px;
+  padding: 0 8px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .pixo-head-left,
@@ -459,12 +462,13 @@
 }
 
 .pixo-head-left {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
 }
 
 .pixo-head-right {
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
 .pixo-name {
@@ -482,6 +486,8 @@
   padding: 2px 6px;
   background: var(--bg-well);
   border: 1px solid var(--border);
+  min-width: 0;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -551,6 +557,9 @@
   border: 1px solid var(--border);
   color: var(--accent-light);
   letter-spacing: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  word-break: break-word;
 }
 
 .pixo-hint-line:empty {
@@ -578,6 +587,9 @@
   border: 1px solid var(--border);
   color: var(--text-muted);
   letter-spacing: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  word-break: break-word;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
@@ -603,21 +615,25 @@
 }
 
 .pixo-bubble-foot {
-  padding: 6px 9px;
+  padding: 6px 8px;
   background: #101216;
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .pixo-skip-btn,
 .pixo-back-btn,
 .pixo-next-btn {
   height: 28px;
-  padding: 0 10px;
+  padding: 0 9px;
   font-size: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .pixo-nav-btns {
@@ -767,10 +783,34 @@ body.pixo-open.pixo-at-bottom-left .toast {
     gap: 6px;
   }
   .pixo-bubble {
-    width: 256px;
+    width: 316px;
     max-width: calc(100vw - 88px);
+  }
+  .pixo-bubble-foot {
+    padding: 6px;
+    gap: 4px;
+  }
+  .pixo-skip-btn,
+  .pixo-back-btn,
+  .pixo-next-btn {
+    padding: 0 7px;
+    font-size: 14px;
+  }
+  .pixo-dots {
+    gap: 3px;
+  }
+  .pixo-dot {
+    width: 5px;
+    height: 5px;
   }
   .pixo-popover {
     right: 8px;
+  }
+}
+
+@media (max-width: 440px) {
+  .pixo-bubble-foot {
+    flex-wrap: wrap;
+    row-gap: 5px;
   }
 }
