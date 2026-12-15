@@ -488,17 +488,21 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         const sndSp = resolveRefSprite(sp, act.sound);
         if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
           SFX.playCustomSound(sndSp.soundOpts);
+          emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundOpts: sndSp.soundOpts });
         } else if (sndSp && sndSp.type === 'MUSIC' && sndSp.musicOpts) {
           SFX.startCustomMusic(sndSp.musicOpts, 'int_' + key);
           runtime.activeWorldMusicKey = 'int_' + key;
+          emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey: 'int_' + key, musicOpts: sndSp.musicOpts });
         } else {
           SFX.playInteractSound(act.sound);
+          emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundName: String(act.sound || '').slice(0, 40) });
         }
         break;
       }
       case 'stops': {
         SFX.stopCustomMusic();
         runtime.activeWorldMusicKey = null;
+        emitWorldEvent('mp:action', { kind: 'interact_stop_music', tx, ty });
         break;
       }
       case 'activates': {
@@ -508,6 +512,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         mem.activatedWire = nextOn;
         SFX.playSwitch(nextOn);
         spawnBurstParticles(wx, wy + TILE * 0.5, nextOn ? '#5ee6a0' : '#f28c38', 6, 42, '#ffffff');
+        emitWorldEvent('mp:action', { kind: 'interact_wire', tx, ty, on: nextOn });
         broadcastPeerEvent(world, key, tx, ty, sp.name, {
           type: 'peer-action',
           peerName: sp.name,
@@ -517,13 +522,17 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
       }
       case 'frame': {
         const count = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
-        runtime.interactFrames.set(key, act.index % count);
+        const idx = act.index % count;
+        runtime.interactFrames.set(key, idx);
+        emitWorldEvent('mp:action', { kind: 'interact_frame', tx, ty, frame: idx });
         break;
       }
       case 'frame-next': {
         const count = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
         const cur = runtime.interactFrames.get(key) || 0;
-        runtime.interactFrames.set(key, (cur + 1) % count);
+        const nextIdx = (cur + 1) % count;
+        runtime.interactFrames.set(key, nextIdx);
+        emitWorldEvent('mp:action', { kind: 'interact_frame', tx, ty, frame: nextIdx });
         break;
       }
       case 'bumps': {
@@ -767,6 +776,15 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         font: fnt
       });
       SFX.playPixoVoice((spoken.length + Math.floor(state.uiTime * 10)) % 12);
+      emitWorldEvent('mp:action', {
+        kind: 'interact_say',
+        key: 'int_' + key,
+        wx: Math.round(wx),
+        wy: Math.round(wy),
+        text: spoken.slice(0, 120),
+        speaker: String(sp.name || 'NPC').slice(0, 24),
+        font: fnt
+      });
       // Let neighboring Interactings hear `@"ThisName" <spoken>`!
       broadcastPeerEvent(world, key, tx, ty, sp.name, {
         type: 'hears',

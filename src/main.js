@@ -69,7 +69,9 @@ function resizeWorldCanvas() {
   viewport.stageTop = rect.top;
   viewport.width = Math.max(1, Math.floor(rect.width));
   viewport.height = Math.max(1, Math.floor(rect.height));
-  viewport.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rawDpr = window.devicePixelRatio || 1;
+  const maxDpr = (viewport.width * viewport.height >= 1200000) ? 1.5 : 2;
+  viewport.dpr = Math.min(rawDpr, maxDpr);
   const rootStyle = getComputedStyle(document.documentElement);
   const sw = parseFloat(rootStyle.getPropertyValue('--sidebar-w'));
   const th = parseFloat(rootStyle.getPropertyValue('--topbar-h'));

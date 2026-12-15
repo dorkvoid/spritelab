@@ -62,6 +62,7 @@ import {
 } from '../editor/tools.js';
 import { clearEditorCanvas, closeTypePicker } from '../editor/ui.js';
 import { closeOpenCustomSelect, isCustomSelectOpen } from './selects.js';
+import { emitWorldEvent } from '../events.js';
 import { interactNearby, toggleActivatorSwitch, unequipHeldItem } from '../fx.js';
 import { respawnPlayer } from '../physics.js';
 import {
@@ -281,6 +282,7 @@ function tryDoubleClickPickup(world, tx, ty, now, worldPos = null) {
   }
   const key = tileKey(tx, ty);
   let restoredAny = false;
+  const restoredOps = [];
   for (const layer of ['bg', 'main', 'fg']) {
     const curId = world.layers[layer][key] || null;
     const prevId = prev.layers[layer] || null;
@@ -291,6 +293,14 @@ function tryDoubleClickPickup(world, tx, ty, now, worldPos = null) {
       else delete world.layers[layer][key];
       setTileOrient(world, layer, key, prevOri);
       restoredAny = true;
+      restoredOps.push({
+        action: prevId ? 'place' : 'erase',
+        tx,
+        ty,
+        layer,
+        spriteId: prevId || null,
+        orient: prevOri
+      });
     }
   }
   if (restoredAny) {
@@ -305,6 +315,9 @@ function tryDoubleClickPickup(world, tx, ty, now, worldPos = null) {
       if (top.length === 1 && top[0].key === key) {
         worldHistory.undo.pop();
       }
+    }
+    if (restoredOps.length > 0) {
+      emitWorldEvent('world:tiles-batch-changed', { ops: restoredOps });
     }
   }
   worldHistory.activeBatch = null;
@@ -601,6 +614,7 @@ export function initWorldPointerEvents() {
       }
       world.spawn = { x: tx, y: ty };
       scheduleWorldAutoSave();
+      emitWorldEvent('world:meta-changed', { kind: 'spawn' });
       SFX.playButton('soft');
       showToast('SPAWN POINT SET');
       return;

@@ -575,8 +575,13 @@ export function renderSidebar() {
   }
 }
 
+let lastDockAnimAt = 0;
+
 export function updateDockThumbAnimations() {
   if (state.menusHidden || animatedDockThumbs.length === 0) return;
+  const nowMs = performance.now();
+  if (nowMs - lastDockAnimAt < 50) return;
+  lastDockAnimAt = nowMs;
   for (let i = 0; i < animatedDockThumbs.length; i++) {
     const entry = animatedDockThumbs[i];
     const sp = getSpriteById(entry.spriteId);

@@ -925,12 +925,13 @@ export function interactNearby() {
       if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mKey) {
         SFX.stopCustomMusic();
         if (runtime.activeWorldMusicKey === mKey) runtime.activeWorldMusicKey = null;
+        emitWorldEvent('mp:action', { kind: 'music_tile', tx, ty, playing: false });
       } else if (sp.musicOpts) {
         SFX.startCustomMusic(sp.musicOpts, mKey);
         runtime.activeWorldMusicKey = mKey;
         worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
-        emitWorldEvent('mp:action', { kind: 'music_tile', tx, ty });
+        emitWorldEvent('mp:action', { kind: 'music_tile', tx, ty, playing: true });
       }
       return;
     }

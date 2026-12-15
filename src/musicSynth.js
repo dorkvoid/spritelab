@@ -511,10 +511,14 @@ export function synthPlayInstrumentNote(ctx, dryDest, reverbDest, voiceId, midi,
   if (!ctx || !dryDest) return;
   const t = when !== null ? when : (ctx.currentTime + 0.004);
   const v = INSTRUMENT_VOICE_IDS.includes(voiceId) ? voiceId : 'FELT_PIANO';
-  const sustain = clamp((opts && Number(opts.sustain)) || 0.55, 0.15, 1.0);
-  const bright = clamp((opts && Number(opts.brightness)) ?? 0.72, 0.1, 1.0);
-  const revAmt = clamp((opts && Number(opts.reverb)) ?? 0.36, 0, 1.0);
-  const vol = clamp((opts && Number(opts.volume)) || 0.80, 0.1, 1.0);
+  const rawSustain = opts && opts.sustain !== undefined ? Number(opts.sustain) : NaN;
+  const rawBright = opts && opts.brightness !== undefined ? Number(opts.brightness) : NaN;
+  const rawRev = opts && opts.reverb !== undefined ? Number(opts.reverb) : NaN;
+  const rawVol = opts && opts.volume !== undefined ? Number(opts.volume) : NaN;
+  const sustain = clamp(Number.isFinite(rawSustain) ? rawSustain : 0.55, 0.15, 1.0);
+  const bright = clamp(Number.isFinite(rawBright) ? rawBright : 0.72, 0.1, 1.0);
+  const revAmt = clamp(Number.isFinite(rawRev) ? rawRev : 0.36, 0, 1.0);
+  const vol = clamp(Number.isFinite(rawVol) ? rawVol : 0.80, 0.1, 1.0);
 
   if (v === 'DRUMS') {
     const semi = ((Math.round(midi) % 12) + 12) % 12;

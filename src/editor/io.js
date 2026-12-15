@@ -111,6 +111,7 @@ import {
 } from '../integrity.js';
 import { pushUndo, setEditorTool, updateBrushUI, updateShapeFillBtnUI, updateSymmetryUI } from './tools.js';
 import { closeTypePicker } from './ui.js';
+import { emitWorldEvent } from '../events.js';
 import {
   equipWearableSprite,
   getActiveWorld,
@@ -943,6 +944,8 @@ export function saveCurrentSprite(asCopy = false) {
   const savedPalette = editor.palette.slice(0, 64);
 
   let saveNote = '';
+  let editedSpriteId = null;
+  let editedSpriteMigrated = false;
 
   if (editor.editingId && !asCopy) {
     const target = getSpriteById(editor.editingId);
@@ -1005,6 +1008,8 @@ export function saveCurrentSprite(asCopy = false) {
         target.type === 'THING' ? target.thingOpts : target.bigOpts,
         prevVisual
       );
+      editedSpriteId = target.id;
+      editedSpriteMigrated = migratedCount > 0;
       const rtClean = cleanupRuntimeSpriteRefs(target.id, target);
       if ((target.type !== 'BODY' || target.subType === 'MOTION') && state.equippedBodyId === target.id) {
         state.equippedBodyId = null;
@@ -1116,6 +1121,9 @@ export function saveCurrentSprite(asCopy = false) {
   }
 
   saveSpritesNow();
+  if (editedSpriteId) {
+    emitWorldEvent('world:sprite-edited', { spriteId: editedSpriteId, migrated: editedSpriteMigrated });
+  }
   pruneMotionBars();
   clearEditorDraft();
   updateTopUI();

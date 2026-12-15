@@ -108,6 +108,10 @@ function emitPlayedNote(midi) {
     fullNote,
     midi,
     voice: o.voice,
+    sustain: o.sustain,
+    brightness: o.brightness,
+    reverb: o.reverb,
+    volume: o.volume,
     instrumentName: activeInst.sp ? activeInst.sp.name : 'INSTRUMENT',
     recentNotes: runtime.recentNotes
   });

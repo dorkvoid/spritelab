@@ -6,12 +6,13 @@ import {
   spawnBurstParticles,
   spawnLandingDust,
   spawnLiquidSplash,
+  spawnParticle,
   toggleActivatorSwitch,
   triggerTileAnim
 } from './fx.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
-import { loadWorldPlayerPos } from './physics.js';
+import { detonateExplosive, loadWorldPlayerPos } from './physics.js';
 import { renderWorld } from './renderer.js';
 import {
   camera,
@@ -44,7 +45,7 @@ import {
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
-import { eraseTileAt, getMainTileInfo, placeTileAt, syncRuntimeEntities, tileKey } from './world.js';
+import { eraseTileAt, getMainTileInfo, placeTileAt, syncRuntimeEntities, syncWiredTargets, tileKey } from './world.js';
 import { getTileFxColors } from './utils.js';
 
 /* =========================================================================
@@ -100,11 +101,29 @@ let publishedWorldOpener = null;
 let lastBroadcastPosAt = 0;
 let lastBroadcastPayload = '';
 let lastInvitePruneAt = 0;
-const roomSentSpriteIds = new Set();
+const roomSentSpriteStamps = new Map(); // spriteId -> version stamp sent to current room
 const roomSentAvatarSprites = new Map(); // spriteId -> version stamp sent to current room
 const pendingAreaChunks = new Map(); // transferId -> { total, parts: [], received, ts }
 const pendingAvatarChunks = new Map(); // transferId -> { total, parts: [], received, ts }
+const pendingSpriteChunks = new Map(); // transferId -> { total, parts: [], received, ts }
+const pendingRemoteTilesBySprite = new Map(); // spriteId -> [{ action, tx, ty, layer, spriteId, orient }]
+const spriteReqAt = new Map(); // spriteId -> ms timestamp of last request_sprite
 const peerAvatarReqAt = new Map(); // peerId -> ms timestamp of last request_avatars
+const pendingOutgoingTileOps = new Map(); // 'layer:tx,ty' -> { action, tx, ty, layer, spriteId, orient }
+let outgoingTileFlushTimer = null;
+let spriteDeleteSyncTimer = null;
+let hostWorldRev = 1;
+let guestAppliedWorldRev = 0;
+let guestRevDriftSince = 0;
+let lastAutoWorldSyncReqAt = 0;
+let lastLobbyTrackAt = 0;
+let lastLobbyTrackSig = '';
+let lobbyTrackTimer = null;
+let lastHangoutTrackAt = 0;
+let lastHangoutTrackSig = '';
+let hangoutTrackTimer = null;
+let lastHealthCheckAt = 0;
+let lastRoomJoinSpec = null; // { topic, opts } for silent reconnect after tab wake
 let myAvatarRev = 1;
 let lastAvatarSig = '';
 
@@ -1595,11 +1614,68 @@ function buildOnlineLobbyPayload() {
   };
 }
 
-async function trackOnlineLobbyPresence() {
-  if (!lobbyChannel || cloudState.lobbyStatus !== 'live' || !cloudState.user) return;
+function isLobbySocketLive() {
+  if (!lobbyChannel || cloudState.lobbyStatus !== 'live') return false;
+  if (lobbyChannel.state && lobbyChannel.state !== 'joined') return false;
+  if (lobbyChannel.socket && typeof lobbyChannel.socket.isConnected === 'function' && !lobbyChannel.socket.isConnected()) {
+    return false;
+  }
+  return true;
+}
+
+function hasMyLobbyPresence() {
+  if (!isLobbySocketLive() || !cloudState.user || lobbyIsObserver) return true;
   try {
-    await lobbyChannel.track(buildOnlineLobbyPayload());
+    const pres = lobbyChannel.presenceState() || {};
+    const myUid = cloudState.user.id;
+    const direct = pres[myUid];
+    if (Array.isArray(direct) && direct.length > 0) return true;
+    for (const k in pres) {
+      const arr = pres[k];
+      if (Array.isArray(arr) && arr.some(item => item && item.userId === myUid)) return true;
+    }
   } catch (_) {}
+  return false;
+}
+
+async function trackOnlineLobbyPresence(force = false) {
+  if (!isLobbySocketLive() || !cloudState.user || lobbyIsObserver) return false;
+  const payload = buildOnlineLobbyPayload();
+  const sig = JSON.stringify(payload);
+  if (!force && sig === lastLobbyTrackSig && hasMyLobbyPresence()) return true;
+  const now = Date.now();
+  const waitMs = 1200 - (now - lastLobbyTrackAt);
+  if (!force && waitMs > 0) {
+    if (!lobbyTrackTimer) {
+      lobbyTrackTimer = setTimeout(() => {
+        lobbyTrackTimer = null;
+        trackOnlineLobbyPresence(false);
+      }, waitMs + 40);
+    }
+    return false;
+  }
+  clearTimeout(lobbyTrackTimer);
+  lobbyTrackTimer = null;
+  lastLobbyTrackAt = now;
+  try {
+    const res = await lobbyChannel.track(payload);
+    if (res === 'ok' || res === undefined) {
+      lastLobbyTrackSig = sig;
+      return true;
+    }
+    // Rate-limited or timed out — clear signature and retry automatically so we never vanish from friends' lists!
+    lastLobbyTrackSig = '';
+    if (!lobbyTrackTimer) {
+      lobbyTrackTimer = setTimeout(() => {
+        lobbyTrackTimer = null;
+        trackOnlineLobbyPresence(true);
+      }, 2500);
+    }
+    return false;
+  } catch (_) {
+    lastLobbyTrackSig = '';
+    return false;
+  }
 }
 
 function refreshOnlineLobbyListFromPresence() {
@@ -1735,6 +1811,9 @@ export async function disconnectOnlineLobby() {
     } catch (_) {}
   }
   lobbyChannel = null;
+  clearTimeout(lobbyTrackTimer);
+  lobbyTrackTimer = null;
+  lastLobbyTrackSig = '';
   cloudState.lobbyStatus = 'idle';
   cloudState.onlinePlayers = [];
   cloudState.worldOnlineCounts = { hub: 0, byPublishedId: {} };
@@ -1744,15 +1823,22 @@ export async function disconnectOnlineLobby() {
   emitWorldEvent('cloud:invites', { invites: [] });
 }
 
-export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false) {
+export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false, forceReconnect = false) {
   if (!isBrowserOnline()) return false;
   const wantObserver = Boolean(observerOnly) || !cloudState.user;
   if (wantObserver && !observerOnly) return false;
-  if (lobbyChannel && (cloudState.lobbyStatus === 'live' || cloudState.lobbyStatus === 'joining')) {
-    if (!wantObserver && lobbyIsObserver) {
-      // Upgrade from anonymous observer to authenticated tracked member
-    } else {
-      if (!wantObserver) trackOnlineLobbyPresence();
+  if (!forceReconnect && lobbyChannel) {
+    const upgradingFromObserver = !wantObserver && lobbyIsObserver;
+    const isJoiningNow = cloudState.lobbyStatus === 'joining' && (!lobbyChannel.state || lobbyChannel.state === 'joining');
+    if (!upgradingFromObserver && (isLobbySocketLive() || isJoiningNow)) {
+      if (!wantObserver && isLobbySocketLive()) {
+        if (!hasMyLobbyPresence()) {
+          await trackOnlineLobbyPresence(true);
+        } else {
+          trackOnlineLobbyPresence(false);
+        }
+        refreshOnlineLobbyListFromPresence();
+      }
       return true;
     }
   }
@@ -1771,6 +1857,11 @@ export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false)
       await sb.removeChannel(lobbyChannel);
     } catch (_) {}
     lobbyChannel = null;
+    clearTimeout(lobbyTrackTimer);
+    lobbyTrackTimer = null;
+    lastLobbyTrackSig = '';
+    // Brief yield so Supabase Realtime processes phx_leave cleanly before phx_join on the exact same topic
+    await new Promise(resolve => setTimeout(resolve, 90));
   }
   if (mySeq !== lobbyTransitionSeq) return false;
 
@@ -1837,16 +1928,20 @@ export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false)
       if (status === 'SUBSCRIBED') {
         cloudState.lobbyStatus = 'live';
         if (!wantObserver && cloudState.user) {
-          await trackOnlineLobbyPresence();
+          await trackOnlineLobbyPresence(true);
         }
         refreshOnlineLobbyListFromPresence();
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        if (lobbyChannel !== ch) return;
         cloudState.lobbyStatus = 'error';
         lobbyChannel = null;
         lobbyIsObserver = false;
+        clearTimeout(lobbyTrackTimer);
+        lobbyTrackTimer = null;
+        lastLobbyTrackSig = '';
         try { await sb.removeChannel(ch); } catch (_) {}
-        if (mySeq === lobbyTransitionSeq && isBrowserOnline() && (wantObserver || cloudState.user) && retryAttempt < 4) {
-          const delay = Math.min(8000, 1500 * Math.pow(2, retryAttempt));
+        if (mySeq === lobbyTransitionSeq && isBrowserOnline() && (wantObserver || cloudState.user) && retryAttempt < 6) {
+          const delay = Math.min(8000, 1400 * Math.pow(1.7, retryAttempt));
           lobbyReconnectTimer = setTimeout(() => {
             connectOnlineLobby(retryAttempt + 1, wantObserver);
           }, delay);
@@ -1857,6 +1952,39 @@ export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false)
   } catch (_) {
     cloudState.lobbyStatus = 'error';
     return false;
+  }
+}
+
+export async function refreshOnlineLobbyConnection() {
+  if (!isBrowserOnline()) return false;
+  if (!cloudState.user) {
+    return connectOnlineLobby(0, true, true);
+  }
+  return connectOnlineLobby(0, false, true);
+}
+
+function ensureRealtimeHealth(fromVisibilityWake = false) {
+  if (!isBrowserOnline() || !cloudState.user) return;
+  // 1. Online Lobby watchdog: reconnect if socket dropped, or re-track immediately if self presence vanished
+  if (cloudState.lobbyStatus !== 'joining') {
+    if (!isLobbySocketLive()) {
+      connectOnlineLobby(0, false, true);
+    } else if (!lobbyIsObserver) {
+      if (!hasMyLobbyPresence()) {
+        trackOnlineLobbyPresence(true);
+      } else if (fromVisibilityWake) {
+        refreshOnlineLobbyListFromPresence();
+      }
+    }
+  }
+  // 2. Active Instance Room watchdog: reconnect seamlessly if socket closed while tab was backgrounded
+  if (lastRoomJoinSpec && cloudState.instanceTopic && cloudState.roomStatus !== 'idle' && cloudState.roomStatus !== 'joining') {
+    if (!isHangoutSocketLive()) {
+      const spec = lastRoomJoinSpec;
+      const w = getActiveWorld();
+      const needsSync = Boolean(!cloudState.isRoomHost && !cloudState.isPublicHub && w && isVisitingWorld(w) && !w.isPublishedVisit);
+      joinInstanceRoom(spec.topic, { ...(spec.opts || {}), needsWorldSync: needsSync }, 0);
+    }
   }
 }
 
@@ -2160,7 +2288,8 @@ function createPeerRecord(src) {
     chatUntil: 0,
     noteText: '',
     noteUntil: 0,
-    lastSeen: state.uiTime
+    lastSeen: state.uiTime,
+    lastMoveAt: -99
   };
 }
 
@@ -2177,7 +2306,12 @@ function getMyAvatarSpec() {
   const mountId = (runtime.mount && runtime.mount.id) || null;
   const motionId = state.activeMotionId || null;
   const compId = state.equippedDynamicId || null;
-  const sig = `${bodyId || ''}|${wear.BACK || ''}|${wear.BODY || ''}|${wear.FACE || ''}|${wear.HAT || ''}|${holdId || ''}|${mountId || ''}|${motionId || ''}|${compId || ''}`;
+  const verOf = id => {
+    if (!id) return '';
+    const sp = getSpriteById(id);
+    return sp ? `${id}@${sp.updatedAt || sp.createdAt || 1}` : id;
+  };
+  const sig = `${verOf(bodyId)}|${verOf(wear.BACK)}|${verOf(wear.BODY)}|${verOf(wear.FACE)}|${verOf(wear.HAT)}|${verOf(holdId)}|${verOf(mountId)}|${verOf(motionId)}|${verOf(compId)}`;
   if (sig !== lastAvatarSig) {
     lastAvatarSig = sig;
     myAvatarRev++;
@@ -2186,20 +2320,16 @@ function getMyAvatarSpec() {
 }
 
 function requestPeerAvatar(targetPeerId) {
-  if (!hangoutChannel || cloudState.roomStatus !== 'live' || !targetPeerId) return;
+  if (!isHangoutSocketLive() || !targetPeerId) return;
   const nowMs = Date.now();
   const prevAt = peerAvatarReqAt.get(targetPeerId) || 0;
   if (nowMs - prevAt < 2000) return;
   peerAvatarReqAt.set(targetPeerId, nowMs);
-  hangoutChannel.send({
-    type: 'broadcast',
-    event: 'request_avatars',
-    payload: { fromPeerId: clientPeerId, targetPeerId }
-  });
+  sendHangoutBroadcast('request_avatars', { fromPeerId: clientPeerId, targetPeerId });
 }
 
 function broadcastMyAvatar(forceAllSprites = false, targetPeerId = '') {
-  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  if (!isHangoutSocketLive()) return;
   const spec = getMyAvatarSpec();
   const equipIds = [
     spec.bodyId,
@@ -2215,7 +2345,7 @@ function broadcastMyAvatar(forceAllSprites = false, targetPeerId = '') {
 
   const uniqueIds = Array.from(new Set(equipIds));
   const bundledSprites = [];
-  let bytesBudget = 280000;
+  let bytesBudget = 520000;
   for (let i = 0; i < uniqueIds.length; i++) {
     const id = uniqueIds[i];
     if (isBuiltinHubSpriteId(id)) continue;
@@ -2250,32 +2380,25 @@ function broadcastMyAvatar(forceAllSprites = false, targetPeerId = '') {
 
   const encoded = JSON.stringify(fullPayload);
   if (encoded.length <= SYNC_CHUNK_SIZE) {
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'avatar',
-      payload: fullPayload
-    });
+    sendHangoutBroadcast('avatar', fullPayload);
   } else {
     const transferId = 'av_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     const total = Math.ceil(encoded.length / SYNC_CHUNK_SIZE);
+    if (total > 36) return;
     const chRef = hangoutChannel;
     for (let idx = 0; idx < total; idx++) {
       const part = encoded.slice(idx * SYNC_CHUNK_SIZE, (idx + 1) * SYNC_CHUNK_SIZE);
       setTimeout(() => {
-        if (!chRef || hangoutChannel !== chRef) return;
-        chRef.send({
-          type: 'broadcast',
-          event: 'avatar_chunk',
-          payload: {
-            transferId,
-            peerId: clientPeerId,
-            targetPeerId: targetPeerId || '',
-            idx,
-            total,
-            part
-          }
+        if (!chRef || hangoutChannel !== chRef || !isHangoutSocketLive()) return;
+        sendHangoutBroadcast('avatar_chunk', {
+          transferId,
+          peerId: clientPeerId,
+          targetPeerId: targetPeerId || '',
+          idx,
+          total,
+          part
         });
-      }, idx * 22);
+      }, idx * 18);
     }
   }
 }
@@ -2302,6 +2425,10 @@ function applyIncomingAvatarPayload(payload) {
   if (!peer) {
     peer = createPeerRecord(payload);
     runtime.remotePeers.set(payload.peerId, peer);
+  }
+  peer.lastSeen = state.uiTime;
+  if (payload.areaName && (state.uiTime - (peer.lastMoveAt || -99)) > 2.5) {
+    peer.areaName = String(payload.areaName).slice(0, 48);
   }
 
   const prevBodyId = peer.bodyId;
@@ -2347,7 +2474,7 @@ function applyIncomingAvatarPayload(payload) {
 }
 
 function syncRoomWorldStateToPeer(targetPeerId) {
-  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  if (!isHangoutSocketLive()) return;
   const switches = [];
   for (const [k, on] of runtime.activators.entries()) {
     if (!on) continue;
@@ -2358,16 +2485,12 @@ function syncRoomWorldStateToPeer(targetPeerId) {
     if (Number.isFinite(tx) && Number.isFinite(ty)) switches.push([tx, ty]);
   }
   if (switches.length === 0) return;
-  hangoutChannel.send({
-    type: 'broadcast',
-    event: 'world_action',
-    payload: {
-      peerId: clientPeerId,
-      targetPeerId: targetPeerId || '',
-      areaName: getCurrentAreaKey(),
-      kind: 'switch_snapshot',
-      switches: switches.slice(0, 64)
-    }
+  sendHangoutBroadcast('world_action', {
+    peerId: clientPeerId,
+    targetPeerId: targetPeerId || '',
+    areaName: getCurrentAreaKey(),
+    kind: 'switch_snapshot',
+    switches: switches.slice(0, 64)
   });
 }
 
@@ -2433,7 +2556,10 @@ function applyRemoteWorldAction(payload) {
     const sx = Number(payload.x);
     const sy = Number(payload.y);
     if (!Number.isFinite(sx) || !Number.isFinite(sy)) return;
-    spawnLiquidSplash(sx, sy, Boolean(payload.exiting), Number(payload.impact) || 0.65, payload.mode || 'surface', payload.colors || null);
+    const imp = Number(payload.impact) || 0.65;
+    spawnLiquidSplash(sx, sy, Boolean(payload.exiting), imp, payload.mode || 'surface', payload.colors || null);
+    const dist = Math.hypot(sx - player.x, sy - player.y);
+    if (dist < TILE * 36) SFX.playSplash(Boolean(payload.exiting), Math.max(0.25, imp * 0.72));
     return;
   }
 
@@ -2444,7 +2570,7 @@ function applyRemoteWorldAction(payload) {
     worldFX.bounceTimers.set(tileKey(tx, ty), 0.24);
     spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, payload.color || '#f28c38', 7, 54, payload.light || '#ffd48c');
     const dist = Math.hypot(tx * TILE - player.x, ty * TILE - player.y);
-    if (dist < TILE * 20) SFX.playBounce(Boolean(payload.boost));
+    if (dist < TILE * 34) SFX.playBounce(Boolean(payload.boost));
     return;
   }
 
@@ -2455,6 +2581,8 @@ function applyRemoteWorldAction(payload) {
     const key = tileKey(tx, ty);
     if (!runtime.crumbling.has(key)) {
       runtime.crumbling.set(key, { state: 'shake', timer: 0.52 });
+      const dist = Math.hypot(tx * TILE - player.x, ty * TILE - player.y);
+      if (dist < TILE * 28) SFX.playCrumbleShake();
     }
     return;
   }
@@ -2476,8 +2604,8 @@ function applyRemoteWorldAction(payload) {
     const sFx = getTileFxColors(sp, '#f28c38');
     worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.28 });
     spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, sFx.main, 6, 44, sFx.light);
-    const dist = Math.hypot(tx * TILE - player.x, ty * TILE - player.y);
-    if (sp && sp.soundOpts && dist < TILE * 24) SFX.playCustomSound(sp.soundOpts);
+    const sOpts = (sp && sp.soundOpts) || payload.soundOpts;
+    if (sOpts) SFX.playCustomSound(sOpts);
     return;
   }
 
@@ -2485,8 +2613,143 @@ function applyRemoteWorldAction(payload) {
     const tx = Math.round(Number(payload.tx));
     const ty = Math.round(Number(payload.ty));
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
-    worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
-    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, '#8ec8f6', 8, 48, '#ffd48c');
+    const info = getMainTileInfo(world, tx, ty);
+    const sp = info && info.sp;
+    const mKey = (info && info.key) || tileKey(tx, ty);
+    const mFx = getTileFxColors(sp, '#8ec8f6');
+    if (payload.playing === false) {
+      if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === mKey) {
+        SFX.stopCustomMusic();
+      }
+      if (runtime.activeWorldMusicKey === mKey) runtime.activeWorldMusicKey = null;
+    } else {
+      if (sp && sp.musicOpts) {
+        SFX.startCustomMusic(sp.musicOpts, mKey);
+        runtime.activeWorldMusicKey = mKey;
+      }
+      worldFX.interactRings.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE, timer: 0, maxTimer: 0.34 });
+      spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, mFx.light, 9, 52, mFx.main);
+    }
+    return;
+  }
+
+  if (kind === 'holder_sound') {
+    if (payload.soundOpts && typeof payload.soundOpts === 'object') {
+      SFX.playCustomSound(payload.soundOpts);
+    }
+    if (peer) {
+      worldFX.interactRings.push({ x: peer.x + TILE * 0.5, y: peer.y + TILE * 0.5, timer: 0, maxTimer: 0.26 });
+    }
+    return;
+  }
+
+  if (kind === 'holder_music') {
+    const trackKey = String(payload.trackKey || '__holder_remote');
+    if (payload.playing === false) {
+      if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === trackKey) {
+        SFX.stopCustomMusic();
+      }
+    } else if (payload.musicOpts && typeof payload.musicOpts === 'object') {
+      SFX.startCustomMusic(payload.musicOpts, trackKey);
+    }
+    return;
+  }
+
+  if (kind === 'interact_say') {
+    const txt = String(payload.text || '').trim().slice(0, 120);
+    if (!txt) return;
+    emitWorldEvent('peer:interact-say', {
+      key: String(payload.key || 'int_remote'),
+      wx: Number(payload.wx) || 0,
+      wy: Number(payload.wy) || 0,
+      text: txt,
+      speaker: String(payload.speaker || 'NPC').slice(0, 24),
+      font: payload.font || 'BLACKWHITE'
+    });
+    SFX.playPixoVoice((txt.length + Math.floor(state.uiTime * 10)) % 12);
+    return;
+  }
+
+  if (kind === 'interact_sound') {
+    if (payload.soundOpts && typeof payload.soundOpts === 'object') {
+      SFX.playCustomSound(payload.soundOpts);
+    } else if (payload.soundName) {
+      SFX.playInteractSound(payload.soundName);
+    }
+    return;
+  }
+
+  if (kind === 'interact_music') {
+    const trackKey = String(payload.trackKey || 'int_remote');
+    if (payload.musicOpts && typeof payload.musicOpts === 'object') {
+      SFX.startCustomMusic(payload.musicOpts, trackKey);
+      runtime.activeWorldMusicKey = trackKey;
+    }
+    return;
+  }
+
+  if (kind === 'interact_stop_music') {
+    SFX.stopCustomMusic();
+    runtime.activeWorldMusicKey = null;
+    return;
+  }
+
+  if (kind === 'interact_wire') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const key = tileKey(tx, ty);
+    const nextOn = Boolean(payload.on);
+    if (nextOn) runtime.interactWireActive.add(key);
+    else runtime.interactWireActive.delete(key);
+    SFX.playSwitch(nextOn);
+    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, nextOn ? '#5ee6a0' : '#f28c38', 6, 42, '#ffffff');
+    return;
+  }
+
+  if (kind === 'interact_frame') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const idx = Math.max(0, Math.round(Number(payload.frame) || 0));
+    runtime.interactFrames.set(tileKey(tx, ty), idx);
+    return;
+  }
+
+  if (kind === 'collect') {
+    const tx = Math.round(Number(payload.tx));
+    const ty = Math.round(Number(payload.ty));
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    const key = tileKey(tx, ty);
+    if (!runtime.collected.has(key)) runtime.collected.add(key);
+    spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, payload.color || '#f28c38', 10, 62, payload.light || '#ffd48c');
+    SFX.playCollect();
+    return;
+  }
+
+  if (kind === 'explode') {
+    const dyn = payload.key && runtime.dynamics ? runtime.dynamics.get(payload.key) : null;
+    if (dyn && !dyn.exploded) {
+      detonateExplosive(world, dyn, true);
+      return;
+    }
+    const ex = Number(payload.x);
+    const ey = Number(payload.y);
+    if (!Number.isFinite(ex) || !Number.isFinite(ey)) return;
+    SFX.playExplosion(0.85);
+    runtime.screenShake = Math.min(0.4, (runtime.screenShake || 0) + 0.22);
+    if (runtime.shockwaves.length >= 12) runtime.shockwaves.shift();
+    runtime.shockwaves.push({
+      x: ex,
+      y: ey,
+      r: 3,
+      maxR: TILE * 4.8,
+      timer: 0,
+      maxTimer: 0.34,
+      color: payload.bright || '#ffd48c'
+    });
+    spawnBurstParticles(ex, ey, '#fff4df', 8, 95, '#ffb44c');
+    spawnBurstParticles(ex, ey, payload.color || '#f28c38', 12, 130, '#e85a34');
     return;
   }
 
@@ -2506,6 +2769,8 @@ function applyRemoteWorldAction(payload) {
     spawnBurstParticles(x, y, payload.color || '#f28c38', Math.min(12, Number(payload.count) || 8), Number(payload.speed) || 58, payload.light || '#ffd48c');
     if (kind === 'portal_fx') {
       worldFX.interactRings.push({ x, y, timer: 0, maxTimer: 0.32 });
+      const dist = Math.hypot(x - player.x, y - player.y);
+      if (dist < TILE * 36) SFX.playPortal();
     }
     return;
   }
@@ -2515,6 +2780,8 @@ function applyRemoteWorldAction(payload) {
     const y = Number(payload.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     spawnLandingDust(x, y, 0.45, 'DEFAULT', payload.color || null);
+    const dist = Math.hypot(x - player.x, y - player.y);
+    if (dist < TILE * 22) SFX.playJump();
   }
 }
 
@@ -2559,7 +2826,10 @@ function refreshRoomPeerListFromPresence() {
       } else {
         peer.name = String(latest.name || peer.name).slice(0, 20);
         peer.color = latest.color || peer.color;
-        peer.areaName = String(latest.areaName || peer.areaName).slice(0, 48);
+        // Never clobber a fresher live move areaName with a lagged pre-warp Presence areaName!
+        if ((state.uiTime - (peer.lastMoveAt || -99)) > 3.0) {
+          peer.areaName = String(latest.areaName || peer.areaName).slice(0, 48);
+        }
         if (latest.bodyId !== undefined && !peer.hydratedAvatarRev) {
           peer.bodyId = latest.bodyId || null;
           peer.holdId = latest.holdId || null;
@@ -2574,35 +2844,90 @@ function refreshRoomPeerListFromPresence() {
   }
 
   for (const pid of Array.from(runtime.remotePeers.keys())) {
-    if (!activeIds.has(pid)) runtime.remotePeers.delete(pid);
+    if (!activeIds.has(pid)) {
+      const p = runtime.remotePeers.get(pid);
+      // Grace period prevents wiping a newly joined peer whose avatar/move arrived milliseconds before presence sync
+      if (!p || (state.uiTime - (p.lastSeen || 0)) > 2.5) {
+        runtime.remotePeers.delete(pid);
+      }
+    }
   }
   cloudState.roomPeers = list;
   notifyCloudUI();
 }
 
-async function trackHangoutPresence() {
-  if (!hangoutChannel) return;
-  const av = getMyAvatarSpec();
+function isHangoutSocketLive() {
+  if (!hangoutChannel || cloudState.roomStatus !== 'live') return false;
+  if (hangoutChannel.state && hangoutChannel.state !== 'joined') return false;
+  if (hangoutChannel.socket && typeof hangoutChannel.socket.isConnected === 'function' && !hangoutChannel.socket.isConnected()) {
+    return false;
+  }
+  return true;
+}
+
+function sendHangoutBroadcast(event, payload) {
+  if (!isHangoutSocketLive()) return false;
   try {
-    await hangoutChannel.track({
-      peerId: clientPeerId,
-      userId: cloudState.user ? cloudState.user.id : '',
-      name: cloudState.displayName || 'PLAYER',
-      color: clientColor,
-      areaName: getCurrentAreaKey(),
-      x: Math.round(player.x * 10) / 10,
-      y: Math.round(player.y * 10) / 10,
-      facing: player.facing,
-      bodyId: av.bodyId,
-      holdId: av.holdId,
-      mountId: av.mountId,
-      compId: av.compId,
-      avatarRev: av.avatarRev,
-      isHost: Boolean(cloudState.isRoomHost),
-      buildMode: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'view' : cloudState.roomBuildMode,
-      onlineAt: Date.now()
-    });
-  } catch (_) {}
+    hangoutChannel.send({ type: 'broadcast', event, payload });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function trackHangoutPresence(force = false) {
+  if (!isHangoutSocketLive()) return;
+  const av = getMyAvatarSpec();
+  const payload = {
+    peerId: clientPeerId,
+    userId: cloudState.user ? cloudState.user.id : '',
+    name: cloudState.displayName || 'PLAYER',
+    color: clientColor,
+    areaName: getCurrentAreaKey(),
+    x: Math.round(player.x * 10) / 10,
+    y: Math.round(player.y * 10) / 10,
+    facing: player.facing,
+    bodyId: av.bodyId,
+    holdId: av.holdId,
+    mountId: av.mountId,
+    compId: av.compId,
+    avatarRev: av.avatarRev,
+    isHost: Boolean(cloudState.isRoomHost),
+    buildMode: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'view' : cloudState.roomBuildMode,
+    onlineAt: Date.now()
+  };
+  const sig = `${payload.name}|${payload.areaName}|${payload.bodyId}|${payload.holdId}|${payload.mountId}|${payload.compId}|${payload.avatarRev}|${payload.isHost ? 1 : 0}|${payload.buildMode}`;
+  if (!force && sig === lastHangoutTrackSig) return;
+  const now = Date.now();
+  const waitMs = 1200 - (now - lastHangoutTrackAt);
+  if (!force && waitMs > 0) {
+    if (!hangoutTrackTimer) {
+      hangoutTrackTimer = setTimeout(() => {
+        hangoutTrackTimer = null;
+        trackHangoutPresence(false);
+      }, waitMs + 40);
+    }
+    return;
+  }
+  clearTimeout(hangoutTrackTimer);
+  hangoutTrackTimer = null;
+  lastHangoutTrackAt = now;
+  try {
+    const res = await hangoutChannel.track(payload);
+    if (res === 'ok' || res === undefined) {
+      lastHangoutTrackSig = sig;
+    } else {
+      lastHangoutTrackSig = '';
+      if (!hangoutTrackTimer) {
+        hangoutTrackTimer = setTimeout(() => {
+          hangoutTrackTimer = null;
+          trackHangoutPresence(true);
+        }, 2500);
+      }
+    }
+  } catch (_) {
+    lastHangoutTrackSig = '';
+  }
 }
 
 function clearWorldSyncTimers() {
@@ -2636,13 +2961,29 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
     } catch (_) {}
   }
 
-  roomSentSpriteIds.clear();
+  roomSentSpriteStamps.clear();
   roomSentAvatarSprites.clear();
   pendingAvatarChunks.clear();
+  pendingSpriteChunks.clear();
+  pendingRemoteTilesBySprite.clear();
+  spriteReqAt.clear();
   peerAvatarReqAt.clear();
+  pendingOutgoingTileOps.clear();
+  clearTimeout(outgoingTileFlushTimer);
+  outgoingTileFlushTimer = null;
+  clearTimeout(spriteDeleteSyncTimer);
+  spriteDeleteSyncTimer = null;
+  clearTimeout(hangoutTrackTimer);
+  hangoutTrackTimer = null;
+  lastHangoutTrackSig = '';
+  hostWorldRev = 1;
+  guestAppliedWorldRev = 0;
+  guestRevDriftSince = 0;
+  lastAutoWorldSyncReqAt = 0;
   if (runtime.peerSprites) runtime.peerSprites.clear();
   cloudState.roomCode = '';
   cloudState.instanceTopic = '';
+  lastRoomJoinSpec = null;
   cloudState.instanceMode = 'private';
   cloudState.instanceHostUserId = '';
   cloudState.instanceHostName = '';
@@ -2672,6 +3013,324 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   }
 }
 
+function getRoomSpriteStamp(sp) {
+  if (!sp) return '';
+  const fc = Array.isArray(sp.frames) ? sp.frames.length : 0;
+  return `${sp.updatedAt || 0}|${sp.type || ''}|${sp.subType || ''}|${sp.size || TILE}|${fc}|${sp.name || ''}`;
+}
+
+function canBroadcastWorldEdits() {
+  if (!isHangoutSocketLive()) return false;
+  const world = getActiveWorld();
+  if (!world || cloudState.isPublicHub || isHubWorld(world) || world.isPublishedVisit) return false;
+  if (cloudState.isRoomHost) return !isVisitingWorld(world);
+  return isVisitingWorld(world) && cloudState.roomBuildMode === 'build';
+}
+
+function isSpriteUsedInWorld(world, spriteId) {
+  if (!world || !spriteId) return false;
+  if (world.bgmSpriteId === spriteId) return true;
+  if (world.layers) {
+    for (const layerName of ['bg', 'main', 'fg']) {
+      const m = world.layers[layerName];
+      if (!m) continue;
+      for (const k in m) {
+        if (m[k] === spriteId) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function broadcastRoomSprite(spriteId, targetPeerId = '', force = false) {
+  if (!isHangoutSocketLive() || !spriteId || spriteId === STARTER_TILE_ID || isBuiltinHubSpriteId(spriteId)) return false;
+  const sp = getSpriteById(spriteId);
+  if (!sp) return false;
+  const stamp = getRoomSpriteStamp(sp);
+  if (!force && !targetPeerId && roomSentSpriteStamps.get(spriteId) === stamp) return false;
+
+  const ser = serializeSprite(sp);
+  if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
+  if (!ser.creatorName) ser.creatorName = cloudState.displayName || 'PLAYER';
+  roomSentSpriteStamps.set(spriteId, stamp);
+
+  const payload = {
+    peerId: clientPeerId,
+    targetPeerId: targetPeerId || '',
+    spriteId,
+    stamp,
+    sprite: ser
+  };
+  const encoded = JSON.stringify(payload);
+  if (encoded.length <= SYNC_CHUNK_SIZE) {
+    return sendHangoutBroadcast('sprite_sync', payload);
+  }
+  const transferId = 'sp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  const total = Math.ceil(encoded.length / SYNC_CHUNK_SIZE);
+  if (total > 32) return false;
+  const chRef = hangoutChannel;
+  for (let idx = 0; idx < total; idx++) {
+    const part = encoded.slice(idx * SYNC_CHUNK_SIZE, (idx + 1) * SYNC_CHUNK_SIZE);
+    setTimeout(() => {
+      if (!chRef || hangoutChannel !== chRef || !isHangoutSocketLive()) return;
+      sendHangoutBroadcast('sprite_chunk', {
+        transferId,
+        peerId: clientPeerId,
+        targetPeerId: targetPeerId || '',
+        idx,
+        total,
+        part
+      });
+    }, idx * 18);
+  }
+  return true;
+}
+
+function requestMissingRoomSprite(spriteId) {
+  if (!isHangoutSocketLive() || !spriteId || spriteId === STARTER_TILE_ID || isBuiltinHubSpriteId(spriteId)) return;
+  const now = Date.now();
+  const prev = spriteReqAt.get(spriteId) || 0;
+  if (now - prev < 1500) return;
+  spriteReqAt.set(spriteId, now);
+  sendHangoutBroadcast('request_sprite', {
+    fromPeerId: clientPeerId,
+    spriteId
+  });
+}
+
+function hydrateRemoteRoomSprite(rawSp, stamp = '') {
+  if (!rawSp || !rawSp.id || isBuiltinHubSpriteId(rawSp.id)) return null;
+  // Never overwrite a local sprite the player owns in their own library
+  if (state.sprites.some(s => s && s.id === rawSp.id)) return getSpriteById(rawSp.id);
+  const hydrated = sanitizeSprite(rawSp);
+  if (!hydrated) return null;
+  hydrated._remoteLocked = !hydrated.allowClone;
+  hydrated._fromRoom = true;
+  hydrated._syncStamp = stamp || getRoomSpriteStamp(hydrated);
+  runtime.remoteSprites.set(hydrated.id, hydrated);
+  return hydrated;
+}
+
+function applyIncomingRoomSprite(payload) {
+  if (!payload || !payload.peerId || payload.peerId === clientPeerId || !payload.sprite) return;
+  if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+  const world = getActiveWorld();
+  if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
+  const hydrated = hydrateRemoteRoomSprite(payload.sprite, payload.stamp || '');
+  if (!hydrated) return;
+
+  const queued = pendingRemoteTilesBySprite.get(hydrated.id);
+  if (queued && queued.length > 0) {
+    pendingRemoteTilesBySprite.delete(hydrated.id);
+    applyRemoteTileOps(queued, null, 0);
+  }
+  invalidateBgEffectIndex();
+  syncRuntimeEntities(world, false);
+}
+
+function applyRemoteTileOps(ops, inlineSprites = null, incomingWorldRev = 0) {
+  const world = getActiveWorld();
+  if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
+  if (!Array.isArray(ops) || ops.length === 0) return;
+
+  let hydratedAny = false;
+  if (inlineSprites && typeof inlineSprites === 'object') {
+    for (const sid in inlineSprites) {
+      const raw = inlineSprites[sid];
+      if (!raw || !raw.id) continue;
+      if (hydrateRemoteRoomSprite(raw)) hydratedAny = true;
+    }
+  }
+
+  const perTileFx = ops.length <= 4;
+  let placedCount = 0;
+  let erasedCount = 0;
+  let touchedBg = false;
+
+  isApplyingRemoteTile = true;
+  try {
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i];
+      if (!op) continue;
+      const tx = Math.round(Number(op.tx));
+      const ty = Math.round(Number(op.ty));
+      if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+
+      if (op.action === 'place' && op.spriteId) {
+        const sid = op.spriteId;
+        const existingSp = sid === STARTER_TILE_ID ? true : getSpriteById(sid);
+        if (!existingSp) {
+          let list = pendingRemoteTilesBySprite.get(sid);
+          if (!list) {
+            list = [];
+            pendingRemoteTilesBySprite.set(sid, list);
+          }
+          if (list.length < 256) list.push(op);
+          requestMissingRoomSprite(sid);
+          continue;
+        }
+        if (
+          sid !== STARTER_TILE_ID &&
+          existingSp &&
+          existingSp._fromRoom &&
+          op.spriteStamp &&
+          existingSp._syncStamp &&
+          existingSp._syncStamp !== op.spriteStamp
+        ) {
+          requestMissingRoomSprite(sid);
+        }
+        if (placeTileAt(tx, ty, sid, perTileFx, Number(op.orient) || 0, true)) {
+          placedCount++;
+          if (op.layer === 'bg') touchedBg = true;
+        }
+      } else if (op.action === 'erase') {
+        const forcedLayer = (op.layer === 'bg' || op.layer === 'main' || op.layer === 'fg') ? op.layer : null;
+        if (eraseTileAt(tx, ty, perTileFx, true, forcedLayer)) {
+          erasedCount++;
+          if (forcedLayer === 'bg') touchedBg = true;
+        }
+      }
+    }
+  } finally {
+    isApplyingRemoteTile = false;
+  }
+
+  if (!perTileFx && (placedCount > 0 || erasedCount > 0)) {
+    if (placedCount >= erasedCount) SFX.playPlaceBlock(touchedBg);
+    else SFX.playCookieCrunch();
+  }
+  if (hydratedAny || placedCount > 0 || erasedCount > 0) {
+    if (hydratedAny || !perTileFx) {
+      if (touchedBg || hydratedAny) invalidateBgEffectIndex();
+      syncRuntimeEntities(world, false);
+    }
+    if (!isVisitingWorld(world)) {
+      if (cloudState.isRoomHost) hostWorldRev++;
+      scheduleWorldAutoSave(false);
+    }
+  }
+  if (!cloudState.isRoomHost && Number(incomingWorldRev) > 0) {
+    guestAppliedWorldRev = Math.max(guestAppliedWorldRev, Number(incomingWorldRev));
+    guestRevDriftSince = 0;
+  }
+}
+
+function flushOutgoingTileOps() {
+  clearTimeout(outgoingTileFlushTimer);
+  outgoingTileFlushTimer = null;
+  if (pendingOutgoingTileOps.size === 0) return;
+  if (!canBroadcastWorldEdits()) {
+    pendingOutgoingTileOps.clear();
+    return;
+  }
+  const allOps = Array.from(pendingOutgoingTileOps.values());
+  pendingOutgoingTileOps.clear();
+  const areaName = getCurrentAreaKey();
+  const myName = cloudState.displayName || 'PLAYER';
+  const maxPerPacket = 48;
+
+  for (let start = 0; start < allOps.length; start += maxPerPacket) {
+    const slice = allOps.slice(start, start + maxPerPacket);
+    const inlineSprites = {};
+    let inlineBudget = 34000;
+    const opsOut = [];
+
+    for (let i = 0; i < slice.length; i++) {
+      const op = slice[i];
+      const out = {
+        action: op.action,
+        tx: op.tx,
+        ty: op.ty,
+        layer: op.layer || undefined,
+        spriteId: op.spriteId || null,
+        orient: op.orient || 0
+      };
+      if (op.action === 'place' && op.spriteId && op.spriteId !== STARTER_TILE_ID && !isBuiltinHubSpriteId(op.spriteId)) {
+        const sp = getSpriteById(op.spriteId);
+        if (sp) {
+          const stamp = getRoomSpriteStamp(sp);
+          out.spriteStamp = stamp;
+          if (roomSentSpriteStamps.get(op.spriteId) !== stamp && !inlineSprites[op.spriteId]) {
+            const ser = serializeSprite(sp);
+            if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
+            if (!ser.creatorName) ser.creatorName = myName;
+            const est = JSON.stringify(ser).length;
+            if (est <= 28000 && est <= inlineBudget) {
+              inlineSprites[op.spriteId] = ser;
+              inlineBudget -= est;
+              roomSentSpriteStamps.set(op.spriteId, stamp);
+            } else {
+              // Large sprite (animated / 32px / big prop) -> stream via chunked sprite_sync!
+              broadcastRoomSprite(op.spriteId, '', true);
+            }
+          }
+        }
+      }
+      opsOut.push(out);
+    }
+
+    const hasSprites = Object.keys(inlineSprites).length > 0;
+    sendHangoutBroadcast('tile_batch', {
+      peerId: clientPeerId,
+      name: myName,
+      areaName,
+      worldRev: cloudState.isRoomHost ? hostWorldRev : 0,
+      ops: opsOut,
+      sprites: hasSprites ? inlineSprites : undefined
+    });
+  }
+}
+
+function queueOutgoingTileOp(op) {
+  if (isApplyingRemoteTile || !op) return;
+  const world = getActiveWorld();
+  if (!world || cloudState.isPublicHub || isHubWorld(world) || world.isPublishedVisit) return;
+  if (cloudState.isRoomHost && !isVisitingWorld(world)) {
+    hostWorldRev++;
+  }
+  if (!canBroadcastWorldEdits()) return;
+  const tx = Math.round(Number(op.tx));
+  const ty = Math.round(Number(op.ty));
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+  const layer = (op.layer === 'bg' || op.layer === 'main' || op.layer === 'fg') ? op.layer : 'main';
+  pendingOutgoingTileOps.set(`${layer}:${tx},${ty}`, {
+    action: op.action === 'erase' ? 'erase' : 'place',
+    tx,
+    ty,
+    layer,
+    spriteId: op.action === 'place' ? (op.spriteId || null) : null,
+    orient: Number(op.orient) || 0
+  });
+  if (pendingOutgoingTileOps.size >= 48) {
+    flushOutgoingTileOps();
+  } else if (!outgoingTileFlushTimer) {
+    outgoingTileFlushTimer = setTimeout(flushOutgoingTileOps, 22);
+  }
+}
+
+function broadcastWorldMeta() {
+  if (!cloudState.isRoomHost || cloudState.isPublicHub) return;
+  const world = getActiveWorld();
+  if (!world || isHubWorld(world) || isVisitingWorld(world)) return;
+  hostWorldRev++;
+  if (!isHangoutSocketLive()) return;
+  if (world.bgmSpriteId) {
+    broadcastRoomSprite(world.bgmSpriteId, '', false);
+  }
+  sendHangoutBroadcast('world_meta', {
+    peerId: clientPeerId,
+    worldLabel: String(world.name || 'WORLD').toUpperCase().slice(0, 24),
+    areaKey: getCurrentAreaKey(),
+    areaName: getCurrentAreaKey(),
+    worldRev: hostWorldRev,
+    wires: Array.isArray(world.wires) ? world.wires : [],
+    joints: Array.isArray(world.joints) ? world.joints : [],
+    spawn: world.spawn || { x: 0, y: 0 },
+    bgmSpriteId: world.bgmSpriteId || null,
+    gravityScale: sanitizeWorldGravity(world.gravityScale)
+  });
+}
+
 function applyIncomingAreaSyncPayload(payload) {
   if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
   if (!payload.layers || typeof payload.layers !== 'object') return;
@@ -2681,23 +3340,27 @@ function applyIncomingAreaSyncPayload(payload) {
   clearWorldSyncTimers();
 
   // Hydrate all shared sprites into ephemeral runtime.remoteSprites — protects locked creations from theft!
-  if (runtime.remoteSprites) runtime.remoteSprites.clear();
+  const prevVisiting = runtime.visitingWorld;
+  const canonicalAreaKey = String(payload.areaKey || payload.areaName || payload.worldLabel || 'WORLD').trim().toUpperCase();
+  const sameVisitingArea = Boolean(
+    state.activeWorldId === VISITING_WORLD_ID &&
+    prevVisiting &&
+    !prevVisiting.isPublishedVisit &&
+    prevVisiting.hostPeerId === payload.peerId &&
+    prevVisiting.areaKey === canonicalAreaKey
+  );
+  if (runtime.remoteSprites && !sameVisitingArea) runtime.remoteSprites.clear();
   if (Array.isArray(payload.sprites)) {
     for (let i = 0; i < payload.sprites.length; i++) {
       const rawSp = payload.sprites[i];
-      if (!rawSp || !rawSp.id || isBuiltinHubSpriteId(rawSp.id) || state.sprites.some(s => s && s.id === rawSp.id)) continue;
-      const sp = sanitizeSprite(rawSp);
-      if (sp) {
-        sp._remoteLocked = !sp.allowClone;
-        sp._fromRoom = true;
-        runtime.remoteSprites.set(sp.id, sp);
-      }
+      if (!rawSp || !rawSp.id) continue;
+      hydrateRemoteRoomSprite(rawSp);
     }
   }
+  pendingRemoteTilesBySprite.clear();
 
   const hostLabel = String(payload.name || 'FRIEND').trim().toUpperCase().slice(0, 18);
   const areaLabel = String(payload.worldLabel || payload.areaName || 'WORLD').trim().toUpperCase().slice(0, 24);
-  const canonicalAreaKey = String(payload.areaKey || payload.areaName || areaLabel).trim().toUpperCase();
   const hostGrav = sanitizeWorldGravity(payload.gravityScale);
 
   const sanitized = sanitizeWorld({
@@ -2715,15 +3378,6 @@ function applyIncomingAreaSyncPayload(payload) {
     scenery: payload.scenery || { layers: [] }
   }, 1);
 
-  const prevVisiting = runtime.visitingWorld;
-  const sameVisitingArea = Boolean(
-    state.activeWorldId === VISITING_WORLD_ID &&
-    prevVisiting &&
-    !prevVisiting.isPublishedVisit &&
-    prevVisiting.hostPeerId === payload.peerId &&
-    prevVisiting.areaKey === canonicalAreaKey
-  );
-
   sanitized.id = VISITING_WORLD_ID;
   sanitized.isVisiting = true;
   sanitized.isPublishedVisit = false;
@@ -2733,16 +3387,15 @@ function applyIncomingAreaSyncPayload(payload) {
   sanitized.areaKey = canonicalAreaKey;
   runtime.visitingWorld = sanitized;
   state.gravityScale = hostGrav;
+  guestAppliedWorldRev = Math.max(sameVisitingArea ? guestAppliedWorldRev : 0, Number(payload.worldRev) || 0);
+  guestRevDriftSince = 0;
 
   if (sameVisitingArea) {
     invalidateBgEffectIndex();
+    syncWiredTargets(runtime.visitingWorld);
     syncRuntimeEntities(runtime.visitingWorld, true);
     updateTopUI();
     updatePhysUI();
-    renderWorld(1);
-    trackHangoutPresence();
-    trackOnlineLobbyPresence();
-    broadcastMyPosition(true);
   } else {
     emitWorldEvent('world:warp-request', {
       worldId: VISITING_WORLD_ID,
@@ -2771,12 +3424,13 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   const needsWorldSync = Boolean(o.needsWorldSync) && !asHost && !isHubRoom;
 
   // Already live or joining this exact topic with same host role -> no-op!
+  const isJoiningRoomNow = cloudState.roomStatus === 'joining' && (!hangoutChannel || !hangoutChannel.state || hangoutChannel.state === 'joining');
   if (
     retryAttempt === 0 &&
     hangoutChannel &&
     cloudState.instanceTopic === topic &&
     cloudState.isRoomHost === asHost &&
-    (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining')
+    (isHangoutSocketLive() || isJoiningRoomNow)
   ) {
     cloudState.instanceMode = mode;
     trackHangoutPresence();
@@ -2802,14 +3456,30 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   }
   if (mySeq !== roomTransitionSeq) return { ok: false, cancelled: true };
 
-  roomSentSpriteIds.clear();
+  roomSentSpriteStamps.clear();
   roomSentAvatarSprites.clear();
   pendingAvatarChunks.clear();
+  pendingSpriteChunks.clear();
+  pendingRemoteTilesBySprite.clear();
+  spriteReqAt.clear();
   peerAvatarReqAt.clear();
+  pendingOutgoingTileOps.clear();
+  clearTimeout(outgoingTileFlushTimer);
+  outgoingTileFlushTimer = null;
+  clearTimeout(spriteDeleteSyncTimer);
+  spriteDeleteSyncTimer = null;
+  clearTimeout(hangoutTrackTimer);
+  hangoutTrackTimer = null;
+  lastHangoutTrackSig = '';
+  hostWorldRev = 1;
+  guestAppliedWorldRev = 0;
+  guestRevDriftSince = 0;
+  lastAutoWorldSyncReqAt = 0;
   if (runtime.peerSprites) runtime.peerSprites.clear();
   runtime.remotePeers.clear();
   cloudState.roomCode = topic;
   cloudState.instanceTopic = topic;
+  lastRoomJoinSpec = { topic, opts: { ...o } };
   cloudState.instanceMode = mode;
   cloudState.instanceHostUserId = asHost ? cloudState.user.id : String(o.hostUserId || '');
   cloudState.instanceHostName = asHost ? String(cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20) : String(o.hostName || '').toUpperCase().slice(0, 20);
@@ -2865,7 +3535,10 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           }, 120);
           if (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') {
             setTimeout(() => {
-              if (mySeq === roomTransitionSeq) shareActiveAreaToRoom(true, other.peerId);
+              if (mySeq === roomTransitionSeq) {
+                roomSentSpriteStamps.clear();
+                shareActiveAreaToRoom(true, other.peerId);
+              }
             }, 180);
           }
           const isNewAfterHydrate = roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500 && !knownRoomPeerIds.has(other.peerId);
@@ -2948,11 +3621,36 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           peer.compMarkerStart = state.uiTime;
         }
         peer.lastSeen = state.uiTime;
+        peer.lastMoveAt = state.uiTime;
       }
+      if (peer.lastMoveAt === -99) peer.lastMoveAt = state.uiTime;
       const incomingRev = Number(payload.avatarRev) || 0;
       if (incomingRev > (peer.hydratedAvatarRev || 0)) {
         peer.avatarRev = incomingRev;
         requestPeerAvatar(peer.id);
+      }
+      // Self-healing world revision check: if any tile/edit broadcast dropped over Wi-Fi, quietly catch up!
+      const incomingWorldRev = Number(payload.worldRev) || 0;
+      if (
+        incomingWorldRev > 0 &&
+        !cloudState.isRoomHost &&
+        !cloudState.isPublicHub &&
+        isVisitingWorld(getActiveWorld()) &&
+        !getActiveWorld().isPublishedVisit &&
+        (!payload.areaName || payload.areaName === getCurrentAreaKey())
+      ) {
+        if (incomingWorldRev > guestAppliedWorldRev) {
+          const nowMs = Date.now();
+          if (guestRevDriftSince === 0) {
+            guestRevDriftSince = nowMs;
+          } else if (nowMs - guestRevDriftSince >= 1100 && nowMs - lastAutoWorldSyncReqAt >= 3500) {
+            lastAutoWorldSyncReqAt = nowMs;
+            guestRevDriftSince = 0;
+            sendHangoutBroadcast('request_world_sync', { fromPeerId: clientPeerId });
+          }
+        } else {
+          guestRevDriftSince = 0;
+        }
       }
     });
 
@@ -2965,7 +3663,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.transferId || !payload.part) return;
       if (payload.peerId === clientPeerId) return;
       if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
-      const total = Math.max(1, Math.min(24, Math.round(Number(payload.total) || 1)));
+      const total = Math.max(1, Math.min(36, Math.round(Number(payload.total) || 1)));
       const idx = Math.round(Number(payload.idx));
       if (!Number.isFinite(idx) || idx < 0 || idx >= total) return;
       let bucket = pendingAvatarChunks.get(payload.transferId);
@@ -3020,12 +3718,30 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     ch.on('broadcast', { event: 'note' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
       const peer = runtime.remotePeers.get(payload.peerId);
+      const midi = Number(payload.midi);
       if (peer) {
-        peer.noteText = String(payload.note || '♪').slice(0, 6);
-        peer.noteUntil = state.uiTime + 1.4;
+        peer.noteText = String(payload.fullNote || payload.note || '♪').slice(0, 6);
+        peer.noteUntil = state.uiTime + 1.45;
       }
-      if (Number.isFinite(payload.midi) && payload.areaName === getCurrentAreaKey()) {
-        SFX.playInstrumentNote(payload.voice || 'FELT_PIANO', payload.midi, { volume: 0.6, sustain: 0.45 });
+      if (Number.isFinite(midi) && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
+        // Audible across the whole area with gentle presence attenuation when far away
+        const distTiles = peer ? (Math.hypot(peer.x - player.x, peer.y - player.y) / TILE) : 0;
+        const baseVol = Number.isFinite(Number(payload.volume)) ? Number(payload.volume) : 0.80;
+        const atten = distTiles <= 16 ? 0.92 : Math.max(0.52, 0.92 - (distTiles - 16) * 0.012);
+        SFX.playInstrumentNote(payload.voice || 'FELT_PIANO', midi, {
+          volume: Math.min(0.88, Math.max(0.28, baseVol * atten)),
+          sustain: Number.isFinite(Number(payload.sustain)) ? Number(payload.sustain) : 0.55,
+          brightness: Number.isFinite(Number(payload.brightness)) ? Number(payload.brightness) : 0.72,
+          reverb: Number.isFinite(Number(payload.reverb)) ? Number(payload.reverb) : 0.36
+        });
+        if (peer) {
+          const cols = ['#ffd48c', '#8ec8f6', '#f09dc6', '#8ee6a8', '#f28c38'];
+          const col = cols[Math.abs(Math.round(midi)) % cols.length];
+          const px = peer.x + TILE * 0.5 + (Math.random() - 0.5) * 14;
+          const py = peer.y - 4;
+          spawnParticle(px, py, (Math.random() - 0.5) * 18, -32 - Math.random() * 18, 0.95, col, 2.4, -12, { glimmer: true });
+          spawnParticle(px + 2, py - 2, (Math.random() - 0.5) * 14, -26 - Math.random() * 14, 0.75, '#ffffff', 1.6, -10);
+        }
       }
     });
 
@@ -3062,42 +3778,121 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       }
     });
 
+    ch.on('broadcast', { event: 'request_sprite' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId || !payload.spriteId) return;
+      if (!canBroadcastWorldEdits() && !cloudState.isRoomHost) return;
+      if (getSpriteById(payload.spriteId)) {
+        broadcastRoomSprite(payload.spriteId, payload.fromPeerId, true);
+      }
+    });
+
+    ch.on('broadcast', { event: 'sprite_sync' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq) return;
+      applyIncomingRoomSprite(payload);
+    });
+
+    ch.on('broadcast', { event: 'sprite_chunk' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.transferId || !payload.part) return;
+      if (payload.peerId === clientPeerId) return;
+      if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+      const total = Math.max(1, Math.min(32, Math.round(Number(payload.total) || 1)));
+      const idx = Math.round(Number(payload.idx));
+      if (!Number.isFinite(idx) || idx < 0 || idx >= total) return;
+      let bucket = pendingSpriteChunks.get(payload.transferId);
+      if (!bucket) {
+        bucket = { total, parts: new Array(total), received: 0, ts: Date.now() };
+        pendingSpriteChunks.set(payload.transferId, bucket);
+      }
+      if (bucket.parts[idx] === undefined) {
+        bucket.parts[idx] = String(payload.part);
+        bucket.received++;
+      }
+      if (bucket.received >= bucket.total) {
+        pendingSpriteChunks.delete(payload.transferId);
+        try {
+          applyIncomingRoomSprite(JSON.parse(bucket.parts.join('')));
+        } catch (_) {}
+      }
+    });
+
+    ch.on('broadcast', { event: 'world_meta' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      if (cloudState.isRoomHost || cloudState.isPublicHub) return;
+      const w = getActiveWorld();
+      if (!w || !isVisitingWorld(w) || w.isPublishedVisit) return;
+      if (w.hostPeerId && payload.peerId !== w.hostPeerId) return;
+
+      if (payload.worldLabel) {
+        w.name = String(payload.worldLabel).toUpperCase().slice(0, 24);
+      }
+      if (payload.areaKey) {
+        w.areaKey = String(payload.areaKey).trim().toUpperCase();
+      }
+      if (Array.isArray(payload.wires)) w.wires = payload.wires;
+      if (Array.isArray(payload.joints)) w.joints = payload.joints;
+      if (payload.spawn && Number.isFinite(Number(payload.spawn.x)) && Number.isFinite(Number(payload.spawn.y))) {
+        w.spawn = { x: Math.round(Number(payload.spawn.x)), y: Math.round(Number(payload.spawn.y)) };
+      }
+      if (payload.gravityScale !== undefined) {
+        const g = sanitizeWorldGravity(payload.gravityScale);
+        w.gravityScale = g;
+        state.gravityScale = g;
+        updatePhysUI();
+      }
+      if (payload.bgmSpriteId !== undefined) {
+        const nextBgm = payload.bgmSpriteId || null;
+        if (w.bgmSpriteId !== nextBgm) {
+          w.bgmSpriteId = nextBgm;
+          const curId = SFX.getCustomMusicId();
+          if (curId && curId.startsWith('__area_bgm_')) SFX.stopCustomMusic();
+          if (nextBgm && !getSpriteById(nextBgm)) requestMissingRoomSprite(nextBgm);
+        }
+      }
+      if (Number(payload.worldRev) > 0) {
+        guestAppliedWorldRev = Math.max(guestAppliedWorldRev, Number(payload.worldRev));
+        guestRevDriftSince = 0;
+      }
+      syncWiredTargets(w);
+      syncRuntimeEntities(w, false);
+      updateTopUI();
+    });
+
+    ch.on('broadcast', { event: 'tile_batch' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      const world = getActiveWorld();
+      if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
+      if (cloudState.isRoomHost) {
+        if (cloudState.roomBuildMode !== 'build') return;
+        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+      } else {
+        if (!isVisitingWorld(world)) return;
+        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+      }
+      applyRemoteTileOps(payload.ops, payload.sprites || null, payload.worldRev || 0);
+    });
+
     ch.on('broadcast', { event: 'tile' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
       const world = getActiveWorld();
       if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
       if (cloudState.isRoomHost) {
         if (cloudState.roomBuildMode !== 'build') return;
-        if (payload.areaName !== getCurrentAreaKey()) return;
+        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
       } else {
         if (!isVisitingWorld(world)) return;
+        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
       }
-      const tx = Math.round(Number(payload.tx));
-      const ty = Math.round(Number(payload.ty));
-      if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
-
-      isApplyingRemoteTile = true;
-      try {
-        if (payload.action === 'place' && payload.spriteId) {
-          if (payload.spriteId !== STARTER_TILE_ID && !isBuiltinHubSpriteId(payload.spriteId) && !getSpriteById(payload.spriteId) && payload.spriteData) {
-            const hydrated = sanitizeSprite(payload.spriteData);
-            if (hydrated) {
-              hydrated._remoteLocked = !hydrated.allowClone;
-              hydrated._fromRoom = true;
-              runtime.remoteSprites.set(hydrated.id, hydrated);
-            }
-          }
-          if (payload.spriteId === STARTER_TILE_ID || getSpriteById(payload.spriteId)) {
-            placeTileAt(tx, ty, payload.spriteId, true, Number(payload.orient) || 0, true);
-            if (!isVisitingWorld(world)) scheduleWorldAutoSave(false);
-          }
-        } else if (payload.action === 'erase') {
-          eraseTileAt(tx, ty, true, true);
-          if (!isVisitingWorld(world)) scheduleWorldAutoSave(false);
-        }
-      } finally {
-        isApplyingRemoteTile = false;
-      }
+      const inlineSprites = (payload.spriteData && payload.spriteId)
+        ? { [payload.spriteId]: payload.spriteData }
+        : null;
+      applyRemoteTileOps([{
+        action: payload.action,
+        tx: payload.tx,
+        ty: payload.ty,
+        layer: payload.layer || null,
+        spriteId: payload.spriteId || null,
+        orient: Number(payload.orient) || 0
+      }], inlineSprites, payload.worldRev || 0);
     });
 
     ch.on('broadcast', { event: 'area_sync' }, ({ payload }) => {
@@ -3137,32 +3932,24 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (status === 'SUBSCRIBED') {
         cloudState.roomStatus = 'live';
         roomLiveAt = Date.now();
-        await trackHangoutPresence();
+        await trackHangoutPresence(true);
         for (const pid of runtime.remotePeers.keys()) knownRoomPeerIds.add(pid);
-        trackOnlineLobbyPresence();
+        trackOnlineLobbyPresence(true);
         broadcastMyPosition(true);
         broadcastMyAvatar(true);
         // Request everyone else's current equipped avatars + send second ping once presence sync finishes
-        hangoutChannel.send({
-          type: 'broadcast',
-          event: 'request_avatars',
-          payload: { fromPeerId: clientPeerId }
-        });
+        sendHangoutBroadcast('request_avatars', { fromPeerId: clientPeerId });
         setTimeout(() => {
-          if (mySeq === roomTransitionSeq && cloudState.roomStatus === 'live') {
+          if (mySeq === roomTransitionSeq && isHangoutSocketLive()) {
             broadcastMyPosition(true);
-            broadcastMyAvatar(false);
+            broadcastMyAvatar(true);
           }
-        }, 420);
+        }, 480);
         if (needsWorldSync) {
           awaitingHostWorldSync = true;
           const sendReq = () => {
-            if (!hangoutChannel || mySeq !== roomTransitionSeq || !awaitingHostWorldSync) return;
-            hangoutChannel.send({
-              type: 'broadcast',
-              event: 'request_world_sync',
-              payload: { fromPeerId: clientPeerId }
-            });
+            if (!isHangoutSocketLive() || mySeq !== roomTransitionSeq || !awaitingHostWorldSync) return;
+            sendHangoutBroadcast('request_world_sync', { fromPeerId: clientPeerId });
           };
           sendReq();
           worldSyncRetryTimer = setTimeout(sendReq, 1200);
@@ -3175,16 +3962,20 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           }, 5500);
         }
         notifyCloudUI();
-      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        if (hangoutChannel !== ch) return;
         cloudState.roomStatus = 'error';
         hangoutChannel = null;
         try { await sb.removeChannel(ch); } catch (_) {}
         notifyCloudUI();
-        if (mySeq === roomTransitionSeq && isBrowserOnline() && cloudState.user && retryAttempt < 4) {
-          const delay = Math.min(6000, 1200 * Math.pow(2, retryAttempt));
+        if (mySeq === roomTransitionSeq && isBrowserOnline() && cloudState.user && retryAttempt < 6) {
+          const delay = Math.min(6000, 1000 * Math.pow(1.7, retryAttempt));
+          const reconnectOpts = (!asHost && !isHubRoom && isVisitingWorld(getActiveWorld()) && !getActiveWorld().isPublishedVisit)
+            ? { ...o, needsWorldSync: true }
+            : o;
           roomReconnectTimer = setTimeout(() => {
             if (mySeq === roomTransitionSeq && isBrowserOnline() && cloudState.user) {
-              joinInstanceRoom(topic, o, retryAttempt + 1);
+              joinInstanceRoom(topic, reconnectOpts, retryAttempt + 1);
             }
           }, delay);
         }
@@ -3255,7 +4046,8 @@ export async function setInstanceMode(nextMode) {
       : `party:${generateInstanceToken()}`;
     return joinInstanceRoom(partyTopic, { mode: 'party', asHost: true, isHub: false });
   }
-  const pubPersonalTopic = `user:${cloudState.user.id}:${world.id}`;
+  const pubRootId = world.parentWorldId || world.id;
+  const pubPersonalTopic = `user:${cloudState.user.id}:${pubRootId}`;
   return joinInstanceRoom(pubPersonalTopic, { mode: 'public', asHost: true, isHub: false });
 }
 
@@ -3281,13 +4073,9 @@ export function setRoomBuildMode(mode) {
   const next = mode === 'build' ? 'build' : 'view';
   if (cloudState.roomBuildMode === next) return true;
   cloudState.roomBuildMode = next;
-  if (hangoutChannel && cloudState.roomStatus === 'live') {
+  if (isHangoutSocketLive()) {
     trackHangoutPresence();
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'room_policy',
-      payload: { hostPeerId: clientPeerId, buildMode: next }
-    });
+    sendHangoutBroadcast('room_policy', { hostPeerId: clientPeerId, buildMode: next });
   }
   notifyCloudUI();
   showToast(next === 'build' ? 'VISITORS CAN BUILD' : 'VISITORS: VIEW ONLY');
@@ -3295,7 +4083,7 @@ export function setRoomBuildMode(mode) {
 }
 
 export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
-  if (!isBrowserOnline() || !hangoutChannel || cloudState.roomStatus !== 'live') {
+  if (!isBrowserOnline() || !isHangoutSocketLive()) {
     return { ok: false, message: 'NOT IN AN ACTIVE INSTANCE' };
   }
   const world = getActiveWorld();
@@ -3330,7 +4118,7 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
     if (est <= bytesBudget) {
       bundledSprites.push(ser);
       bytesBudget -= est;
-      roomSentSpriteIds.add(id);
+      roomSentSpriteStamps.set(id, getRoomSpriteStamp(sp));
     }
   }
 
@@ -3347,6 +4135,7 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
     worldLabel: String(world.name || 'WORLD').toUpperCase().slice(0, 24),
     areaKey: getCurrentAreaKey(),
     areaName: getCurrentAreaKey(),
+    worldRev: hostWorldRev,
     gravityScale: sanitizeWorldGravity(world.gravityScale),
     bgmSpriteId: world.bgmSpriteId || null,
     layers: world.layers,
@@ -3360,11 +4149,7 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
 
   const encoded = JSON.stringify(fullPayload);
   if (encoded.length <= SYNC_CHUNK_SIZE) {
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'area_sync',
-      payload: fullPayload
-    });
+    sendHangoutBroadcast('area_sync', fullPayload);
   } else {
     const transferId = 'tr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     const total = Math.ceil(encoded.length / SYNC_CHUNK_SIZE);
@@ -3372,18 +4157,14 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
     for (let idx = 0; idx < total; idx++) {
       const part = encoded.slice(idx * SYNC_CHUNK_SIZE, (idx + 1) * SYNC_CHUNK_SIZE);
       setTimeout(() => {
-        if (!chRef || hangoutChannel !== chRef) return;
-        chRef.send({
-          type: 'broadcast',
-          event: 'area_sync_chunk',
-          payload: {
-            transferId,
-            peerId: clientPeerId,
-            targetPeerId: targetPeerId || '',
-            idx,
-            total,
-            part
-          }
+        if (!chRef || hangoutChannel !== chRef || !isHangoutSocketLive()) return;
+        sendHangoutBroadcast('area_sync_chunk', {
+          transferId,
+          peerId: clientPeerId,
+          targetPeerId: targetPeerId || '',
+          idx,
+          total,
+          part
         });
       }, idx * 24);
     }
@@ -3404,9 +4185,9 @@ function computeMyPoseCode() {
 }
 
 function broadcastMyPosition(force = false) {
-  if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  if (!isHangoutSocketLive()) return;
   const now = performance.now();
-  if (!force && (now - lastBroadcastPosAt) < 68) return;
+  if (!force && (now - lastBroadcastPosAt) < 80) return;
 
   const prevRev = myAvatarRev;
   const av = getMyAvatarSpec();
@@ -3430,46 +4211,44 @@ function broadcastMyPosition(force = false) {
   const compY = comp && Number.isFinite(comp.y) ? Math.round(comp.y * 10) / 10 : undefined;
   const compFacing = comp ? (comp.facing || player.facing) : undefined;
   const compMarker = comp ? (comp.marker || 'DEFAULT') : undefined;
+  const myWorldRev = (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') ? hostWorldRev : 0;
 
-  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
-  if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 1600) return;
+  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
+  if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 2200) return;
 
   lastBroadcastPosAt = now;
   lastBroadcastPayload = sig;
-  hangoutChannel.send({
-    type: 'broadcast',
-    event: 'move',
-    payload: {
-      peerId: clientPeerId,
-      userId: cloudState.user ? cloudState.user.id : '',
-      name: cloudState.displayName || 'PLAYER',
-      color: clientColor,
-      areaName,
-      x: px,
-      y: py,
-      vx,
-      vy,
-      facing: player.facing,
-      pose,
-      grounded: Boolean(player.grounded),
-      climbing: Boolean(player.climbing),
-      sitting: Boolean(player.sitting),
-      laying: Boolean(player.laying),
-      swimming: Boolean(player.swimming),
-      dead: Boolean(player.dead),
-      blinking,
-      hurt,
-      swinging,
-      mountId: av.mountId,
-      mountTx,
-      mountTy,
-      motionId: av.motionId,
-      compX,
-      compY,
-      compFacing,
-      compMarker,
-      avatarRev: av.avatarRev
-    }
+  sendHangoutBroadcast('move', {
+    peerId: clientPeerId,
+    userId: cloudState.user ? cloudState.user.id : '',
+    name: cloudState.displayName || 'PLAYER',
+    color: clientColor,
+    areaName,
+    x: px,
+    y: py,
+    vx,
+    vy,
+    facing: player.facing,
+    pose,
+    grounded: Boolean(player.grounded),
+    climbing: Boolean(player.climbing),
+    sitting: Boolean(player.sitting),
+    laying: Boolean(player.laying),
+    swimming: Boolean(player.swimming),
+    dead: Boolean(player.dead),
+    blinking,
+    hurt,
+    swinging,
+    mountId: av.mountId,
+    mountTx,
+    mountTy,
+    motionId: av.motionId,
+    compX,
+    compY,
+    compFacing,
+    compMarker,
+    avatarRev: av.avatarRev,
+    worldRev: myWorldRev
   });
 }
 
@@ -3478,6 +4257,30 @@ export function tickCloudHangout(dt) {
   if (nowMs - lastInvitePruneAt >= 1000) {
     lastInvitePruneAt = nowMs;
     pruneExpiredInvites();
+    // Self-heal any visible peer whose equipped Body/Wearable/Holdable sprite hasn't arrived yet (even while idle!)
+    if (isHangoutSocketLive() && runtime.remotePeers.size > 0) {
+      for (const peer of runtime.remotePeers.values()) {
+        if (!peer) continue;
+        const missingSprite =
+          (peer.bodyId && !getSpriteById(peer.bodyId)) ||
+          (peer.holdId && !getSpriteById(peer.holdId)) ||
+          (peer.mountId && !getSpriteById(peer.mountId)) ||
+          (peer.compId && !getSpriteById(peer.compId)) ||
+          (peer.wear && (
+            (peer.wear.BACK && !getSpriteById(peer.wear.BACK)) ||
+            (peer.wear.BODY && !getSpriteById(peer.wear.BODY)) ||
+            (peer.wear.FACE && !getSpriteById(peer.wear.FACE)) ||
+            (peer.wear.HAT && !getSpriteById(peer.wear.HAT))
+          ));
+        if (missingSprite) {
+          requestPeerAvatar(peer.id);
+        }
+      }
+    }
+  }
+  if (nowMs - lastHealthCheckAt >= 12000) {
+    lastHealthCheckAt = nowMs;
+    ensureRealtimeHealth(false);
   }
   if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
   broadcastMyPosition(false);
@@ -3502,9 +4305,16 @@ export function tickCloudHangout(dt) {
 export function initCloudSync() {
   onWorldEvent('storage:sprites-saved', () => {
     clearPendingDeletes('sprites', state.sprites.map(s => s && s.id).filter(Boolean));
-    if (hangoutChannel && cloudState.roomStatus === 'live') {
-      // If the player edited their currently equipped Body/Wearable/Holdable, push updated art live to room!
-      broadcastMyAvatar(false);
+    if (isHangoutSocketLive()) {
+      // If the player created/edited their currently equipped Body/Wearable/Holdable, push updated art live to room!
+      const prevRev = myAvatarRev;
+      const spec = getMyAvatarSpec();
+      if (spec.avatarRev !== prevRev) {
+        broadcastMyAvatar(true);
+        broadcastMyPosition(true);
+      } else {
+        broadcastMyAvatar(false);
+      }
     }
     if (isApplyingCloud || !cloudState.user) return;
     dirtySprites = true;
@@ -3523,28 +4333,55 @@ export function initCloudSync() {
   });
   onWorldEvent('storage:sprite-deleted', payload => {
     if (payload && payload.spriteId) deleteSpritesInCloud([payload.spriteId]);
+    if (isHangoutSocketLive() && cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') {
+      hostWorldRev++;
+      clearTimeout(spriteDeleteSyncTimer);
+      spriteDeleteSyncTimer = setTimeout(() => {
+        spriteDeleteSyncTimer = null;
+        shareActiveAreaToRoom(true);
+      }, 120);
+    }
   });
   onWorldEvent('storage:world-deleted', payload => {
     if (payload && Array.isArray(payload.worldIds)) deleteWorldsInCloud(payload.worldIds);
   });
 
+  onWorldEvent('world:sprite-edited', payload => {
+    if (!payload || !payload.spriteId) return;
+    if (!isHangoutSocketLive() || !cloudState.isRoomHost || cloudState.isPublicHub || getActiveWorldKind() !== 'personal') return;
+    const world = getActiveWorld();
+    if (!world) return;
+    const usedHere = isSpriteUsedInWorld(world, payload.spriteId) || roomSentSpriteStamps.has(payload.spriteId);
+    if (!usedHere) return;
+    hostWorldRev++;
+    broadcastRoomSprite(payload.spriteId, '', true);
+    if (payload.migrated) {
+      setTimeout(() => shareActiveAreaToRoom(true), 120);
+    }
+  });
+
+  onWorldEvent('world:meta-changed', () => {
+    broadcastWorldMeta();
+  });
+  onWorldEvent('world:bgm-changed', () => {
+    broadcastWorldMeta();
+  });
+
   onWorldEvent('world:rules-changed', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !cloudState.isRoomHost || cloudState.isPublicHub) return;
+    if (!isHangoutSocketLive() || !cloudState.isRoomHost || cloudState.isPublicHub) return;
     if (!payload || payload.gravityScale === undefined) return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'world_rules',
-      payload: {
-        hostPeerId: clientPeerId,
-        gravityScale: sanitizeWorldGravity(payload.gravityScale)
-      }
+    hostWorldRev++;
+    sendHangoutBroadcast('world_rules', {
+      hostPeerId: clientPeerId,
+      gravityScale: sanitizeWorldGravity(payload.gravityScale)
     });
   });
 
   const onLocalAvatarChanged = () => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
-    broadcastMyAvatar(false);
-    trackHangoutPresence();
+    if (!isHangoutSocketLive()) return;
+    getMyAvatarSpec();
+    broadcastMyAvatar(true);
+    trackHangoutPresence(true);
     broadcastMyPosition(true);
   };
   onWorldEvent('player:body-change', onLocalAvatarChanged);
@@ -3553,92 +4390,74 @@ export function initCloudSync() {
   onWorldEvent('player:dynamic-change', onLocalAvatarChanged);
 
   onWorldEvent('player:dynamic-action', () => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'world_action',
-      payload: { peerId: clientPeerId, areaName: getCurrentAreaKey(), kind: 'comp_action' }
-    });
+    if (!isHangoutSocketLive()) return;
+    sendHangoutBroadcast('world_action', { peerId: clientPeerId, areaName: getCurrentAreaKey(), kind: 'comp_action' });
   });
 
   onWorldEvent('player:jump', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'world_action',
-      payload: {
-        peerId: clientPeerId,
-        areaName: getCurrentAreaKey(),
-        kind: 'jump_dust',
-        x: Math.round((Number(payload.x) || player.x) + player.w * 0.5),
-        y: Math.round((Number(payload.y) || player.y) + player.h)
-      }
+    if (!isHangoutSocketLive() || !payload) return;
+    sendHangoutBroadcast('world_action', {
+      peerId: clientPeerId,
+      areaName: getCurrentAreaKey(),
+      kind: 'jump_dust',
+      x: Math.round((Number(payload.x) || player.x) + player.w * 0.5),
+      y: Math.round((Number(payload.y) || player.y) + player.h)
     });
   });
 
   onWorldEvent('player:death', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+    if (!isHangoutSocketLive()) return;
     const cause = payload && payload.cause;
     const col = cause === 'drown' ? '#a8dff8' : (cause === 'abyss' ? '#d8a557' : '#cf5959');
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'world_action',
-      payload: {
-        peerId: clientPeerId,
-        areaName: getCurrentAreaKey(),
-        kind: 'burst',
-        x: Math.round(player.x + player.w * 0.5),
-        y: Math.round(player.y + player.h * 0.5),
-        color: col,
-        light: '#ffd48c',
-        count: 10,
-        speed: 68
-      }
+    sendHangoutBroadcast('world_action', {
+      peerId: clientPeerId,
+      areaName: getCurrentAreaKey(),
+      kind: 'burst',
+      x: Math.round(player.x + player.w * 0.5),
+      y: Math.round(player.y + player.h * 0.5),
+      color: col,
+      light: '#ffd48c',
+      count: 10,
+      speed: 68
     });
   });
 
   onWorldEvent('mp:action', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload || !payload.kind) return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'world_action',
-      payload: {
-        peerId: clientPeerId,
-        areaName: getCurrentAreaKey(),
-        ...payload
-      }
+    if (!isHangoutSocketLive() || !payload || !payload.kind) return;
+    sendHangoutBroadcast('world_action', {
+      peerId: clientPeerId,
+      areaName: getCurrentAreaKey(),
+      ...payload
     });
   });
 
   onWorldEvent('player:say', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload || !payload.text) return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'chat',
-      payload: {
-        peerId: clientPeerId,
-        name: cloudState.displayName || 'PLAYER',
-        areaName: getCurrentAreaKey(),
-        text: String(payload.text).slice(0, 96)
-      }
+    if (!isHangoutSocketLive() || !payload || !payload.text) return;
+    sendHangoutBroadcast('chat', {
+      peerId: clientPeerId,
+      name: cloudState.displayName || 'PLAYER',
+      areaName: getCurrentAreaKey(),
+      text: String(payload.text).slice(0, 96)
     });
   });
 
   onWorldEvent('player:play-note', payload => {
-    if (!hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
+    if (!isHangoutSocketLive() || !payload) return;
     const recent = Array.isArray(payload.recentNotes) ? payload.recentNotes : [];
     const last = recent[recent.length - 1];
-    if (!last) return;
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'note',
-      payload: {
-        peerId: clientPeerId,
-        areaName: getCurrentAreaKey(),
-        note: last.note || '♪',
-        midi: last.midi,
-        voice: payload.voice || 'PIANO'
-      }
+    const midi = Number.isFinite(Number(payload.midi)) ? Number(payload.midi) : (last ? Number(last.midi) : NaN);
+    if (!Number.isFinite(midi)) return;
+    sendHangoutBroadcast('note', {
+      peerId: clientPeerId,
+      areaName: getCurrentAreaKey(),
+      note: String(payload.note || (last && last.note) || '♪').slice(0, 6),
+      fullNote: String(payload.fullNote || (last && last.fullNote) || payload.note || '♪').slice(0, 6),
+      midi,
+      voice: payload.voice || 'FELT_PIANO',
+      sustain: Number.isFinite(Number(payload.sustain)) ? Number(payload.sustain) : 0.55,
+      brightness: Number.isFinite(Number(payload.brightness)) ? Number(payload.brightness) : 0.72,
+      reverb: Number.isFinite(Number(payload.reverb)) ? Number(payload.reverb) : 0.36,
+      volume: Number.isFinite(Number(payload.volume)) ? Number(payload.volume) : 0.80
     });
   });
 
@@ -3689,13 +4508,20 @@ export function initCloudSync() {
       }
       // If hosting a live Party or Public personal instance and switching subareas/worlds, keep guests synced!
       if (cloudState.isRoomHost && cloudState.roomStatus === 'live') {
+        pendingOutgoingTileOps.clear();
+        clearTimeout(outgoingTileFlushTimer);
+        outgoingTileFlushTimer = null;
+        hostWorldRev++;
+        const nextW = getActiveWorld();
+        const rootId = (nextW && nextW.parentWorldId) ? nextW.parentWorldId : nextId;
         if (cloudState.instanceMode === 'public' && cloudState.user) {
-          const nextPubTopic = `user:${cloudState.user.id}:${nextId}`;
-          if (cloudState.instanceTopic !== nextPubTopic) {
+          const nextPubTopic = `user:${cloudState.user.id}:${rootId}`;
+          if (cloudState.instanceTopic !== nextPubTopic && cloudState.roomPeers.length <= 1) {
             joinInstanceRoom(nextPubTopic, { mode: 'public', asHost: true, isHub: false });
             return;
           }
         }
+        roomSentSpriteStamps.clear();
         trackHangoutPresence();
         trackOnlineLobbyPresence();
         broadcastMyPosition(true);
@@ -3703,50 +4529,37 @@ export function initCloudSync() {
         return;
       }
     }
-    if (hangoutChannel && cloudState.roomStatus === 'live') {
-      trackHangoutPresence();
+    if (isHangoutSocketLive()) {
+      // Force immediate presence + full avatar + position after warping into a visited/hub world so host sees us right away!
+      trackHangoutPresence(true);
       broadcastMyPosition(true);
+      broadcastMyAvatar(true);
+      setTimeout(() => {
+        if (isHangoutSocketLive()) {
+          broadcastMyPosition(true);
+          broadcastMyAvatar(true);
+        }
+      }, 650);
     }
     trackOnlineLobbyPresence();
   });
 
   onWorldEvent('world:tile-changed', payload => {
-    if (isApplyingRemoteTile || !hangoutChannel || cloudState.roomStatus !== 'live' || !payload) return;
-    const world = getActiveWorld();
-    if (!world || cloudState.isPublicHub || isHubWorld(world) || world.isPublishedVisit) return;
-    if (cloudState.isRoomHost) {
-      if (isVisitingWorld(world)) return;
-    } else {
-      if (!isVisitingWorld(world) || cloudState.roomBuildMode !== 'build') return;
+    if (isApplyingRemoteTile || !payload) return;
+    queueOutgoingTileOp(payload);
+  });
+
+  onWorldEvent('world:tiles-batch-changed', payload => {
+    if (isApplyingRemoteTile || !payload || !Array.isArray(payload.ops)) return;
+    for (let i = 0; i < payload.ops.length; i++) {
+      queueOutgoingTileOp(payload.ops[i]);
     }
-    let spriteData;
-    if (payload.action === 'place' && payload.spriteId && payload.spriteId !== STARTER_TILE_ID && !isBuiltinHubSpriteId(payload.spriteId) && !roomSentSpriteIds.has(payload.spriteId)) {
-      const sp = getSpriteById(payload.spriteId);
-      if (sp) {
-        const ser = serializeSprite(sp);
-        if (!ser.creatorId) ser.creatorId = getCurrentCreatorId();
-        if (!ser.creatorName) ser.creatorName = cloudState.displayName || 'PLAYER';
-        if (JSON.stringify(ser).length < 64000) {
-          spriteData = ser;
-          roomSentSpriteIds.add(payload.spriteId);
-        }
-      }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      ensureRealtimeHealth(true);
     }
-    hangoutChannel.send({
-      type: 'broadcast',
-      event: 'tile',
-      payload: {
-        peerId: clientPeerId,
-        name: cloudState.displayName || 'PLAYER',
-        areaName: getCurrentAreaKey(),
-        action: payload.action,
-        tx: payload.tx,
-        ty: payload.ty,
-        spriteId: payload.spriteId || null,
-        orient: payload.orient || 0,
-        spriteData
-      }
-    });
   });
 
   window.addEventListener('online', () => {

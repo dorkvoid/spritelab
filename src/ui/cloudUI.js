@@ -29,6 +29,7 @@ import {
   cloudPrivPrivateBtn,
   cloudPrivPublicBtn,
   cloudPushAllBtn,
+  cloudRefreshOnlineBtn,
   cloudResendBtn,
   cloudRoomActiveWrap,
   cloudRoomPeersList,
@@ -65,6 +66,7 @@ import {
   getCloudSummaryText,
   joinOnlinePlayer,
   leaveHangoutRoom,
+  refreshOnlineLobbyConnection,
   sendPlayerInvite,
   setInstanceMode,
   setRoomBuildMode,
@@ -89,8 +91,6 @@ export function setCloudAuthMessage(text, isError = false) {
 
 function renderOnlinePlayersRoster() {
   if (!cloudOnlinePlayersList) return;
-  cloudOnlinePlayersList.innerHTML = '';
-
   const all = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
   const others = all.filter(p => p && !p.isSelf);
 
@@ -101,6 +101,10 @@ function renderOnlinePlayersRoster() {
   if (discoverTabHangout) {
     discoverTabHangout.textContent = others.length > 0 ? `ONLINE (${others.length})` : 'ONLINE';
   }
+  // Skip rebuilding hidden roster DOM while Discover modal is closed
+  if (!discoverModal || !discoverModal.classList.contains('open')) return;
+
+  cloudOnlinePlayersList.innerHTML = '';
 
   if (cloudState.lobbyStatus === 'joining' && all.length === 0) {
     const em = document.createElement('div');
@@ -230,8 +234,8 @@ export function updateCloudUI() {
   const inPublished = Boolean(inVisiting && world && world.isPublishedVisit);
   const inPersonalGuest = Boolean(inVisiting && !inPublished);
 
+  const isModalOpen = Boolean(discoverModal && discoverModal.classList.contains('open'));
   if (openDiscoverBtn) {
-    const isModalOpen = Boolean(discoverModal && discoverModal.classList.contains('open'));
     openDiscoverBtn.classList.toggle('active', isModalOpen || inRoom);
     openDiscoverBtn.classList.toggle('is-live', inRoom);
   }
@@ -249,6 +253,9 @@ export function updateCloudUI() {
       ? `${areaCount} ${areaWord} IN THIS AREA`
       : 'SOLO (1 PERSON IN THIS AREA)';
   }
+
+  // Skip all hidden modal DOM mutations & innerHTML rebuilds while Discover modal is closed
+  if (!isModalOpen) return;
 
   if (cloudOfflineBanner) cloudOfflineBanner.style.display = isOnline ? 'none' : 'block';
 
@@ -317,6 +324,9 @@ export function updateCloudUI() {
 
   if (cloudCopyInviteLinkBtn) {
     cloudCopyInviteLinkBtn.disabled = !isOnline || !signedIn;
+  }
+  if (cloudRefreshOnlineBtn && cloudRefreshOnlineBtn.textContent !== '...') {
+    cloudRefreshOnlineBtn.disabled = !isOnline;
   }
   if (cloudLeaveRoomBtn) {
     cloudLeaveRoomBtn.style.display = (inRoom && !inHub) ? '' : 'none';
@@ -718,6 +728,22 @@ export function initCloudUI() {
       } finally {
         cloudCopyInviteLinkBtn.disabled = false;
         updateCloudUI();
+      }
+    });
+  }
+
+  if (cloudRefreshOnlineBtn) {
+    cloudRefreshOnlineBtn.addEventListener('click', async () => {
+      if (cloudRefreshOnlineBtn.disabled) return;
+      cloudRefreshOnlineBtn.disabled = true;
+      cloudRefreshOnlineBtn.textContent = '...';
+      try {
+        await refreshOnlineLobbyConnection();
+        SFX.playButton('soft');
+      } finally {
+        cloudRefreshOnlineBtn.disabled = false;
+        cloudRefreshOnlineBtn.textContent = '↻';
+        renderOnlinePlayersRoster();
       }
     });
   }

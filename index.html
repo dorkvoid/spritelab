@@ -603,7 +603,10 @@
           <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
             <div class="discover-panel-head">
               <span>PLAYERS ONLINE</span>
-              <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 ONLINE</span>
+              <div class="row-inline" style="gap:6px;">
+                <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 ONLINE</span>
+                <button type="button" class="btn" id="cloudRefreshOnlineBtn" style="height:22px;padding:0 7px;font-size:11px;" data-tip="Refresh online players list" aria-label="Refresh online players">↻</button>
+              </div>
             </div>
             <div class="online-roster-list" id="cloudOnlinePlayersList"></div>
           </div>

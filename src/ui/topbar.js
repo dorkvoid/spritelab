@@ -488,6 +488,7 @@ export function initAudioUI() {
       world.bgmSpriteId = val;
       world.updatedAt = Date.now();
       saveWorldsNow(true);
+      emitWorldEvent('world:meta-changed', { kind: 'bgm', bgmSpriteId: val });
       const curId = SFX.getCustomMusicId();
       if (curId && curId.startsWith('__area_bgm_')) SFX.stopCustomMusic();
     });

@@ -983,6 +983,9 @@ function startInlineWorldRename(w, nameEl) {
         w.updatedAt = Date.now();
         saveWorldsNow(true);
         updateTopUI();
+        if (w.id === state.activeWorldId) {
+          emitWorldEvent('world:meta-changed', { kind: 'rename', name: val });
+        }
       }
     }
     renderWorldsModal();

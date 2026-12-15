@@ -1290,7 +1290,7 @@ function isTileBlockedByActor(tx, ty) {
   return false;
 }
 
-export function detonateExplosive(world, dyn) {
+export function detonateExplosive(world, dyn, fromRemote = false) {
   if (!dyn || dyn.exploded) return;
   dyn.exploded = true;
   dyn.vx = 0;
@@ -1306,6 +1306,17 @@ export function detonateExplosive(world, dyn) {
   const sp = getSpriteById(dyn.id);
   const fx = getTileFxColors(sp, '#f28c38');
   const blastR = TILE * 4.8;
+
+  if (!fromRemote) {
+    emitWorldEvent('mp:action', {
+      kind: 'explode',
+      key: dyn.key,
+      x: Math.round(cx),
+      y: Math.round(cy),
+      color: fx.main,
+      bright: fx.bright || '#ffd48c'
+    });
+  }
 
   SFX.playExplosion(1.0);
   runtime.screenShake = Math.min(0.45, (runtime.screenShake || 0) + 0.30);
@@ -3125,11 +3136,15 @@ export function updateRuntimeObjects(world, dt) {
       const wireRising = runtime.poweredTargets.has(st.key) && !runtime.prevPoweredTargets.has(st.key);
       let shouldPlay = wireRising;
 
+      let touchedNow = false;
       if (!player.dead && st.subType === 'ON TOUCH') {
         const overlaps =
           player.x + player.w > st.tx * TILE && player.x < (st.tx + 1) * TILE &&
           player.y + player.h > st.ty * TILE && player.y < (st.ty + 1) * TILE;
-        if (overlaps && !mem.wasOverlap) shouldPlay = true;
+        if (overlaps && !mem.wasOverlap) {
+          shouldPlay = true;
+          touchedNow = true;
+        }
         mem.wasOverlap = overlaps;
       } else if (!player.dead && st.subType === 'AMBIENT') {
         const distTiles = Math.hypot(px - cx, py - cy) / TILE;
@@ -3143,6 +3158,9 @@ export function updateRuntimeObjects(world, dt) {
         SFX.playCustomSound(sp.soundOpts);
         if (!sp.soundOpts.hideInPlay) {
           worldFX.interactRings.push({ x: cx, y: cy, timer: 0, maxTimer: 0.28 });
+        }
+        if (touchedNow) {
+          emitWorldEvent('mp:action', { kind: 'sound_tile', tx: st.tx, ty: st.ty });
         }
       }
     }
@@ -3700,6 +3718,7 @@ export function stepPhysics(dt) {
           SFX.playCollect();
           const gFx = getTileFxColors(info, '#f28c38');
           spawnBurstParticles(tx * TILE + TILE * 0.5, ty * TILE + TILE * 0.5, gFx.main, 10, 62, gFx.bright);
+          emitWorldEvent('mp:action', { kind: 'collect', tx, ty, color: gFx.main, light: gFx.bright });
           if (info.sp) {
             emitWorldEvent('pocket:add', { name: info.sp.name, spriteId: info.id, count: 1, source: 'gather' });
           }

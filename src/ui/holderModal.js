@@ -104,15 +104,20 @@ function runItemAction(itemSp, action) {
     return;
   }
   if (action.kind === 'sound') {
-    if (itemSp.soundOpts) SFX.playCustomSound(itemSp.soundOpts);
+    if (itemSp.soundOpts) {
+      SFX.playCustomSound(itemSp.soundOpts);
+      emitWorldEvent('mp:action', { kind: 'holder_sound', soundOpts: itemSp.soundOpts });
+    }
     return;
   }
   if (action.kind === 'music') {
     const trackKey = '__holder_' + itemSp.id;
     if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === trackKey) {
       SFX.stopCustomMusic();
+      emitWorldEvent('mp:action', { kind: 'holder_music', trackKey, playing: false });
     } else if (itemSp.musicOpts) {
       SFX.startCustomMusic(itemSp.musicOpts, trackKey);
+      emitWorldEvent('mp:action', { kind: 'holder_music', trackKey, playing: true, musicOpts: itemSp.musicOpts });
     }
     renderHolderModal();
     return;

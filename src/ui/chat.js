@@ -378,6 +378,20 @@ export function initChatUI() {
     });
   });
 
+  onWorldEvent('peer:interact-say', payload => {
+    if (!payload || !payload.text) return;
+    pushSpeechBubble({
+      target: 'world',
+      key: payload.key || 'int_remote',
+      wx: Number(payload.wx) || 0,
+      wy: Number(payload.wy) || 0,
+      text: payload.text,
+      speaker: payload.speaker || 'NPC',
+      style: 'speech',
+      font: payload.font || 'BLACKWHITE'
+    });
+  });
+
   if (speechLogWrap) {
     speechLogWrap.addEventListener('pointerdown', e => e.stopPropagation());
     speechLogWrap.addEventListener('wheel', e => e.stopPropagation(), { passive: true });

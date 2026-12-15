@@ -441,6 +441,7 @@ export function applyWorldChanges(changes, useAfter) {
   let bgChanged = false;
   let hadRestored = false;
   let hadRemoved = false;
+  const syncOps = [];
 
   const resolveRestorableId = rawId => {
     if (!rawId) return null;
@@ -492,6 +493,14 @@ export function applyWorldChanges(changes, useAfter) {
       if (newId) world.layers[layer][c.key] = newId;
       else delete world.layers[layer][c.key];
       setTileOrient(world, layer, c.key, newOrient);
+      syncOps.push({
+        action: newId ? 'place' : 'erase',
+        tx: c.tx,
+        ty: c.ty,
+        layer,
+        spriteId: newId || null,
+        orient: newOrient
+      });
 
       if (canAnimate) {
         // Animate removed/replaced tiles smoothly shrinking & fading out with their actual sprite art
@@ -545,6 +554,9 @@ export function applyWorldChanges(changes, useAfter) {
   else invalidateWorldTileIndex();
   syncRuntimeEntities(world, false);
   scheduleWorldAutoSave();
+  if (syncOps.length > 0) {
+    emitWorldEvent('world:tiles-batch-changed', { ops: syncOps });
+  }
 
   if (hadRestored && !hadRemoved) SFX.playPickup();
   else if (hadRemoved && !hadRestored) SFX.playDeselect();
@@ -1443,7 +1455,7 @@ export function findWireNearWorldPos(world, wx, wy, maxDist = 6) {
 }
 
 /* Wire & Physics Joint Management (persisted in world.wires & world.joints) */
-function syncWiredTargets(world) {
+export function syncWiredTargets(world) {
   runtime.wiredTargets.clear();
   if (world && Array.isArray(world.wires)) {
     for (let i = 0; i < world.wires.length; i++) {
@@ -1483,6 +1495,7 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
     syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
+    emitWorldEvent('world:meta-changed', { kind: 'wires' });
     return true;
   }
   const entry = { from: src, to: dst };
@@ -1491,6 +1504,7 @@ export function toggleWorldWire(world, fromKey, toKey, invert = Boolean(state.wi
   syncWiredTargets(world);
   SFX.playWire(true);
   scheduleWorldAutoSave();
+  emitWorldEvent('world:meta-changed', { kind: 'wires' });
   return true;
 }
 
@@ -1501,6 +1515,7 @@ export function toggleWireInvert(world, idx) {
   else w.invert = true;
   SFX.playWire(true);
   scheduleWorldAutoSave();
+  emitWorldEvent('world:meta-changed', { kind: 'wires' });
   return true;
 }
 
@@ -1510,6 +1525,7 @@ export function removeWireAt(world, idx) {
   syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
+  emitWorldEvent('world:meta-changed', { kind: 'wires' });
   return true;
 }
 
@@ -1520,6 +1536,7 @@ export function clearAllWorldWires(world) {
   syncWiredTargets(world);
   SFX.playWire(false);
   scheduleWorldAutoSave();
+  emitWorldEvent('world:meta-changed', { kind: 'wires' });
   return count;
 }
 
@@ -1532,6 +1549,7 @@ export function clearTileWires(world, key) {
     syncWiredTargets(world);
     SFX.playWire(false);
     scheduleWorldAutoSave();
+    emitWorldEvent('world:meta-changed', { kind: 'wires' });
   }
   return removed;
 }
@@ -1564,6 +1582,7 @@ export function toggleWorldJoint(world, keyA, keyB, kind = state.jointKind) {
     world.joints.splice(idx, 1);
     SFX.playWire(false);
     scheduleWorldAutoSave();
+    emitWorldEvent('world:meta-changed', { kind: 'joints' });
     return true;
   }
   const distPx = clamp(Math.hypot((txB - txA) * TILE, (tyB - tyA) * TILE), TILE * 0.6, TILE * 20);
@@ -1571,6 +1590,7 @@ export function toggleWorldJoint(world, keyA, keyB, kind = state.jointKind) {
   world.joints.push({ a: keyA, b: keyB, kind: cleanKind, len: Math.round(distPx * 10) / 10 });
   SFX.playWire(true);
   scheduleWorldAutoSave();
+  emitWorldEvent('world:meta-changed', { kind: 'joints' });
   return true;
 }
 
@@ -1582,6 +1602,7 @@ export function clearTileJoints(world, key) {
   if (removed > 0) {
     SFX.playWire(false);
     scheduleWorldAutoSave();
+    emitWorldEvent('world:meta-changed', { kind: 'joints' });
   }
   return removed;
 }
@@ -2109,11 +2130,11 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     SFX.playPlaceBlock(meta.layer === 'bg' && isBgEffectType(meta.type, meta.subType));
   }
   notifyPixoEvent('placeTile');
-  emitWorldEvent('world:tile-changed', { action: 'place', tx, ty, spriteId, orient: nextOrient });
+  emitWorldEvent('world:tile-changed', { action: 'place', tx, ty, layer: meta.layer, spriteId, orient: nextOrient });
   return true;
 }
 
-export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
+export function eraseTileAt(tx, ty, withFx = true, allowProtected = false, forcedLayer = null) {
   const world = getActiveWorld();
   if (!allowProtected) {
     const guard = canEditWorldNow(world);
@@ -2124,7 +2145,9 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
   }
   const key = tileKey(tx, ty);
   let targetLayer = null;
-  if (world.layers.fg[key]) targetLayer = 'fg';
+  if (forcedLayer === 'bg' || forcedLayer === 'main' || forcedLayer === 'fg') {
+    if (world.layers[forcedLayer] && world.layers[forcedLayer][key]) targetLayer = forcedLayer;
+  } else if (world.layers.fg[key]) targetLayer = 'fg';
   else if (world.layers.main[key]) targetLayer = 'main';
   else if (world.layers.bg[key]) targetLayer = 'bg';
   if (!targetLayer) return false;
@@ -2194,7 +2217,7 @@ export function eraseTileAt(tx, ty, withFx = true, allowProtected = false) {
     });
     SFX.playCookieCrunch();
   }
-  emitWorldEvent('world:tile-changed', { action: 'erase', tx, ty });
+  emitWorldEvent('world:tile-changed', { action: 'erase', tx, ty, layer: targetLayer });
   return true;
 }
 

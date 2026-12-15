@@ -4,7 +4,7 @@
 export const appRoot = document.getElementById('appRoot');
 export const worldStage = document.getElementById('worldStage');
 export const worldCanvas = document.getElementById('worldCanvas');
-export const wCtx = worldCanvas.getContext('2d');
+export const wCtx = worldCanvas.getContext('2d', { alpha: false }) || worldCanvas.getContext('2d');
 export const tabRestoreChip = document.getElementById('tabRestoreChip');
 
 export const modePlayBtn = document.getElementById('modePlayBtn');
@@ -122,6 +122,7 @@ export const cloudCopyInviteLinkBtn = document.getElementById('cloudCopyInviteLi
 export const cloudLeaveRoomBtn = document.getElementById('cloudLeaveRoomBtn');
 export const cloudRoomPeersList = document.getElementById('cloudRoomPeersList');
 export const cloudOnlineCountBadge = document.getElementById('cloudOnlineCountBadge');
+export const cloudRefreshOnlineBtn = document.getElementById('cloudRefreshOnlineBtn');
 export const cloudOnlinePlayersList = document.getElementById('cloudOnlinePlayersList');
 export const invitePingStack = document.getElementById('invitePingStack');
 export const zoomOutTopBtn = document.getElementById('zoomOutTopBtn');

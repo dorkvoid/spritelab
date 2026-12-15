@@ -4470,6 +4470,23 @@ function ensureObjShadowBufferSize(reqW, reqH) {
   return { w: safeW, h: safeH };
 }
 
+const objShadowCache = {
+  world: null,
+  tileVer: -1,
+  bgVer: -1,
+  vpOx: 0,
+  vpOy: 0,
+  vpEx: 0,
+  vpEy: 0,
+  ox: 0,
+  oy: 0,
+  w: 0,
+  h: 0,
+  hasCaster: false,
+  hasAnimated: false,
+  bakedAtMs: 0
+};
+
 /* SMB3 / Mario Wonder stage drop-shadow for all world objects (main, runtime, bg props, fg) onto BACK walls */
 export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, maxTy, topLeft, botRight) {
   if (!world || !world.layers) return;
@@ -4477,7 +4494,38 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   if (!bgMap) return;
 
   // Fast O(1) check: skip entire shadow pass if zero BACK wall tiles exist in this world
-  if (!getBgEffectIndex(world).hasBackTiles) return;
+  const bgIdx = getBgEffectIndex(world);
+  if (!bgIdx.hasBackTiles) return;
+
+  const vpMinX = Math.floor(topLeft.wx) - 4;
+  const vpMinY = Math.floor(topLeft.wy) - 4;
+  const vpMaxX = Math.ceil(botRight.wx) + 4;
+  const vpMaxY = Math.ceil(botRight.wy) + 4;
+  const hasLiveDynamics =
+    worldFX.buildPops.size > 0 ||
+    runtime.moving.size > 0 ||
+    runtime.dynamics.size > 0 ||
+    runtime.pistons.size > 0 ||
+    runtime.crumbling.size > 0 ||
+    runtime.doorsOpen.size > 0 ||
+    objShadowCache.hasAnimated;
+
+  const nowMs = performance.now();
+  const sameWorldAndTiles =
+    objShadowCache.world === world &&
+    objShadowCache.tileVer === worldTileCache.version &&
+    objShadowCache.bgVer === bgIdx.version;
+  const insideCachedBounds =
+    vpMinX >= objShadowCache.vpOx &&
+    vpMinY >= objShadowCache.vpOy &&
+    vpMaxX <= objShadowCache.vpEx &&
+    vpMaxY <= objShadowCache.vpEy;
+  if (sameWorldAndTiles && insideCachedBounds && (!hasLiveDynamics || (nowMs - objShadowCache.bakedAtMs) < 50)) {
+    if (objShadowCache.hasCaster && objShadowCache.w > 0 && objShadowCache.h > 0) {
+      wCtx.drawImage(objShadowCanvas, 0, 0, objShadowCache.w, objShadowCache.h, objShadowCache.ox, objShadowCache.oy, objShadowCache.w, objShadowCache.h);
+    }
+    return;
+  }
 
   // Pass 1: Collect ONLY visible BACK + Smart-Fill receiver surfaces and compute tight world-space bounds!
   // This avoids clearing/compositing the entire viewport when zero or only a small patch of BACK walls are visible.
@@ -4545,21 +4593,39 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   collectSmartReceivers(mainEntries);
   collectSmartReceivers(fgEntries);
 
-  if (receivers.length === 0) return;
+  if (receivers.length === 0) {
+    objShadowCache.world = world;
+    objShadowCache.tileVer = worldTileCache.version;
+    objShadowCache.bgVer = bgIdx.version;
+    objShadowCache.vpOx = Math.floor((vpMinX - 24) / 16) * 16;
+    objShadowCache.vpOy = Math.floor((vpMinY - 24) / 16) * 16;
+    objShadowCache.vpEx = Math.ceil((vpMaxX + 24) / 16) * 16;
+    objShadowCache.vpEy = Math.ceil((vpMaxY + 24) / 16) * 16;
+    objShadowCache.ox = 0;
+    objShadowCache.oy = 0;
+    objShadowCache.w = 0;
+    objShadowCache.h = 0;
+    objShadowCache.hasCaster = false;
+    objShadowCache.hasAnimated = false;
+    objShadowCache.bakedAtMs = nowMs;
+    return;
+  }
 
-  const vpMinX = Math.floor(topLeft.wx) - 4;
-  const vpMinY = Math.floor(topLeft.wy) - 4;
-  const vpMaxX = Math.ceil(botRight.wx) + 4;
-  const vpMaxY = Math.ceil(botRight.wy) + 4;
-  const originX = Math.max(vpMinX, Math.floor(minRx) - 2);
-  const originY = Math.max(vpMinY, Math.floor(minRy) - 2);
-  const endX = Math.min(vpMaxX, Math.ceil(maxRx) + 2);
-  const endY = Math.min(vpMaxY, Math.ceil(maxRy) + 2);
+  // Pad shadow rect slightly within the 3-tile _vis margin so gentle camera movement reuses the baked buffer
+  const padMinX = Math.floor((vpMinX - 24) / 16) * 16;
+  const padMinY = Math.floor((vpMinY - 24) / 16) * 16;
+  const padMaxX = Math.ceil((vpMaxX + 24) / 16) * 16;
+  const padMaxY = Math.ceil((vpMaxY + 24) / 16) * 16;
+  const originX = Math.max(padMinX, Math.floor(minRx) - 2);
+  const originY = Math.max(padMinY, Math.floor(minRy) - 2);
+  const endX = Math.min(padMaxX, Math.ceil(maxRx) + 2);
+  const endY = Math.min(padMaxY, Math.ceil(maxRy) + 2);
   if (endX <= originX || endY <= originY) return;
 
   const { w: logW, h: logH } = ensureObjShadowBufferSize(endX - originX, endY - originY);
   const viewR = originX + logW;
   const viewB = originY + logH;
+  let foundAnimatedCaster = false;
 
   // Rasterize opaque alpha of visible BACK receivers strictly inside the tight cropped rect
   objShadowMaskCtx.save();
@@ -4624,9 +4690,11 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     if (sp.type === 'BIG_THING') {
       const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
       if (bFx === 'SWAY') {
+        foundAnimatedCaster = true;
         const windBias = clamp((envSys.windX || 0) * 0.014, -1.6, 1.6);
         dx += Math.sin(tNow * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
       } else if (bFx === 'FADE') {
+        foundAnimatedCaster = true;
         tAlpha = sp.subType === 'TRANSFORMING'
           ? resolveTransformingBigCell(sp, 'bg', key).fadeAlpha
           : (0.72 + Math.sin(tNow * 2.0 + tx * 0.6 + ty * 0.4) * 0.24);
@@ -4952,9 +5020,11 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     if (isBig) {
       const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
       if (bFx === 'SWAY') {
+        foundAnimatedCaster = true;
         const windBias = clamp((envSys.windX || 0) * 0.014, -1.6, 1.6);
         dx += Math.sin(tNow * 2.1 + tx * 0.8 + ty * 0.5) * 1.15 + windBias;
       } else if (bFx === 'FADE') {
+        foundAnimatedCaster = true;
         tAlpha = sp.subType === 'TRANSFORMING'
           ? resolveTransformingBigCell(sp, 'fg', key).fadeAlpha
           : (0.72 + Math.sin(tNow * 2.0 + tx * 0.6 + ty * 0.4) * 0.24);
@@ -4969,6 +5039,21 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     if (tAlpha < 0.999) objShadowCtx.globalAlpha = 1;
     hasCaster = true;
   }
+
+  objShadowCache.world = world;
+  objShadowCache.tileVer = worldTileCache.version;
+  objShadowCache.bgVer = bgIdx.version;
+  objShadowCache.vpOx = padMinX;
+  objShadowCache.vpOy = padMinY;
+  objShadowCache.vpEx = padMaxX;
+  objShadowCache.vpEy = padMaxY;
+  objShadowCache.ox = originX;
+  objShadowCache.oy = originY;
+  objShadowCache.w = logW;
+  objShadowCache.h = logH;
+  objShadowCache.hasCaster = hasCaster;
+  objShadowCache.hasAnimated = foundAnimatedCaster;
+  objShadowCache.bakedAtMs = nowMs;
 
   if (!hasCaster) {
     objShadowCtx.restore();
