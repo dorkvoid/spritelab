@@ -20,6 +20,7 @@ import {
   defaultMotionOpts,
   defaultThingOpts,
   ENV_ATTR_DESC,
+  getLiquidOpacity,
   getTypeDef,
   HARM_DAMAGE_MAP,
   HOLDER_MAX_ITEMS,
@@ -189,6 +190,8 @@ import {
   liquidAttrNote,
   liquidBreathableCheck,
   liquidHazardSelect,
+  liquidOpacitySlider,
+  liquidOpacityVal,
   liquidThickCheck,
   nextFrameBtn,
   pCtx,
@@ -500,15 +503,19 @@ export function updateLiquidOptionsUI() {
   editorLiquidOptsWrap.classList.toggle('visible', isLiquid);
   if (!isLiquid) return;
   const opts = editor.liquidOpts || defaultLiquidOpts();
+  const opPct = Math.round(getLiquidOpacity(opts) * 100);
   liquidBreathableCheck.checked = Boolean(opts.breathable);
   liquidThickCheck.checked = Boolean(opts.thick);
   liquidHazardSelect.value = opts.hazard || 'NONE';
+  if (liquidOpacitySlider) liquidOpacitySlider.value = String(opPct);
+  if (liquidOpacityVal) liquidOpacityVal.textContent = `${opPct}%`;
   if (liquidAttrNote) {
     const parts = [];
     parts.push(opts.breathable ? 'Breathable' : 'Uses air');
     if (opts.thick) parts.push('Thick');
     if (opts.hazard === 'EXTRA HARMFUL') parts.push('Lava');
     else if (opts.hazard === 'HARMFUL') parts.push('Acid');
+    if (opPct < 100) parts.push(`${opPct}% opacity`);
     liquidAttrNote.textContent = parts.join(' - ');
   }
 }
@@ -1045,12 +1052,15 @@ export function updatePreviewHeaderUI() {
     previewStateLabel.textContent = editor.bodyState;
   } else if (editor.type === 'LIQUID') {
     const lo = editor.liquidOpts || defaultLiquidOpts();
+    const opPct = Math.round(getLiquidOpacity(lo) * 100);
     const tags = [];
     if (lo.thick) tags.push('THICK');
     if (lo.hazard === 'EXTRA HARMFUL') tags.push('LAVA');
     else if (lo.hazard === 'HARMFUL') tags.push('ACID');
     else if (lo.breathable) tags.push('AIR');
-    previewStateLabel.textContent = tags.length ? tags.join(' | ') : 'WATER';
+    if (!tags.length) tags.push('WATER');
+    if (opPct < 100) tags.push(`${opPct}%`);
+    previewStateLabel.textContent = tags.join(' | ');
   } else if (editor.type === 'HARMFUL') {
     const sub = editor.subType || 'HARMFUL';
     const opts = editor.harmOpts || defaultHarmOpts();
@@ -1318,7 +1328,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   }
 
   // Always resize canvas when switching between types with different default canvas sizes
-  // CHANGING THING is strictly 19x19 pixels (Manyland spec)
+  // CHANGING THING is strictly 19x19 pixels
   const nowChanging = editor.type === 'CHANGING';
   let didRefit = false;
   if (nowChanging && editor.size !== TILE) {
@@ -1692,7 +1702,7 @@ export function drawEditorCanvas() {
     eCtx.restore();
   }
 
-  // Aseprite-style Interactive Selection Rotation Handles (4 corners + top lollipop knob + pivot)
+  // Interactive Selection Rotation Handles (4 corners + top lollipop knob + pivot)
   const showTransformHandles = Boolean(
     editorHasSelection() &&
     !(editor.drawing && (editor.activeStrokeTool === 'marquee' || editor.activeStrokeTool === 'lasso')) &&
@@ -1948,7 +1958,7 @@ export function drawPixelsToPreview(pixels, size, dx, dy, scale, flipX = false) 
 }
 
 export function renderEditorPreview() {
-  // Dedicated live viewfinder preview for LittleBigPlanet-style CAMERA objects
+  // Dedicated live viewfinder preview for CAMERA objects
   if (editor.type === 'CAMERA') {
     const outDim = 114;
     if (previewCanvas.width !== outDim || previewCanvas.height !== outDim) {
@@ -2036,7 +2046,7 @@ export function renderEditorPreview() {
     return;
   }
 
-  // Dedicated live preview for all 5 Manyland LIGHT subtypes
+  // Dedicated live preview for all 5 LIGHT subtypes
   if (editor.type === 'LIGHT') {
     syncLightGlowBuffers(false);
     const outDim = 114;
@@ -2619,7 +2629,7 @@ export function renderEditorPreview() {
     }
   }
 
-  // Live interactive Pictorbit-accurate preview for FURRY, DRIFTY & CLOTHY THING subtypes (hover preview to brush/push!)
+  // Live interactive preview for FURRY, DRIFTY & CLOTHY THING subtypes (hover preview to brush/push!)
   if (editor.type === 'THING' && isDynamicThingSubType(editor.subType)) {
     const sub = editor.subType;
     const opts = editor.thingOpts || defaultThingOpts();
@@ -2701,7 +2711,7 @@ export function renderEditorPreview() {
           drawTuft(0, 0, 1, seed, 0);
         }
 
-        // Periodic preview of Pictorbit land-ripped sprite particle when ripMode !== 'NONE'
+        // Periodic preview of land-ripped sprite particle when ripMode !== 'NONE'
         if (editor.playing && opts.ripMode !== 'NONE') {
           const cycle = (t * 0.75 + seed * 0.3) % 1;
           if (cycle < 0.65) {
@@ -2719,7 +2729,7 @@ export function renderEditorPreview() {
         const demoPushX = Math.sin(t * 1.35 + seed) * 2.2 * lw + hvPushX;
         const demoPushY = Math.sin(t * 1.75 + seed * 1.2) * 1.9 * lw + hvPushY;
 
-        // Rising, fading, player-pushable sprite copies (Pictorbit Drifty signature!)
+        // Rising, fading, player-pushable sprite copies (DRIFTY signature!)
         if (editor.playing && opts.driftyParticles !== false) {
           for (let pi = 0; pi < 3; pi++) {
             const pPhase = (t * 0.42 + pi / 3 + seed * 0.17) % 1;
@@ -2741,7 +2751,7 @@ export function renderEditorPreview() {
           () => Math.round(demoPushY)
         );
       } else {
-        // CLOTHY: single hanging fabric strip OR Pictorbit 5-panel square cluster
+        // CLOTHY: single hanging fabric strip OR 5-panel square cluster
         const layout = opts.layout || 'SINGLE';
         const lw = opts.lightweight ? 1.3 : 1.0;
         const hvSwing = hProx * clamp(hvVx * 0.36 + pushDirX * (1.8 + hvEnergy * 1.8), -5.2, 5.2) * lw;
@@ -2879,6 +2889,10 @@ export function renderEditorPreview() {
     }
   }
 
+  const previewAlpha = editor.type === 'LIQUID' ? getLiquidOpacity(editor.liquidOpts) : 1;
+  if (previewAlpha <= 0.001) return;
+  pCtx.save();
+  if (previewAlpha < 0.999) pCtx.globalAlpha = previewAlpha;
   for (let ty = 0; ty < tileCount; ty++) {
     for (let tx = 0; tx < tileCount; tx++) {
       drawPixelsToPreview(basePixels, s, tx * s * scale, ty * s * scale, scale, flipX);
@@ -2887,6 +2901,7 @@ export function renderEditorPreview() {
       }
     }
   }
+  pCtx.restore();
 }
 
 export function renderCelsStrip() {

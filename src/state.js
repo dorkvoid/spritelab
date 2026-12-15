@@ -99,7 +99,7 @@ export const runtime = {
   wiredTargets: new Set(),    // 'tx,ty' -> true when tile has >=1 incoming Blueprint wire
   poweredTargets: new Set(),  // 'tx,ty' -> machine targets powered this physics step
   prevPoweredTargets: new Set(), // Previous step's powered set (for rising-edge triggers)
-  cameras: [],                // [{ key, tx, ty, id, subType }] cached LBP CAMERA gadgets (O(1) per frame)
+  cameras: [],                // [{ key, tx, ty, id, subType }] cached CAMERA gadgets (O(1) per frame)
   cameraTimers: new Map(),    // 'tx,ty' -> { state: 'holding'|'cooldown', rem: number } for Movie Camera timed holds
   exploded: new Set(),        // 'tx,ty' -> detonated EXPLOSIVE dynamic tiles
   explosiveFuses: new Map(),  // 'tx,ty' -> chain-detonation countdown timer
@@ -120,7 +120,7 @@ export const runtime = {
   musicTiles: [],             // [{ key, tx, ty, id, subType }] cached MUSIC tiles (O(1) per-tick)
   activeWorldMusicKey: null,  // 'tx,ty' | null of active world MUSIC tile
   recentNotes: [],            // [{ note, fullNote, midi, at }] rolling 15-note / 10s window for HEARS-NOTES
-  interactMem: new Map(),     // 'tx,ty' -> live Manyland/Pictorbit Interacting memory
+  interactMem: new Map(),     // 'tx,ty' -> live Interacting memory
   interactWireActive: new Set(), // 'tx,ty' -> Interacting tiles emitting Blueprint wire signal via /activates
   interactTempTiles: [],      // [{ layer, key, tx, ty, prevId, prevOrient, expiresAt }] for /places
   playerStates: new Set(),    // Area player states (they are / they aren't / mystates!)
@@ -280,7 +280,7 @@ export const camera = {
   buildRecenter: false,       // Triggered by CENTER button in BUILD mode
   panVx: 0,                   // Keyboard pan velocity X in BUILD mode
   panVy: 0,                   // Keyboard pan velocity Y in BUILD mode
-  activeCamKey: null,         // 'tx,ty' of currently locked LBP CAMERA object in PLAY mode
+  activeCamKey: null,         // 'tx,ty' of currently locked CAMERA object in PLAY mode
   activeCamSubType: null,     // 'GAME CAMERA' | 'MOVIE CAMERA' | null
   activeCamName: '',          // Display label of active camera gadget
   letterboxAlpha: 0,          // Smoothly animates 0..1 cinematic letterbox bars

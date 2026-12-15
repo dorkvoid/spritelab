@@ -1,7 +1,7 @@
 import { clamp } from './utils.js';
 
 /* =========================================================================
-   SPRITELAB INTERACTING ENGINE (MANYLAND & PICTORBIT COMPATIBLE)
+   SPRITELAB INTERACTING ENGINE (SCRIPTED NPC & OBJECT LOGIC)
    Pure compiler, condition matcher, placeholder resolver & visual helpers.
    Used both by the live world runtime (src/interactingRuntime.js) and the
    Pop-Out Interacting Studio Live Test Simulator (src/editor/interactingUI.js).
@@ -113,7 +113,7 @@ export const INTERACT_RECIPES = [
   {
     id: 'coin_shop',
     label: 'COIN COUNTER',
-    desc: 'Uses Manyland numbers (/+1 their coins) and checks >= 3 to buy.',
+    desc: 'Uses numeric counters (/+1 their coins) and checks >= 3 to buy.',
     tryHint: 'TRY IT: Say "mine" 3 times, then say "buy"!',
     solid: false,
     script: [
@@ -274,7 +274,7 @@ function parseSinglePredicate(rawAtom, inheritedVerb = null) {
     return { kind: 'compare', scope, varName, op, rhs, isEvent: false };
   }
 
-  // HEARS-NOTES <note sequence> (Manyland/Pictorbit playable Instrument puzzle trigger)
+  // HEARS-NOTES <note sequence> (playable Instrument puzzle trigger)
   let m = s.match(/^hears-notes(?:\s+([\s\S]*))?$/i);
   if (m) {
     const q = parseQuotedOrWild(m[1] || '');
@@ -301,7 +301,7 @@ function parseSinglePredicate(rawAtom, inheritedVerb = null) {
       }
     }
     const q = parseQuotedOrWild(rest);
-    // Manyland special case: HEARS HI acts as exact word match
+    // Special case: HEARS HI acts as exact word match
     const exactWord = !q.any && q.value.toLowerCase() === 'hi';
     return {
       kind: 'hears',
@@ -1151,7 +1151,7 @@ function matchesNoteSequence(recentNotes, targetStr) {
 }
 
 /* =========================================================================
-   EVALUATE PREDICATES & SELECT MATCHING RULE (MANYLAND 4-TIER PRIORITY)
+   EVALUATE PREDICATES & SELECT MATCHING RULE (4-TIER PRIORITY)
    ========================================================================= */
 function evalAtom(atom, memory, event, worldCtx) {
   switch (atom.kind) {

@@ -1,6 +1,6 @@
 # SPRITELAB — Agent & Workspace Context
 
-SPRITELAB is a dark-studio, Manyland-inspired 2D pixel-art world builder, sandbox platformer, and sprite/animation editor.
+SPRITELAB is a dark-studio 2D pixel-art world builder, sandbox platformer, and sprite/animation editor.
 
 ## Core Constraints (Do Not Break)
 - **Preserve `localStorage` keys verbatim** so existing worlds, sprites, drafts, and JSON backups stay compatible:
@@ -19,7 +19,7 @@ SPRITELAB is a dark-studio, Manyland-inspired 2D pixel-art world builder, sandbo
 - **Grid & Timestep:** Infinite sparse 2D grid (`TILE = 19` logical px per tile; `bg`, `main`, `fg` layers; built-in `STARTER_TILE_ID = '__starter__'`). Fixed 60 Hz physics loop (`FIXED_DT = 1 / 60`, `MAX_FRAME_DT = 0.05`).
 - **30 Creation Object Types (`TYPE_DEFS`):**
   - **Terrain & Platforming:** `SOLID` (`SOLID`, `ONE-WAY`, `STICKY`), `SLOPE`, `SLIDEY`, `BOUNCY`, `CRUMBLING`, `MOVING`, `CLIMBABLE`, `PUSHING`, `DYNAMIC`, `ACTIVATOR` (`SWITCH` / `DOOR`), `TRANSPORTING`.
-  - **Liquids (`LIQUID`):** Automatic float-to-top buoyancy, active swimming walk-cycle, exposed bobbing pixel waterline (omitted on stacked liquid tiles underneath), velocity-scaled splashes, Minecraft-style 10-bubble breath bar, and `liquidOpts.breathable` attribute.
+  - **Liquids (`LIQUID`):** Automatic float-to-top buoyancy, active swimming walk-cycle, exposed bobbing pixel waterline (omitted on stacked liquid tiles underneath), velocity-scaled splashes, 10-bubble pixel breath bar, `liquidOpts.breathable` attribute, and `liquidOpts.opacity` slider.
   - **Hazards (`HARMFUL`):** Currently implements `HARMFUL` & `CHANGING HARMFUL` (`harmOpts.strength`: `LOW` 10 HP / `NORMAL` 20 HP / `HIGH` 35 HP with automatic regen after leaving) and `DEADLY` & `CHANGING DEADLY` (instant kill on contact).
   - **Health, Death & Revival:** 10-heart pixel health bar, gradual drowning damage once breath reaches 0, 3-second death animation, ragdoll fall death (falling off map or > 4s continuous fall), and revival at the safest nearby dry ledge (`findSafestRevivePos`).
   - **Character & Gear:** Bare translucent wireframe fallback (`drawDefaultWireframe`), articulated wireframe ragdoll (`drawRagdollWireframe`), 29×29 7-state `BODY` rig (`STAND`, `WALK`, `JUMP`, `FALL`, `CLIMB`, `SIT`, `BLINK` overlay), `MOTION`, `WEARABLE`, `HOLDABLE`, and `MOUNTABLE`.
@@ -27,7 +27,7 @@ SPRITELAB is a dark-studio, Manyland-inspired 2D pixel-art world builder, sandbo
   - **Props & Social:** `BACK`, `THING`, `BIG_THING`, `CHANGING`, `LIVING`, `GATHERABLE`, `PLACES`, `VIEWABLE`, `TEXTUAL`, `HOLDER`, `INTERACTING`.
 - **Performance Caching:** Uses O(1) `spriteByIdMap`, lazy `bgEffectCache` (zero per-frame `parseInt` over `world.layers.bg`), cached animated sidebar thumbnails (`animatedDockThumbs`), reusable `LIGHT GLOW` scratch canvas, and cached `runtime.sparkling` list.
 - **Audio (`SFX`):** Web Audio API layered acoustic/foley sound engine with synthesized stereo room reverb, built-in generative ambient synth (`TOYBOX DRIFT`), and YouTube IFrame API ambient music with automatic fallback.
-- **Create Editor:** 8–32px canvas (plus 38×38 for `LIGHT GLOW` Cell 2), HSV picker + palette, selection tools (Marquee, Lasso, Magic Wand), non-transparent cel-to-cel `Ctrl+C`/`Ctrl+X`/`Ctrl+V` floating paste, Aseprite PNG/strip slicer, cross-world layer migration on edit (`migrateSpritePlacementsAcrossWorlds`), and auto-saved draft recovery.
+- **Create Editor:** 8–32px canvas (plus 38×38 for `LIGHT GLOW` Cell 2), HSV picker + palette, selection tools (Marquee, Lasso, Magic Wand), non-transparent cel-to-cel `Ctrl+C`/`Ctrl+X`/`Ctrl+V` floating paste, PNG/sprite-strip slicer, cross-world layer migration on edit (`migrateSpritePlacementsAcrossWorlds`), and auto-saved draft recovery.
 
 ## Recommended Modular Refactor Structure
 When splitting `index.html` into modules, keep clear boundaries:

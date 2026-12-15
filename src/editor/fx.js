@@ -47,7 +47,7 @@ import { pushUndo, syncEditorModifierUI } from './tools.js';
 import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbaToHex, rgbToHsv } from '../utils.js';
 
 /* =========================================================================
-   ASEPRITE-STYLE CREATE EDITOR FX TOOLS
+   CREATE EDITOR PIXEL-ART FX TOOLS
    1. Hue / Saturation / Value / Alpha live adjustment (Ctrl+U)
    2. Add Outline (4-way / 8-way, Outside / Inside) (Shift+O)
    3. Replace Color with Eyedropper & Tolerance (Shift+R)

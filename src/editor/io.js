@@ -162,7 +162,7 @@ import {
 
 /* =========================================================================
    UNIVERSAL PIXEL-ART IMAGE IMPORT / CLIPBOARD PASTE + STRIP SLICER
-   Supports Aseprite, Paint.NET, Piskel, Photoshop, Krita, MS Paint,
+   Supports external pixel-art editors, PNG exports, clipboard images,
    browser Copy Image, PNG/BMP/WebP/GIF/SVG files, and drag-and-drop.
    ========================================================================= */
 const IMAGE_MIME_PRIORITY = [
@@ -237,7 +237,7 @@ export function extractPixelsFromImageRect(img, sx, sy, sw, sh, targetSize, fitS
   let srcW = sw;
   let srcH = sh;
 
-  // If image exceeds canvas solely due to transparent margins (common in Paint.NET / Aseprite), trim margins first to preserve 1:1 native pixels!
+  // If image exceeds canvas solely due to transparent margins, trim margins first to preserve 1:1 native pixels!
   if ((srcW > targetSize || srcH > targetSize) && srcW <= 2048 && srcH <= 2048) {
     const bounds = measureOpaqueBounds(img, sx, sy, sw, sh);
     if (bounds && bounds.w <= targetSize && bounds.h <= targetSize) {

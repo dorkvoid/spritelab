@@ -35,7 +35,7 @@ import { deselectHeldBlock } from '../world.js';
    LIVE IN-WORLD PLAYABLE INSTRUMENT DOCK & ROLLING NOTE SEQUENCE ENGINE
    Press Space near any placed INSTRUMENT in PLAY mode to open the piano
    dock, jam live on your keyboard (A-L / W-P, Z/X octaves), spawn musical
-   note particles, and emit `player:play-note` for Manyland HEARS-NOTES!
+   note particles, and emit `player:play-note` for HEARS-NOTES puzzles!
    ========================================================================= */
 
 let activeInst = null; // { sp, opts, octave, showLabels, tx, ty } | null
@@ -89,7 +89,7 @@ function emitPlayedNote(midi) {
   const fullNote = midiToNoteName(midi, true);
   const now = state.simTime;
   if (!Array.isArray(runtime.recentNotes)) runtime.recentNotes = [];
-  // Keep 15-note / 10-second rolling Manyland window for HEARS-NOTES!
+  // Keep 15-note / 10-second rolling window for HEARS-NOTES puzzles!
   runtime.recentNotes = runtime.recentNotes.filter(n => (now - n.at) <= 10);
   runtime.recentNotes.push({ note, fullNote, midi, at: now });
   if (runtime.recentNotes.length > 15) runtime.recentNotes.shift();

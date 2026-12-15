@@ -610,7 +610,7 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
     return false;
   }
 
-  // Manyland canonical rule: prefer the nearest linked portal within 25 tiles; fall back to cycling all linked portals
+  // Canonical portal rule: prefer the nearest linked portal within 25 tiles; fall back to cycling all linked portals
   const others = portals.filter(p => !(p.tx === srcTx && p.ty === srcTy));
   let dest = null;
   let bestDist = Infinity;
@@ -884,7 +884,7 @@ export function interactNearby() {
     }
   }
 
-  // Search nearby interactive Manyland objects (closest first)
+  // Search nearby interactive world objects (closest first)
   const candidates = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {

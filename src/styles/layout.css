@@ -74,7 +74,7 @@
   margin: 0 2px;
 }
 
-/* LittleBigPlanet-inspired corner transport emblem (PAUSE / REWIND / FFWD / PLAY fade-out) */
+/* Corner transport emblem (PAUSE / REWIND / FFWD / PLAY fade-out) */
 .build-pause-corner {
   position: fixed;
   left: 18px;

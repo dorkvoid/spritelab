@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { getSpriteWorldDrawSize, isGearType, STARTER_TILE_ID, TILE } from '../constants.js';
+import { getLiquidOpacity, getSpriteWorldDrawSize, isGearType, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldMapBtn,
   closeWorldMapX,
@@ -50,7 +50,7 @@ import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 import { countWorldTiles, createSubareaForWorld, openWorldsModal, warpToWorld } from './worlds.js';
 
 /* =========================================================================
-   INTERACTIVE WORLD MAP (MANYLAND / PICTORBIT PREVIEW & CLICK-TO-TELEPORT)
+   INTERACTIVE WORLD MAP (WORLD PREVIEW & CLICK-TO-TELEPORT)
    ========================================================================= */
 const MIN_TILE_PX = 2;
 const MAX_TILE_PX = 28;
@@ -430,19 +430,25 @@ export function renderWorldMapCanvas() {
     const dy = originY + (e.ty + 1) * tPx - dh;
     if (!inView(dx, dy, dw, dh)) continue;
 
+    const liqAlpha = (e.sp && e.sp.type === 'LIQUID') ? getLiquidOpacity(e.sp) : 1;
+    if (liqAlpha <= 0.001) continue;
+
     if (macroMode) {
+      const prevA = ctx.globalAlpha;
+      if (liqAlpha < 0.999) ctx.globalAlpha = prevA * liqAlpha;
       ctx.fillStyle = e.color;
       ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(dw)), Math.max(1, Math.ceil(dh)));
+      if (liqAlpha < 0.999) ctx.globalAlpha = prevA;
     } else {
       const img = e.id === STARTER_TILE_ID ? starterTileCanvas : (e.sp && e.sp._canvases && e.sp._canvases[0]);
-      if (img) drawOrientedTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
+      if (img) drawOrientedTile(ctx, img, dx, dy, dw, dh, e.orient, liqAlpha);
     }
 
     if (e.sp && e.sp.type === 'LIQUID') {
       const aboveId = mainMap[`${e.tx},${e.ty - 1}`];
       const aboveSp = aboveId && aboveId !== STARTER_TILE_ID ? getSpriteById(aboveId) : null;
       if (!aboveSp || aboveSp.type !== 'LIQUID') {
-        ctx.fillStyle = 'rgba(235, 248, 255, 0.48)';
+        ctx.fillStyle = `rgba(235, 248, 255, ${(0.48 * liqAlpha).toFixed(3)})`;
         ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.ceil(dw)), Math.max(1, Math.round(tPx * 0.14)));
       }
     }

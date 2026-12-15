@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -550,14 +550,16 @@ export function renderWorldPreviewCanvas(world, canvas) {
     const dy = originY + (e.ty + 1) * tilePx - dh;
     if (!isInFrame(dx, dy, dw, dh)) continue;
 
-    drawPreviewTile(ctx, img, dx, dy, dw, dh, e.orient, 1);
+    const liqAlpha = (e.sp && e.sp.type === 'LIQUID') ? getLiquidOpacity(e.sp) : 1;
+    if (liqAlpha <= 0.001) continue;
+    drawPreviewTile(ctx, img, dx, dy, dw, dh, e.orient, liqAlpha);
 
     // Subtle crisp water surface crest on exposed top-row LIQUID tiles
     if (e.sp && e.sp.type === 'LIQUID') {
       const aboveId = mainLayerMap[`${e.tx},${e.ty - 1}`];
       const aboveSp = aboveId && aboveId !== STARTER_TILE_ID ? getSpriteById(aboveId) : null;
       if (!aboveSp || aboveSp.type !== 'LIQUID') {
-        ctx.fillStyle = 'rgba(235, 248, 255, 0.34)';
+        ctx.fillStyle = `rgba(235, 248, 255, ${(0.34 * liqAlpha).toFixed(3)})`;
         ctx.fillRect(Math.round(dx), Math.round(dy), Math.max(1, Math.round(dw)), 1);
       }
     }

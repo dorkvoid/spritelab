@@ -455,6 +455,8 @@ export const liquidAttrNote = document.getElementById('liquidAttrNote');
 export const liquidBreathableCheck = document.getElementById('liquidBreathableCheck');
 export const liquidThickCheck = document.getElementById('liquidThickCheck');
 export const liquidHazardSelect = document.getElementById('liquidHazardSelect');
+export const liquidOpacitySlider = document.getElementById('liquidOpacitySlider');
+export const liquidOpacityVal = document.getElementById('liquidOpacityVal');
 
 export const editorHarmOptsWrap = document.getElementById('editorHarmOptsWrap');
 export const harmAttrNote = document.getElementById('harmAttrNote');

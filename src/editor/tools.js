@@ -750,7 +750,7 @@ export function initEditorCanvasEvents() {
     editor.hoverY = y;
     edCursorCoord.textContent = `${x}, ${y}`;
 
-    // When Aseprite FX live-preview bar is open, clicking the canvas samples colors (Replace / Outline Pick)
+    // When Color FX live-preview bar is open, clicking the canvas samples colors (Replace / Outline Pick)
     if (isEditorFxOpen()) {
       if (e.button === 0 && isEditorFxPicking()) {
         handleEditorFxCanvasPick(x, y);
@@ -774,7 +774,7 @@ export function initEditorCanvasEvents() {
 
     const effTool = getEffectiveEditorTool();
 
-    // Aseprite-Style On-Canvas Rotation & Floating Move Handles
+    // On-Canvas Rotation & Floating Move Handles
     if (
       e.button === 0 &&
       !e.shiftKey &&

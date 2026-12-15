@@ -1587,7 +1587,7 @@ export async function cloudUpdateDisplayName(rawName) {
 
 /* =========================================================================
    GLOBAL ONLINE PRESENCE, PUBLIC / PARTY / PRIVATE INSTANCES & IN-GAME INVITES
-   (VRChat / Manyland / Pictorbit / Terraria style — zero tedious invite links!)
+   (Live online presence & direct in-game join/invite flow!)
    ========================================================================= */
 function generateInstanceToken() {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -2238,7 +2238,7 @@ async function joinTargetLocation(target) {
     return { ok: true };
   }
 
-  // 3. Personal World (Terraria / Pictorbit style — joins host's exact room & receives full live world!)
+  // 3. Personal World (joins host's live room & receives full live world!)
   if (target.instanceTopic) {
     // If opening a link to your own public personal world, warp locally & host it cleanly
     const ownPrefix = `user:${cloudState.user.id}:`;

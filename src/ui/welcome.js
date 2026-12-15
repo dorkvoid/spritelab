@@ -18,7 +18,7 @@ import { clamp, normalizeWheelDelta } from '../utils.js';
    SPRITELAB MINIMAL START SCREEN + INTERACTIVE 3D FAVICON CUBE
    - Pixel-perfect 64x64 software-rasterized 3D translucent orange glass cube
      matching spritelab_favicon.png's exact 5-color palette & internal back edges.
-   - Playful Mario 64-inspired tactile physics: drag to spin/fling in 3D,
+   - Playful tactile 3D title physics: drag to spin/fling in 3D,
      elastic rubber-band tug, click/poke squash-hop + crystal pixel sparks,
      double-click barrel roll, wheel flick, subtle hover lean.
    - Switch-2-inspired boot-out choreography & full-screen PLAY button expansion

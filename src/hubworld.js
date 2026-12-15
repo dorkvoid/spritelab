@@ -1655,13 +1655,13 @@ function buildLevitationCoreMonument() {
    10. BREATHTAKING 3-LAYER PANORAMIC PARALLAX VISTA (240x120 PX EACH)
    Zero muddy grey atmoTint! Crisp twilight-to-golden-hour horizon glow,
    luminous crescent moon, distant floating sky-citadels & aqueducts,
-   volumetric Ghibli/Owlboy sunlit cloud sea, and closer botanical ruins!
+   volumetric sunlit cloud sea, and closer botanical ruins!
    ========================================================================= */
 function buildHubSceneryLayers() {
   const W = SCENERY_W; // 240
   const H = SCENERY_H; // 120
 
-  // Helper: Volumetric sunlit Ghibli-style pixel cloud bank (rich twilight apricot-lavender — never blows out foreground alabaster!)
+  // Helper: Volumetric sunlit twilight pixel cloud bank (rich twilight apricot-lavender — never blows out foreground alabaster!)
   const paintCloudBank = (g, cx, cy, rx, ry, seed = 1, palette = null) => {
     const c = palette || {
       rim: '#e0c4b6',
@@ -1864,7 +1864,7 @@ function buildHubSceneryLayers() {
 
   // =========================================================================
   // LAYER 2 (MID CLOUD-SEA & FLOATING SANCTUARY ISLES — depth 0.22):
-  // Billowing sunlit Ghibli cloud sea + mid-ground atmospheric sky-isles
+  // Billowing sunlit twilight cloud sea + mid-ground atmospheric sky-isles
   // with cascading turquoise waterfalls & warm lit tower lanterns!
   // =========================================================================
   const midPx = makeRectPixels(W, H, (g) => {

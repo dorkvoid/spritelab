@@ -409,7 +409,7 @@ function emitThingGust(world, ax, ay, imp, kind = 'land') {
           m.partVel += (4.8 + gust * 5.2) * falloff;
           m.squashVel += (kind === 'land' ? (2.6 + gust * 2.4) : -(1.6 + gust * 1.5)) * falloff;
           m.energy = Math.min(2.0, Math.max(m.energy, (0.65 + gust * 0.95) * falloff));
-          // Pictorbit Furry exact mechanic: landing on it rips a falling/floating particle of the sprite unless Unrippable
+          // Furry landing mechanic: landing on it rips a falling/floating particle of the sprite unless Unrippable
           if (kind === 'land' && dist < TILE * 1.4 && opts.ripMode !== 'NONE' && m.ripCd <= 0) {
             m.ripCd = 0.52;
             const ripCount = gust > 0.72 ? 2 : 1;
@@ -2139,7 +2139,7 @@ export function updateRuntimeObjects(world, dt) {
     }
   }
 
-  // Pictorbit DRIFTY rising/fading sprite-copy particle emitters (culled to visible viewport)
+  // DRIFTY rising/fading sprite-copy particle emitters (culled to visible viewport)
   if (runtime.driftyTiles.length > 0) {
     const topLeft = screenToWorld(0, 0);
     const botRight = screenToWorld(viewport.width, viewport.height);
@@ -4141,7 +4141,7 @@ export function stepPhysics(dt) {
     player.swimming = false;
     player.swimTilt += (0 - player.swimTilt) * (1 - Math.exp(-12 * dt));
 
-    // Ground / Air horizontal motion (with MOUNTABLE boost, SLIDEY ice friction & Manyland STICKY drag)
+    // Ground / Air horizontal motion (with MOUNTABLE boost, SLIDEY ice friction & STICKY drag)
     const stickySlow = player.onSticky ? 0.40 : 1.0;
     const maxSpd = ((runtime.mount && runtime.mount.subType === 'GROUND') ? PHYS.walkMax * 1.48 : PHYS.walkMax) * stickySlow;
     const accel = player.grounded
@@ -4193,7 +4193,7 @@ export function stepPhysics(dt) {
     player.laying = false;
     player.sleepZTimer = 0;
 
-    // Coyote time & buffered jump (Manyland STICKY surfaces slow movement & block jumping while touching)
+    // Coyote time & buffered jump (STICKY surfaces slow movement & block jumping while touching)
     if (player.grounded && !player.onSticky) {
       player.coyoteTimer = PHYS.coyoteMax;
       player.jumpCutDone = false;
@@ -4448,7 +4448,7 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Apply vertical movement with symmetric foot/head probes & Celeste-style overhead corner correction
+  // Apply vertical movement with symmetric foot/head probes & forgiving overhead corner correction
   const wasGrounded = player.grounded;
   const preImpactVy = player.vy;
   const prevTop = player.y + padTop;
@@ -4813,7 +4813,7 @@ export function stepPhysics(dt) {
     return;
   }
 
-  // Minecraft-style Breath Bar & Slow Drowning Health Depletion
+  // Pixel-Art Breath Bar & Slow Drowning Health Depletion
   const headTx = Math.floor((player.x + player.w * 0.5) / TILE);
   const headTy = Math.floor((player.y + 3) / TILE);
   const headInfo = getMainTileInfo(world, headTx, headTy);
@@ -4830,7 +4830,7 @@ export function stepPhysics(dt) {
 
   if (player.submerged) {
     const prevBubbles = Math.ceil(player.breath);
-    // Slow Minecraft-paced depletion: 10 bubbles over ~15 seconds
+    // Gentle underwater breath depletion: 10 bubbles over ~15 seconds
     player.breath = Math.max(0, player.breath - (player.maxBreath / 15) * dt);
     const nextBubbles = Math.ceil(player.breath);
     if (nextBubbles < prevBubbles) {

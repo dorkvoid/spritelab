@@ -2,7 +2,7 @@ import { clamp } from './utils.js';
 
 /* =========================================================================
    SPRITELAB LAYERED DYNAMIC ENGINE (1-9 INDEPENDENT CELS + SCRIPT COMPILER)
-   Supports visual action cards AND Manyland-compatible Dynamic scripting:
+   Supports visual action cards AND concise Dynamic scripting:
    timestamps/ranges (0s:, 2-5s:, +0.5s:), markers (MOVE, RISE, FALL,
    ACTION, SIT, LIE, CLIMB, SWIM, START), cell/cells targeting, move,
    position, rotate/rotation, pivot, scale, opacity/show/hide, flip,
@@ -291,7 +291,7 @@ function parseSingleCommand(rawRest, target, start, end) {
   }
   if ((m = rest.match(/^accelerate\s+(up|down|left|right)\s+(-?\d*\.?\d+)$/i))) {
     const dir = m[1].toLowerCase();
-    // Scale Manyland-style tiny per-tick values (e.g. 0.02) smoothly into logical px/s^2
+    // Scale tiny per-tick values (e.g. 0.02) smoothly into logical px/s^2
     const rawVal = parseFloat(m[2]);
     const accel = Math.abs(rawVal) <= 1 ? rawVal * 3200 : rawVal;
     return {
@@ -325,7 +325,7 @@ export function compileDynamicProgram(rawScript) {
   const lines = stripComments(scriptStr);
   const nonEmpty = lines.filter(Boolean);
 
-  // Manyland Text-Only Dynamic shorthand: script without any colons becomes floating white text
+  // Text-Only Dynamic shorthand: script without any colons becomes floating white text
   if (nonEmpty.length > 0 && !scriptStr.includes(':')) {
     const joined = nonEmpty.join('[break]');
     const prog = {
@@ -613,7 +613,7 @@ export function evaluateDynamicFrame(program, markerName, rawTime, celCount, siz
 }
 
 /* =========================================================================
-   VISUAL ACTION CARDS -> CLEAN MANYLAND SCRIPT COMPILER
+   VISUAL ACTION CARDS -> CLEAN DYNAMIC SCRIPT COMPILER
    Lets beginners author layered cel animations via simple UI cards while
    automatically generating readable, learnable Dynamic script!
    ========================================================================= */

@@ -39,7 +39,7 @@
   border-color: var(--accent);
 }
 
-/* Manyland-Inspired Type Picker Button & Dark-Studio Pixel Dropdowns */
+/* Type Picker Button & Dark-Studio Pixel Dropdowns */
 .ed-type-btn {
   height: 30px;
   padding: 0 9px;
@@ -893,7 +893,7 @@
   flex-wrap: wrap;
 }
 
-/* Aseprite-Style Multi-Axis Symmetry Options Context Bar */
+/* Multi-Axis Symmetry Options Context Bar */
 .sym-bar {
   display: none;
   align-items: center;
@@ -944,7 +944,7 @@
   font-size: 16px;
 }
 
-/* Aseprite-Style Color FX Context Bar (Hue/Sat/Alpha | Outline | Replace Color) */
+/* Color FX Context Bar (Hue/Sat/Alpha | Outline | Replace Color) */
 .ed-fx-bar {
   display: none;
   flex-direction: column;
@@ -961,7 +961,7 @@
   display: flex;
 }
 
-/* Aseprite-Style Selection Transform & RotSprite Context Bar */
+/* Selection Transform & RotSprite Context Bar */
 .sel-rot-bar {
   display: none;
   align-items: center;
@@ -1871,7 +1871,7 @@
   display: block;
 }
 
-/* Manyland Light Subtype Options Panel */
+/* Light Subtype Options Panel */
 .light-opts-panel {
   display: none;
   flex-direction: column;
@@ -2241,7 +2241,7 @@
   }
 }
 
-/* Crisp Drag-and-Drop Overlay for Importing Art from Aseprite, Paint.NET, or Desktop */
+/* Crisp Drag-and-Drop Overlay for Importing External Pixel Art */
 .modal-backdrop.drag-over .editor-modal {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(242, 140, 56, 0.35), var(--shadow-float);
@@ -2745,7 +2745,7 @@
 }
 
 /* =========================================================================
-   POP-OUT INTERACTING STUDIO WORKSPACE (MANYLAND & PICTORBIT AUTHORING)
+   POP-OUT INTERACTING STUDIO WORKSPACE (SCRIPT & LOGIC AUTHORING)
    ========================================================================= */
 .int-studio-modal {
   width: min(1020px, 95vw);

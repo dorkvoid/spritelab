@@ -4,7 +4,7 @@ import { onWorldEvent } from '../events.js';
 import { closeDiscoverModal } from './discoverUI.js';
 
 /* =========================================================================
-   IN-GAME CORNER INVITE PINGS (VRChat / Pictorbit / Steam style)
+   IN-GAME CORNER INVITE PINGS (LIVE ROOM & PARTY INVITES)
    ========================================================================= */
 function renderInvitePings() {
   if (!invitePingStack) return;

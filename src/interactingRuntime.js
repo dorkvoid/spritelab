@@ -47,7 +47,7 @@ import { clamp, getTileFxColors, layerForType } from './utils.js';
 import { getTileOrient, openViewable, setTileOrient, showDialogue, tileKey } from './world.js';
 
 /* =========================================================================
-   LIVE WORLD INTERACTING RUNTIME ENGINE (MANYLAND & PICTORBIT)
+   LIVE WORLD INTERACTING RUNTIME ENGINE
    Drives speech hearing, item giving/receiving, spatial triggers, states,
    numbers, /places, /bumps, /heals, /harms, /activates, REPLACES Dynamics,
    and @peer Interacting-to-Interacting communication.

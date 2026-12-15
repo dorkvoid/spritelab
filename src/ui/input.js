@@ -859,7 +859,7 @@ export function initGlobalInputEvents() {
       return;
     }
 
-    // Handle Manyland Type Picker modal before Editor shortcuts
+    // Handle Type Picker modal before Editor shortcuts
     if (typePickerModal.classList.contains('open')) {
       if (e.key === 'Escape') {
         e.preventDefault();

@@ -1739,7 +1739,7 @@
 }
 
 /* =========================================================================
-   INTERACTIVE WORLD MAP MODAL (MANYLAND / PICTORBIT PREVIEW & TELEPORT)
+   INTERACTIVE WORLD MAP MODAL (WORLD PREVIEW & TELEPORT)
    ========================================================================= */
 .world-map-layout {
   flex: 1;

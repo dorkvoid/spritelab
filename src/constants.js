@@ -1,7 +1,7 @@
 /* =========================================================================
    CONSTANTS & TUNED 60 HZ FIXED-TIMESTEP PHYSICS
    Infinite 2D sparse grid (19x19 logical pixels per tile).
-   Calm, weighted Manyland-style movement.
+   Calm, weighted sandbox platformer movement.
    ========================================================================= */
 import {
   defaultInstrumentOpts,
@@ -88,7 +88,7 @@ export function sanitizeBodyStateModes(raw) {
 }
 
 /* =========================================================================
-   MANYLAND-INSPIRED CREATION OBJECT TYPES (35 TYPES, 2-COLUMN GRID)
+   CREATION OBJECT TYPES (35 TYPES, 2-COLUMN GRID)
    Includes SOUND, INSTRUMENT, and MUSIC studios.
    ========================================================================= */
 export const PHYSICS_SUBTYPES = ['CRATE', 'BOUNCY BALL', 'HEAVY METAL', 'WHEEL', 'THRUSTER', 'EXPLOSIVE'];
@@ -393,7 +393,7 @@ export const TYPE_DEFS = [
   {
     id: 'CAMERA', label: 'CAMERA', layer: 'main',
     subTypes: ['GAME CAMERA', 'MOVIE CAMERA'],
-    desc: 'LittleBigPlanet-style camera that locks & frames the shot when nearby or wired!',
+    desc: 'Camera gadget that locks & frames the shot when nearby or wired!',
     icon: '<rect x="2" y="2" width="4" height="4"/><rect x="3" y="3" width="2" height="2" opacity="0.35"/><rect x="7" y="2" width="4" height="4"/><rect x="8" y="3" width="2" height="2" opacity="0.35"/><rect x="2" y="6" width="9" height="7"/><rect x="4" y="8" width="4" height="3" opacity="0.35"/><rect x="11" y="7" width="2" height="5"/><rect x="13" y="6" width="2" height="7"/>'
   },
   {
@@ -611,18 +611,30 @@ export function defaultLiquidOpts() {
   return {
     breathable: false,
     thick: false,
-    hazard: 'NONE'
+    hazard: 'NONE',
+    opacity: 100
   };
 }
 
 export function sanitizeLiquidOpts(raw) {
   const base = defaultLiquidOpts();
   if (!raw || typeof raw !== 'object') return base;
+  const rawOp = Number(raw.opacity);
+  const opacity = Number.isFinite(rawOp) ? Math.max(0, Math.min(100, Math.round(rawOp))) : base.opacity;
   return {
     breathable: Boolean(raw.breathable),
     thick: Boolean(raw.thick),
-    hazard: LIQUID_HAZARDS.includes(raw.hazard) ? raw.hazard : base.hazard
+    hazard: LIQUID_HAZARDS.includes(raw.hazard) ? raw.hazard : base.hazard,
+    opacity
   };
+}
+
+export function getLiquidOpacity(spOrOpts) {
+  if (!spOrOpts) return 1;
+  const opts = spOrOpts.liquidOpts ? spOrOpts.liquidOpts : spOrOpts;
+  const raw = Number(opts && opts.opacity);
+  if (!Number.isFinite(raw)) return 1;
+  return Math.max(0, Math.min(100, raw)) / 100;
 }
 
 export function isSlideySlopeSubType(subType) {
@@ -1020,7 +1032,7 @@ export function migrateLegacyType(rawType, rawSubType) {
 }
 
 export const PHYS = {
-  walkMax: 112,               // Calm ~5.9 tiles/sec Manyland-inspired pace
+  walkMax: 112,               // Calm ~5.9 tiles/sec exploratory pace
   groundAccel: 650,           // Weighted ramp-up
   groundDecel: 720,           // Smooth deliberate stop
   airAccel: 450,

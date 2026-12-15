@@ -1,5 +1,5 @@
 /* =========================================================================
-   ROTSPRITE PIXEL-ART ROTATION ENGINE (XENOWHIRL / ASEPRITE ALGORITHM)
+   ROTSPRITE PIXEL-ART ROTATION ENGINE (3X SCALE2X UPSAMPLE ALGORITHM)
    1. Pads source sprite by 1px transparent border and builds an indexed
       palette buffer (0 = transparent, 1..K = unique hex colors) so zero
       off-palette colors or blurry antialiasing can ever be introduced.

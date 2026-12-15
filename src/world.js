@@ -1787,7 +1787,7 @@ function camSpeedToRate(speed) {
   if (speed === 'INSTANT') return Infinity;
   if (speed === 'FAST') return 11.5;
   if (speed === 'SLOW') return 2.2;
-  return 5.0; // 'SMOOTH' (classic LBP swoop)
+  return 5.0; // 'SMOOTH' (cinematic glide)
 }
 
 function evaluateActiveWorldCamera() {

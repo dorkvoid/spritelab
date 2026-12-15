@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { farbackHasArt, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
+import { farbackHasArt, getLiquidOpacity, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
   dragRemixGhost,
@@ -61,7 +61,7 @@ import {
    ========================================================================= */
 
 /* =========================================================================
-   PICKED-UP HELD ITEM BAR & DRAG-TO-+CREATE REMIX SYSTEM (MANYLAND-STYLE)
+   PICKED-UP HELD ITEM BAR & DRAG-TO-+CREATE REMIX SYSTEM
    - Double-clicking any placed item picks it up freely so you can place it.
    - Dragging any item (from world, held bar, or sidebar) onto +CREATE opens
      Remix Mode if it is cloneable/remixable (or Edit for your own items).
@@ -605,12 +605,15 @@ export function renderSidebar() {
         if (sp._canvases[ci]) tCtx.drawImage(sp._canvases[ci], 0, 0);
       }
     } else if (sp._canvases && sp._canvases[0]) {
+      const thumbAlpha = sp.type === 'LIQUID' ? Math.max(0.15, getLiquidOpacity(sp)) : 1;
+      if (thumbAlpha < 0.999) tCtx.globalAlpha = thumbAlpha;
       tCtx.drawImage(sp._canvases[0], 0, 0);
       if (sp.type === 'BIG_THING' && sp.subType === 'BACK + FRONT' && sp._canvases[1]) {
         tCtx.drawImage(sp._canvases[1], 0, 0);
       } else if (!isSingleCelType(sp.type, sp.subType) && sp._canvases.length > 1) {
         animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
       }
+      if (thumbAlpha < 0.999) tCtx.globalAlpha = 1;
     }
     thumbBox.appendChild(thumbCanvas);
     if (sp.allowClone) {
@@ -867,6 +870,9 @@ export function updateDockThumbAnimations() {
     entry.lastFrame = idx;
     entry.ctx.imageSmoothingEnabled = false;
     entry.ctx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+    const thumbAlpha = sp.type === 'LIQUID' ? Math.max(0.15, getLiquidOpacity(sp)) : 1;
+    entry.ctx.globalAlpha = thumbAlpha;
     entry.ctx.drawImage(sp._canvases[idx], 0, 0);
+    if (thumbAlpha < 0.999) entry.ctx.globalAlpha = 1;
   }
 }

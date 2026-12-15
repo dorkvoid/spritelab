@@ -1,7 +1,7 @@
 import { isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 
 /* =========================================================================
-   CREATION INTEGRITY, ATTRIBUTION & ROOM PERMISSIONS (MANYLAND / PICTORBIT)
+   CREATION INTEGRITY, ATTRIBUTION & ROOM PERMISSIONS
    - Every creation is stamped with creatorId + creatorName at creation time.
    - Creations are LOCKED by default (allowClone: false): only the creator can
      edit, clone, or export them unless the creator explicitly toggles CLONEABLE.

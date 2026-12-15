@@ -116,6 +116,7 @@ import {
   lightThickCheck,
   liquidBreathableCheck,
   liquidHazardSelect,
+  liquidOpacitySlider,
   liquidThickCheck,
   mirrorXBtn,
   motionAllowMoveCheck,
@@ -523,7 +524,7 @@ export function initEditorStaticUI() {
     }
   });
   spriteNameInput.addEventListener('input', () => {
-    // Smart Manyland-style auto-suggestions while typing a new sprite name (never overrides explicit user picks)
+    // Smart auto-suggestions while typing a new sprite name (never overrides explicit user picks)
     const raw = spriteNameInput.value;
     if (!editor.soundTouched && supportsSurfaceSound(editor.type)) {
       const inferredSnd = inferSurfaceSoundFromName(raw);
@@ -553,7 +554,7 @@ export function initEditorStaticUI() {
     if (e.target === editorModal) closeEditor(false);
   });
 
-  // Manyland 2-Column Type Picker & Subtype Selector
+  // 2-Column Type Picker & Subtype Selector
   editorTypeBtn.addEventListener('click', openTypePicker);
   closeTypePickerX.addEventListener('click', closeTypePicker);
   typePickerModal.addEventListener('click', e => {
@@ -660,18 +661,27 @@ export function initEditorStaticUI() {
     markEditorDirty();
   });
 
-  // Liquid Options (Breathable, Thick viscous physics, Hazard damage)
+  // Liquid Options (Breathable, Thick viscous physics, Hazard damage, Overall Opacity)
   const onLiquidOptChange = () => {
     editor.liquidOpts.breathable = liquidBreathableCheck.checked;
     editor.liquidOpts.thick = liquidThickCheck.checked;
     editor.liquidOpts.hazard = liquidHazardSelect.value;
+    if (liquidOpacitySlider) {
+      const rawOp = Math.round(Number(liquidOpacitySlider.value));
+      editor.liquidOpts.opacity = Number.isFinite(rawOp) ? Math.max(0, Math.min(100, rawOp)) : 100;
+    }
     updateLiquidOptionsUI();
     updatePreviewHeaderUI();
+    renderEditorPreview();
     markEditorDirty();
   };
   liquidBreathableCheck.addEventListener('change', onLiquidOptChange);
   liquidThickCheck.addEventListener('change', onLiquidOptChange);
   liquidHazardSelect.addEventListener('change', onLiquidOptChange);
+  if (liquidOpacitySlider) {
+    liquidOpacitySlider.addEventListener('input', onLiquidOptChange);
+    liquidOpacitySlider.addEventListener('change', onLiquidOptChange);
+  }
 
   // Harmful Options (Strength, Emerge Dir, Patrol Axis, Speed, Solid, In Front, Knockback)
   const onHarmOptChange = () => {
@@ -704,7 +714,7 @@ export function initEditorStaticUI() {
     });
   }
 
-  // Dynamic Thing Options (Pictorbit FURRY / DRIFTY / CLOTHY attributes)
+  // Dynamic Thing Options (FURRY / DRIFTY / CLOTHY attributes)
   const onThingOptChange = () => {
     if (!editor.thingOpts || typeof editor.thingOpts !== 'object') {
       editor.thingOpts = defaultThingOpts();
@@ -765,7 +775,7 @@ export function initEditorStaticUI() {
     });
   }
 
-  // Manyland Changing Thing Option Controls (Touch Sound & Item Thrower Holdable + Interval)
+  // Changing Thing Option Controls (Touch Sound & Item Thrower Holdable + Interval)
   const onChangingOptChange = () => {
     if (!editor.changingOpts || typeof editor.changingOpts !== 'object') {
       editor.changingOpts = { touchSound: 'NONE', throwItemId: '', throwInterval: 2.5 };
@@ -800,7 +810,7 @@ export function initEditorStaticUI() {
   if (changingThrowItemSelect) changingThrowItemSelect.addEventListener('change', onChangingOptChange);
   if (changingThrowIntervalSelect) changingThrowIntervalSelect.addEventListener('change', onChangingOptChange);
 
-  // Manyland Big Thing Option Controls (Placement, FX, Climbable, Transforming Timer & Reward)
+  // Big Thing Option Controls (Placement, FX, Climbable, Transforming Timer & Reward)
   const onBigOptChange = () => {
     const unit = bigIntervalUnitSelect ? bigIntervalUnitSelect.value : 'SEC';
     const maxVal = unit === 'HR'
@@ -859,7 +869,7 @@ export function initEditorStaticUI() {
   if (actSpawnSpriteSelect) actSpawnSpriteSelect.addEventListener('change', onActOptChange);
   if (actMaxSpawnSelect) actMaxSpawnSelect.addEventListener('change', onActOptChange);
 
-  // LittleBigPlanet-Style Game / Movie Camera Options
+  // Game / Movie Camera Options
   const onCamOptChange = () => {
     if (!editor.camOpts) editor.camOpts = {};
     editor.camOpts.zoom = camZoomSelect ? (Number(camZoomSelect.value) || 2.2) : 2.2;
@@ -948,7 +958,7 @@ export function initEditorStaticUI() {
     markEditorDirty();
   });
 
-  // Manyland Light Subtype Option Controls
+  // Light Subtype Option Controls
   setFirstPaletteBtn.addEventListener('click', () => {
     if (editor.transparent) {
       setEditorMsg('SELECT A NON-TRANSPARENT COLOR FIRST');
@@ -1184,7 +1194,7 @@ export function initEditorStaticUI() {
     }
   });
 
-  // Aseprite-Style Selection RotSprite Context Bar
+  // Selection RotSprite Context Bar
   if (rotAlgoRotSpriteBtn) {
     rotAlgoRotSpriteBtn.addEventListener('click', () => setEditorRotMode('rotsprite'));
   }
@@ -1792,7 +1802,7 @@ export function initEditorStaticUI() {
     SFX.playError();
   });
 
-  // Drag & Drop image files directly from Aseprite, Paint.NET, Desktop, or Explorer onto the Create Editor
+  // Drag & Drop image files directly from your computer onto the Create Editor
   let dropDepth = 0;
   editorModal.addEventListener('dragenter', e => {
     if (!editorModal.classList.contains('open')) return;
@@ -1908,7 +1918,7 @@ export function initEditorStaticUI() {
 }
 
 export function initEditorClipboardEvents() {
-  /* Global clipboard copy/cut/paste handlers for cel-to-cel & Aseprite Ctrl+V */
+  /* Global clipboard copy/cut/paste handlers for cel-to-cel & external image Ctrl+V */
   window.addEventListener('copy', e => {
     if (editor.writingClipboard) return;
     if (!editorModal.classList.contains('open')) return;
@@ -1990,7 +2000,7 @@ export function initEditorClipboardEvents() {
       return;
     }
 
-    // Support HTML <img> data-URI paste or base64 data:image URLs (Piskel / Pixilart / browser Copy Image)
+    // Support HTML <img> data-URI paste or base64 data:image URLs (browser Copy Image)
     const dataUrl = extractDataImageUrlFromText(html) || extractDataImageUrlFromText(plain);
     if (dataUrl) {
       e.preventDefault();

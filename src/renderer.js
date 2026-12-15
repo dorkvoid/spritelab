@@ -6,6 +6,7 @@ import {
   defaultMotionOpts,
   findLayMotionSprite,
   getBigThingTileMult,
+  getLiquidOpacity,
   getSpriteWorldDrawRect,
   getSpriteWorldDrawSize,
   getWireNodeMeta,
@@ -554,9 +555,9 @@ export function drawSurroundLights(world) {
   wCtx.restore();
 }
 
-/* Minecraft-style Pixel-Art Breath Bar (10 bubbles, right-to-left depletion) */
+/* Pixel-Art Breath Bar (10 bubbles, right-to-left depletion) */
 export function drawPixelBubble(ctx, x, y, px, stateKind, urgentTint = false) {
-  // Crisp 9x9 Minecraft-inspired pixel bubble rendered at integer pixel scale
+  // Crisp 9x9 pixel bubble rendered at integer pixel scale
   const p = (dx, dy, w, h, col) => {
     ctx.fillStyle = col;
     ctx.fillRect(x + dx * px, y + dy * px, w * px, h * px);
@@ -620,14 +621,14 @@ export function drawPixelBubble(ctx, x, y, px, stateKind, urgentTint = false) {
   p(2, 2, 4, 4, light);
   p(3, 6, 3, 1, light);
 
-  // Crisp Minecraft top-left white specular shine
+  // Crisp top-left white specular shine
   p(2, 2, 2, 1, glint);
   p(2, 3, 1, 1, glint);
   p(3, 3, 1, 1, subGlint);
   p(5, 6, 1, 1, subGlint);
 }
 
-/* Crisp 9x9 Minecraft-style pixel heart (supports full, half, empty & damage flash) */
+/* Crisp 9x9 pixel heart (supports full, half, empty & damage flash) */
 export function drawPixelHeart(ctx, x, y, px, fillKind, flash = false) {
   const p = (dx, dy, w, h, col) => {
     ctx.fillStyle = col;
@@ -1128,7 +1129,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     }
   }
 
-  // 4. Manyland-style overhead miniature preview when standing right in front of a VIEWABLE tile
+  // 4. Overhead miniature preview when standing right in front of a VIEWABLE tile
   if (state.mode === 'PLAY' && !player.dead && !isAnyModalOpen()) {
     const pCx = player.x + player.w * 0.5;
     const pCy = player.y + player.h * 0.5;
@@ -1698,6 +1699,11 @@ function drawThingParticles(targetLayer) {
 
 /* Gently bobbing pixel water surface for exposed top-row LIQUID tiles */
 export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY, scale, orient = 0) {
+  const rawLiqAlpha = getLiquidOpacity(sp);
+  const buildGhost = state.mode === 'BUILD' && rawLiqAlpha < 0.06;
+  if (rawLiqAlpha <= 0.001 && !buildGhost) return;
+  const effLiqAlpha = buildGhost ? 0.14 : rawLiqAlpha;
+
   let srcCanvas = canvas;
   if (orient) {
     const sw = canvas.width;
@@ -1785,7 +1791,14 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
   const px1 = Math.round(originX + (baseX + baseSz) * scale);
   const py1 = Math.round(originY + (baseY + baseSz) * scale);
   if (px1 > px0 && py1 > py0) {
-    ctx.drawImage(liquidScratchCanvas, 0, 0, baseSz, totalH, px0, py0, px1 - px0, py1 - py0);
+    if (effLiqAlpha < 0.999) {
+      const prevA = ctx.globalAlpha;
+      ctx.globalAlpha = prevA * effLiqAlpha;
+      ctx.drawImage(liquidScratchCanvas, 0, 0, baseSz, totalH, px0, py0, px1 - px0, py1 - py0);
+      ctx.globalAlpha = prevA;
+    } else {
+      ctx.drawImage(liquidScratchCanvas, 0, 0, baseSz, totalH, px0, py0, px1 - px0, py1 - py0);
+    }
   }
 }
 
@@ -1865,7 +1878,7 @@ function isPlaceableTileId(id) {
   return Boolean(sp && !isGearType(sp.type));
 }
 
-/* Manyland-style Smart-Fill BACK: auto-fills behind foreground objects surrounded by BACK tiles (memoized per world edit) */
+/* Smart-Fill BACK: auto-fills behind foreground objects surrounded by BACK tiles (memoized per world edit) */
 function resolveSmartFillBack(world, tx, ty, keyOpt = null) {
   const bg = world.layers.bg;
   if (!bg) return null;
@@ -2354,7 +2367,7 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       if (isBackFront) hasInFront = true;
       if (inFrontPass && !isBackFront) continue;
       // Split bg rendering into 'back' (BACK tiles + Smart-Fill walls) and 'props' (THING, BIG_THING, effects)
-      // so unified SMB3/Wonder object shadows render cleanly on BACK surfaces underneath all props & tiles!
+      // so unified stage object shadows render cleanly on BACK surfaces underneath all props & tiles!
       if (isBgBackPass) {
         if (sp.type !== 'BACK') {
           if (!isBgEffectType(sp.type)) {
@@ -2566,6 +2579,13 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     let crumbleCrack = 0;
     let dynRot = 0;
 
+    if (sp.type === 'LIQUID') {
+      const rawLiqAlpha = getLiquidOpacity(sp);
+      const buildGhost = state.mode === 'BUILD' && rawLiqAlpha < 0.06;
+      if (rawLiqAlpha <= 0.001 && !buildGhost) continue;
+      alpha *= buildGhost ? 0.14 : rawLiqAlpha;
+    }
+
     if (sp.type === 'BIG_THING') {
       const bFx = (sp.bigOpts && sp.bigOpts.fx) || 'NONE';
       const tBig = state.mode === 'PLAY' ? state.simTime : state.uiTime;
@@ -2760,7 +2780,7 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     }
   }
 
-  // Manyland-style Smart-Fill BACK pass: auto-fill empty bg cells behind main/fg objects surrounded by BACK tiles
+  // Smart-Fill BACK pass: auto-fill empty bg cells behind main/fg objects surrounded by BACK tiles
   if (layer === 'bg' && !inFrontPass && !isBgPropsPass && getBgEffectIndex(world).hasBackTiles) {
     const bgMap = world.layers.bg;
     _seenSmartBack.clear();
@@ -5103,7 +5123,7 @@ function drawGearAnimSparks(ctx, ga, drawDim, facing) {
   ctx.restore();
 }
 
-/* Reusable 80x80 logical-pixel scratch buffers for SMB3 / Mario Wonder backdrop-masked character shadow */
+/* Reusable 80x80 logical-pixel scratch buffers for backdrop-masked character drop-shadow */
 const CHAR_SHADOW_BOX = 80;
 const CHAR_SHADOW_OFF_X = 3;
 const CHAR_SHADOW_OFF_Y = 2;
@@ -5119,7 +5139,7 @@ charShadowMaskCanvas.height = CHAR_SHADOW_BOX;
 const charShadowMaskCtx = charShadowMaskCanvas.getContext('2d');
 charShadowMaskCtx.imageSmoothingEnabled = false;
 
-/* Reusable viewport-sized logical-pixel buffers for unified SMB3 / Mario Wonder object shadows on BACK tiles */
+/* Reusable viewport-sized logical-pixel buffers for unified stage object shadows on BACK tiles */
 const objShadowCanvas = document.createElement('canvas');
 objShadowCanvas.width = 512;
 objShadowCanvas.height = 320;
@@ -5165,7 +5185,7 @@ const objShadowCache = {
   bakedAtMs: 0
 };
 
-/* SMB3 / Mario Wonder stage drop-shadow for all world objects (main, runtime, bg props, fg) onto BACK walls */
+/* Stage drop-shadow for all world objects (main, runtime, bg props, fg) onto BACK walls */
 export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, maxTy, topLeft, botRight) {
   if (!world || !world.layers) return;
   const bgMap = world.layers.bg;
@@ -5773,7 +5793,7 @@ function resolveWireframePoseState() {
   return { wfPose, wfStep };
 }
 
-/* SMB3 / Mario Wonder stage drop-shadow: masks player silhouette strictly onto behind-player tiles & props */
+/* Stage drop-shadow: masks player silhouette strictly onto behind-player tiles & props */
 export function drawPlayerBackdropShadow(world, alpha) {
   if (!world || !world.layers) return;
   const ct = worldFX.charTransition;
@@ -7356,7 +7376,9 @@ export function drawBrushPreview() {
     const oy = cy - sz * 0.5;
     const drawAngle = isBigBrush ? 0 : anim.angle;
 
-    wCtx.globalAlpha = 0.68;
+    wCtx.globalAlpha = meta.type === 'LIQUID' && meta.sprite
+      ? 0.68 * Math.max(0.18, getLiquidOpacity(meta.sprite))
+      : 0.68;
     if (isDynBrush && meta.sprite._canvases) {
       for (let ci = 0; ci < meta.sprite._canvases.length; ci++) {
         if (meta.sprite._canvases[ci]) {
@@ -7870,7 +7892,7 @@ function drawSingleCameraGizmo(tx, ty, sp, isWired, emphasis = 0.5) {
     wCtx.setLineDash([]);
   }
 
-  // 3. LBP Viewfinder Framing Rectangle (exact live viewport preview at target zoom)
+  // 3. Camera Viewfinder Framing Rectangle (exact live viewport preview at target zoom)
   wCtx.globalAlpha = emphasis * 0.45;
   wCtx.strokeStyle = accent;
   wCtx.lineWidth = 1 * invZ;
@@ -8471,7 +8493,7 @@ export function renderWorld(alpha) {
   wCtx.fillStyle = '#0d0e11';
   wCtx.fillRect(0, 0, viewport.width, viewport.height);
 
-  // Manyland Background Lighting Pass (LIGHT, FILL LIGHT, TOP LIGHT)
+  // Background Lighting Pass (LIGHT, FILL LIGHT, TOP LIGHT)
   drawBackgroundLights(world);
 
   // Extreme Deep-Sky Celestial Pass (STARS: distant nebula, starfield & shooting stars — strictly behind all Farbacks & Clouds)

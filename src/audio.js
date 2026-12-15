@@ -532,7 +532,7 @@ export const SFX = (() => {
      BUILT-IN CHILL & LIVELY MULTI-MOVEMENT SOUNDTRACK ("TOYBOX DRIFT")
      76 BPM, 56-bar cohesive song arc (~2m57s full form, with warm arrangement
      evolution across cycles = 8+ minutes without feeling random or repetitive).
-     Inspired by C418, Fez, Astroneer & LittleBigPlanet:
+     Warm ambient acoustic-electronic soundtrack design:
        - Cohesive D Major / B Minor / D Lydian tonal home (zero jarring jumps)
        - Strict "ONE singable lead at a time" rule (zero cluttered polyphony!)
        - Recurring memorable motifs with natural call-and-response breathing space
@@ -1161,7 +1161,7 @@ export const SFX = (() => {
       ]
     },
 
-    // Theme C: Starlight Pool (Hushed, Emotional D-Minor -> Magical Ebmaj9 Ghibli Wonder Bridge!)
+    // Theme C: Starlight Pool (Hushed, Emotional D-Minor -> Luminous Ebmaj9 Wonder Bridge!)
     C: {
       chords: [
         { b: 38, b2: 0,  p: [53, 57, 64, 69], h: [50, 57, 62, 65, 69, 76], k: [50, 57, 64, 65] }, // Dm9

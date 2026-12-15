@@ -260,7 +260,7 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     fxTick: 0
   };
 
-  // Optional body equip/transform animation (OFF by default for snappy Manyland/Pictorbit poses)
+  // Optional body equip/transform animation (OFF by default for snappy instant poses)
   if (mOpts.equipAnim && prevVis) {
     if (mOpts.renderMode !== 'OVERLAY') {
       triggerBodyAnim('equip', prevVis, 'body', { sprite: sp, isMotion: true });

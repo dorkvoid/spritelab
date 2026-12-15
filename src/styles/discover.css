@@ -928,7 +928,7 @@
   cursor: not-allowed;
 }
 
-/* Corner In-Game Invite Ping Stack (VRChat / Steam style) */
+/* Corner In-Game Invite Ping Stack */
 .invite-ping-stack {
   position: fixed;
   right: 16px;

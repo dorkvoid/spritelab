@@ -72,7 +72,7 @@
     <canvas id="worldCanvas"></canvas>
   </div>
 
-  <!-- LITTLEBIGPLANET-INSPIRED CORNER TRANSPORT EMBLEM (PAUSE / REWIND / FFWD / PLAY FADE) -->
+  <!-- CORNER TRANSPORT EMBLEM (PAUSE / REWIND / FFWD / PLAY FADE) -->
   <div class="build-pause-corner" id="buildPauseCorner" aria-hidden="true">
     <svg class="build-pause-ico" id="buildPauseIco" viewBox="0 0 16 16">
       <rect x="2" y="2" width="4" height="12"/>
@@ -780,7 +780,7 @@
 </div>
 
 <!-- =========================================================================
-     INTERACTIVE WORLD MAP MODAL (MANYLAND / PICTORBIT PREVIEW & TELEPORT)
+     INTERACTIVE WORLD MAP MODAL (WORLD PREVIEW & TELEPORT)
      ========================================================================= -->
 <div class="modal-backdrop" id="worldMapModal" role="dialog" aria-modal="true" aria-label="World Map">
   <div class="modal-box world-map-modal">
@@ -1509,7 +1509,7 @@
 
       <!-- Center Canvas Stage -->
       <div class="ed-center">
-        <!-- Inline Aseprite Horizontal Strip Slicer -->
+        <!-- Inline Horizontal Sprite-Strip Slicer -->
         <div class="strip-bar" id="stripBar">
           <div class="row-inline">
             <span id="stripInfo">STRIP</span>
@@ -1525,7 +1525,7 @@
           </div>
         </div>
 
-        <!-- Aseprite-Style Multi-Axis Symmetry Options Bar -->
+        <!-- Multi-Axis Symmetry Options Bar -->
         <div class="sym-bar" id="symmetryBar">
           <div class="sym-bar-group">
             <span class="sym-bar-lbl">SYMMETRY</span>
@@ -1564,7 +1564,7 @@
           </div>
         </div>
 
-        <!-- Aseprite-Style Color FX Context Bar (Hue/Sat/Alpha | Outline | Replace Color) -->
+        <!-- Color FX Context Bar (Hue/Sat/Alpha | Outline | Replace Color) -->
         <div class="ed-fx-bar" id="edFxBar" role="region" aria-label="Color FX">
           <div class="fx-bar-head">
             <div class="row-inline" style="gap:6px;">
@@ -1652,7 +1652,7 @@
           </div>
         </div>
 
-        <!-- Aseprite-Style Selection Transform & RotSprite Context Bar -->
+        <!-- Selection Transform & RotSprite Context Bar -->
         <div class="sel-rot-bar" id="selTransformBar" role="region" aria-label="Selection Rotate">
           <div class="sel-rot-group">
             <span class="sel-rot-lbl">ROTATE</span>
@@ -1777,7 +1777,7 @@
           <div class="preview-stage">
             <canvas id="previewCanvas" width="19" height="19"></canvas>
           </div>
-          <!-- BODY Gameplay Action Cels (Manyland 8 cels: Stand, Walk, Jump, Fall, Climb, Sit, Blink, Talk) -->
+          <!-- BODY Gameplay Action Cels (8 cels: Stand, Walk, Jump, Fall, Climb, Sit, Blink, Talk) -->
           <div id="bodyStateTabsWrap" style="display:none;">
             <div class="state-pill-grid" id="bodyStateTabs">
               <button type="button" class="btn state-tab active" data-bstate="STAND" data-tip="Standing still pose">STAND</button>
@@ -1801,7 +1801,7 @@
             </div>
           </div>
 
-          <!-- Manyland Light Subtype Options -->
+          <!-- Light Subtype Options -->
           <div class="light-opts-panel" id="editorLightOptsWrap">
             <div class="light-opt-note" id="lightWireHint">Wireable to switches in Blueprint (6).</div>
             <div class="light-opt-row" id="lightColorInfoRow">
@@ -1940,6 +1940,11 @@
                 <option value="EXTRA HARMFUL">EXTRA HARMFUL (LAVA)</option>
               </select>
             </div>
+            <div class="light-opt-row">
+              <span class="lbl">OPACITY</span>
+              <input type="range" class="fx-slider" id="liquidOpacitySlider" min="0" max="100" step="1" value="100" style="flex:1;min-width:0;" aria-label="Liquid Opacity" data-tip="Adjust how translucent or solid this liquid renders (0% invisible to 100% solid)">
+              <span class="lbl" id="liquidOpacityVal" style="min-width:34px;text-align:right;color:var(--text);">100%</span>
+            </div>
           </div>
 
           <!-- Harmful Options (All 6 Subtypes + Strength, Direction, Patrol, Speed, Solid, In Front, Knockback) -->
@@ -2009,7 +2014,7 @@
             <div class="light-opt-note" id="thingAttrNote">Reacts when you move on or around it!</div>
             <div class="light-opt-row" id="thingFurryLayoutRow" style="display:none;">
               <span class="lbl">LAYOUT</span>
-              <select class="light-opt-select" id="thingFurryLayoutSelect" data-tip="Single tile, 5-tuft Pictorbit horizontal cluster, 3-tuft sparse, or round cluster">
+              <select class="light-opt-select" id="thingFurryLayoutSelect" data-tip="Single tile, 5-tuft horizontal cluster, 3-tuft sparse, or round cluster">
                 <option value="SINGLE">SINGLE</option>
                 <option value="CLUSTER">CLUSTER (5)</option>
                 <option value="SPARSE">SPARSE (3)</option>
@@ -2035,7 +2040,7 @@
             </div>
             <div class="light-opt-row" id="thingClothyLayoutRow" style="display:none;">
               <span class="lbl">LAYOUT</span>
-              <select class="light-opt-select" id="thingClothyLayoutSelect" data-tip="Single hanging fabric strip or Pictorbit 5-panel square cluster">
+              <select class="light-opt-select" id="thingClothyLayoutSelect" data-tip="Single hanging fabric strip or 5-panel square cluster">
                 <option value="SINGLE">SINGLE</option>
                 <option value="CLUSTER">CLUSTER (5)</option>
               </select>
@@ -2060,7 +2065,7 @@
             </div>
           </div>
 
-          <!-- Changing Thing Options (19x19, 2 Cells, 5 Manyland Subtypes) -->
+          <!-- Changing Thing Options (19x19, 2 Cells, 5 Subtypes) -->
           <div class="light-opts-panel" id="editorChangingOptsWrap">
             <div class="light-opt-note" id="changingAttrNote">Loops infinitely between Cell 1 and Cell 2 behind you.</div>
             <div class="light-opt-row" id="changingTouchSoundRow" style="display:none;">
@@ -2120,7 +2125,7 @@
             </div>
           </div>
 
-          <!-- Manyland Big Thing Options (38x38 / 57x57, Placement, FX, Climbable, Transforming) -->
+          <!-- Big Thing Options (38x38 / 57x57, Placement, FX, Climbable, Transforming) -->
           <div class="light-opts-panel" id="editorBigOptsWrap">
             <div class="light-opt-note" id="bigAttrNote">Large 2x2 prop. Right-click to flip.</div>
             <div class="light-opt-row" id="bigPlacementRow">
@@ -2489,7 +2494,7 @@
             </div>
           </div>
 
-          <!-- LittleBigPlanet-Style Game / Movie Camera Options -->
+          <!-- Game / Movie Camera Options -->
           <div class="light-opts-panel" id="editorCamOptsWrap">
             <div class="light-opt-note" id="camAttrNote">Locks camera when player enters range (or wire a Switch/Sensor in Blueprint mode!).</div>
             <div class="light-opt-row">
@@ -2534,7 +2539,7 @@
               <select class="light-opt-select" id="camTransInSelect" data-tip="How fast the camera glides into this shot (Instant = hard cut)">
                 <option value="INSTANT">INSTANT (CUT)</option>
                 <option value="FAST">FAST</option>
-                <option value="SMOOTH">SMOOTH (LBP)</option>
+                <option value="SMOOTH">SMOOTH</option>
                 <option value="SLOW">CINEMATIC SLOW</option>
               </select>
             </div>
@@ -2543,13 +2548,13 @@
               <select class="light-opt-select" id="camTransOutSelect" data-tip="How fast the camera glides back to you when leaving">
                 <option value="INSTANT">INSTANT (CUT)</option>
                 <option value="FAST">FAST</option>
-                <option value="SMOOTH">SMOOTH (LBP)</option>
+                <option value="SMOOTH">SMOOTH</option>
                 <option value="SLOW">CINEMATIC SLOW</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">TRACK</span>
-              <select class="light-opt-select" id="camTrackSelect" data-tip="Locked tripod focus or subtle LittleBigPlanet player drift">
+              <select class="light-opt-select" id="camTrackSelect" data-tip="Locked tripod focus or subtle player drift">
                 <option value="LOCKED">LOCKED (TRIPOD)</option>
                 <option value="SOFT">SOFT DRIFT</option>
                 <option value="FOLLOW">LOOSE FOLLOW</option>
@@ -2571,7 +2576,7 @@
                 <input type="checkbox" id="camLetterboxCheck">
                 <span>CINEMA BARS</span>
               </label>
-              <label class="light-opt-check" data-tip="Hide this camera gadget in PLAY mode (just like LittleBigPlanet!)">
+              <label class="light-opt-check" data-tip="Hide this camera gadget in PLAY mode">
                 <input type="checkbox" id="camHidePlayCheck" checked>
                 <span>HIDE IN PLAY</span>
               </label>
@@ -2921,7 +2926,7 @@
 </div>
 
 <!-- =========================================================================
-     POP-OUT INTERACTING STUDIO WORKSPACE (MANYLAND & PICTORBIT AUTHORING)
+     POP-OUT INTERACTING STUDIO WORKSPACE (SCRIPT & LOGIC AUTHORING)
      ========================================================================= -->
 <div class="modal-backdrop" id="interactingStudioModal" role="dialog" aria-modal="true" aria-label="Interacting Studio" style="z-index:135;">
   <div class="modal-box studio-popout-modal int-studio-modal">
@@ -2943,9 +2948,9 @@
         </div>
         <div class="seg-group dyn-mode-tabs-head" role="tablist" aria-label="Interacting Studio Sections">
           <button type="button" class="btn active" id="intTabBuilderBtn" data-inttab="builder" data-tip="Build dialogue &amp; rules with 1-click starter recipes">BUILDER</button>
-          <button type="button" class="btn" id="intTabScriptBtn" data-inttab="script" data-tip="Write full Manyland &amp; Pictorbit Interacting script">SCRIPT</button>
+          <button type="button" class="btn" id="intTabScriptBtn" data-inttab="script" data-tip="Write full Interacting script">SCRIPT</button>
           <button type="button" class="btn" id="intTabRefsBtn" data-inttab="refs" data-tip="Link Items, Gear, Bodies &amp; Dynamics for /gives, Gets, and /dynamic">REFS</button>
-          <button type="button" class="btn" id="intTabGuideBtn" data-inttab="guide" data-tip="Manyland &amp; Pictorbit syntax cheat sheet">GUIDE</button>
+          <button type="button" class="btn" id="intTabGuideBtn" data-inttab="guide" data-tip="Interacting syntax cheat sheet">GUIDE</button>
         </div>
         <button type="button" class="btn btn-icon" id="closeIntStudioX" data-tip="Back to the drawing editor (Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
@@ -3039,7 +3044,7 @@
           <div class="dyn-subcard">
             <div class="light-opt-row" style="margin-bottom:5px;">
               <span class="lbl">STARTER RECIPES (1 CLICK)</span>
-              <span class="lbl" style="color:var(--text-dim);">MANYLAND &amp; PICTORBIT CLASSICS</span>
+              <span class="lbl" style="color:var(--text-dim);">STARTER TEMPLATES</span>
             </div>
             <div class="dyn-recipe-grid int-recipe-grid" id="intRecipeGrid"></div>
           </div>

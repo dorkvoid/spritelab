@@ -97,7 +97,7 @@ import { createStudioHistory } from './studioHistory.js';
 
 /* =========================================================================
    SPACIOUS POP-OUT INTERACTING STUDIO WORKSPACE
-   Mirrors Dynamic Studio & Farback Studio with Manyland / Pictorbit
+   Mirrors Dynamic Studio & Farback Studio with interactive logic
    rule building, scripting, sprite references, guide & live sandbox tester.
    ========================================================================= */
 
