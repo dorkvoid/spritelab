@@ -34,7 +34,7 @@ import {
   viewableTitle
 } from './dom.js';
 import { emitWorldEvent } from './events.js';
-import { isBuiltinHubSpriteId } from './hubworld.js';
+import { isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 import { canEditWorldNow, getSpriteCreatorLabel, isOwnedByCurrentUser } from './integrity.js';
 import {
   camera,
@@ -43,6 +43,7 @@ import {
   invalidateBgEffectIndex,
   invalidateWorldTileIndex,
   isBgEffectType,
+  isVisitingWorld,
   keys,
   player,
   pointer,
@@ -2064,6 +2065,32 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
   }
   const meta = getTileMeta(spriteId);
   if (!meta || !meta.layer) return false;
+
+  // If stamping a picked-up foreign item into your own personal world, keep a read-only foreign
+  // reference in state.sprites so your world persists & renders it after reload (locked stays locked!)
+  if (
+    meta.sprite &&
+    !isHubWorld(world) &&
+    !isVisitingWorld(world) &&
+    !state.sprites.some(s => s && s.id === spriteId) &&
+    runtime.heldForeignSprite &&
+    runtime.heldForeignSprite.id === spriteId
+  ) {
+    const ser = serializeSprite(runtime.heldForeignSprite);
+    const savedRef = sanitizeSprite({
+      ...ser,
+      id: runtime.heldForeignSprite.id,
+      creatorId: runtime.heldForeignSprite.creatorId || '',
+      creatorName: runtime.heldForeignSprite.creatorName || getSpriteCreatorLabel(runtime.heldForeignSprite),
+      allowClone: Boolean(runtime.heldForeignSprite.allowClone)
+    });
+    if (savedRef) {
+      state.sprites.push(savedRef);
+      rebuildSpriteIndex();
+      saveSpritesNow();
+      renderSidebar();
+    }
+  }
   const key = tileKey(tx, ty);
   const prevId = world.layers[meta.layer][key] || null;
   const prevOrient = getTileOrient(world, meta.layer, key);
@@ -2312,37 +2339,32 @@ export function pickupTileAt(tx, ty, worldPos = null) {
     return false;
   }
 
-  let clonedForeign = false;
+  let pickedForeign = false;
+  let foreignCreatorLabel = '';
   if (!isOwnedByCurrentUser(sp)) {
-    if (sp._remoteLocked || !sp.allowClone) {
-      SFX.playError();
-      showToast(`LOCKED BY ${getSpriteCreatorLabel(sp)}`);
-      return false;
+    // By default, players can pick up and place ANY placed item freely on their cursor without
+    // dumping a clone into their inventory; drag to +CREATE to remix if it is cloneable/remixable!
+    pickedForeign = true;
+    foreignCreatorLabel = getSpriteCreatorLabel(sp);
+    const serialized = serializeSprite(sp);
+    const heldCopy = sanitizeSprite({
+      ...serialized,
+      id: sp.id,
+      creatorId: sp.creatorId || '',
+      creatorName: sp.creatorName || foreignCreatorLabel,
+      originId: sp.originId || undefined,
+      originName: sp.originName || undefined,
+      originCreatorId: sp.originCreatorId || undefined,
+      originCreatorName: sp.originCreatorName || undefined,
+      allowClone: Boolean(sp.allowClone)
+    });
+    if (heldCopy) {
+      heldCopy._remoteLocked = !heldCopy.allowClone;
+      runtime.heldForeignSprite = heldCopy;
+      sp = heldCopy;
     }
-    const existingLocal = state.sprites.find(
-      s => s && (s.id === sp.id || (sp.originId && s.originId === sp.originId) || s.originId === sp.id)
-    );
-    if (existingLocal) {
-      sp = existingLocal;
-    } else if (runtime.remoteSprites.has(sp.id)) {
-      const serialized = serializeSprite(sp);
-      const copy = sanitizeSprite({
-        ...serialized,
-        id: `sp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
-        createdAt: Date.now(),
-        originId: sp.originId || sp.id,
-        creatorId: sp.creatorId || '',
-        creatorName: sp.creatorName || '',
-        allowClone: true
-      });
-      if (copy) {
-        state.sprites.push(copy);
-        rebuildSpriteIndex();
-        saveSpritesNow();
-        sp = copy;
-        clonedForeign = true;
-      }
-    }
+  } else {
+    runtime.heldForeignSprite = null;
   }
 
   state.selectedSpriteId = sp.id;
@@ -2355,8 +2377,12 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   worldFX.cursorPickup = { startUiTime: state.uiTime, tx: fxTx, ty: fxTy, color: spFx.main };
   SFX.playPickup();
   renderSidebar();
-  if (clonedForeign) {
-    showToast(`CLONED ${sp.name}`);
+  if (pickedForeign) {
+    showToast(
+      sp.allowClone
+        ? `PICKED UP ${sp.name} · DRAG TO +CREATE TO REMIX`
+        : `PICKED UP ${sp.name} · BY ${foreignCreatorLabel}`
+    );
   }
   return true;
 }
@@ -2368,6 +2394,7 @@ export function deselectHeldBlock(withFx = false) {
   const heldAngle = state.brushAnim.angle;
   const heldScaleX = state.brushAnim.scaleX;
   state.selectedSpriteId = null;
+  runtime.heldForeignSprite = null;
   resetBrushOrient(0);
   syncWorldToolCursorClass();
   if (withFx && meta && meta.canvas) {

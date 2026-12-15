@@ -166,6 +166,7 @@ export const runtime = {
   remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, pose, bodyId, wear, holdId, mountId, motionId, compId, ... }
   remoteSprites: new Map(),   // Ephemeral visited/published world sprites (never persisted to localStorage so locked creations stay protected!)
   peerSprites: new Map(),     // Ephemeral in-room peer avatar/gear/companion sprites (isolated from remoteSprites so world resyncs never wipe peer bodies!)
+  heldForeignSprite: null,    // Currently picked-up foreign sprite held on cursor (placeable freely; drag onto +CREATE to remix if cloneable!)
   onlineRoom: { active: false, name: 'PLAYER', color: '#7be098' }, // Live server presence mirror for under-player nameplates
   visitingWorld: null         // Ephemeral visited room map (never overwrites or saves into player's local worlds!)
 };
@@ -337,7 +338,9 @@ export const worldFX = {
   cursorDeselects: [],        // [{ startUiTime, wx, wy, canvas, color, sparks }]
   bodyAnim: null,             // { kind: 'equip'|'swap'|'unequip', startUiTime, duration, prev, sparks, colors }
   gearAnims: [],              // [{ slot: 'HAT'|'FACE'|'BODY'|'BACK'|'HOLD'|'COMPANION'|'MOUNT', kind, startUiTime, duration, prev, next, sparks, colors, ... }]
-  charReact: null             // { slot, kind, startUiTime, duration, facing } — subtle character posture reaction on gear change
+  charReact: null,            // { slot, kind, startUiTime, duration, facing } — subtle character posture reaction on gear change
+  charTransition: null,       // { kind: 'warp_out'|'warp_in'|'enter'|'leave'|'logoff', startUiTime, duration, holdHiddenAfter, color, light, sparks, pixels, onComplete }
+  peerTransitions: []         // World-space departure ghosts [{ kind, startUiTime, duration, wx, wy, facing, color, light, name, showNameplate, visual, sparks, pixels }]
 };
 
 export const BG_FADE_IN_DUR = 0.42;
@@ -610,6 +613,7 @@ export function getSpriteById(id) {
   }
   return (
     spriteByIdMap.get(id) ||
+    (runtime.heldForeignSprite && runtime.heldForeignSprite.id === id ? runtime.heldForeignSprite : null) ||
     getBuiltinHubSprite(id) ||
     (runtime.remoteSprites && runtime.remoteSprites.get(id)) ||
     (runtime.peerSprites && runtime.peerSprites.get(id)) ||

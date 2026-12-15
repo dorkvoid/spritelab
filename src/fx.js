@@ -4,7 +4,7 @@ import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
 import { HUB_HOME_DEST_TOKEN } from './hubworld.js';
 import { interactWithTile } from './interactingRuntime.js';
-import { triggerGearAnim } from './renderer.js';
+import { capturePlayerVisualSnapshot, spawnCharDepartureGhost, triggerGearAnim, triggerPlayerTransition } from './renderer.js';
 import {
   camera,
   equipWearableSprite,
@@ -470,6 +470,10 @@ export function teleportPlayerToTile(world, rawTx, rawTy, opts = null) {
   const fxColor = (opts && opts.color) || '#f28c38';
   const fxLight = (opts && opts.light) || '#ffd7a8';
 
+  const fromX = player.x;
+  const fromY = player.y;
+  const departSnap = capturePlayerVisualSnapshot();
+  spawnCharDepartureGhost('warp_out', departSnap, { color: fxColor, light: fxLight, showNameplate: false, silent: true });
   spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxColor, 10, 62, fxLight);
   player.x = safe.tx * TILE;
   player.y = safe.ty * TILE;
@@ -494,8 +498,18 @@ export function teleportPlayerToTile(world, rawTx, rawTy, opts = null) {
   camera.buildRecenter = false;
 
   if (!opts || opts.playSfx !== false) SFX.playPortal();
+  triggerPlayerTransition('warp_in', { color: fxColor, light: fxLight, silent: true });
   spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxLight, 12, 74, fxColor);
   worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.34 });
+  emitWorldEvent('mp:peer-fx', {
+    kind: 'warp',
+    fromX: Math.round(fromX),
+    fromY: Math.round(fromY),
+    toX: Math.round(player.x),
+    toY: Math.round(player.y),
+    color: fxColor,
+    light: fxLight
+  });
   if (opts && opts.toast) showToast(opts.toast);
   return true;
 }
@@ -522,6 +536,7 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
       spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, pFx.main, 12, 68, pFx.light);
       emitWorldEvent('world:warp-request', {
         worldId: home.id,
+        isPortal: true,
         fromWorldId: world.id,
         fromWorldName: world.name,
         fxColors: pFx,
@@ -565,6 +580,7 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
         worldId: resolved.world.id,
         landmark: resolved.landmark || '',
         portalId,
+        isPortal: true,
         subType,
         fromWorldId: world.id,
         fromWorldName: world.name,
@@ -608,10 +624,13 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
     dest = portals[(idx + 1) % portals.length];
   }
 
+  const fromX = player.x;
+  const fromY = player.y;
+  const departSnap = capturePlayerVisualSnapshot();
   const srcFxX = player.x + player.w * 0.5;
   const srcFxY = player.y + player.h * 0.5;
+  spawnCharDepartureGhost('warp_out', departSnap, { color: pFx.main, light: pFx.light, showNameplate: false, silent: true });
   spawnBurstParticles(srcFxX, srcFxY, pFx.main, 10, 62, pFx.light);
-  emitWorldEvent('mp:action', { kind: 'portal_fx', x: Math.round(srcFxX), y: Math.round(srcFxY), color: pFx.main, light: pFx.light });
   player.x = dest.tx * TILE;
   player.y = dest.ty * TILE;
   player.prevX = player.x;
@@ -633,11 +652,20 @@ export function teleportFromPortal(world, srcTx, srcTy, portalId, subType = 'POR
 
   runtime.teleportCd = 0.65;
   SFX.playPortal();
+  triggerPlayerTransition('warp_in', { color: pFx.main, light: pFx.light, silent: true });
   const dstFxX = player.x + player.w * 0.5;
   const dstFxY = player.y + player.h * 0.5;
   spawnBurstParticles(dstFxX, dstFxY, pFx.light, 12, 74, pFx.main);
   worldFX.interactRings.push({ x: dstFxX, y: dstFxY, timer: 0, maxTimer: 0.3 });
-  emitWorldEvent('mp:action', { kind: 'portal_fx', x: Math.round(dstFxX), y: Math.round(dstFxY), color: pFx.light, light: pFx.main });
+  emitWorldEvent('mp:peer-fx', {
+    kind: 'warp',
+    fromX: Math.round(fromX),
+    fromY: Math.round(fromY),
+    toX: Math.round(player.x),
+    toY: Math.round(player.y),
+    color: pFx.main,
+    light: pFx.light
+  });
   return true;
 }
 

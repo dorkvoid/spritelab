@@ -71,6 +71,7 @@ import { respawnPlayer } from '../physics.js';
 import {
   camera,
   getActiveWorld,
+  getSpriteById,
   invalidateBgEffectIndex,
   keys,
   player,
@@ -93,6 +94,7 @@ import {
 import { closeMotionBar, navigateMotionBar, openMotionBar, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
+import { beginSpriteDragToCreate } from './sidebar.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
 import { closeDiscoverModal } from './discoverUI.js';
 import { closeHolderModal, stepHolderModalPage } from './holderModal.js';
@@ -278,7 +280,7 @@ function recordLeftClickSnapshot(world, tx, ty, now, sx = 0, sy = 0) {
   };
 }
 
-function tryDoubleClickPickup(world, tx, ty, now, worldPos = null) {
+function tryDoubleClickPickup(world, tx, ty, now, worldPos = null, clientX = null, clientY = null) {
   const prev = pointer.lastLeftClick;
   if (!prev || prev.dragged || prev.tx !== tx || prev.ty !== ty || (now - prev.time) >= 360) {
     return false;
@@ -328,6 +330,10 @@ function tryDoubleClickPickup(world, tx, ty, now, worldPos = null) {
   pointer.action = null;
   if (pickupTileAt(tx, ty, worldPos)) {
     if (restoredAny) scheduleWorldAutoSave(false);
+    if (Number.isFinite(clientX) && Number.isFinite(clientY)) {
+      const pickedSp = getSpriteById(state.selectedSpriteId);
+      if (pickedSp) beginSpriteDragToCreate(pickedSp, clientX, clientY, { threshold: 10 });
+    }
     return true;
   }
   return false;
@@ -419,9 +425,12 @@ export function initWorldPointerEvents() {
 
       const wPos = screenToWorld(pointer.screenX, pointer.screenY);
 
-      // Alt + Left click eyedrops any tile into cursor in PLAY mode
+      // Alt + Left click eyedrops any tile into cursor in PLAY mode (and supports Alt-dragging straight to +CREATE!)
       if (e.altKey) {
-        pickupTileAt(pointer.tileX, pointer.tileY, wPos);
+        if (pickupTileAt(pointer.tileX, pointer.tileY, wPos)) {
+          const pickedSp = getSpriteById(state.selectedSpriteId);
+          if (pickedSp) beginSpriteDragToCreate(pickedSp, e.clientX, e.clientY, { threshold: 10 });
+        }
         return;
       }
 
@@ -431,7 +440,7 @@ export function initWorldPointerEvents() {
       const playTy = pointer.tileY;
 
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
-      if (tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos)) {
+      if (tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
         return;
       }
       recordLeftClickSnapshot(playWorld, playTx, playTy, playNow, pointer.screenX, pointer.screenY);
@@ -459,6 +468,17 @@ export function initWorldPointerEvents() {
       }
 
       // Left click/drag stamps held creation directly into the live world
+      // (In view-only visited worlds, allow double-clicking placed blocks to pick up without a spurious error buzz on click 1)
+      const editGuard = canEditWorldNow(playWorld);
+      if (!editGuard.allowed) {
+        const k = tileKey(playTx, playTy);
+        const hasTileHere = Boolean(
+          (playWorld.layers.fg && playWorld.layers.fg[k]) ||
+          (playWorld.layers.main && playWorld.layers.main[k]) ||
+          (playWorld.layers.bg && playWorld.layers.bg[k])
+        );
+        if (hasTileHere) return;
+      }
       pointer.action = 'stamp';
       pointer.lastTx = playTx;
       pointer.lastTy = playTy;
@@ -588,9 +608,12 @@ export function initWorldPointerEvents() {
       return;
     }
 
-    // Alt + Left click eyedrops tile (with its orientation)
+    // Alt + Left click eyedrops tile (with its orientation, and supports Alt-dragging to +CREATE)
     if (e.altKey) {
-      pickupTileAt(pointer.tileX, pointer.tileY, screenToWorld(pointer.screenX, pointer.screenY));
+      if (pickupTileAt(pointer.tileX, pointer.tileY, screenToWorld(pointer.screenX, pointer.screenY))) {
+        const pickedSp = getSpriteById(state.selectedSpriteId);
+        if (pickedSp) beginSpriteDragToCreate(pickedSp, e.clientX, e.clientY, { threshold: 10 });
+      }
       return;
     }
 
@@ -600,7 +623,7 @@ export function initWorldPointerEvents() {
 
     // BUILD mode double-click pickup (disabled while in Blueprint WIRE mode so testing switches never picks up blocks)
     const now = performance.now();
-    if (state.buildTool !== 'WIRE' && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY))) {
+    if (state.buildTool !== 'WIRE' && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY), e.clientX, e.clientY)) {
       return;
     }
 

@@ -515,6 +515,233 @@
   height: 32px;
   font-size: 16px;
   letter-spacing: 1px;
+  overflow: hidden;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.create-btn span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.create-btn.drop-remix {
+  background: rgba(62, 196, 134, 0.24);
+  border-color: #72e8b0;
+  color: #dcffef;
+  box-shadow: 0 0 0 1px rgba(114, 232, 176, 0.45), 0 0 14px rgba(114, 232, 176, 0.35);
+}
+
+.create-btn.drop-remix.drop-hover {
+  background: #48c98a;
+  border-color: #d8ffec;
+  color: #0e1412;
+  box-shadow: 0 0 0 2px rgba(186, 255, 224, 0.65), 0 0 18px rgba(114, 232, 176, 0.58);
+  transform: scale(1.015);
+}
+
+.create-btn.drop-edit {
+  background: rgba(242, 140, 56, 0.28);
+  border-color: #ffd48c;
+  color: #fff3de;
+  box-shadow: 0 0 0 1px rgba(255, 212, 140, 0.45), 0 0 14px rgba(242, 140, 56, 0.35);
+}
+
+.create-btn.drop-edit.drop-hover {
+  background: var(--accent);
+  border-color: #fff2d8;
+  color: #141210;
+  transform: scale(1.015);
+}
+
+.create-btn.drop-locked {
+  background: rgba(207, 89, 89, 0.2);
+  border-color: rgba(232, 118, 118, 0.72);
+  color: #ffc8c8;
+  box-shadow: 0 0 0 1px rgba(232, 118, 118, 0.32);
+}
+
+.create-btn.drop-locked.drop-hover {
+  background: rgba(207, 89, 89, 0.36);
+  border-color: #ff9c9c;
+  color: #ffe8e8;
+}
+
+/* Picked-Up Foreign Item Bar (Place freely, drag to +CREATE to remix if cloneable) */
+.held-pickup-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  background: rgba(24, 30, 38, 0.96);
+  border: 1px solid #6fd3ff;
+  box-shadow: inset 0 1px 0 rgba(155, 224, 255, 0.18);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.held-pickup-bar:active {
+  cursor: grabbing;
+}
+
+.held-pickup-bar.visible {
+  display: flex;
+}
+
+.held-pickup-bar.is-remixable {
+  border-color: rgba(114, 232, 176, 0.72);
+  background: rgba(18, 34, 28, 0.96);
+}
+
+.held-pickup-bar.is-locked {
+  border-color: rgba(242, 140, 56, 0.55);
+  background: rgba(30, 24, 20, 0.96);
+}
+
+.held-pickup-thumb {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  background: #13151a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.held-pickup-thumb canvas {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  object-fit: contain;
+}
+
+.held-pickup-info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+}
+
+.held-pickup-name {
+  font-size: 14px;
+  line-height: 15px;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.held-pickup-meta {
+  font-size: 12px;
+  line-height: 14px;
+  color: #9be0ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.held-pickup-bar.is-remixable .held-pickup-meta {
+  color: #82ebb0;
+}
+
+.held-pickup-bar.is-locked .held-pickup-meta {
+  color: var(--accent-light);
+}
+
+.held-pickup-drop {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+/* Floating Pixel-Art Ghost when Dragging an Item onto +CREATE */
+.drag-remix-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 990;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 5px;
+  background: rgba(16, 19, 25, 0.96);
+  border: 1px solid var(--accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.62);
+  pointer-events: none;
+  max-width: 220px;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.drag-remix-ghost.visible {
+  display: flex;
+}
+
+.drag-remix-ghost.is-remixable {
+  border-color: #72e8b0;
+}
+
+.drag-remix-ghost.is-locked {
+  border-color: #e87676;
+}
+
+.drag-remix-thumb {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  background: #101216;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.drag-remix-thumb canvas {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.drag-remix-name {
+  font-size: 14px;
+  line-height: 1;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.drag-remix-tag {
+  font-size: 12px;
+  line-height: 1;
+  padding: 2px 4px;
+  background: rgba(242, 140, 56, 0.2);
+  border: 1px solid rgba(242, 140, 56, 0.55);
+  color: var(--accent-light);
+  flex-shrink: 0;
+}
+
+.drag-remix-ghost.is-remixable .drag-remix-tag {
+  background: rgba(114, 232, 176, 0.18);
+  border-color: rgba(114, 232, 176, 0.62);
+  color: #82ebb0;
+}
+
+.drag-remix-ghost.is-locked .drag-remix-tag {
+  background: rgba(232, 118, 118, 0.18);
+  border-color: rgba(232, 118, 118, 0.62);
+  color: #ffb8b8;
 }
 
 /* Auto-Saved Creation Draft Recovery Bar */
@@ -905,6 +1132,10 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.sprite-creator-tag.is-remix {
+  color: #82ebb0;
 }
 
 .holder-card-credit {

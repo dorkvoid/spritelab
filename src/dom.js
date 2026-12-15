@@ -171,6 +171,16 @@ export const zoomReadoutBtn = document.getElementById('zoomReadoutBtn');
 export const hideUiBtn = document.getElementById('hideUiBtn');
 
 export const openCreateBtn = document.getElementById('openCreateBtn');
+export const openCreateBtnLabel = document.getElementById('openCreateBtnLabel');
+export const heldPickupBar = document.getElementById('heldPickupBar');
+export const heldPickupThumb = document.getElementById('heldPickupThumb');
+export const heldPickupName = document.getElementById('heldPickupName');
+export const heldPickupMeta = document.getElementById('heldPickupMeta');
+export const heldPickupDropBtn = document.getElementById('heldPickupDropBtn');
+export const dragRemixGhost = document.getElementById('dragRemixGhost');
+export const dragRemixThumb = document.getElementById('dragRemixThumb');
+export const dragRemixName = document.getElementById('dragRemixName');
+export const dragRemixTag = document.getElementById('dragRemixTag');
 export const draftBar = document.getElementById('draftBar');
 export const draftThumbCanvas = document.getElementById('draftThumbCanvas');
 export const draftNameEl = document.getElementById('draftNameEl');
@@ -403,6 +413,10 @@ export const pCtx = previewCanvas.getContext('2d');
 
 export const bodyStateTabsWrap = document.getElementById('bodyStateTabsWrap');
 export const bodyStateTabs = document.getElementById('bodyStateTabs');
+export const bodyCelModePanel = document.getElementById('bodyCelModePanel');
+export const bodyCelModeOverlayBtn = document.getElementById('bodyCelModeOverlayBtn');
+export const bodyCelModeReplaceBtn = document.getElementById('bodyCelModeReplaceBtn');
+export const bodyCopyStandBtn = document.getElementById('bodyCopyStandBtn');
 export const blinkGuideHint = document.getElementById('blinkGuideHint');
 
 export const editorLightOptsWrap = document.getElementById('editorLightOptsWrap');

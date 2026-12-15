@@ -1,5 +1,6 @@
 import {
   BODY_STATES,
+  defaultBodyStateModes,
   farbackHasArt,
   getTypeDef,
   KEY_EDITOR_DRAFT,
@@ -9,6 +10,7 @@ import {
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeBodyStateModes,
   sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
@@ -131,10 +133,14 @@ export function buildEditorDraftPayload() {
     version: 3,
     savedAt: Date.now(),
     editingId: editor.editingId || null,
+    isRemixing: Boolean(editor.isRemixing),
     allowClone: Boolean(editor.allowClone),
     creatorId: editor.creatorId || '',
     creatorName: editor.creatorName || '',
     originId: editor.originId || '',
+    originName: editor.originName || '',
+    originCreatorId: editor.originCreatorId || '',
+    originCreatorName: editor.originCreatorName || '',
     name: rawName || 'UNTITLED',
     type: editor.type,
     subType: editor.subType,
@@ -142,6 +148,7 @@ export function buildEditorDraftPayload() {
     size: savedSize,
     fps: editor.fps || 6,
     stateFps: isBodyRigMode() ? savedStateFps : undefined,
+    stateModes: isBodyRigMode() ? sanitizeBodyStateModes(editor.stateModes) : undefined,
     bodyState: isBodyRigMode() ? editor.bodyState : 'STAND',
     animMode: editor.animMode,
     frameIdx: editor.frameIdx,
@@ -334,9 +341,13 @@ export function openEditorFromDraft() {
   editor.surfaceSound = sanitizeSurfaceSound(draft.surfaceSound);
   editor.poseAction = sanitizePoseAction(draft.poseAction);
   editor.allowClone = Boolean(draft.allowClone);
+  editor.isRemixing = Boolean(draft.isRemixing);
   editor.creatorId = typeof draft.creatorId === 'string' && draft.creatorId.trim() ? draft.creatorId.trim() : getCurrentCreatorId();
   editor.creatorName = typeof draft.creatorName === 'string' && draft.creatorName.trim() ? draft.creatorName.trim() : getCurrentCreatorName();
   editor.originId = typeof draft.originId === 'string' ? draft.originId.trim() : '';
+  editor.originName = typeof draft.originName === 'string' ? draft.originName.trim().toUpperCase().slice(0, 20) : '';
+  editor.originCreatorId = typeof draft.originCreatorId === 'string' ? draft.originCreatorId.trim() : '';
+  editor.originCreatorName = typeof draft.originCreatorName === 'string' ? draft.originCreatorName.trim().toUpperCase().slice(0, 20) : '';
   editor.soundTouched = editor.surfaceSound !== 'DEFAULT';
   editor.poseTouched = editor.poseAction !== 'NONE';
   editor.animMode = TILE_ANIM_MODES.includes(draft.animMode) ? draft.animMode : 'LOOP';
@@ -357,6 +368,7 @@ export function openEditorFromDraft() {
     editor.frameIdx = 0;
     editor.stateFrames = {};
     editor.stateFps = {};
+    editor.stateModes = defaultBodyStateModes();
     editor.bodyState = 'STAND';
   } else if (isBodyRigMode()) {
     editor.baseLightPixels = createEmptyPixels(TILE);
@@ -364,6 +376,7 @@ export function openEditorFromDraft() {
     editor.lightGlowCell = 0;
     editor.stateFrames = {};
     editor.stateFps = {};
+    editor.stateModes = sanitizeBodyStateModes(draft.stateModes);
     const srcStates = (draft.states && typeof draft.states === 'object') ? draft.states : {};
     const srcStateFps = (draft.stateFps && typeof draft.stateFps === 'object') ? draft.stateFps : {};
     for (const st of BODY_STATES) {
@@ -386,6 +399,7 @@ export function openEditorFromDraft() {
     editor.lightGlowCell = 0;
     editor.stateFrames = {};
     editor.stateFps = {};
+    editor.stateModes = defaultBodyStateModes();
     editor.bodyState = 'STAND';
     editor.frames = draft.frames.map(f => decodeFrame(f, draftSize));
     if (editor.frames.length === 0) editor.frames = [createEmptyPixels(draftSize)];

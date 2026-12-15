@@ -7,6 +7,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultBodyStateModes,
   defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
@@ -1283,11 +1284,12 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
     editor.frameIdx = 0;
   }
 
-  // Handle transitions into / out of BODY 7-cel rig
+  // Handle transitions into / out of BODY 8-cel rig
   if (nowBodyRig && !wasBodyRig) {
     const curList = editor.frames.map(f => f.slice());
     editor.stateFrames = {};
     editor.stateFps = {};
+    editor.stateModes = defaultBodyStateModes();
     for (const st of BODY_STATES) {
       editor.stateFrames[st] = st === 'STAND' ? curList : [createEmptyPixels(editor.size)];
       editor.stateFps[st] = editor.fps || 6;
@@ -1449,8 +1451,11 @@ export function drawEditorCanvas() {
     }
   }
 
-  // BLINK & TALK overlay states always show faint STAND underlay so user only draws changes
-  if (isBodyRigMode() && (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK')) {
+  // BLINK & TALK in OVERLAY mode always show faint STAND underlay; in FULL (REPLACE) mode they obey Onion Skin like any full pose
+  const isOverlayFaceCel = isBodyRigMode() &&
+    (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK') &&
+    (!editor.stateModes || editor.stateModes[editor.bodyState] !== 'REPLACE');
+  if (isOverlayFaceCel) {
     const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
     if (standBase) drawEditorGhostPixels(standBase, 0.34);
   } else if (editor.onionSkin && !isLightGlowMode() && editor.type !== 'DYNAMIC') {
@@ -1463,7 +1468,7 @@ export function drawEditorCanvas() {
           if (nextIdx !== prevIdx) drawEditorGhostPixels(editor.frames[nextIdx], 0.16);
         }
       } else if (editor.bodyState !== 'CLIMB' && editor.bodyState !== 'STAND') {
-        const prevStateMap = { WALK: 'STAND', JUMP: 'WALK', FALL: 'JUMP', SIT: 'CLIMB' };
+        const prevStateMap = { WALK: 'STAND', JUMP: 'WALK', FALL: 'JUMP', SIT: 'CLIMB', BLINK: 'STAND', TALK: 'STAND' };
         const prevSt = prevStateMap[editor.bodyState];
         const prevList = prevSt && editor.stateFrames[prevSt];
         if (Array.isArray(prevList) && prevList.length > 0) {
@@ -2538,20 +2543,34 @@ export function renderEditorPreview() {
     const standPx = (editor.bodyState === 'STAND' && editor.frameIdx === 0) ? activeComposite : standList[0];
 
     if (editor.bodyState === 'BLINK') {
-      basePixels = standPx;
       const bIdx = editor.playing ? (editor.previewIdx % list.length) : editor.frameIdx;
       const blinkPx = bIdx === editor.frameIdx ? activeComposite : list[bIdx];
       const showBlink = !editor.playing || (editor.previewTick % 4 === 0);
-      overlayPixels = showBlink ? blinkPx : null;
+      const isReplace = Boolean(editor.stateModes && editor.stateModes.BLINK === 'REPLACE');
+      if (isReplace) {
+        basePixels = showBlink ? blinkPx : standPx;
+        overlayPixels = null;
+      } else {
+        basePixels = standPx;
+        overlayPixels = showBlink ? blinkPx : null;
+      }
     } else if (editor.bodyState === 'TALK') {
-      basePixels = standPx;
+      const isReplace = Boolean(editor.stateModes && editor.stateModes.TALK === 'REPLACE');
+      let talkPx = null;
       if (!editor.playing) {
-        overlayPixels = activeComposite;
+        talkPx = activeComposite;
       } else if (list.length > 1) {
         const tIdx = editor.previewIdx % list.length;
-        overlayPixels = tIdx === editor.frameIdx ? activeComposite : list[tIdx];
+        talkPx = tIdx === editor.frameIdx ? activeComposite : list[tIdx];
       } else {
-        overlayPixels = (editor.previewTick % 2 === 0) ? activeComposite : null;
+        talkPx = (editor.previewTick % 2 === 0) ? activeComposite : null;
+      }
+      if (isReplace) {
+        basePixels = talkPx || standPx;
+        overlayPixels = null;
+      } else {
+        basePixels = standPx;
+        overlayPixels = talkPx;
       }
     } else if (editor.bodyState === 'WALK' && list.length === 1 && editor.playing) {
       basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;

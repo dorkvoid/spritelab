@@ -74,10 +74,11 @@ import {
   unpublishWorld,
   visitPublishedWorld
 } from '../discover.js';
+import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import { getHubWorld, HUB_WORLD_ID } from '../hubworld.js';
-import { isBrowserOnline } from '../integrity.js';
+import { getRemixOriginLabel, isBrowserOnline, isRemixSprite } from '../integrity.js';
 import { getHomePersonalWorld, state } from '../state.js';
 import { setCloudAuthMessage, updateCloudUI } from './cloudUI.js';
 import { closeTopbarPopovers } from './topbar.js';
@@ -265,14 +266,19 @@ function openInspector(row) {
   if (discoverInspTitle) discoverInspTitle.textContent = row.name || sp.name;
   if (discoverInspType) discoverInspType.textContent = `${typeText} · ${sp.size || 19}PX`;
   if (discoverInspClone) {
-    discoverInspClone.textContent = row.allow_clone ? 'CLONEABLE' : 'LOCKED';
+    discoverInspClone.textContent = row.allow_clone ? 'REMIXABLE' : 'LOCKED';
     discoverInspClone.className = 'discover-badge ' + (row.allow_clone ? 'is-cloneable' : 'is-locked');
   }
-  if (discoverInspCreator) discoverInspCreator.textContent = `BY ${row.creator_name || 'CREATOR'}`;
+  if (discoverInspCreator) {
+    const baseBy = `BY ${row.creator_name || 'CREATOR'}`;
+    discoverInspCreator.textContent = isRemixSprite(sp)
+      ? `${baseBy} · ${getRemixOriginLabel(sp)}`
+      : baseBy;
+  }
   if (discoverInspDesc) {
     discoverInspDesc.textContent = row.description || (row.allow_clone
-      ? 'Free to collect and remix into your own sprite library.'
-      : 'Protected original creation — inspect or preview without copying pixels.');
+      ? 'Free to pick up, place, and drag to +CREATE to remix with original creator credit.'
+      : 'Protected original creation — can be placed or tried on, never remixed.');
   }
   if (discoverInspStats) {
     const age = formatDiscoverAge(row.published_at);
@@ -328,7 +334,7 @@ function openInspector(row) {
       discoverInspActions.appendChild(tryBtn);
     }
 
-    // Collect into library (only if CLONEABLE)
+    // Collect or Remix directly into editor (only if REMIXABLE)
     if (row.allow_clone) {
       const colBtn = document.createElement('button');
       colBtn.type = 'button';
@@ -343,6 +349,20 @@ function openInspector(row) {
         else openInspector(row);
       });
       discoverInspActions.appendChild(colBtn);
+
+      if (!isOwner) {
+        const remixBtn = document.createElement('button');
+        remixBtn.type = 'button';
+        remixBtn.className = 'btn';
+        remixBtn.style.height = '26px';
+        remixBtn.textContent = 'REMIX';
+        remixBtn.title = 'Open an editable remix copy with permanent credit to the original creator';
+        remixBtn.addEventListener('click', () => {
+          closeDiscoverModal();
+          openEditor(sp);
+        });
+        discoverInspActions.appendChild(remixBtn);
+      }
     }
 
     // Like toggle
@@ -652,7 +672,7 @@ function buildCreationCard(row) {
   typeB.textContent = td ? td.label : sp.type;
   const cloneB = document.createElement('span');
   cloneB.className = 'discover-badge ' + (row.allow_clone ? 'is-cloneable' : 'is-locked');
-  cloneB.textContent = row.allow_clone ? 'CLONE' : 'LOCKED';
+  cloneB.textContent = row.allow_clone ? 'REMIX' : 'LOCKED';
   badges.appendChild(typeB);
   badges.appendChild(cloneB);
   stage.appendChild(badges);
@@ -1276,9 +1296,9 @@ function renderPublishList() {
     cloneToggle.type = 'button';
     cloneToggle.className = 'discover-badge ' + (cloneChoice ? 'is-cloneable' : 'is-locked');
     cloneToggle.style.cursor = 'pointer';
-    cloneToggle.title = 'Click to toggle whether other players can collect/clone a copy';
+    cloneToggle.title = 'Click to toggle whether other players can pick up and remix this creation';
     const syncCloneLabel = () => {
-      cloneToggle.textContent = cloneChoice ? 'CLONEABLE' : 'LOCKED';
+      cloneToggle.textContent = cloneChoice ? 'REMIXABLE' : 'LOCKED';
       cloneToggle.className = 'discover-badge ' + (cloneChoice ? 'is-cloneable' : 'is-locked');
     };
     syncCloneLabel();

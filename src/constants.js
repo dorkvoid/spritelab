@@ -75,6 +75,18 @@ export const BODY_STATE_COLORS = {
   TALK: '#2f8f9d'
 };
 
+export function defaultBodyStateModes() {
+  return { BLINK: 'OVERLAY', TALK: 'OVERLAY' };
+}
+
+export function sanitizeBodyStateModes(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  return {
+    BLINK: src.BLINK === 'REPLACE' ? 'REPLACE' : 'OVERLAY',
+    TALK: src.TALK === 'REPLACE' ? 'REPLACE' : 'OVERLAY'
+  };
+}
+
 /* =========================================================================
    MANYLAND-INSPIRED CREATION OBJECT TYPES (35 TYPES, 2-COLUMN GRID)
    Includes SOUND, INSTRUMENT, and MUSIC studios.

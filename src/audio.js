@@ -2436,6 +2436,69 @@ export const SFX = (() => {
     });
   }
 
+  function playPeerTransition(kind = 'enter', volScale = 1) {
+    if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
+    const v = clamp(Number(volScale) || 1, 0.12, 1.0);
+    const t = ctx.currentTime;
+    if (kind === 'warp_out' || kind === 'warp_in') {
+      const freqs = kind === 'warp_out' ? [587.33, 739.99, 987.77] : [392.00, 587.33, 880.00];
+      playFilteredNoise(true, t, 0.20, kind === 'warp_out' ? 600 : 1900, kind === 'warp_out' ? 2400 : 520, 1.5, 0.06 * v, 0.36, 'bandpass', 0, 0.03);
+      freqs.forEach((f, i) => {
+        const st = t + i * 0.032;
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(f, st);
+        o.frequency.exponentialRampToValueAtTime(kind === 'warp_out' ? f * 1.32 : f * 1.12, st + 0.20);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(0.062 * v, st + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.24);
+        o.connect(g);
+        sendOut(g, 0.44, -0.22 + i * 0.22);
+        o.start(st);
+        o.stop(st + 0.26);
+      });
+      return;
+    }
+    if (kind === 'logoff') {
+      // Crisp retro studio power-down: soft CRT dip + descending warm triad + quiet latch click
+      playFilteredNoise(true, t, 0.22, 1600, 260, 1.8, 0.055 * v, 0.30, 'bandpass', 0, 0.02);
+      const glide = ctx.createOscillator();
+      glide.type = 'triangle';
+      glide.frequency.setValueAtTime(420, t);
+      glide.frequency.exponentialRampToValueAtTime(98, t + 0.34);
+      const gg = ctx.createGain();
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(0.072 * v, t + 0.02);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      glide.connect(gg);
+      sendOut(gg, 0.34, 0);
+      glide.start(t);
+      glide.stop(t + 0.38);
+      const notes = [659.25, 493.88, 329.63];
+      notes.forEach((f, i) => {
+        playCrystalBell(f, t + i * 0.072, 0.048 * v, 0.24, 0.38, -0.18 + i * 0.18);
+      });
+      playFilteredNoise(false, t + 0.24, 0.014, 2400, 900, 2.2, 0.045 * v, 0.08, 'bandpass', 0, 0.001);
+      return;
+    }
+    if (kind === 'leave') {
+      // Ethereal descending veil chime
+      playFilteredNoise(true, t, 0.24, 1500, 420, 1.4, 0.05 * v, 0.42, 'bandpass', 0, 0.035);
+      const notes = [880.00, 659.25, 523.25];
+      notes.forEach((f, i) => {
+        playCrystalBell(f, t + i * 0.055, 0.052 * v, 0.28, 0.46, 0.20 - i * 0.20);
+      });
+      return;
+    }
+    // 'enter': warm ascending arrival shimmer
+    playFilteredNoise(true, t, 0.24, 480, 1950, 1.4, 0.05 * v, 0.44, 'bandpass', 0, 0.035);
+    const notes = [523.25, 659.25, 783.99, 1046.50];
+    notes.forEach((f, i) => {
+      playCrystalBell(f, t + i * 0.045, 0.048 * v, 0.30, 0.48, -0.24 + i * 0.16);
+    });
+  }
+
   function playEmit() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = ctx.currentTime;
@@ -3341,6 +3404,7 @@ export const SFX = (() => {
     playCollect,
     playSwitch,
     playPortal,
+    playPeerTransition,
     playEmit,
     playInteractSound,
     playCustomSound,

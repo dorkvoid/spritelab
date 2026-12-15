@@ -91,6 +91,21 @@ export function getSpriteCreatorLabel(sp) {
   return name || (isOwnedByCurrentUser(sp) ? getCurrentCreatorName() : 'CREATOR');
 }
 
+export function isRemixSprite(sp) {
+  if (!sp || sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
+  return Boolean(typeof sp.originCreatorName === 'string' && sp.originCreatorName.trim());
+}
+
+export function getRemixOriginLabel(sp, compact = false) {
+  if (!isRemixSprite(sp)) return '';
+  const origCreator = String(sp.originCreatorName || '').trim().toUpperCase().slice(0, 20);
+  const origName = typeof sp.originName === 'string' ? sp.originName.trim().toUpperCase().slice(0, 20) : '';
+  if (compact || !origName) {
+    return `REMIX · BY ${origCreator}`;
+  }
+  return `REMIX OF ${origName} · BY ${origCreator}`;
+}
+
 export function canEditWorldNow(world) {
   if (!world) return { ok: false, allowed: false, reason: 'NO ACTIVE WORLD' };
   if (isHubWorld(world)) {

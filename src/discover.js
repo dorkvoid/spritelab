@@ -602,14 +602,18 @@ export async function collectPublishedCreation(pubRow) {
     false
   );
   const now = Date.now();
+  const creatorLabel = pubRow.creator_name || pubRow.sprite.creatorName || 'CREATOR';
   const copy = sanitizeSprite({
     ...(pubRow.data || serializeSprite(pubRow.sprite)),
     id: 'sp_' + now + '_' + Math.floor(Math.random() * 9999),
     createdAt: now,
     name: nextName,
     creatorId: pubRow.user_id || pubRow.sprite.creatorId || '',
-    creatorName: pubRow.creator_name || pubRow.sprite.creatorName || 'CREATOR',
-    originId: pubRow.sprite_id || pubRow.id,
+    creatorName: creatorLabel,
+    originId: pubRow.sprite.originId || pubRow.sprite_id || pubRow.id,
+    originName: pubRow.sprite.originName || pubRow.name || pubRow.sprite.name || 'CREATION',
+    originCreatorId: pubRow.sprite.originCreatorId || pubRow.user_id || pubRow.sprite.creatorId || '',
+    originCreatorName: pubRow.sprite.originCreatorName || creatorLabel,
     allowClone: true
   });
   if (!copy) return { ok: false, message: 'COULD NOT COLLECT CREATION' };

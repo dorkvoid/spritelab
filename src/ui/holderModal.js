@@ -5,6 +5,7 @@ import {
   getWearableSlot,
   HOLDER_PAGE_SIZE,
   isDynamicCompanion,
+  isGearType,
   isHoldableInstrument
 } from '../constants.js';
 import {
@@ -276,7 +277,7 @@ export function renderHolderModal() {
     if (foreign) {
       const creditEl = document.createElement('div');
       creditEl.className = 'holder-card-credit' + (sp.allowClone ? ' cloneable' : '');
-      creditEl.textContent = `BY ${getSpriteCreatorLabel(sp)} · ${sp.allowClone ? 'CLONEABLE' : 'LOCKED'}`;
+      creditEl.textContent = `BY ${getSpriteCreatorLabel(sp)} · ${sp.allowClone ? 'REMIXABLE' : 'LOCKED'}`;
       card.appendChild(creditEl);
     }
 
@@ -289,32 +290,39 @@ export function renderHolderModal() {
       card.appendChild(btn);
     }
 
-    if (foreign && canCloneSprite(sp) && !state.sprites.some(s => s && (s.id === sp.id || s.originId === sp.id))) {
-      const cloneBtn = document.createElement('button');
-      cloneBtn.type = 'button';
-      cloneBtn.className = 'btn holder-card-act';
-      cloneBtn.textContent = 'CLONE';
-      cloneBtn.addEventListener('click', () => {
+    if (foreign && !isGearType(sp.type) && !isDynamicCompanion(sp)) {
+      const pickBtn = document.createElement('button');
+      pickBtn.type = 'button';
+      pickBtn.className = 'btn holder-card-act';
+      pickBtn.textContent = 'PICK UP';
+      pickBtn.addEventListener('click', () => {
         const serialized = serializeSprite(sp);
-        const copy = sanitizeSprite({
+        const creatorLabel = getSpriteCreatorLabel(sp);
+        const heldCopy = sanitizeSprite({
           ...serialized,
-          id: `sp_${Date.now()}_${Math.floor(Math.random() * 99999)}`,
-          createdAt: Date.now(),
-          originId: sp.originId || sp.id,
+          id: sp.id,
           creatorId: sp.creatorId || '',
-          creatorName: sp.creatorName || '',
-          allowClone: true
+          creatorName: sp.creatorName || creatorLabel,
+          originId: sp.originId || undefined,
+          originName: sp.originName || undefined,
+          originCreatorId: sp.originCreatorId || undefined,
+          originCreatorName: sp.originCreatorName || undefined,
+          allowClone: Boolean(sp.allowClone)
         });
-        if (!copy) return;
-        state.sprites.push(copy);
-        rebuildSpriteIndex();
-        saveSpritesNow();
+        if (!heldCopy) return;
+        heldCopy._remoteLocked = !heldCopy.allowClone;
+        runtime.heldForeignSprite = heldCopy;
+        state.selectedSpriteId = heldCopy.id;
+        closeHolderModal();
         renderSidebar();
-        renderHolderModal();
-        SFX.playCreateSuccess();
-        showToast(`CLONED ${sp.name} · BY ${getSpriteCreatorLabel(sp)}`);
+        SFX.playPickup();
+        showToast(
+          heldCopy.allowClone
+            ? `PICKED UP ${sp.name} · DRAG TO +CREATE TO REMIX`
+            : `PICKED UP ${sp.name} · BY ${creatorLabel}`
+        );
       });
-      card.appendChild(cloneBtn);
+      card.appendChild(pickBtn);
     }
 
     holderModalGrid.appendChild(card);

@@ -36,6 +36,9 @@ import {
   bigPlacementSelect,
   bigRepeatCheck,
   bigStartPointSelect,
+  bodyCelModeOverlayBtn,
+  bodyCelModeReplaceBtn,
+  bodyCopyStandBtn,
   bodyStateTabs,
   brushShapeBtn,
   brushSizeBtn,
@@ -279,6 +282,7 @@ import {
   selectLightGlowCell,
   setEditorActiveFps,
   setEditorAnimMode,
+  setEditorBodyCelMode,
   setEditorMsg,
   setEditorPreviewTileMode,
   syncActiveFramesFromState,
@@ -311,6 +315,7 @@ import {
 } from './tools.js';
 import { notifyPixoEvent } from '../ui/pixo.js';
 import { closeOpenCustomSelect, initCustomSelects, syncCustomSelect } from '../ui/selects.js';
+import { handleCreateButtonClick } from '../ui/sidebar.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { getSpriteById, state } from '../state.js';
 import { clamp, createEmptyPixels, createWheelStepper, normalizeHex, normalizeWheelDelta, pixelsToCanvas } from '../utils.js';
@@ -490,7 +495,10 @@ export function initEditorStaticUI() {
   renderSVCanvas();
   renderPaletteSwatches();
 
-  openCreateBtn.addEventListener('click', () => openEditor(null));
+  openCreateBtn.addEventListener('click', () => {
+    if (handleCreateButtonClick()) return;
+    openEditor(null);
+  });
   resumeDraftBtn.addEventListener('click', openEditorFromDraft);
   const draftXSvg = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
   discardDraftBtn.addEventListener('click', () => {
@@ -1428,11 +1436,40 @@ export function initEditorStaticUI() {
     setEditorMsg('PALETTE RESET');
   });
 
-  // Body States
+  // Body States & BLINK/TALK Overlay vs Full Sprite Mode
   bodyStateTabs.addEventListener('click', e => {
     const btn = e.target.closest('button[data-bstate]');
     if (btn) selectBodyState(btn.dataset.bstate);
   });
+  if (bodyCelModeOverlayBtn) {
+    bodyCelModeOverlayBtn.addEventListener('click', () => {
+      setEditorBodyCelMode('OVERLAY');
+      SFX.playButton('soft');
+    });
+  }
+  if (bodyCelModeReplaceBtn) {
+    bodyCelModeReplaceBtn.addEventListener('click', () => {
+      setEditorBodyCelMode('REPLACE');
+      SFX.playButton('soft');
+    });
+  }
+  if (bodyCopyStandBtn) {
+    bodyCopyStandBtn.addEventListener('click', () => {
+      if (!isBodyRigMode()) return;
+      const st = editor.bodyState;
+      if (st !== 'BLINK' && st !== 'TALK') return;
+      const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
+      if (!standBase) return;
+      clearEditorSelection(true);
+      pushUndo();
+      editor.frames[editor.frameIdx] = standBase.slice();
+      markEditorDirty();
+      updateBodyStateTabDots();
+      refreshEditorAll();
+      SFX.playButton('soft');
+      setEditorMsg(`COPIED STAND INTO ${st}`);
+    });
+  }
 
   // Timeline Controls
   prevFrameBtn.addEventListener('click', () => {
@@ -1643,7 +1680,7 @@ export function initEditorStaticUI() {
       editor.allowClone = !editor.allowClone;
       updateEditorRightsUI();
       markEditorDirty();
-      setEditorMsg(editor.allowClone ? 'CLONEABLE (CREDIT KEPT)' : 'LOCKED (PROTECTED)');
+      setEditorMsg(editor.allowClone ? 'REMIXABLE (DRAG TO +CREATE ALLOWED)' : 'LOCKED (PLACE ONLY — NO REMIX)');
     });
   }
 

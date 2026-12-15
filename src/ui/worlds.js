@@ -26,7 +26,7 @@ import { isBrowserOnline, isCloudSignedIn } from '../integrity.js';
 import { spawnBurstParticles, teleportPlayerToTile } from '../fx.js';
 import { loadWorldPlayerPos } from '../physics.js';
 import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } from '../farback.js';
-import { renderWorld } from '../renderer.js';
+import { renderWorld, triggerPlayerTransition } from '../renderer.js';
 import {
   camera,
   findLandmarkByName,
@@ -696,7 +696,10 @@ export async function switchWorld(worldId) {
   isSwitchingWorld = true;
   closeWorldsModal();
   try {
-    SFX.playPortal();
+    triggerPlayerTransition('leave', { holdHiddenAfter: true });
+    emitWorldEvent('world:will-leave', { targetWorldId: target.id, kind: 'leave' });
+    await waitMs(230);
+
     const veilReadyAt = await openWorldVeil(getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
@@ -712,17 +715,20 @@ export async function switchWorld(worldId) {
     worldFX.bounceTimers.clear();
     worldFX.buildPops.clear();
     worldFX.particles.length = 0;
+    if (worldFX.peerTransitions) worldFX.peerTransitions.length = 0;
 
     loadWorldPlayerPos(target);
     savePrefsNow();
     updateTopUI();
     renderWorld(1);
     renderWorldsModal();
-    emitWorldEvent('world:changed', { worldId: target.id });
+    emitWorldEvent('world:changed', { worldId: target.id, arrivalKind: 'enter' });
 
     await settleAndCloseWorldVeil(veilReadyAt);
+    triggerPlayerTransition('enter');
   } finally {
     if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+    if (worldFX.charTransition && worldFX.charTransition.holdHiddenAfter) worldFX.charTransition = null;
     isSwitchingWorld = false;
   }
 }
@@ -824,8 +830,30 @@ export async function warpToWorld(worldId, opts = null) {
   isSwitchingWorld = true;
   closeWorldsModal();
 
+  const isPortalWarp = Boolean(o.isPortal || o.portalId || o.fromWorldId);
+  const departKind = o.departureKind || (isPortalWarp ? 'warp_out' : 'leave');
+  const arriveKind = isPortalWarp ? 'warp_in' : 'enter';
+  const fxMain = (o.fxColors && o.fxColors.main) || (isPortalWarp ? '#f28c38' : '#7ce0d6');
+  const fxLight = (o.fxColors && o.fxColors.light) || (isPortalWarp ? '#ffd7a8' : '#dff8ff');
+
   try {
-    SFX.playPortal();
+    if (!o.skipDepartureAnim) {
+      if (isPortalWarp) SFX.playPortal();
+      triggerPlayerTransition(departKind, {
+        holdHiddenAfter: true,
+        color: fxMain,
+        light: fxLight,
+        silent: isPortalWarp
+      });
+      emitWorldEvent('world:will-leave', {
+        targetWorldId: target.id,
+        kind: departKind,
+        color: fxMain,
+        light: fxLight
+      });
+      await waitMs(230);
+    }
+
     const veilReadyAt = await openWorldVeil(getWorldDisplayName(target));
 
     const prevWorld = getActiveWorld();
@@ -840,6 +868,7 @@ export async function warpToWorld(worldId, opts = null) {
     worldFX.bounceTimers.clear();
     worldFX.buildPops.clear();
     worldFX.particles.length = 0;
+    if (worldFX.peerTransitions) worldFX.peerTransitions.length = 0;
 
     loadWorldPlayerPos(target);
 
@@ -894,17 +923,22 @@ export async function warpToWorld(worldId, opts = null) {
     renderWorld(1);
     if (worldsModal.classList.contains('open')) renderWorldsModal();
 
-    const fxMain = (o.fxColors && o.fxColors.main) || '#f28c38';
-    const fxLight = (o.fxColors && o.fxColors.light) || '#ffd7a8';
-    spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxLight, 14, 78, fxMain);
-    worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.36 });
-    emitWorldEvent('world:changed', { worldId: target.id });
+    emitWorldEvent('world:changed', {
+      worldId: target.id,
+      arrivalKind: arriveKind,
+      color: fxMain,
+      light: fxLight
+    });
 
     await settleAndCloseWorldVeil(veilReadyAt);
+    triggerPlayerTransition(arriveKind, { color: fxMain, light: fxLight });
+    spawnBurstParticles(player.x + player.w * 0.5, player.y + player.h * 0.5, fxLight, 14, 78, fxMain);
+    worldFX.interactRings.push({ x: player.x + player.w * 0.5, y: player.y + player.h * 0.5, timer: 0, maxTimer: 0.36 });
     if (o.toast) showToast(o.toast);
     return true;
   } finally {
     if (warpFadeOverlay) warpFadeOverlay.classList.remove('open');
+    if (worldFX.charTransition && worldFX.charTransition.holdHiddenAfter) worldFX.charTransition = null;
     isSwitchingWorld = false;
   }
 }

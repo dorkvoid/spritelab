@@ -5,6 +5,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultBodyStateModes,
   defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
@@ -28,6 +29,7 @@ import {
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeBodyStateModes,
   sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
@@ -483,7 +485,9 @@ export function openEditor(spriteId = null) {
   editor.dirty = false;
   setEditorMsg('');
 
-  const existing = spriteId ? getSpriteById(spriteId) : null;
+  const existing = (spriteId && typeof spriteId === 'object')
+    ? spriteId
+    : (spriteId ? getSpriteById(spriteId) : null);
   if (existing && !canEditSprite(existing) && !canCloneSprite(existing)) {
     SFX.playError();
     showToast(`LOCKED BY ${getSpriteCreatorLabel(existing)}`);
@@ -491,12 +495,23 @@ export function openEditor(spriteId = null) {
     return;
   }
   if (existing) {
-    const cloningForeign = !isOwnedByCurrentUser(existing);
-    editor.editingId = cloningForeign ? null : existing.id;
-    editor.allowClone = cloningForeign ? true : Boolean(existing.allowClone);
-    editor.creatorId = existing.creatorId || (cloningForeign ? '' : getCurrentCreatorId());
-    editor.creatorName = existing.creatorName || (cloningForeign ? '' : getCurrentCreatorName());
-    editor.originId = cloningForeign ? (existing.originId || existing.id) : (existing.originId || '');
+    const remixingForeign = !isOwnedByCurrentUser(existing);
+    editor.editingId = remixingForeign ? null : existing.id;
+    editor.isRemixing = remixingForeign;
+    editor.allowClone = remixingForeign ? true : Boolean(existing.allowClone);
+    editor.creatorId = remixingForeign ? getCurrentCreatorId() : (existing.creatorId || getCurrentCreatorId());
+    editor.creatorName = remixingForeign ? getCurrentCreatorName() : (existing.creatorName || getCurrentCreatorName());
+    if (remixingForeign) {
+      editor.originId = existing.originId || existing.id;
+      editor.originName = existing.originName || existing.name || 'CREATION';
+      editor.originCreatorId = existing.originCreatorId || existing.creatorId || '';
+      editor.originCreatorName = existing.originCreatorName || existing.creatorName || getSpriteCreatorLabel(existing);
+    } else {
+      editor.originId = existing.originId || '';
+      editor.originName = existing.originName || '';
+      editor.originCreatorId = existing.originCreatorId || '';
+      editor.originCreatorName = existing.originCreatorName || '';
+    }
     editor.size = existing.size;
     editor.type = existing.type;
     editor.subType = existing.subType || getTypeDef(existing.type).subTypes[0];
@@ -539,13 +554,11 @@ export function openEditor(spriteId = null) {
     spriteNameInput.value = !isOwnedByCurrentUser(existing)
       ? generateUniqueName(existing.name, state.sprites.map(s => s.name), 20, false)
       : existing.name;
-    if (!isOwnedByCurrentUser(existing)) {
-      setEditorMsg(`CLONING COPY · BY ${getSpriteCreatorLabel(existing)}`);
-    }
 
     if (existing.type === 'BODY' && existing.subType !== 'MOTION') {
       editor.stateFrames = {};
       editor.stateFps = {};
+      editor.stateModes = sanitizeBodyStateModes(existing.stateModes);
       for (const st of BODY_STATES) {
         const src = existing.states && existing.states[st];
         if (Array.isArray(src) && src.length > 0) {
@@ -563,16 +576,22 @@ export function openEditor(spriteId = null) {
       editor.size = TILE;
       editor.frames = [editor.baseLightPixels];
       editor.stateFps = {};
+      editor.stateModes = defaultBodyStateModes();
     } else {
       editor.frames = existing.frames.map(f => decodeFrame(f, existing.size));
       editor.stateFps = {};
+      editor.stateModes = defaultBodyStateModes();
     }
   } else {
     editor.editingId = null;
+    editor.isRemixing = false;
     editor.allowClone = false;
     editor.creatorId = getCurrentCreatorId();
     editor.creatorName = getCurrentCreatorName();
     editor.originId = '';
+    editor.originName = '';
+    editor.originCreatorId = '';
+    editor.originCreatorName = '';
     editor.size = 19;
     editor.type = 'SOLID';
     editor.subType = 'SOLID';
@@ -612,6 +631,7 @@ export function openEditor(spriteId = null) {
     editor.frames = [createEmptyPixels(19)];
     editor.stateFrames = {};
     editor.stateFps = {};
+    editor.stateModes = defaultBodyStateModes();
     spriteNameInput.value = generateUniqueName('SPRITE', state.sprites.map(s => s.name), 20, true);
   }
 
@@ -894,6 +914,7 @@ export function saveCurrentSprite(asCopy = false) {
   let encodedFrames;
   let encodedStates;
   let savedStateFps;
+  let savedStateModes;
   let savedSize = editor.size;
   let savedLightColor;
   let savedLightOpts;
@@ -911,6 +932,10 @@ export function saveCurrentSprite(asCopy = false) {
         encodedStates[st] = list.map(encodeFrame);
       }
       savedStateFps[st] = clamp(Math.round(editor.stateFps[st] || editor.fps || 6), 1, 24);
+    }
+    const cleanModes = sanitizeBodyStateModes(editor.stateModes);
+    if (cleanModes.BLINK === 'REPLACE' || cleanModes.TALK === 'REPLACE') {
+      savedStateModes = cleanModes;
     }
     encodedFrames = encodedStates.STAND;
   } else if (isLightGlowMode()) {
@@ -964,12 +989,16 @@ export function saveCurrentSprite(asCopy = false) {
       target.creatorName = target.creatorName || getCurrentCreatorName();
       target.allowClone = Boolean(editor.allowClone);
       target.originId = target.originId || editor.originId || undefined;
+      target.originName = target.originName || editor.originName || undefined;
+      target.originCreatorId = target.originCreatorId || editor.originCreatorId || undefined;
+      target.originCreatorName = target.originCreatorName || editor.originCreatorName || undefined;
       target.type = editor.type;
       target.subType = editor.subType;
       target.customText = customText;
       target.size = savedSize;
       target.fps = baseFps;
       target.stateFps = isBodyRigMode() ? savedStateFps : undefined;
+      target.stateModes = isBodyRigMode() ? savedStateModes : undefined;
       target.animMode = editor.animMode;
       target.frames = encodedFrames;
       target.states = isBodyRigMode() ? encodedStates : undefined;
@@ -1063,14 +1092,21 @@ export function saveCurrentSprite(asCopy = false) {
       if (t > maxCreatedAt) maxCreatedAt = t;
     }
     const createdAt = Math.max(Date.now(), maxCreatedAt + 1);
-    const isForeignClone = Boolean(editor.creatorId && editor.creatorId !== getCurrentCreatorId());
+    const hasRemixOrigin = Boolean(editor.originCreatorName || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal)));
+    const resolvedOriginId = editor.originId || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal) ? (existingOriginal.originId || existingOriginal.id) : undefined);
+    const resolvedOriginName = editor.originName || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal) ? (existingOriginal.originName || existingOriginal.name) : undefined);
+    const resolvedOriginCreatorId = editor.originCreatorId || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal) ? (existingOriginal.originCreatorId || existingOriginal.creatorId || '') : undefined);
+    const resolvedOriginCreatorName = editor.originCreatorName || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal) ? (existingOriginal.originCreatorName || existingOriginal.creatorName || getSpriteCreatorLabel(existingOriginal)) : undefined);
     const created = sanitizeSprite({
       id: 'sp_' + createdAt + '_' + Math.floor(Math.random() * 9999),
       createdAt,
-      creatorId: isForeignClone ? editor.creatorId : getCurrentCreatorId(),
-      creatorName: isForeignClone ? (editor.creatorName || '') : getCurrentCreatorName(),
-      allowClone: isForeignClone ? true : Boolean(editor.allowClone),
-      originId: editor.originId || (asCopy && existingOriginal && !isOwnedByCurrentUser(existingOriginal) ? existingOriginal.id : undefined),
+      creatorId: getCurrentCreatorId(),
+      creatorName: getCurrentCreatorName(),
+      allowClone: Boolean(editor.allowClone),
+      originId: hasRemixOrigin ? resolvedOriginId : undefined,
+      originName: hasRemixOrigin ? resolvedOriginName : undefined,
+      originCreatorId: hasRemixOrigin ? resolvedOriginCreatorId : undefined,
+      originCreatorName: hasRemixOrigin ? resolvedOriginCreatorName : undefined,
       name,
       type: editor.type,
       subType: editor.subType,
@@ -1078,6 +1114,7 @@ export function saveCurrentSprite(asCopy = false) {
       size: savedSize,
       fps: baseFps,
       stateFps: isBodyRigMode() ? savedStateFps : undefined,
+      stateModes: isBodyRigMode() ? savedStateModes : undefined,
       animMode: editor.animMode,
       frames: encodedFrames,
       states: isBodyRigMode() ? encodedStates : undefined,
@@ -1124,6 +1161,8 @@ export function saveCurrentSprite(asCopy = false) {
   if (editedSpriteId) {
     emitWorldEvent('world:sprite-edited', { spriteId: editedSpriteId, migrated: editedSpriteMigrated });
   }
+  const savedWasRemix = Boolean(!editedSpriteId && editor.isRemixing && editor.originCreatorName);
+  const savedOriginCreator = editor.originCreatorName || '';
   pruneMotionBars();
   clearEditorDraft();
   updateTopUI();
@@ -1131,7 +1170,11 @@ export function saveCurrentSprite(asCopy = false) {
   closeEditor(true);
   notifyPixoEvent('editorSave');
   SFX.playCreateSuccess();
-  showToast((asCopy ? 'SAVED COPY ' : 'SAVED ') + name, { tone: 'success' });
+  if (savedWasRemix) {
+    showToast(`SAVED REMIX ${name} · ORIG BY ${savedOriginCreator}`, { tone: 'success' });
+  } else {
+    showToast((asCopy ? 'SAVED COPY ' : 'SAVED ') + name, { tone: 'success' });
+  }
 }
 
 export function closeEditor(fromSave = false) {
@@ -1142,6 +1185,7 @@ export function closeEditor(fromSave = false) {
   clearTimeout(editor.draftTimer);
   editor.draftTimer = null;
   editor.dirty = false;
+  editor.isRemixing = false;
   editor.selection = null;
   editor.floating = null;
   editor.selDragPoints = [];

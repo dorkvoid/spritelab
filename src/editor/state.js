@@ -5,6 +5,7 @@ import {
   defaultActOpts,
   defaultBackOpts,
   defaultBigOpts,
+  defaultBodyStateModes,
   defaultCamOpts,
   defaultChangingOpts,
   defaultDynamicOpts,
@@ -34,6 +35,10 @@ import {
 } from '../constants.js';
 import {
   blinkGuideHint,
+  bodyCelModeOverlayBtn,
+  bodyCelModePanel,
+  bodyCelModeReplaceBtn,
+  bodyCopyStandBtn,
   bodyStateTabs,
   edCreatorStamp,
   editorCanvas,
@@ -66,6 +71,10 @@ export const editor = {
   creatorId: '',
   creatorName: '',
   originId: '',
+  originName: '',
+  originCreatorId: '',
+  originCreatorName: '',
+  isRemixing: false,
   size: 19,
   type: 'SOLID',
   subType: 'SOLID',
@@ -103,6 +112,7 @@ export const editor = {
   animMode: 'LOOP',
   fps: 6,
   stateFps: {},
+  stateModes: defaultBodyStateModes(),
   bodyState: 'STAND',
   frames: [createEmptyPixels(19)],
   stateFrames: {},
@@ -213,15 +223,26 @@ export function countSpritePlacements(spriteId) {
 
 export function updateEditorSaveControls() {
   const isEditing = Boolean(editor.editingId && getSpriteById(editor.editingId));
+  const isRemixNew = !isEditing && Boolean(editor.isRemixing && editor.originCreatorName);
   saveCopySpriteBtn.style.display = isEditing ? '' : 'none';
   saveCopySpriteBtn.classList.remove('copy-safe');
 
   if (!isEditing) {
-    edPlacedBadge.classList.remove('visible', 'placed', 'warn');
-    edPlacedBadge.textContent = '';
-    saveSpriteBtn.dataset.tip = 'Save your new creation to the sidebar';
+    if (isRemixNew) {
+      edPlacedBadge.textContent = 'NEW REMIX';
+      edPlacedBadge.classList.add('visible', 'placed');
+      edPlacedBadge.classList.remove('warn');
+      saveSpriteBtn.textContent = 'SAVE REMIX';
+      saveSpriteBtn.dataset.tip = `Save your own remix with permanent credit to ${editor.originCreatorName}`;
+    } else {
+      edPlacedBadge.classList.remove('visible', 'placed', 'warn');
+      edPlacedBadge.textContent = '';
+      saveSpriteBtn.textContent = 'SAVE';
+      saveSpriteBtn.dataset.tip = 'Save your new creation to the sidebar';
+    }
     return;
   }
+  saveSpriteBtn.textContent = 'SAVE';
 
   const usage = countSpritePlacements(editor.editingId);
   const isMounted = Boolean(runtime.mount && runtime.mount.id === editor.editingId);
@@ -285,27 +306,37 @@ const UNLOCKED_SVG = '<rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" 
 
 export function updateEditorRightsUI() {
   const isOwner = !editor.creatorId || editor.creatorId === getCurrentCreatorId();
-  const cloneable = Boolean(editor.allowClone);
+  const remixable = Boolean(editor.allowClone);
+  const hasOriginCredit = Boolean(editor.originCreatorName);
   if (edRightsBtn) {
-    edRightsBtn.classList.toggle('is-locked', !cloneable);
-    edRightsBtn.classList.toggle('is-cloneable', cloneable);
+    edRightsBtn.classList.toggle('is-locked', !remixable);
+    edRightsBtn.classList.toggle('is-cloneable', remixable);
     edRightsBtn.classList.toggle('is-foreign', !isOwner);
     edRightsBtn.dataset.tip = !isOwner
-      ? 'Cloned art — original creator credit stays locked on this copy'
-      : (cloneable
-        ? 'Cloneable — others can clone with your name stamped on it. Click to lock.'
-        : 'Locked — others can see this online, never clone or export. Click to allow cloning.');
+      ? 'Original creation — drag to +CREATE to save your own remix'
+      : (remixable
+        ? 'Remixable — others can pick up, place, and drag to +CREATE to remix with your credit. Click to lock.'
+        : 'Locked — others can pick up & place it freely, never remix or export. Click to allow remixing.');
   }
   if (edRightsIco) {
-    edRightsIco.innerHTML = cloneable ? UNLOCKED_SVG : LOCKED_SVG;
+    edRightsIco.innerHTML = remixable ? UNLOCKED_SVG : LOCKED_SVG;
   }
   if (edRightsLabel) {
-    edRightsLabel.textContent = cloneable ? 'CLONEABLE' : 'LOCKED';
+    edRightsLabel.textContent = remixable ? 'REMIXABLE' : 'LOCKED';
   }
   if (edCreatorStamp) {
-    const label = (editor.creatorName || getCurrentCreatorName() || 'CREATOR').toUpperCase().slice(0, 14);
-    edCreatorStamp.textContent = `BY ${label}`;
-    edCreatorStamp.classList.toggle('is-foreign', !isOwner);
+    if (hasOriginCredit) {
+      const origCreator = String(editor.originCreatorName || 'CREATOR').toUpperCase().slice(0, 16);
+      const origName = String(editor.originName || '').toUpperCase().slice(0, 16);
+      edCreatorStamp.textContent = origName ? `REMIX OF ${origName} · BY ${origCreator}` : `REMIX · BY ${origCreator}`;
+      edCreatorStamp.title = edCreatorStamp.textContent;
+      edCreatorStamp.classList.add('is-foreign');
+    } else {
+      const label = (editor.creatorName || getCurrentCreatorName() || 'CREATOR').toUpperCase().slice(0, 14);
+      edCreatorStamp.textContent = `BY ${label}`;
+      edCreatorStamp.title = edCreatorStamp.textContent;
+      edCreatorStamp.classList.toggle('is-foreign', !isOwner);
+    }
   }
 }
 
@@ -384,13 +415,50 @@ export function updateBodyStateTabDots() {
   });
   const isBlink = editor.bodyState === 'BLINK';
   const isTalk = editor.bodyState === 'TALK';
-  blinkGuideHint.classList.toggle('visible', isBlink || isTalk);
+  const showMode = isBlink || isTalk;
+  const curMode = showMode && editor.stateModes && editor.stateModes[editor.bodyState] === 'REPLACE'
+    ? 'REPLACE'
+    : 'OVERLAY';
+
+  if (bodyCelModePanel) {
+    bodyCelModePanel.classList.toggle('visible', showMode);
+    bodyCelModePanel.classList.toggle('is-talk', isTalk);
+  }
+  if (bodyCelModeOverlayBtn) bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
+  if (bodyCelModeReplaceBtn) bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
+  if (bodyCopyStandBtn) bodyCopyStandBtn.classList.toggle('visible', showMode && curMode === 'REPLACE');
+
+  blinkGuideHint.classList.toggle('visible', showMode);
   blinkGuideHint.classList.toggle('is-talk', isTalk);
   if (isTalk) {
-    blinkGuideHint.textContent = 'Draw only the talking mouth over Stand.';
+    blinkGuideHint.textContent = curMode === 'REPLACE'
+      ? 'Full sprite — replaces Stand while talking.'
+      : 'Draw only the talking mouth over Stand.';
   } else {
-    blinkGuideHint.textContent = 'Draw only the blinking eyes over Stand.';
+    blinkGuideHint.textContent = curMode === 'REPLACE'
+      ? 'Full sprite — replaces Stand when blinking.'
+      : 'Draw only the blinking eyes over Stand.';
   }
+}
+
+export function getEditorBodyCelMode(st = editor.bodyState) {
+  if (st !== 'BLINK' && st !== 'TALK') return 'REPLACE';
+  return (editor.stateModes && editor.stateModes[st] === 'REPLACE') ? 'REPLACE' : 'OVERLAY';
+}
+
+export function setEditorBodyCelMode(mode) {
+  if (!isBodyRigMode()) return;
+  const st = editor.bodyState;
+  if (st !== 'BLINK' && st !== 'TALK') return;
+  const next = mode === 'REPLACE' ? 'REPLACE' : 'OVERLAY';
+  if (!editor.stateModes || typeof editor.stateModes !== 'object') {
+    editor.stateModes = defaultBodyStateModes();
+  }
+  if (editor.stateModes[st] === next) return;
+  editor.stateModes[st] = next;
+  updateBodyStateTabDots();
+  markEditorDirty();
+  refreshEditorAll();
 }
 
 export function selectBodyState(st) {

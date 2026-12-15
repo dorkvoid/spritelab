@@ -1,6 +1,7 @@
 import { SFX } from './audio.js';
 import {
   BODY_STATES,
+  sanitizeBodyStateModes,
   DYNAMIC_DEFAULT_SIZE,
   INTERACT_DEFAULT_SIZE,
   isDynamicCompanion,
@@ -887,6 +888,7 @@ export function sanitizeSprite(raw) {
 
   let states;
   let stateFps;
+  let stateModes;
   if (type === 'BODY' && subType !== 'MOTION') {
     states = {};
     stateFps = {};
@@ -899,6 +901,10 @@ export function sanitizeSprite(raw) {
         states.STAND = frames;
       }
       stateFps[st] = clamp(parseInt(srcStateFps[st], 10) || fps, 1, 24);
+    }
+    const cleanModes = sanitizeBodyStateModes(raw.stateModes);
+    if (cleanModes.BLINK === 'REPLACE' || cleanModes.TALK === 'REPLACE') {
+      stateModes = cleanModes;
     }
   }
 
@@ -917,6 +923,7 @@ export function sanitizeSprite(raw) {
     size,
     fps,
     stateFps,
+    stateModes,
     animMode,
     frames,
     states,
@@ -946,7 +953,10 @@ export function sanitizeSprite(raw) {
     creatorId: typeof raw.creatorId === 'string' && raw.creatorId.trim() ? raw.creatorId.trim().slice(0, 64) : undefined,
     creatorName: typeof raw.creatorName === 'string' && raw.creatorName.trim() ? raw.creatorName.trim().toUpperCase().slice(0, 20) : undefined,
     allowClone: Boolean(raw.allowClone),
-    originId: typeof raw.originId === 'string' && raw.originId.trim() ? raw.originId.trim().slice(0, 64) : undefined
+    originId: typeof raw.originId === 'string' && raw.originId.trim() ? raw.originId.trim().slice(0, 64) : undefined,
+    originName: typeof raw.originName === 'string' && raw.originName.trim() ? raw.originName.trim().toUpperCase().slice(0, 20) : undefined,
+    originCreatorId: typeof raw.originCreatorId === 'string' && raw.originCreatorId.trim() ? raw.originCreatorId.trim().slice(0, 64) : undefined,
+    originCreatorName: typeof raw.originCreatorName === 'string' && raw.originCreatorName.trim() ? raw.originCreatorName.trim().toUpperCase().slice(0, 20) : undefined
   };
   rebuildSpriteCanvases(sp);
   return sp;
@@ -1113,6 +1123,7 @@ export function serializeSprite(sp) {
     size: sp.size,
     fps: sp.fps,
     stateFps: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.stateFps : undefined,
+    stateModes: (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.stateModes && (sp.stateModes.BLINK === 'REPLACE' || sp.stateModes.TALK === 'REPLACE')) ? sp.stateModes : undefined,
     animMode: sp.animMode,
     frames: sp.frames,
     states: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.states : undefined,
@@ -1142,7 +1153,10 @@ export function serializeSprite(sp) {
     creatorId: sp.creatorId || undefined,
     creatorName: sp.creatorName || undefined,
     allowClone: Boolean(sp.allowClone) || undefined,
-    originId: sp.originId || undefined
+    originId: sp.originId || undefined,
+    originName: sp.originName || undefined,
+    originCreatorId: sp.originCreatorId || undefined,
+    originCreatorName: sp.originCreatorName || undefined
   };
 }
 

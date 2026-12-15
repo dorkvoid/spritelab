@@ -2,8 +2,19 @@ import { SFX } from '../audio.js';
 import { farbackHasArt, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
+  dragRemixGhost,
+  dragRemixName,
+  dragRemixTag,
+  dragRemixThumb,
   emptyState,
   filterBar,
+  heldPickupBar,
+  heldPickupDropBtn,
+  heldPickupMeta,
+  heldPickupName,
+  heldPickupThumb,
+  openCreateBtn,
+  openCreateBtnLabel,
   showToast,
   spriteCount,
   spriteGrid,
@@ -12,7 +23,7 @@ import {
   wireframeResetBtn
 } from '../dom.js';
 import { openEditor } from '../editor/io.js';
-import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
+import { canCloneSprite, canEditSprite, getRemixOriginLabel, getSpriteCreatorLabel, isOwnedByCurrentUser, isRemixSprite } from '../integrity.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
@@ -34,7 +45,7 @@ import {
   unequipWearableSprite,
   worldFX
 } from '../state.js';
-import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow } from '../storage.js';
+import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow, serializeSprite } from '../storage.js';
 import { setBuildTool, syncWorldToolCursorClass, updateTopUI } from './topbar.js';
 import { evalLivelyFrameIndex, evalSparklingFadeAlpha, generateUniqueName, getCameraGadgetCanvas, spriteHasCustomPixels } from '../utils.js';
 import {
@@ -49,7 +60,252 @@ import {
    SAVED SPRITES SIDEBAR DOCK (FILTER, EQUIP, EDIT, DUPLICATE, DELETE)
    ========================================================================= */
 
+/* =========================================================================
+   PICKED-UP HELD ITEM BAR & DRAG-TO-+CREATE REMIX SYSTEM (MANYLAND-STYLE)
+   - Double-clicking any placed item picks it up freely so you can place it.
+   - Dragging any item (from world, held bar, or sidebar) onto +CREATE opens
+     Remix Mode if it is cloneable/remixable (or Edit for your own items).
+   ========================================================================= */
+let activeDragToCreate = null;
+let htmlDragSpriteId = null;
+let suppressCreateClickUntil = 0;
+let suppressNextCardClickUntil = 0;
+
+function drawSpriteMiniThumb(canvas, sp) {
+  if (!canvas || !sp) return;
+  const isFarback = sp.type === 'FARBACK' && farbackHasArt(sp.farbackOpts);
+  const sz = isFarback
+    ? 32
+    : (sp.type === 'CAMERA' ? TILE : ((sp._canvases && sp._canvases[0]) ? sp._canvases[0].width : (sp.size || TILE)));
+  canvas.width = sz;
+  canvas.height = isFarback ? 19 : sz;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (isFarback) {
+    renderFarbackPreviewToCanvas(canvas, sp.farbackOpts, 1);
+  } else if (sp.type === 'CAMERA') {
+    ctx.drawImage(getCameraGadgetCanvas(sp.subType === 'MOVIE CAMERA'), 0, 0);
+  } else if (sp._canvases && sp._canvases[0]) {
+    ctx.drawImage(sp._canvases[0], 0, 0);
+  }
+}
+
+export function getActiveHeldForeignSprite() {
+  if (!state.selectedSpriteId) return null;
+  if (runtime.heldForeignSprite && runtime.heldForeignSprite.id === state.selectedSpriteId) {
+    return runtime.heldForeignSprite;
+  }
+  const sp = getSpriteById(state.selectedSpriteId);
+  if (sp && !isOwnedByCurrentUser(sp)) return sp;
+  return null;
+}
+
+function setCreateBtnDropState(sp, hovering = false) {
+  if (!openCreateBtn) return;
+  openCreateBtn.classList.remove('drop-remix', 'drop-edit', 'drop-locked', 'drop-hover');
+  if (!sp) {
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'CREATE';
+    return;
+  }
+  const owned = isOwnedByCurrentUser(sp);
+  const remixable = !owned && canCloneSprite(sp);
+  if (owned) {
+    openCreateBtn.classList.add('drop-edit');
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'DROP TO EDIT';
+  } else if (remixable) {
+    openCreateBtn.classList.add('drop-remix');
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'DROP TO REMIX';
+  } else {
+    openCreateBtn.classList.add('drop-locked');
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'LOCKED · NO REMIX';
+  }
+  if (hovering) openCreateBtn.classList.add('drop-hover');
+}
+
+function isPointOverCreateBtn(clientX, clientY) {
+  if (!openCreateBtn) return false;
+  const r = openCreateBtn.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  const pad = 6;
+  return clientX >= (r.left - pad) && clientX <= (r.right + pad) && clientY >= (r.top - pad) && clientY <= (r.bottom + pad);
+}
+
+function positionDragGhost(clientX, clientY) {
+  if (!dragRemixGhost) return;
+  const gx = Math.min(window.innerWidth - 180, Math.max(6, clientX + 12));
+  const gy = Math.min(window.innerHeight - 36, Math.max(6, clientY + 12));
+  dragRemixGhost.style.transform = `translate3d(${Math.round(gx)}px, ${Math.round(gy)}px, 0)`;
+}
+
+function dropSpriteOntoCreate(sp) {
+  if (!sp) return false;
+  const owned = isOwnedByCurrentUser(sp);
+  if (owned) {
+    openEditor(sp.id);
+    return true;
+  }
+  if (canCloneSprite(sp)) {
+    if (state.selectedSpriteId === sp.id) {
+      deselectHeldBlock(false);
+    }
+    openEditor(sp);
+    return true;
+  }
+  SFX.playError();
+  showToast(`LOCKED BY ${getSpriteCreatorLabel(sp)} — CAN PLACE, NOT REMIX`);
+  return true;
+}
+
+function teardownSpriteDrag() {
+  if (!activeDragToCreate) return;
+  window.removeEventListener('pointermove', activeDragToCreate.moveFn, true);
+  window.removeEventListener('pointerup', activeDragToCreate.upFn, true);
+  window.removeEventListener('pointercancel', activeDragToCreate.upFn, true);
+  activeDragToCreate = null;
+  if (dragRemixGhost) dragRemixGhost.classList.remove('visible', 'is-remixable', 'is-locked');
+  setCreateBtnDropState(null, false);
+}
+
+export function beginSpriteDragToCreate(sp, startX, startY, opts = null) {
+  if (!sp) return;
+  teardownSpriteDrag();
+  const threshold = Number.isFinite(opts && opts.threshold) ? opts.threshold : 6;
+  const fromCard = Boolean(opts && opts.fromCard);
+
+  const drag = {
+    sp,
+    startX,
+    startY,
+    threshold,
+    active: false,
+    fromCard,
+    moveFn: null,
+    upFn: null
+  };
+
+  drag.moveFn = e => {
+    if (!activeDragToCreate || activeDragToCreate !== drag) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < drag.threshold) return;
+      drag.active = true;
+      if (dragRemixGhost) {
+        const owned = isOwnedByCurrentUser(sp);
+        const remixable = !owned && canCloneSprite(sp);
+        drawSpriteMiniThumb(dragRemixThumb, sp);
+        if (dragRemixName) dragRemixName.textContent = sp.name || 'ITEM';
+        if (dragRemixTag) {
+          dragRemixTag.textContent = owned ? 'EDIT' : (remixable ? 'REMIX' : 'LOCKED');
+        }
+        dragRemixGhost.classList.toggle('is-remixable', remixable);
+        dragRemixGhost.classList.toggle('is-locked', !owned && !remixable);
+        dragRemixGhost.classList.add('visible');
+      }
+    }
+    positionDragGhost(e.clientX, e.clientY);
+    setCreateBtnDropState(sp, isPointOverCreateBtn(e.clientX, e.clientY));
+  };
+
+  drag.upFn = e => {
+    if (!activeDragToCreate || activeDragToCreate !== drag) return;
+    const wasActive = drag.active;
+    const overCreate = wasActive && isPointOverCreateBtn(e.clientX, e.clientY);
+    teardownSpriteDrag();
+    if (wasActive) {
+      if (fromCard) suppressNextCardClickUntil = performance.now() + 200;
+      if (overCreate) {
+        suppressCreateClickUntil = performance.now() + 250;
+        dropSpriteOntoCreate(sp);
+      }
+    }
+  };
+
+  activeDragToCreate = drag;
+  window.addEventListener('pointermove', drag.moveFn, true);
+  window.addEventListener('pointerup', drag.upFn, true);
+  window.addEventListener('pointercancel', drag.upFn, true);
+}
+
+export function handleCreateButtonClick() {
+  if (performance.now() < suppressCreateClickUntil) return true;
+  const held = getActiveHeldForeignSprite();
+  if (held) {
+    setCreateBtnDropState(null, false);
+    dropSpriteOntoCreate(held);
+    return true;
+  }
+  return false;
+}
+
+export function syncHeldPickupBar() {
+  if (!heldPickupBar) return;
+  const held = getActiveHeldForeignSprite();
+  if (!held) {
+    heldPickupBar.classList.remove('visible', 'is-remixable', 'is-locked');
+    return;
+  }
+  const remixable = canCloneSprite(held);
+  heldPickupBar.classList.add('visible');
+  heldPickupBar.classList.toggle('is-remixable', remixable);
+  heldPickupBar.classList.toggle('is-locked', !remixable);
+  drawSpriteMiniThumb(heldPickupThumb, held);
+  if (heldPickupName) heldPickupName.textContent = held.name || 'ITEM';
+  if (heldPickupMeta) {
+    const by = getSpriteCreatorLabel(held);
+    heldPickupMeta.textContent = remixable
+      ? `BY ${by} · DRAG TO +CREATE`
+      : `BY ${by} · PLACE ONLY (LOCKED)`;
+  }
+}
+
 export function initSidebarUI() {
+  if (heldPickupDropBtn) {
+    heldPickupDropBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      deselectHeldBlock(false);
+    });
+  }
+  if (heldPickupBar) {
+    heldPickupBar.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      const held = getActiveHeldForeignSprite();
+      if (!held) return;
+      e.preventDefault();
+      beginSpriteDragToCreate(held, e.clientX, e.clientY, { threshold: 5 });
+    });
+  }
+  if (openCreateBtn) {
+    openCreateBtn.addEventListener('pointerenter', () => {
+      if (activeDragToCreate) return;
+      const held = getActiveHeldForeignSprite();
+      if (held) setCreateBtnDropState(held, true);
+    });
+    openCreateBtn.addEventListener('pointerleave', () => {
+      if (activeDragToCreate) return;
+      setCreateBtnDropState(null, false);
+    });
+    // Also support HTML5 drag-drop onto +CREATE for draggable MOTION cards
+    openCreateBtn.addEventListener('dragover', e => {
+      if (!htmlDragSpriteId) return;
+      e.preventDefault();
+      const sp = getSpriteById(htmlDragSpriteId);
+      if (sp) setCreateBtnDropState(sp, true);
+    });
+    openCreateBtn.addEventListener('dragleave', () => {
+      if (!htmlDragSpriteId) return;
+      setCreateBtnDropState(null, false);
+    });
+    openCreateBtn.addEventListener('drop', e => {
+      const id = (e.dataTransfer && e.dataTransfer.getData('text/spritelab-id')) || htmlDragSpriteId;
+      htmlDragSpriteId = null;
+      setCreateBtnDropState(null, false);
+      if (!id) return;
+      e.preventDefault();
+      const sp = getSpriteById(id);
+      if (sp) dropSpriteOntoCreate(sp);
+    });
+  }
+
   filterBar.addEventListener('click', e => {
     const btn = e.target.closest('button[data-filter]');
     if (!btn) return;
@@ -146,46 +402,20 @@ export function duplicateSprite(spriteId) {
     if (t > maxCreatedAt) maxCreatedAt = t;
   }
   const createdAt = Math.max(Date.now(), maxCreatedAt + 1);
+  const serialized = JSON.parse(JSON.stringify(serializeSprite(src)));
   const copy = sanitizeSprite({
+    ...serialized,
     id: 'sp_' + createdAt + '_' + Math.floor(Math.random() * 9999),
     createdAt,
+    updatedAt: undefined,
     creatorId: src.creatorId || undefined,
     creatorName: src.creatorName || undefined,
     originId: owned ? (src.originId || undefined) : (src.originId || src.id),
+    originName: owned ? (src.originName || undefined) : (src.originName || src.name),
+    originCreatorId: owned ? (src.originCreatorId || undefined) : (src.originCreatorId || src.creatorId || undefined),
+    originCreatorName: owned ? (src.originCreatorName || undefined) : (src.originCreatorName || src.creatorName || getSpriteCreatorLabel(src)),
     allowClone: Boolean(src.allowClone),
-    name: nextName,
-    type: src.type,
-    subType: src.subType,
-    customText: src.customText || '',
-    size: src.size,
-    fps: src.fps,
-    stateFps: src.stateFps ? { ...src.stateFps } : undefined,
-    animMode: src.animMode,
-    frames: JSON.parse(JSON.stringify(src.frames)),
-    states: src.type === 'BODY' && src.states ? JSON.parse(JSON.stringify(src.states)) : undefined,
-    palette: Array.isArray(src.palette) ? src.palette.slice() : undefined,
-    lightColor: src.type === 'LIGHT' ? src.lightColor : undefined,
-    lightOpts: src.type === 'LIGHT' && src.lightOpts ? { ...src.lightOpts } : undefined,
-    glowFrame: (src.type === 'LIGHT' && src.subType === 'LIGHT GLOW' && src.glowFrame)
-      ? JSON.parse(JSON.stringify(src.glowFrame))
-      : undefined,
-    envOpts: src.type === 'ENVIRONMENT' && src.envOpts ? { ...src.envOpts } : undefined,
-    liquidOpts: src.type === 'LIQUID' && src.liquidOpts ? { ...src.liquidOpts } : undefined,
-    harmOpts: src.type === 'HARMFUL' && src.harmOpts ? { ...src.harmOpts } : undefined,
-    actOpts: src.type === 'ACTIVATOR' && src.actOpts ? { ...src.actOpts } : undefined,
-    backOpts: src.type === 'BACK' && src.backOpts ? { ...src.backOpts } : undefined,
-    thingOpts: src.type === 'THING' && src.thingOpts ? { ...src.thingOpts } : undefined,
-    changingOpts: src.type === 'CHANGING' && src.changingOpts ? { ...src.changingOpts } : undefined,
-    farbackOpts: src.type === 'FARBACK' && src.farbackOpts ? JSON.parse(JSON.stringify(src.farbackOpts)) : undefined,
-    bigOpts: src.type === 'BIG_THING' && src.bigOpts ? { ...src.bigOpts } : undefined,
-    motionOpts: (src.type === 'BODY' && src.subType === 'MOTION' && src.motionOpts) ? { ...src.motionOpts } : undefined,
-    dynamicOpts: (src.type === 'DYNAMIC' && src.dynamicOpts) ? JSON.parse(JSON.stringify(src.dynamicOpts)) : undefined,
-    interactOpts: (src.type === 'INTERACTING' && src.interactOpts) ? JSON.parse(JSON.stringify(src.interactOpts)) : undefined,
-    soundOpts: (src.type === 'SOUND' && src.soundOpts) ? { ...src.soundOpts } : undefined,
-    instrumentOpts: (src.type === 'INSTRUMENT' && src.instrumentOpts) ? { ...src.instrumentOpts } : undefined,
-    musicOpts: (src.type === 'MUSIC' && src.musicOpts) ? JSON.parse(JSON.stringify(src.musicOpts)) : undefined,
-    surfaceSound: src.surfaceSound || undefined,
-    poseAction: src.poseAction || undefined
+    name: nextName
   });
   if (!copy) return;
   state.sprites.push(copy);
@@ -274,6 +504,7 @@ export function deleteSprite(spriteId) {
 export const animatedDockThumbs = []; // [{ canvas, ctx, spriteId, lastFrame }]
 
 export function renderSidebar() {
+  syncHeldPickupBar();
   animatedDockThumbs.length = 0;
   const rawQuery = String(state.sidebarSearch || '').trim().toUpperCase();
   const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
@@ -336,10 +567,20 @@ export function renderSidebar() {
     if (isMotionBarEligible(sp)) {
       card.draggable = true;
       card.addEventListener('dragstart', e => {
+        htmlDragSpriteId = sp.id;
         if (e.dataTransfer) {
           e.dataTransfer.setData('text/spritelab-id', sp.id);
           e.dataTransfer.effectAllowed = 'copy';
         }
+      });
+      card.addEventListener('dragend', () => {
+        htmlDragSpriteId = null;
+        setCreateBtnDropState(null, false);
+      });
+    } else {
+      card.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || e.target.closest('.card-actions')) return;
+        beginSpriteDragToCreate(sp, e.clientX, e.clientY, { threshold: 6, fromCard: true });
       });
     }
 
@@ -375,8 +616,8 @@ export function renderSidebar() {
     if (sp.allowClone) {
       const cl = document.createElement('span');
       cl.className = 'clone-badge';
-      cl.textContent = 'CLONE';
-      cl.title = 'Cloneable creation (others can clone with credit)';
+      cl.textContent = 'REMIX';
+      cl.title = 'Remixable — others can double-click to pick up and remix with credit';
       thumbBox.appendChild(cl);
     }
 
@@ -409,7 +650,16 @@ export function renderSidebar() {
       const byEl = document.createElement('div');
       byEl.className = 'sprite-creator-tag';
       byEl.textContent = `BY ${getSpriteCreatorLabel(sp)}`;
+      byEl.title = isRemixSprite(sp)
+        ? `BY ${getSpriteCreatorLabel(sp)} · ${getRemixOriginLabel(sp)}`
+        : byEl.textContent;
       meta.appendChild(byEl);
+    } else if (isRemixSprite(sp)) {
+      const rxEl = document.createElement('div');
+      rxEl.className = 'sprite-creator-tag is-remix';
+      rxEl.textContent = getRemixOriginLabel(sp, true);
+      rxEl.title = getRemixOriginLabel(sp, false);
+      meta.appendChild(rxEl);
     }
     meta.appendChild(tagsEl);
 
@@ -424,7 +674,7 @@ export function renderSidebar() {
     editBtn.className = 'mini-act' + (!editable && !cloneable ? ' is-locked-act' : '');
     editBtn.title = editable
       ? 'Edit Sprite'
-      : (cloneable ? `Clone & Remix (by ${getSpriteCreatorLabel(sp)})` : `Locked by ${getSpriteCreatorLabel(sp)}`);
+      : (cloneable ? `Remix Copy (by ${getSpriteCreatorLabel(sp)})` : `Locked by ${getSpriteCreatorLabel(sp)}`);
     editBtn.innerHTML = !editable && !cloneable
       ? '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="3"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/></svg>'
       : '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>';
@@ -478,6 +728,7 @@ export function renderSidebar() {
     card.appendChild(acts);
 
     card.addEventListener('click', () => {
+      if (performance.now() < suppressNextCardClickUntil) return;
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
@@ -562,6 +813,7 @@ export function renderSidebar() {
         deselectHeldBlock(pointer.inWorld);
       } else {
         state.selectedSpriteId = sp.id;
+        if (isOwnedByCurrentUser(sp)) runtime.heldForeignSprite = null;
         resetBrushOrient(0);
         if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN')) {
           setBuildTool('STAMP');

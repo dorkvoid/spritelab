@@ -1792,6 +1792,64 @@
   overflow: hidden;
 }
 
+.body-cel-mode-panel {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.body-cel-mode-panel.visible {
+  display: flex;
+}
+
+.body-cel-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.body-cel-mode-seg {
+  display: inline-flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.body-cel-mode-seg .btn {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.body-cel-mode-panel.is-talk .body-cel-mode-seg .btn.active {
+  background: rgba(47, 143, 157, 0.28);
+  border-color: #2f8f9d;
+  color: #a9e6ee;
+}
+
+.body-cel-mode-panel:not(.is-talk) .body-cel-mode-seg .btn.active {
+  background: rgba(194, 77, 122, 0.26);
+  border-color: #c24d7a;
+  color: #f3b8ce;
+}
+
+.body-copy-stand-btn {
+  display: none;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.body-copy-stand-btn.visible {
+  display: inline-flex;
+}
+
 .blink-guide-hint {
   display: none;
   padding: 5px 7px;
@@ -1800,6 +1858,7 @@
   color: #f3b8ce;
   font-size: 16px;
   line-height: 19px;
+  word-break: break-word;
 }
 
 .blink-guide-hint.is-talk {
@@ -1954,6 +2013,19 @@
   justify-content: space-between;
   gap: 10px;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.ed-footer > .row-inline:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.ed-footer > .row-inline:last-child {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
 }
 
 .editor-msg {
@@ -1961,6 +2033,10 @@
   line-height: 18px;
   color: var(--accent);
   min-height: 18px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   letter-spacing: 0;
 }
 
@@ -4057,7 +4133,11 @@
   line-height: 1;
   color: var(--text-dim);
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .ed-creator-stamp.is-foreign {

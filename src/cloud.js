@@ -13,7 +13,13 @@ import {
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { detonateExplosive, loadWorldPlayerPos } from './physics.js';
-import { renderWorld } from './renderer.js';
+import {
+  capturePeerVisualSnapshot,
+  renderWorld,
+  spawnCharDepartureGhost,
+  triggerPeerArrivalAnim,
+  triggerPlayerTransition
+} from './renderer.js';
 import {
   camera,
   clearAllWearables,
@@ -94,6 +100,10 @@ let roomTransitionSeq = 0;
 let roomReconnectTimer = null;
 let roomLiveAt = 0;
 const knownRoomPeerIds = new Set();
+const recentBroadcastDepartures = new Map(); // peerId -> { kind, at }
+const recentlyLeftLobbyUsers = new Map(); // userId -> { peerId, at }
+let lastDepartureBroadcastAt = 0;
+let unloadDisconnected = false;
 let worldSyncRetryTimer = null;
 let worldSyncTimeoutTimer = null;
 let awaitingHostWorldSync = false;
@@ -1355,7 +1365,20 @@ export async function cloudResendConfirmation(email) {
 export async function cloudSignOut() {
   clearTimeout(autoSyncTimer);
   const wasOnlineWorld = isHubWorld(state.activeWorldId) || isVisitingWorld(state.activeWorldId);
-  await leaveHangoutRoom(true);
+  const wasInRoom = isHangoutSocketLive();
+  emitWorldEvent('discover:close');
+  if (wasOnlineWorld) {
+    triggerPlayerTransition('logoff', { holdHiddenAfter: true });
+  } else {
+    triggerPlayerTransition('logoff', {
+      holdHiddenAfter: false,
+      onComplete: () => {
+        if (!player.dead) triggerPlayerTransition('enter', { silent: true });
+      }
+    });
+  }
+  sendLobbyLeaveBroadcast('logout');
+  await leaveHangoutRoom(true, false, { departureKind: 'logoff', flushMs: 75 });
   await disconnectOnlineLobby();
   const sb = await ensureSupabaseClient();
   if (sb) {
@@ -1368,9 +1391,13 @@ export async function cloudSignOut() {
   setCloudStatus('local', 'SAVED LOCALLY');
   showToast('SIGNED OUT — LOCAL SAVES KEPT');
   if (wasOnlineWorld) {
+    // Let the player finish seeing their CRT logoff animation in the online world before warping home
+    await new Promise(resolve => setTimeout(resolve, wasInRoom ? 260 : 320));
     const home = getHomePersonalWorld();
     if (home) {
-      emitWorldEvent('world:warp-request', { worldId: home.id });
+      emitWorldEvent('world:warp-request', { worldId: home.id, skipDepartureAnim: true });
+    } else if (worldFX.charTransition && worldFX.charTransition.holdHiddenAfter) {
+      worldFX.charTransition = null;
     }
   }
 }
@@ -1689,6 +1716,10 @@ function refreshOnlineLobbyListFromPresence() {
   const pres = lobbyChannel.presenceState() || {};
   const byUser = new Map();
   const myUid = cloudState.user ? cloudState.user.id : '';
+  const nowMs = Date.now();
+  for (const [uid, info] of recentlyLeftLobbyUsers.entries()) {
+    if (!info || (nowMs - info.at) > 8000) recentlyLeftLobbyUsers.delete(uid);
+  }
 
   for (const key in pres) {
     const arr = pres[key];
@@ -1702,6 +1733,8 @@ function refreshOnlineLobbyListFromPresence() {
       }
     }
     if (!best || !best.userId) continue;
+    const tomb = recentlyLeftLobbyUsers.get(best.userId);
+    if (tomb && (!tomb.peerId || !best.peerId || best.peerId === tomb.peerId)) continue;
     const prev = byUser.get(best.userId);
     if (!prev || (Number(best.onlineAt) || 0) >= (Number(prev.onlineAt) || 0)) {
       byUser.set(best.userId, best);
@@ -1881,12 +1914,31 @@ export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false,
       if (mySeq !== lobbyTransitionSeq) return;
       refreshOnlineLobbyListFromPresence();
     });
-    ch.on('presence', { event: 'join' }, () => {
+    ch.on('presence', { event: 'join' }, ({ newPresences }) => {
       if (mySeq !== lobbyTransitionSeq) return;
+      if (Array.isArray(newPresences)) {
+        for (let i = 0; i < newPresences.length; i++) {
+          const np = newPresences[i];
+          if (!np || !np.userId) continue;
+          const tomb = recentlyLeftLobbyUsers.get(np.userId);
+          if (tomb && np.peerId && tomb.peerId && np.peerId !== tomb.peerId) {
+            recentlyLeftLobbyUsers.delete(np.userId);
+          }
+        }
+      }
       refreshOnlineLobbyListFromPresence();
     });
     ch.on('presence', { event: 'leave' }, () => {
       if (mySeq !== lobbyTransitionSeq) return;
+      refreshOnlineLobbyListFromPresence();
+    });
+    ch.on('broadcast', { event: 'lobby_leave' }, ({ payload }) => {
+      if (mySeq !== lobbyTransitionSeq || !payload || !payload.userId) return;
+      if (cloudState.user && payload.userId === cloudState.user.id && payload.peerId === clientPeerId) return;
+      recentlyLeftLobbyUsers.set(String(payload.userId), {
+        peerId: String(payload.peerId || ''),
+        at: Date.now()
+      });
       refreshOnlineLobbyListFromPresence();
     });
 
@@ -2798,12 +2850,17 @@ function refreshRoomPeerListFromPresence() {
   const pres = hangoutChannel.presenceState() || {};
   const list = [];
   const activeIds = new Set();
+  const nowMs = Date.now();
+  for (const [dpid, dinfo] of recentBroadcastDepartures.entries()) {
+    if (!dinfo || (nowMs - dinfo.at) > 6000) recentBroadcastDepartures.delete(dpid);
+  }
 
   for (const key in pres) {
     const arr = pres[key];
     if (!Array.isArray(arr) || arr.length === 0) continue;
     const latest = arr[arr.length - 1];
     if (!latest || !latest.peerId) continue;
+    if (latest.peerId !== clientPeerId && recentBroadcastDepartures.has(latest.peerId)) continue;
     if (latest.isHost && !cloudState.isRoomHost && !cloudState.isPublicHub) {
       if (latest.buildMode === 'view' || latest.buildMode === 'build') {
         cloudState.roomBuildMode = latest.buildMode;
@@ -2849,8 +2906,8 @@ function refreshRoomPeerListFromPresence() {
   for (const pid of Array.from(runtime.remotePeers.keys())) {
     if (!activeIds.has(pid)) {
       const p = runtime.remotePeers.get(pid);
-      // Grace period prevents wiping a newly joined peer whose avatar/move arrived milliseconds before presence sync
-      if (!p || (state.uiTime - (p.lastSeen || 0)) > 2.5) {
+      // Immediately drop any peer who already broadcast departure; short grace period only for brand-new joiners
+      if (!p || recentBroadcastDepartures.has(pid) || (state.uiTime - (p.lastSeen || 0)) > 2.5) {
         runtime.remotePeers.delete(pid);
       }
     }
@@ -2876,6 +2933,100 @@ function sendHangoutBroadcast(event, payload) {
   } catch (_) {
     return false;
   }
+}
+
+function sendLobbyLeaveBroadcast(reason = 'logoff') {
+  if (!lobbyChannel || !cloudState.user) return false;
+  if (lobbyChannel.state && lobbyChannel.state !== 'joined') return false;
+  try {
+    lobbyChannel.send({
+      type: 'broadcast',
+      event: 'lobby_leave',
+      payload: {
+        userId: cloudState.user.id,
+        peerId: clientPeerId,
+        name: cloudState.displayName || 'PLAYER',
+        reason
+      }
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function broadcastMyPeerTransition(kind = 'enter', extra = null, targetChannel = null) {
+  const ch = targetChannel || hangoutChannel;
+  if (!ch) return false;
+  if (!targetChannel && !isHangoutSocketLive()) return false;
+  if (ch.state && ch.state !== 'joined') return false;
+  const av = getMyAvatarSpec();
+  const payload = {
+    peerId: clientPeerId,
+    userId: cloudState.user ? cloudState.user.id : '',
+    name: cloudState.displayName || 'PLAYER',
+    color: clientColor,
+    areaName: getCurrentAreaKey(),
+    kind,
+    x: Math.round(player.x * 10) / 10,
+    y: Math.round(player.y * 10) / 10,
+    facing: player.facing,
+    bodyId: av.bodyId,
+    wear: av.wear,
+    holdId: av.holdId,
+    mountId: av.mountId,
+    ...(extra || {})
+  };
+  try {
+    ch.send({ type: 'broadcast', event: 'peer_fx', payload });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/* Synchronous instant logoff & WebSocket teardown when closing/reloading browser tab */
+export function handleBrowserUnloadDisconnect() {
+  if (unloadDisconnected) return;
+  unloadDisconnected = true;
+  if (!hangoutChannel && !lobbyChannel) return;
+  try {
+    if (hangoutChannel && isHangoutSocketLive()) {
+      broadcastMyPeerTransition('logoff', { leavingRoom: true, reason: 'browser_close' }, hangoutChannel);
+    }
+  } catch (_) {}
+  try {
+    if (lobbyChannel && cloudState.user) {
+      sendLobbyLeaveBroadcast('browser_close');
+    }
+  } catch (_) {}
+  try {
+    if (hangoutChannel && typeof hangoutChannel.untrack === 'function') {
+      hangoutChannel.untrack();
+    }
+  } catch (_) {}
+  try {
+    if (lobbyChannel && typeof lobbyChannel.untrack === 'function') {
+      lobbyChannel.untrack();
+    }
+  } catch (_) {}
+  try {
+    if (hangoutChannel && typeof hangoutChannel.unsubscribe === 'function') {
+      hangoutChannel.unsubscribe();
+    }
+  } catch (_) {}
+  try {
+    if (lobbyChannel && typeof lobbyChannel.unsubscribe === 'function') {
+      lobbyChannel.unsubscribe();
+    }
+  } catch (_) {}
+  // Send a clean WebSocket Close frame (1000) right behind queued frames so Supabase Realtime
+  // drops presence immediately instead of waiting for a 30-60s heartbeat timeout!
+  try {
+    if (supabaseClient && supabaseClient.realtime && typeof supabaseClient.realtime.disconnect === 'function') {
+      supabaseClient.realtime.disconnect(1000, 'page_unload');
+    }
+  } catch (_) {}
 }
 
 async function trackHangoutPresence(force = false) {
@@ -2941,14 +3092,19 @@ function clearWorldSyncTimers() {
   awaitingHostWorldSync = false;
 }
 
-export async function leaveHangoutRoom(silent = false, keepPublishedWorld = false) {
+export async function leaveHangoutRoom(silent = false, keepPublishedWorld = false, opts = null) {
   roomTransitionSeq++;
   roomLiveAt = 0;
   knownRoomPeerIds.clear();
+  recentBroadcastDepartures.clear();
   clearTimeout(roomReconnectTimer);
   roomReconnectTimer = null;
   clearWorldSyncTimers();
   pendingAreaChunks.clear();
+
+  const o = opts || {};
+  const depKind = o.departureKind || 'leave';
+  const flushMs = Number.isFinite(o.flushMs) ? o.flushMs : 55;
 
   const curWorld = getActiveWorld();
   const wasPublishedVisit = Boolean(curWorld && curWorld.isPublishedVisit);
@@ -2956,6 +3112,18 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   const wasPublicHub = Boolean(cloudState.isPublicHub);
 
   const chToRemove = hangoutChannel;
+  const wasLive = Boolean(chToRemove && isHangoutSocketLive());
+  if (wasLive && (Date.now() - lastDepartureBroadcastAt) > 900) {
+    broadcastMyPeerTransition(depKind, {
+      leavingRoom: true,
+      color: o.color,
+      light: o.light
+    }, chToRemove);
+    lastDepartureBroadcastAt = Date.now();
+    if (flushMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, flushMs));
+    }
+  }
   hangoutChannel = null;
   if (chToRemove && supabaseClient) {
     try {
@@ -3019,7 +3187,7 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
 function getRoomSpriteStamp(sp) {
   if (!sp) return '';
   const fc = Array.isArray(sp.frames) ? sp.frames.length : 0;
-  return `${sp.updatedAt || 0}|${sp.type || ''}|${sp.subType || ''}|${sp.size || TILE}|${fc}|${sp.name || ''}`;
+  return `${sp.updatedAt || 0}|${sp.type || ''}|${sp.subType || ''}|${sp.size || TILE}|${fc}|${sp.name || ''}|${sp.allowClone ? 1 : 0}`;
 }
 
 function canBroadcastWorldEdits() {
@@ -3444,12 +3612,19 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   const mySeq = ++roomTransitionSeq;
   roomLiveAt = 0;
   knownRoomPeerIds.clear();
+  recentBroadcastDepartures.clear();
   clearTimeout(roomReconnectTimer);
   roomReconnectTimer = null;
   clearWorldSyncTimers();
   pendingAreaChunks.clear();
 
   const prevCh = hangoutChannel;
+  const prevWasLive = Boolean(prevCh && isHangoutSocketLive());
+  if (prevWasLive && (Date.now() - lastDepartureBroadcastAt) > 900) {
+    broadcastMyPeerTransition(o.departureKind || 'leave', { leavingRoom: true }, prevCh);
+    lastDepartureBroadcastAt = Date.now();
+    await new Promise(resolve => setTimeout(resolve, 45));
+  }
   hangoutChannel = null;
   if (prevCh && supabaseClient) {
     try {
@@ -3524,6 +3699,12 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     });
     ch.on('presence', { event: 'join' }, ({ newPresences }) => {
       if (mySeq !== roomTransitionSeq) return;
+      if (Array.isArray(newPresences)) {
+        for (let i = 0; i < newPresences.length; i++) {
+          const np = newPresences[i];
+          if (np && np.peerId) recentBroadcastDepartures.delete(np.peerId);
+        }
+      }
       refreshRoomPeerListFromPresence();
       if (Array.isArray(newPresences)) {
         const other = newPresences.find(p => p && p.peerId && p.peerId !== clientPeerId);
@@ -3546,14 +3727,32 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           }
           const isNewAfterHydrate = roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500 && !knownRoomPeerIds.has(other.peerId);
           knownRoomPeerIds.add(other.peerId);
-          if (isNewAfterHydrate && cloudState.roomPeers.length <= 16) {
-            showToast(`${String(other.name || 'PLAYER').toUpperCase().slice(0, 20)} JOINED`);
+          if (isNewAfterHydrate) {
+            const joinedPeer = runtime.remotePeers.get(other.peerId);
+            if (joinedPeer && joinedPeer.areaName === getCurrentAreaKey()) {
+              triggerPeerArrivalAnim(joinedPeer, 'enter');
+            }
+            if (cloudState.roomPeers.length <= 16) {
+              showToast(`${String(other.name || 'PLAYER').toUpperCase().slice(0, 20)} JOINED`);
+            }
           }
         }
       }
     });
     ch.on('presence', { event: 'leave' }, ({ leftPresences }) => {
       if (mySeq !== roomTransitionSeq) return;
+      // Snapshot departing peers' visual appearance & positions BEFORE refresh removes them!
+      const departedSnaps = new Map();
+      if (Array.isArray(leftPresences)) {
+        for (let i = 0; i < leftPresences.length; i++) {
+          const left = leftPresences[i];
+          if (!left || !left.peerId || left.peerId === clientPeerId) continue;
+          const existing = runtime.remotePeers.get(left.peerId);
+          if (existing || left.name) {
+            departedSnaps.set(left.peerId, capturePeerVisualSnapshot(existing, left));
+          }
+        }
+      }
       refreshRoomPeerListFromPresence();
       if (Array.isArray(leftPresences) && roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500) {
         for (let i = 0; i < leftPresences.length; i++) {
@@ -3561,29 +3760,144 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           if (!left || !left.peerId || left.peerId === clientPeerId) continue;
           if (!knownRoomPeerIds.has(left.peerId)) continue;
           const leftId = left.peerId;
+          if (recentBroadcastDepartures.has(leftId)) continue;
           const leftName = String(left.name || 'PLAYER').toUpperCase().slice(0, 20);
+          const snap = departedSnaps.get(leftId) || null;
           setTimeout(() => {
             if (mySeq !== roomTransitionSeq) return;
-            if (runtime.remotePeers.has(leftId)) return; // Re-tracked presence, not a real leave
+            if (recentBroadcastDepartures.has(leftId)) return; // Already handled via instant peer_fx broadcast
+            // Confirm against live Presence state (ignore brief Presence re-tracks!)
+            const curPres = hangoutChannel ? (hangoutChannel.presenceState() || {}) : {};
+            let stillPresent = false;
+            for (const pk in curPres) {
+              const parr = curPres[pk];
+              if (Array.isArray(parr) && parr.some(e => e && e.peerId === leftId)) {
+                stillPresent = true;
+                break;
+              }
+            }
+            if (stillPresent) return;
             knownRoomPeerIds.delete(leftId);
+            runtime.remotePeers.delete(leftId);
+            cloudState.roomPeers = cloudState.roomPeers.filter(p => p && p.id !== leftId);
+            notifyCloudUI();
+            if (snap && (!snap.areaName || snap.areaName === getCurrentAreaKey())) {
+              spawnCharDepartureGhost('logoff', snap);
+            }
             if (cloudState.roomPeers.length <= 16) {
-              showToast(`${leftName} LEFT`);
+              showToast(`${leftName} LOGGED OFF`);
             }
           }, 350);
         }
       }
     });
 
+    ch.on('broadcast', { event: 'peer_fx' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      const pid = payload.peerId;
+      const kind = String(payload.kind || 'enter');
+      const myArea = getCurrentAreaKey();
+      let peer = runtime.remotePeers.get(pid);
+      const sameArea = (!payload.areaName || payload.areaName === myArea) || (peer && peer.areaName === myArea);
+
+      if (kind === 'warp') {
+        if (sameArea) {
+          const fromX = Number.isFinite(Number(payload.fromX)) ? Number(payload.fromX) : (peer ? peer.x : Number(payload.x) || 0);
+          const fromY = Number.isFinite(Number(payload.fromY)) ? Number(payload.fromY) : (peer ? peer.y : Number(payload.y) || 0);
+          const snap = capturePeerVisualSnapshot(peer ? { ...peer, x: fromX, y: fromY } : { ...payload, x: fromX, y: fromY }, payload);
+          spawnCharDepartureGhost('warp_out', snap, {
+            color: payload.color,
+            light: payload.light,
+            showNameplate: false
+          });
+          if (peer && Number.isFinite(Number(payload.toX)) && Number.isFinite(Number(payload.toY))) {
+            peer.x = peer.targetX = Number(payload.toX);
+            peer.y = peer.targetY = Number(payload.toY);
+            triggerPeerArrivalAnim(peer, 'warp_in', {
+              color: payload.color,
+              light: payload.light,
+              force: true
+            });
+          }
+        }
+        return;
+      }
+
+      if (kind === 'enter' || kind === 'warp_in') {
+        recentBroadcastDepartures.delete(pid);
+        if (!peer) {
+          peer = createPeerRecord(payload);
+          runtime.remotePeers.set(pid, peer);
+        } else {
+          if (Number.isFinite(Number(payload.x)) && Number.isFinite(Number(payload.y))) {
+            peer.x = peer.targetX = Number(payload.x);
+            peer.y = peer.targetY = Number(payload.y);
+          }
+          if (payload.areaName) peer.areaName = String(payload.areaName).slice(0, 48);
+          peer.lastSeen = state.uiTime;
+        }
+        if (!payload.areaName || payload.areaName === myArea) {
+          triggerPeerArrivalAnim(peer, kind, {
+            color: payload.color,
+            light: payload.light
+          });
+        }
+        return;
+      }
+
+      if (kind === 'logoff' || kind === 'leave' || kind === 'warp_out') {
+        const leavingRoom = payload.leavingRoom !== false;
+        const wasKnown = knownRoomPeerIds.has(pid) || Boolean(peer);
+        if (leavingRoom) {
+          recentBroadcastDepartures.set(pid, { kind, at: Date.now() });
+        }
+        if (sameArea) {
+          const snap = capturePeerVisualSnapshot(peer, payload);
+          spawnCharDepartureGhost(kind, snap, {
+            color: payload.color || (peer && peer.color),
+            light: payload.light
+          });
+        }
+        if (leavingRoom) {
+          knownRoomPeerIds.delete(pid);
+          runtime.remotePeers.delete(pid);
+          cloudState.roomPeers = cloudState.roomPeers.filter(p => p && p.id !== pid);
+          notifyCloudUI();
+          if (wasKnown && roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500 && cloudState.roomPeers.length <= 16) {
+            const pName = String((peer && peer.name) || payload.name || 'PLAYER').toUpperCase().slice(0, 20);
+            const verb = kind === 'logoff' ? 'LOGGED OFF' : (kind === 'warp_out' ? 'WARPED AWAY' : 'LEFT');
+            showToast(`${pName} ${verb}`);
+          }
+        }
+      }
+    });
+
     ch.on('broadcast', { event: 'move' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
+      const dep = recentBroadcastDepartures.get(payload.peerId);
+      if (dep && (Date.now() - dep.at) < 1800) return;
       let peer = runtime.remotePeers.get(payload.peerId);
       if (!peer) {
         peer = createPeerRecord(payload);
         runtime.remotePeers.set(payload.peerId, peer);
       } else {
+        const myArea = getCurrentAreaKey();
+        const prevArea = peer.areaName;
+        const nextArea = String(payload.areaName || peer.areaName).slice(0, 48);
+        if (prevArea && nextArea && prevArea !== nextArea) {
+          if (prevArea === myArea) {
+            const snap = capturePeerVisualSnapshot(peer);
+            spawnCharDepartureGhost('leave', snap);
+          } else if (nextArea === myArea) {
+            peer.x = peer.targetX = Number(payload.x) || peer.x;
+            peer.y = peer.targetY = Number(payload.y) || peer.y;
+            peer.areaName = nextArea;
+            triggerPeerArrivalAnim(peer, 'enter');
+          }
+        }
         peer.name = String(payload.name || peer.name).slice(0, 20);
         peer.color = payload.color || peer.color;
-        peer.areaName = String(payload.areaName || peer.areaName).slice(0, 48);
+        peer.areaName = nextArea;
         peer.targetX = Number(payload.x) || 0;
         peer.targetY = Number(payload.y) || 0;
         if (Math.hypot(peer.targetX - peer.x, peer.targetY - peer.y) > TILE * 12) {
@@ -3948,6 +4262,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         trackOnlineLobbyPresence(true);
         broadcastMyPosition(true);
         broadcastMyAvatar(true);
+        broadcastMyPeerTransition(o.arrivalKind === 'warp_in' ? 'warp_in' : 'enter');
         // Request everyone else's current equipped avatars + send second ping once presence sync finishes
         sendHangoutBroadcast('request_avatars', { fromPeerId: clientPeerId });
         setTimeout(() => {
@@ -4446,6 +4761,31 @@ export function initCloudSync() {
     });
   });
 
+  onWorldEvent('mp:peer-fx', payload => {
+    if (!isHangoutSocketLive() || !payload || !payload.kind) return;
+    broadcastMyPeerTransition(payload.kind, payload);
+  });
+
+  onWorldEvent('world:will-leave', payload => {
+    if (!isHangoutSocketLive()) return;
+    const targetId = payload && payload.targetWorldId;
+    const stayingSameHostedRoom = Boolean(
+      cloudState.isRoomHost &&
+      !cloudState.isPublicHub &&
+      targetId &&
+      !isHubWorld(targetId) &&
+      !isVisitingWorld(targetId)
+    );
+    broadcastMyPeerTransition((payload && payload.kind) || 'leave', {
+      leavingRoom: !stayingSameHostedRoom,
+      color: payload && payload.color,
+      light: payload && payload.light
+    });
+    if (!stayingSameHostedRoom) {
+      lastDepartureBroadcastAt = Date.now();
+    }
+  });
+
   onWorldEvent('player:typing-change', () => {
     if (!isHangoutSocketLive()) return;
     broadcastMyPosition(true);
@@ -4483,10 +4823,11 @@ export function initCloudSync() {
 
   onWorldEvent('world:changed', payload => {
     const nextId = (payload && payload.worldId) || state.activeWorldId;
+    const arrivalKind = (payload && payload.arrivalKind) || 'enter';
     if (isHubWorld(nextId)) {
       if (isBrowserOnline() && cloudState.user) {
         if (!(cloudState.isPublicHub && (cloudState.roomStatus === 'live' || cloudState.roomStatus === 'joining'))) {
-          joinInstanceRoom(HUB_INSTANCE_TOPIC, { mode: 'public', asHost: false, isHub: true });
+          joinInstanceRoom(HUB_INSTANCE_TOPIC, { mode: 'public', asHost: false, isHub: true, arrivalKind });
           return;
         }
       }
@@ -4507,7 +4848,8 @@ export function initCloudSync() {
             joinInstanceRoom(wantTopic, {
               mode: prefMode,
               asHost: Boolean(vw.preferredAsHost),
-              isHub: false
+              isHub: false,
+              arrivalKind
             });
             return;
           }
@@ -4537,7 +4879,7 @@ export function initCloudSync() {
         if (cloudState.instanceMode === 'public' && cloudState.user) {
           const nextPubTopic = `user:${cloudState.user.id}:${rootId}`;
           if (cloudState.instanceTopic !== nextPubTopic && cloudState.roomPeers.length <= 1) {
-            joinInstanceRoom(nextPubTopic, { mode: 'public', asHost: true, isHub: false });
+            joinInstanceRoom(nextPubTopic, { mode: 'public', asHost: true, isHub: false, arrivalKind });
             return;
           }
         }
@@ -4545,15 +4887,17 @@ export function initCloudSync() {
         trackHangoutPresence();
         trackOnlineLobbyPresence();
         broadcastMyPosition(true);
+        broadcastMyPeerTransition(arrivalKind, { color: payload && payload.color, light: payload && payload.light });
         shareActiveAreaToRoom(true);
         return;
       }
     }
     if (isHangoutSocketLive()) {
-      // Force immediate presence + full avatar + position after warping into a visited/hub world so host sees us right away!
+      // Force immediate presence + full avatar + position + arrival animation after warping into a visited/hub world!
       trackHangoutPresence(true);
       broadcastMyPosition(true);
       broadcastMyAvatar(true);
+      broadcastMyPeerTransition(arrivalKind, { color: payload && payload.color, light: payload && payload.light });
       setTimeout(() => {
         if (isHangoutSocketLive()) {
           broadcastMyPosition(true);
@@ -4578,6 +4922,21 @@ export function initCloudSync() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
+      unloadDisconnected = false;
+      ensureRealtimeHealth(true);
+    }
+  });
+
+  // Immediately broadcast logoff animation + untrack presence + close WebSocket on tab/browser close or reload!
+  window.addEventListener('pagehide', () => {
+    handleBrowserUnloadDisconnect();
+  });
+  window.addEventListener('unload', () => {
+    handleBrowserUnloadDisconnect();
+  });
+  window.addEventListener('pageshow', e => {
+    if (e && e.persisted) {
+      unloadDisconnected = false;
       ensureRealtimeHealth(true);
     }
   });

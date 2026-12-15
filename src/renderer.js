@@ -3388,22 +3388,40 @@ export function resolveBodyPose(sp) {
     canvas = list[Math.floor(state.simTime * fps) % list.length];
   }
 
-  // BLINK & TALK overlays are authored for STAND face height (also work when seated on STAND fallback)
+  // BLINK & TALK can each be OVERLAY (drawn on top of STAND) or REPLACE (full standalone sprite)
   const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const blinkReplace = Boolean(sp.stateModes && sp.stateModes.BLINK === 'REPLACE');
+  const talkReplace = Boolean(sp.stateModes && sp.stateModes.TALK === 'REPLACE');
+
   const shouldBlink = !player.dead && usingStandBase && (player.laying || player.blinkDur > 0 || state.windowUnfocused);
   const blinkList = sc.BLINK;
-  const blinkOverlay = (shouldBlink && blinkList && blinkList.length > 0)
+  const blinkFrame = (shouldBlink && blinkList && blinkList.length > 0)
     ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(sp, 'BLINK')) % blinkList.length]
     : null;
 
   const shouldTalk = !player.dead && !player.laying && usingStandBase && player.talkTimer > 0;
   const talkList = sc.TALK;
-  let talkOverlay = null;
+  let talkFrame = null;
   if (shouldTalk && talkList && talkList.length > 0) {
     const talkTick = Math.floor(state.simTime * getSpriteStateFps(sp, 'TALK'));
-    talkOverlay = talkList.length > 1
+    talkFrame = talkList.length > 1
       ? talkList[talkTick % talkList.length]
       : ((talkTick % 2 === 0) ? talkList[0] : null);
+  }
+
+  let blinkOverlay = null;
+  let talkOverlay = null;
+  if (talkFrame && talkReplace) {
+    canvas = talkFrame;
+  } else {
+    if (blinkFrame && blinkReplace) {
+      canvas = blinkFrame;
+    } else if (blinkFrame) {
+      blinkOverlay = blinkFrame;
+    }
+    if (talkFrame) {
+      talkOverlay = talkFrame;
+    }
   }
 
   return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: sp.size, customLayMotion: false };
@@ -3873,6 +3891,638 @@ export function triggerBodyAnim(kind, prevVis, slot = 'body', opts = null) {
 
   if (!(opts && opts.silent)) {
     SFX.playBodyEquip(kind);
+  }
+}
+
+/* =========================================================================
+   UNIFIED PIXEL-ART CHARACTER TRANSITION ANIMATIONS
+   Distinct, crisp pixel-art animations for WARP (out/in), ENTER WORLD,
+   LEAVE WORLD, and LOG OFF (logout or browser close) — shared across both
+   the local player and online remote peers.
+   ========================================================================= */
+const TRANSITION_DURATIONS = {
+  warp_out: 0.46,
+  warp_in: 0.50,
+  enter: 0.58,
+  leave: 0.54,
+  logoff: 0.68
+};
+
+function defaultTransitionPalette(kind, accentColor = null) {
+  if (kind === 'logoff') {
+    return { main: accentColor || '#8ec8f6', light: '#d8ecff', bright: '#ffffff', alt: '#f28c38' };
+  }
+  if (kind === 'enter' || kind === 'leave') {
+    return { main: accentColor || '#7ce0d6', light: '#dff8ff', bright: '#fff7e0', alt: '#ffd48c' };
+  }
+  return { main: accentColor || '#f28c38', light: '#ffd48c', bright: '#fff6e4', alt: '#8ec8f6' };
+}
+
+function createTransitionSparks(kind, pal) {
+  const count = kind === 'logoff' ? 10 : (kind === 'warp_out' || kind === 'warp_in' ? 14 : 12);
+  const sparks = [];
+  for (let i = 0; i < count; i++) {
+    const t = i / count;
+    const ang = t * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+    const col = i % 3 === 0 ? pal.bright : (i % 3 === 1 ? pal.light : (i % 4 === 2 ? pal.alt : pal.main));
+    sparks.push({
+      ang,
+      dist: 9 + Math.random() * 14,
+      rise: kind === 'warp_out' || kind === 'leave'
+        ? -(14 + Math.random() * 18)
+        : (kind === 'logoff' ? -(8 + Math.random() * 14) : -(5 + Math.random() * 11)),
+      delay: Math.random() * 0.16,
+      size: i % 4 === 0 ? 3 : 2,
+      shape: i % 3 === 0 ? 'plus' : (i % 3 === 1 ? 'diamond' : 'dot'),
+      color: col
+    });
+  }
+  return sparks;
+}
+
+function createLogoffPixels(pal) {
+  const pixels = [];
+  for (let i = 0; i < 16; i++) {
+    const col = i % 4 === 0 ? pal.bright : (i % 4 === 1 ? pal.light : (i % 4 === 2 ? pal.main : pal.alt));
+    pixels.push({
+      ox: (Math.random() - 0.5) * 18,
+      oy: (Math.random() - 0.5) * 14,
+      vx: (Math.random() - 0.5) * 26,
+      vy: -(12 + Math.random() * 24),
+      size: i % 3 === 0 ? 2.2 : 1.6,
+      delay: 0.42 + Math.random() * 0.16,
+      color: col
+    });
+  }
+  return pixels;
+}
+
+function evalCharTransitionPose(kind, p, drawDim, facing) {
+  const f = facing < 0 ? -1 : 1;
+  const pose = {
+    scX: 1,
+    scY: 1,
+    offX: 0,
+    offY: 0,
+    rot: 0,
+    alpha: 1,
+    tint: null,
+    centerAnchor: false,
+    hidden: false,
+    beamAlpha: 0,
+    beamW: 0,
+    beamH: 0,
+    ringRx: 0,
+    ringRy: 0,
+    ringAlpha: 0,
+    scanBarAlpha: 0,
+    scanBarW: 0,
+    scanBarH: 0,
+    scanBarY: -drawDim * 0.46,
+    starAlpha: 0,
+    starSize: 0
+  };
+
+  if (kind === 'warp_out') {
+    if (p < 0.18) {
+      const q = p / 0.18;
+      const e = 1 - Math.pow(1 - q, 2);
+      pose.scX = 1 + e * 0.24;
+      pose.scY = 1 - e * 0.25;
+      pose.tint = `rgba(255, 228, 176, ${(e * 0.42).toFixed(3)})`;
+      pose.ringRx = 5 + e * 7;
+      pose.ringRy = 2.4 + e * 1.4;
+      pose.ringAlpha = e * 0.72;
+    } else if (p < 0.72) {
+      const q = (p - 0.18) / 0.54;
+      const e = q * q;
+      pose.scX = clamp(1.24 - e * 1.12, 0.12, 1.3);
+      pose.scY = 0.75 + e * 1.35;
+      pose.offY = -e * 17;
+      pose.alpha = clamp(1 - Math.pow(q, 1.55), 0, 1);
+      pose.tint = `rgba(255, 240, 200, ${clamp(0.42 + q * 0.54, 0, 0.94).toFixed(3)})`;
+      pose.beamAlpha = Math.sin(q * Math.PI) * 0.88;
+      pose.beamW = Math.max(2, (1 - q * 0.82) * (drawDim * 0.58));
+      pose.beamH = drawDim * 2.15 + q * 14;
+      pose.ringRx = Math.max(1, (1 - q) * 13);
+      pose.ringRy = Math.max(0.8, (1 - q) * 3.8);
+      pose.ringAlpha = (1 - q) * 0.75;
+    } else {
+      const q = (p - 0.72) / 0.28;
+      pose.hidden = true;
+      pose.alpha = 0;
+      pose.beamAlpha = (1 - q) * 0.45;
+      pose.beamW = Math.max(1, (1 - q) * 2.6);
+      pose.beamH = drawDim * 2.3;
+    }
+    return pose;
+  }
+
+  if (kind === 'warp_in') {
+    if (p < 0.18) {
+      const q = p / 0.18;
+      pose.scX = 0.14 + q * 0.42;
+      pose.scY = 2.05 - q * 0.65;
+      pose.offY = -(1 - q) * 15;
+      pose.alpha = clamp(0.18 + q * 0.72, 0, 1);
+      pose.tint = `rgba(255, 242, 206, ${(0.92 - q * 0.22).toFixed(3)})`;
+      pose.beamAlpha = 0.86;
+      pose.beamW = 3 + q * (drawDim * 0.42);
+      pose.beamH = drawDim * 2.2;
+      pose.ringRx = 2 + q * 8;
+      pose.ringRy = 1.5 + q * 2.0;
+      pose.ringAlpha = 0.65 + q * 0.25;
+    } else if (p < 0.66) {
+      const q = (p - 0.18) / 0.48;
+      const back = easeOutBackVal(q, 1.8);
+      const squash = Math.sin(Math.min(1, q * 1.45) * Math.PI) * (1 - q * 0.65);
+      pose.scX = clamp(0.56 + back * 0.44 + squash * 0.20, 0.4, 1.30);
+      pose.scY = clamp(1.40 - back * 0.40 - squash * 0.18, 0.76, 1.45);
+      pose.offY = -(1 - clamp(q * 2.4, 0, 1)) * 3.5;
+      pose.alpha = 1;
+      pose.tint = q < 0.68 ? `rgba(255, 236, 194, ${(Math.pow(1 - q / 0.68, 2) * 0.72).toFixed(3)})` : null;
+      pose.beamAlpha = Math.pow(1 - q, 1.8) * 0.72;
+      pose.beamW = Math.max(1.5, (1 - q) * (drawDim * 0.56));
+      pose.beamH = drawDim * 2.0;
+      pose.ringRx = 10 + q * (drawDim * 0.62);
+      pose.ringRy = 3.5 + q * 2.6;
+      pose.ringAlpha = (1 - q) * (1 - q) * 0.82;
+    } else {
+      const q = (p - 0.66) / 0.34;
+      const settle = Math.sin(q * Math.PI) * (1 - q) * 0.05;
+      pose.scX = 1 - settle;
+      pose.scY = 1 + settle;
+      pose.alpha = 1;
+    }
+    return pose;
+  }
+
+  if (kind === 'enter') {
+    if (p < 0.24) {
+      const q = p / 0.24;
+      const e = 1 - Math.pow(1 - q, 2.2);
+      pose.scX = 0.42 + e * 0.48;
+      pose.scY = 1.36 - e * 0.30;
+      pose.offY = -(1 - e) * 9.5;
+      pose.alpha = clamp(e * 0.86, 0, 1);
+      pose.tint = `rgba(218, 248, 255, ${(0.76 - e * 0.22).toFixed(3)})`;
+      pose.beamAlpha = e * 0.48;
+      pose.beamW = drawDim * (0.42 + e * 0.28);
+      pose.beamH = drawDim * 1.75;
+      pose.ringRx = 3 + e * (drawDim * 0.44);
+      pose.ringRy = 1.8 + e * 2.2;
+      pose.ringAlpha = e * 0.78;
+    } else if (p < 0.74) {
+      const q = (p - 0.24) / 0.50;
+      const back = easeOutBackVal(q, 1.55);
+      const land = Math.sin(Math.min(1, q * 1.35) * Math.PI) * (1 - q * 0.6);
+      pose.scX = clamp(0.90 + back * 0.10 + land * 0.12, 0.78, 1.18);
+      pose.scY = clamp(1.06 - back * 0.06 - land * 0.11, 0.84, 1.16);
+      pose.offY = -(1 - clamp(q * 2.2, 0, 1)) * 1.8;
+      pose.alpha = clamp(0.86 + q * 0.4, 0, 1);
+      pose.tint = q < 0.7 ? `rgba(224, 248, 255, ${(Math.pow(1 - q / 0.7, 2) * 0.54).toFixed(3)})` : null;
+      pose.beamAlpha = Math.pow(1 - q, 1.7) * 0.46;
+      pose.beamW = drawDim * (0.70 - q * 0.44);
+      pose.beamH = drawDim * 1.65;
+      pose.ringRx = drawDim * 0.44 + q * (drawDim * 0.46);
+      pose.ringRy = 4.0 + q * 1.8;
+      pose.ringAlpha = (1 - q) * (1 - q) * 0.72;
+    } else {
+      pose.alpha = 1;
+    }
+    return pose;
+  }
+
+  if (kind === 'leave') {
+    if (p < 0.26) {
+      const q = p / 0.26;
+      const e = 1 - Math.pow(1 - q, 2);
+      pose.scX = 1 - e * 0.12;
+      pose.scY = 1 + e * 0.12;
+      pose.offY = -e * 5.2;
+      pose.rot = f * e * 0.06;
+      pose.tint = `rgba(218, 246, 255, ${(e * 0.44).toFixed(3)})`;
+      pose.ringRx = drawDim * (0.48 - e * 0.06);
+      pose.ringRy = 3.8;
+      pose.ringAlpha = e * 0.68;
+      pose.beamAlpha = e * 0.36;
+      pose.beamW = drawDim * 0.60;
+      pose.beamH = drawDim * 1.55;
+    } else if (p < 0.82) {
+      const q = (p - 0.26) / 0.56;
+      const e = q * q;
+      pose.scX = clamp(0.88 - e * 0.74, 0.12, 1);
+      pose.scY = clamp(1.12 - e * 0.90, 0.18, 1.2);
+      pose.offY = -5.2 - q * 11.5;
+      pose.rot = f * (0.06 + q * 0.18);
+      pose.alpha = clamp(1 - Math.pow(q, 1.35), 0, 1);
+      pose.tint = `rgba(226, 248, 255, ${clamp(0.44 + q * 0.52, 0, 0.92).toFixed(3)})`;
+      pose.ringRx = Math.max(1, (1 - q) * drawDim * 0.44);
+      pose.ringRy = Math.max(0.8, (1 - q) * 3.6);
+      pose.ringAlpha = (1 - q) * 0.64;
+      pose.beamAlpha = (1 - q) * 0.38;
+      pose.beamW = Math.max(1.5, (1 - q) * drawDim * 0.54);
+      pose.beamH = drawDim * 1.65;
+    } else {
+      pose.hidden = true;
+      pose.alpha = 0;
+    }
+    return pose;
+  }
+
+  // 'logoff': Crisp retro CRT / pixel-studio power-down collapse + pixel ember dissolve
+  pose.centerAnchor = true;
+  if (p < 0.22) {
+    const q = p / 0.22;
+    const flick = Math.sin(p * 86);
+    pose.offX = flick * 1.15 * (0.3 + q * 0.7);
+    pose.alpha = flick > 0.35 ? 0.82 : 1;
+    pose.tint = `rgba(148, 198, 255, ${(0.18 + q * 0.34).toFixed(3)})`;
+    pose.ringRx = drawDim * 0.42;
+    pose.ringRy = 3.0;
+    pose.ringAlpha = q * 0.45;
+  } else if (p < 0.58) {
+    const q = (p - 0.22) / 0.36;
+    const e = q * q * (3 - 2 * q);
+    pose.scX = 1 + Math.sin(q * Math.PI * 0.7) * 0.30;
+    pose.scY = clamp(1 - e * 0.92, 0.07, 1);
+    pose.alpha = clamp(1 - Math.max(0, q - 0.65) * 1.8, 0.25, 1);
+    pose.tint = `rgba(210, 236, 255, ${clamp(0.52 + q * 0.44, 0, 0.95).toFixed(3)})`;
+    pose.scanBarAlpha = clamp((q - 0.35) / 0.65, 0, 1) * 0.92;
+    pose.scanBarW = drawDim * (1.28 - Math.max(0, q - 0.7) * 0.4);
+    pose.scanBarH = Math.max(1.6, 3.0 - q * 1.2);
+    pose.ringRx = Math.max(1, (1 - q) * drawDim * 0.42);
+    pose.ringRy = Math.max(0.8, (1 - q) * 3.0);
+    pose.ringAlpha = (1 - q) * 0.45;
+  } else if (p < 0.84) {
+    const q = (p - 0.58) / 0.26;
+    const pinch = 1 - Math.pow(1 - q, 2.2);
+    pose.hidden = true;
+    pose.alpha = 0;
+    pose.scanBarAlpha = (1 - q) * 0.95;
+    pose.scanBarW = Math.max(2, (1 - pinch) * drawDim * 1.18);
+    pose.scanBarH = Math.max(1.2, 2.0 - q * 0.7);
+    pose.starAlpha = Math.sin(q * Math.PI) * 0.95;
+    pose.starSize = 2.5 + Math.sin(q * Math.PI) * 2.5;
+  } else {
+    pose.hidden = true;
+    pose.alpha = 0;
+  }
+  return pose;
+}
+
+function drawCharTransitionBackdrop(ctx, pose, drawDim, color, light) {
+  if (pose.ringAlpha > 0.01 && pose.ringRx > 0.5) {
+    ctx.save();
+    ctx.globalAlpha = pose.ringAlpha * 0.82;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, pose.ringRx, pose.ringRy, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = pose.ringAlpha * 0.52;
+    ctx.fillStyle = light;
+    ctx.fillRect(-pose.ringRx * 0.55, -1.6, pose.ringRx * 1.1, 1.2);
+    ctx.restore();
+  }
+  if (pose.beamAlpha > 0.01 && pose.beamW > 0.5) {
+    ctx.save();
+    const bw = pose.beamW;
+    const bh = pose.beamH || (drawDim * 1.8);
+    ctx.globalAlpha = pose.beamAlpha * 0.34;
+    ctx.fillStyle = color;
+    ctx.fillRect(-bw * 0.5, -bh, bw, bh);
+    ctx.globalAlpha = pose.beamAlpha * 0.62;
+    ctx.fillStyle = light;
+    ctx.fillRect(-bw * 0.22, -bh, bw * 0.44, bh);
+    ctx.restore();
+  }
+}
+
+function drawCharTransitionForeground(ctx, tr, pose, p, drawDim) {
+  const pal = tr.pal || defaultTransitionPalette(tr.kind, tr.color);
+
+  // CRT scanline collapse bar & pinpoint star flash for LOG OFF
+  if (pose.scanBarAlpha > 0.01 && pose.scanBarW > 0.5) {
+    const sy = pose.scanBarY;
+    ctx.save();
+    ctx.globalAlpha = pose.scanBarAlpha * 0.45;
+    ctx.fillStyle = pal.main;
+    ctx.fillRect(-pose.scanBarW * 0.55, sy - pose.scanBarH, pose.scanBarW * 1.1, pose.scanBarH * 2);
+    ctx.globalAlpha = pose.scanBarAlpha;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-pose.scanBarW * 0.5, sy - pose.scanBarH * 0.5, pose.scanBarW, pose.scanBarH);
+    ctx.restore();
+  }
+  if (pose.starAlpha > 0.01 && pose.starSize > 0.5) {
+    ctx.save();
+    ctx.globalAlpha = pose.starAlpha;
+    drawPixelSparkle(ctx, 0, pose.scanBarY, pose.starSize, '#ffffff', 'plus');
+    ctx.restore();
+  }
+
+  // Rising pixel-block embers during LOG OFF dissolve
+  if (tr.pixels && tr.pixels.length > 0 && p >= 0.40) {
+    const cy = -drawDim * 0.46;
+    ctx.save();
+    for (let i = 0; i < tr.pixels.length; i++) {
+      const px = tr.pixels[i];
+      const ep = clamp((p - px.delay) / Math.max(0.18, 1 - px.delay), 0, 1);
+      if (ep <= 0 || ep >= 1) continue;
+      const ease = 1 - Math.pow(1 - ep, 2.2);
+      const fade = (1 - ep) * (1 - ep);
+      const mx = px.ox + px.vx * ease * 0.65;
+      const my = cy + px.oy * (1 - ease * 0.35) + px.vy * ease;
+      const sz = px.size * (1 - ep * 0.35);
+      ctx.globalAlpha = fade * 0.94;
+      ctx.fillStyle = px.color;
+      ctx.fillRect(mx - sz * 0.5, my - sz * 0.5, sz, sz);
+    }
+    ctx.restore();
+  }
+
+  // Crisp pixel sparkles for WARP / ENTER / LEAVE / LOGOFF
+  if (tr.sparks && tr.sparks.length > 0) {
+    const originY = -drawDim * 0.5;
+    const isOut = tr.kind === 'warp_out' || tr.kind === 'leave' || tr.kind === 'logoff';
+    const sparkStart = tr.kind === 'logoff' ? 0.48 : (tr.kind === 'warp_out' ? 0.14 : 0.04);
+    ctx.save();
+    for (let i = 0; i < tr.sparks.length; i++) {
+      const spk = tr.sparks[i];
+      const spP = clamp((p - sparkStart - (spk.delay || 0)) / Math.max(0.22, 1 - sparkStart - (spk.delay || 0)), 0, 1);
+      if (spP <= 0 || spP >= 1) continue;
+      const ease = 1 - Math.pow(1 - spP, 2.8);
+      const fade = (1 - spP) * (1 - spP);
+      const swirl = (tr.kind === 'warp_out' || tr.kind === 'warp_in' ? 1.05 : 0.45) * ease;
+      const distMult = isOut ? (0.35 + ease * 0.95) : (1.15 - ease * 0.35);
+      const mx = Math.cos(spk.ang + swirl) * spk.dist * distMult * ease;
+      const my = originY + Math.sin(spk.ang + swirl) * spk.dist * 0.65 * ease + spk.rise * ease;
+      ctx.globalAlpha = fade * 0.95;
+      drawPixelSparkle(ctx, mx, my, spk.size * (1 - spP * 0.28), spk.color, spk.shape);
+    }
+    ctx.restore();
+  }
+}
+
+export function capturePlayerVisualSnapshot(overrideFootCx = null, overrideFootY = null) {
+  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+  const resolved = (bodySp || state.activeMotionId || player.laying) ? resolveBodyPose(bodySp) : null;
+  const wearSlots = getEquippedWearableSprites();
+  const holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+  const mountSp = (runtime.mount && runtime.mount.id) ? getSpriteById(runtime.mount.id) : null;
+  const activeW = getActiveWorld();
+  return {
+    wx: Number.isFinite(overrideFootCx) ? overrideFootCx : (player.x + player.w * 0.5),
+    wy: Number.isFinite(overrideFootY) ? overrideFootY : (player.y + player.h),
+    facing: player.facing < 0 ? -1 : 1,
+    areaName: activeW ? getWorldCanonicalAreaKey(activeW) : '',
+    name: (runtime.onlineRoom && runtime.onlineRoom.name) || 'YOU',
+    color: (runtime.onlineRoom && runtime.onlineRoom.color) || '#ffd48c',
+    drawDim: resolved ? (resolved.size || TILE) : TILE,
+    bodyCanvas: (resolved && !resolved.hideBaseBody && resolved.canvas) ? resolved.canvas : null,
+    blinkCanvas: (resolved && !resolved.hideBaseBody && resolved.blinkOverlay) ? resolved.blinkOverlay : null,
+    motionCanvas: (resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) ? resolved.motionOverlay.canvas : null,
+    motionSize: (resolved && resolved.motionOverlay && resolved.motionOverlay.size) || TILE,
+    hideBaseBody: Boolean(resolved && resolved.hideBaseBody),
+    wfTint: null,
+    wearBack: wearSlots.BACK || null,
+    wearBody: wearSlots.BODY || null,
+    wearFace: wearSlots.FACE || null,
+    wearHat: wearSlots.HAT || null,
+    holdSp: holdSp || null,
+    mountSp: mountSp || null
+  };
+}
+
+export function capturePeerVisualSnapshot(peer, fallbackPayload = null) {
+  const src = peer || fallbackPayload || {};
+  const sx = Number.isFinite(Number(src.x)) ? Number(src.x) : 0;
+  const sy = Number.isFinite(Number(src.y)) ? Number(src.y) : 0;
+  const bodySp = src.bodyId ? getSpriteById(src.bodyId) : null;
+  const resolved = (peer && (bodySp || peer.motionId)) ? resolvePeerBodyPose(bodySp, peer) : null;
+  const wearMap = src.wear || {};
+  const pColor = src.color || '#7be098';
+  const rgb = hexToRgb(pColor);
+  const wfTint = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)';
+  return {
+    wx: sx + TILE * 0.5,
+    wy: sy + TILE,
+    facing: src.facing < 0 ? -1 : 1,
+    areaName: String(src.areaName || '').slice(0, 48),
+    name: String(src.name || 'PLAYER').slice(0, 20),
+    color: pColor,
+    drawDim: resolved ? (resolved.size || TILE) : (bodySp ? (bodySp.size || TILE) : TILE),
+    bodyCanvas: (resolved && !resolved.hideBaseBody && resolved.canvas)
+      ? resolved.canvas
+      : ((bodySp && bodySp._canvases && bodySp._canvases[0]) ? bodySp._canvases[0] : null),
+    blinkCanvas: (resolved && !resolved.hideBaseBody && resolved.blinkOverlay) ? resolved.blinkOverlay : null,
+    motionCanvas: (resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) ? resolved.motionOverlay.canvas : null,
+    motionSize: (resolved && resolved.motionOverlay && resolved.motionOverlay.size) || TILE,
+    hideBaseBody: Boolean(resolved && resolved.hideBaseBody),
+    wfTint,
+    wearBack: wearMap.BACK ? getSpriteById(wearMap.BACK) : null,
+    wearBody: wearMap.BODY ? getSpriteById(wearMap.BODY) : null,
+    wearFace: wearMap.FACE ? getSpriteById(wearMap.FACE) : null,
+    wearHat: wearMap.HAT ? getSpriteById(wearMap.HAT) : null,
+    holdSp: src.holdId ? getSpriteById(src.holdId) : null,
+    mountSp: src.mountId ? getSpriteById(src.mountId) : null
+  };
+}
+
+export function triggerPlayerTransition(kind = 'enter', opts = null) {
+  const k = TRANSITION_DURATIONS[kind] ? kind : 'enter';
+  const o = opts || {};
+  const pal = defaultTransitionPalette(k, o.color || null);
+  if (o.light) pal.light = o.light;
+  const duration = Number.isFinite(o.duration) ? o.duration : TRANSITION_DURATIONS[k];
+  worldFX.charTransition = {
+    kind: k,
+    startUiTime: state.uiTime,
+    duration,
+    holdHiddenAfter: Boolean(o.holdHiddenAfter),
+    color: pal.main,
+    light: pal.light,
+    pal,
+    sparks: createTransitionSparks(k, pal),
+    pixels: k === 'logoff' ? createLogoffPixels(pal) : null,
+    onComplete: typeof o.onComplete === 'function' ? o.onComplete : null
+  };
+  if (!o.silent) {
+    SFX.playPeerTransition(k, 0.92);
+  }
+}
+
+export function spawnCharDepartureGhost(kind = 'leave', snapshot = null, opts = null) {
+  if (!snapshot) return null;
+  const k = (kind === 'warp_out' || kind === 'logoff' || kind === 'leave') ? kind : 'leave';
+  const o = opts || {};
+  const pal = defaultTransitionPalette(k, o.color || snapshot.color || null);
+  if (o.light) pal.light = o.light;
+  const duration = Number.isFinite(o.duration) ? o.duration : TRANSITION_DURATIONS[k];
+  if (!Array.isArray(worldFX.peerTransitions)) worldFX.peerTransitions = [];
+  if (worldFX.peerTransitions.length >= 16) worldFX.peerTransitions.shift();
+  const entry = {
+    kind: k,
+    startUiTime: state.uiTime,
+    duration,
+    wx: snapshot.wx,
+    wy: snapshot.wy,
+    facing: snapshot.facing < 0 ? -1 : 1,
+    areaName: snapshot.areaName || '',
+    name: snapshot.name || '',
+    showNameplate: o.showNameplate !== false && Boolean(snapshot.name),
+    color: pal.main,
+    light: pal.light,
+    pal,
+    visual: snapshot,
+    sparks: createTransitionSparks(k, pal),
+    pixels: k === 'logoff' ? createLogoffPixels(pal) : null
+  };
+  worldFX.peerTransitions.push(entry);
+  if (!o.silent) {
+    const distTiles = Math.hypot(snapshot.wx - (player.x + player.w * 0.5), snapshot.wy - (player.y + player.h)) / TILE;
+    if (distTiles < 40) {
+      const vol = distTiles <= 14 ? 0.85 : Math.max(0.22, 0.85 - (distTiles - 14) * 0.024);
+      SFX.playPeerTransition(k, vol);
+    }
+  }
+  return entry;
+}
+
+export function triggerPeerArrivalAnim(peer, kind = 'enter', opts = null) {
+  if (!peer) return;
+  const k = kind === 'warp_in' ? 'warp_in' : 'enter';
+  const o = opts || {};
+  const now = state.uiTime;
+  if (!o.force && peer.lastEnterFxAt && (now - peer.lastEnterFxAt) < 0.75 && peer.arriveAnim && peer.arriveAnim.kind === k) {
+    return;
+  }
+  const pal = defaultTransitionPalette(k, o.color || peer.color || null);
+  if (o.light) pal.light = o.light;
+  peer.lastEnterFxAt = now;
+  peer.arriveAnim = {
+    kind: k,
+    startUiTime: now,
+    duration: Number.isFinite(o.duration) ? o.duration : TRANSITION_DURATIONS[k],
+    color: pal.main,
+    light: pal.light,
+    pal,
+    sparks: createTransitionSparks(k, pal),
+    pixels: null
+  };
+  if (!o.silent) {
+    const distTiles = Math.hypot((peer.x + TILE * 0.5) - (player.x + player.w * 0.5), (peer.y + TILE) - (player.y + player.h)) / TILE;
+    if (distTiles < 40) {
+      const vol = distTiles <= 14 ? 0.82 : Math.max(0.22, 0.82 - (distTiles - 14) * 0.024);
+      SFX.playPeerTransition(k, vol);
+    }
+  }
+}
+
+function drawCharDepartureGhosts(world) {
+  const list = worldFX.peerTransitions;
+  if (!list || list.length === 0) return;
+  const myArea = world ? getWorldCanonicalAreaKey(world) : '';
+  const now = state.uiTime;
+
+  for (let i = list.length - 1; i >= 0; i--) {
+    const g = list[i];
+    const p = (now - g.startUiTime) / Math.max(0.1, g.duration || 0.54);
+    if (p >= 1) {
+      list.splice(i, 1);
+      continue;
+    }
+    if (g.areaName && myArea && g.areaName !== myArea) continue;
+
+    const vis = g.visual;
+    const drawDim = (vis && vis.drawDim) || TILE;
+    const pf = g.facing < 0 ? -1 : 1;
+    const pose = evalCharTransitionPose(g.kind, clamp(p, 0, 1), drawDim, pf);
+
+    wCtx.save();
+    wCtx.translate(g.wx, g.wy);
+    drawCharTransitionBackdrop(wCtx, pose, drawDim, g.color, g.light);
+
+    if (!pose.hidden && pose.alpha > 0.01 && vis) {
+      wCtx.save();
+      wCtx.globalAlpha *= pose.alpha;
+      if (pose.centerAnchor) {
+        const anchorY = -drawDim * 0.46;
+        wCtx.translate(pose.offX, anchorY + pose.offY);
+        if (Math.abs(pose.rot) > 0.002) wCtx.rotate(pose.rot);
+        wCtx.scale(pose.scX, pose.scY);
+        wCtx.translate(0, -anchorY);
+      } else {
+        wCtx.translate(pose.offX, pose.offY);
+        if (Math.abs(pose.rot) > 0.002) {
+          wCtx.translate(0, -drawDim * 0.5);
+          wCtx.rotate(pose.rot);
+          wCtx.translate(0, drawDim * 0.5);
+        }
+        wCtx.scale(pose.scX, pose.scY);
+      }
+
+      // 1. Mountable underneath ghost
+      if (vis.mountSp && vis.mountSp.type === 'MOUNTABLE' && vis.mountSp._canvases && vis.mountSp._canvases[0]) {
+        const mSz = getSpriteWorldDrawSize(vis.mountSp);
+        wCtx.save();
+        if (pf < 0) wCtx.scale(-1, 1);
+        drawSpriteWithOptionalTint(wCtx, vis.mountSp._canvases[0], -mSz * 0.5, -mSz, mSz, mSz, pose.tint);
+        wCtx.restore();
+        wCtx.translate(0, -Math.round(mSz * 0.26));
+      }
+
+      // 2. BACK wearable
+      if (vis.wearBack && vis.wearBack.type === 'WEARABLE' && vis.wearBack._canvases && vis.wearBack._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'BACK', vis.wearBack, drawDim, pf, null, false);
+      }
+
+      // 3. Body or Wireframe
+      if (!vis.hideBaseBody) {
+        if (vis.bodyCanvas) {
+          wCtx.save();
+          if (pf < 0) wCtx.scale(-1, 1);
+          drawSpriteWithOptionalTint(wCtx, vis.bodyCanvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, pose.tint);
+          if (vis.blinkCanvas) {
+            drawSpriteWithOptionalTint(wCtx, vis.blinkCanvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, pose.tint);
+          }
+          wCtx.restore();
+        } else {
+          wCtx.save();
+          wCtx.translate(-TILE * 0.5, -TILE);
+          drawDefaultWireframe(wCtx, TILE, TILE, pf, g.kind === 'logoff', pose.tint || vis.wfTint, false, { pose: 'STAND', step: 0 });
+          wCtx.restore();
+        }
+      }
+
+      // 4. Overlay motion
+      if (vis.motionCanvas) {
+        const mDim = vis.motionSize || drawDim;
+        wCtx.save();
+        if (pf < 0) wCtx.scale(-1, 1);
+        drawSpriteWithOptionalTint(wCtx, vis.motionCanvas, -mDim * 0.5, -mDim, mDim, mDim, pose.tint);
+        wCtx.restore();
+      }
+
+      // 5. Front wearables + holdable
+      if (vis.wearBody && vis.wearBody.type === 'WEARABLE' && vis.wearBody._canvases && vis.wearBody._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'BODY', vis.wearBody, drawDim, pf, null, false);
+      }
+      if (vis.wearFace && vis.wearFace.type === 'WEARABLE' && vis.wearFace._canvases && vis.wearFace._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'FACE', vis.wearFace, drawDim, pf, null, false);
+      }
+      if (vis.wearHat && vis.wearHat.type === 'WEARABLE' && vis.wearHat._canvases && vis.wearHat._canvases[0]) {
+        drawAnimatedWearableSlot(wCtx, 'HAT', vis.wearHat, drawDim, pf, null, false);
+      }
+      if (vis.holdSp && vis.holdSp._canvases && vis.holdSp._canvases[0]) {
+        drawAnimatedHoldable(wCtx, vis.holdSp, drawDim, pf, null, false, { isRemote: true, swingTimer: 0 });
+      }
+
+      wCtx.restore();
+    }
+
+    drawCharTransitionForeground(wCtx, g, pose, clamp(p, 0, 1), drawDim);
+    wCtx.restore();
   }
 }
 
@@ -5112,6 +5762,15 @@ function resolveWireframePoseState() {
 /* SMB3 / Mario Wonder stage drop-shadow: masks player silhouette strictly onto behind-player tiles & props */
 export function drawPlayerBackdropShadow(world, alpha) {
   if (!world || !world.layers) return;
+  const ct = worldFX.charTransition;
+  if (ct) {
+    const cp = (state.uiTime - ct.startUiTime) / Math.max(0.1, ct.duration || 0.5);
+    if (cp >= 1 && ct.holdHiddenAfter) return;
+    if (cp >= 0 && cp < 1) {
+      const cPose = evalCharTransitionPose(ct.kind, cp, TILE, player.facing);
+      if (cPose.hidden || cPose.alpha < 0.25) return;
+    }
+  }
 
   const px = player.prevX + (player.x - player.prevX) * alpha;
   const py = player.prevY + (player.y - player.prevY) * alpha;
@@ -5371,6 +6030,25 @@ export function drawPlayer(alpha) {
   const resolved = (bodySp || state.activeMotionId || player.laying) ? resolveBodyPose(bodySp) : null;
   const drawDim = resolved ? resolved.size : TILE;
 
+  // Evaluate active character transition (warp_out, warp_in, enter, leave, logoff)
+  let ct = worldFX.charTransition;
+  let ctProg = 1;
+  let ctPose = null;
+  if (ct) {
+    ctProg = (state.uiTime - ct.startUiTime) / Math.max(0.1, ct.duration || 0.5);
+    if (ctProg >= 1) {
+      if (ct.holdHiddenAfter) {
+        return;
+      }
+      const onDone = ct.onComplete;
+      worldFX.charTransition = null;
+      ct = null;
+      if (typeof onDone === 'function') onDone();
+    } else if (ctProg >= 0) {
+      ctPose = evalCharTransitionPose(ct.kind, ctProg, drawDim, player.facing);
+    }
+  }
+
   // Dedicated Death Animation rendering during the 3-second revival countdown (intact SIT cel, clean pixel-masked flash)
   if (player.dead) {
     const centerX = px + player.w * 0.5;
@@ -5406,6 +6084,36 @@ export function drawPlayer(alpha) {
 
   wCtx.save();
   wCtx.translate(footCx, footY);
+
+  if (ct && ctPose) {
+    drawCharTransitionBackdrop(wCtx, ctPose, drawDim, ct.color, ct.light);
+    if (ctPose.hidden || ctPose.alpha <= 0.01) {
+      drawCharTransitionForeground(wCtx, ct, ctPose, clamp(ctProg, 0, 1), drawDim);
+      wCtx.restore();
+      return;
+    }
+  }
+
+  // Apply active character transition transform cleanly around feet (or center for CRT logoff)
+  if (ct && ctPose) {
+    wCtx.save();
+    wCtx.globalAlpha *= ctPose.alpha;
+    if (ctPose.centerAnchor) {
+      const anchorY = -drawDim * 0.46;
+      wCtx.translate(ctPose.offX, anchorY + ctPose.offY);
+      if (Math.abs(ctPose.rot) > 0.002) wCtx.rotate(ctPose.rot);
+      wCtx.scale(ctPose.scX, ctPose.scY);
+      wCtx.translate(0, -anchorY);
+    } else {
+      wCtx.translate(ctPose.offX, ctPose.offY);
+      if (Math.abs(ctPose.rot) > 0.002) {
+        wCtx.translate(0, -drawDim * 0.5);
+        wCtx.rotate(ctPose.rot);
+        wCtx.translate(0, drawDim * 0.5);
+      }
+      wCtx.scale(ctPose.scX, ctPose.scY);
+    }
+  }
 
   // Gentle swimming bob & stroke tilt (combined smoothly with hurt knockback tilt & laying/sleeping 90 deg rotation)
   if (player.inLiquid && player.swimming && runtime.hurtFlash <= 0) {
@@ -5481,7 +6189,7 @@ export function drawPlayer(alpha) {
     const rp = clamp(1 - player.respawnTimer / 0.42, 0, 1);
     respawnTint = `rgba(255, 226, 168, ${Math.pow(1 - rp, 2) * 0.64})`;
   }
-  const effectiveCharTint = aliveFlashTint || charTr.tint || respawnTint;
+  const effectiveCharTint = aliveFlashTint || (ctPose && ctPose.tint) || charTr.tint || respawnTint;
 
   // BACK wearables (incoming + outgoing) render behind the body and stay attached during Body swaps!
   if (wearSlots.BACK || (backAnim && backAnim.prev)) {
@@ -5702,6 +6410,11 @@ export function drawPlayer(alpha) {
     for (let i = 0; i < worldFX.gearAnims.length; i++) {
       drawGearAnimSparks(wCtx, worldFX.gearAnims[i], drawDim, player.facing);
     }
+  }
+
+  if (ct && ctPose) {
+    wCtx.restore();
+    drawCharTransitionForeground(wCtx, ct, ctPose, clamp(ctProg, 0, 1), drawDim);
   }
 
   wCtx.restore();
@@ -7333,20 +8046,38 @@ function resolvePeerBodyPose(bodySp, peer) {
   }
 
   const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const blinkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.BLINK === 'REPLACE');
+  const talkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.TALK === 'REPLACE');
+
   const shouldBlink = !peer.dead && usingStandBase && (peer.laying || peer.blinking);
   const blinkList = sc.BLINK;
-  const blinkOverlay = (shouldBlink && blinkList && blinkList.length > 0)
+  const blinkFrame = (shouldBlink && blinkList && blinkList.length > 0)
     ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'BLINK')) % blinkList.length]
     : null;
 
   const shouldTalk = !peer.dead && !peer.laying && usingStandBase && (Boolean(peer.talking) || (peer.talkUntil || 0) > state.uiTime);
   const talkList = sc.TALK;
-  let talkOverlay = null;
+  let talkFrame = null;
   if (shouldTalk && talkList && talkList.length > 0) {
     const talkTick = Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'TALK'));
-    talkOverlay = talkList.length > 1
+    talkFrame = talkList.length > 1
       ? talkList[talkTick % talkList.length]
       : ((talkTick % 2 === 0) ? talkList[0] : null);
+  }
+
+  let blinkOverlay = null;
+  let talkOverlay = null;
+  if (talkFrame && talkReplace) {
+    canvas = talkFrame;
+  } else {
+    if (blinkFrame && blinkReplace) {
+      canvas = blinkFrame;
+    } else if (blinkFrame) {
+      blinkOverlay = blinkFrame;
+    }
+    if (talkFrame) {
+      talkOverlay = talkFrame;
+    }
   }
 
   return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, flipClimb, size: bodySp.size };
@@ -7411,17 +8142,44 @@ function drawRemotePeers(world) {
 
     const hurtTint = peer.hurt ? 'rgba(225, 78, 78, 0.44)' : null;
 
+    let pArr = peer.arriveAnim || null;
+    let pArrProg = 1;
+    let pArrPose = null;
+    if (pArr) {
+      pArrProg = (state.uiTime - pArr.startUiTime) / Math.max(0.1, pArr.duration || 0.55);
+      if (pArrProg >= 1) {
+        peer.arriveAnim = null;
+        pArr = null;
+      } else if (pArrProg >= 0) {
+        pArrPose = evalCharTransitionPose(pArr.kind, pArrProg, drawDim, pf);
+      }
+    }
+    const peerTint = hurtTint || (pArrPose && pArrPose.tint) || null;
+
     wCtx.save();
 
     // Subtle colored ground indicator beneath remote peer
     if (!peer.dead) {
-      wCtx.globalAlpha = 0.36;
+      wCtx.globalAlpha = 0.36 * (pArrPose ? pArrPose.alpha : 1);
       wCtx.fillStyle = peer.color || '#7be098';
       wCtx.fillRect(Math.round(footCx - 6.5), Math.round(footY - 1), 13, 1.5);
     }
 
     wCtx.globalAlpha = peer.dead ? 0.62 : 1;
     wCtx.translate(footCx, footY);
+
+    if (pArr && pArrPose) {
+      drawCharTransitionBackdrop(wCtx, pArrPose, drawDim, pArr.color, pArr.light);
+      wCtx.save();
+      wCtx.globalAlpha *= pArrPose.alpha;
+      wCtx.translate(pArrPose.offX, pArrPose.offY);
+      if (Math.abs(pArrPose.rot) > 0.002) {
+        wCtx.translate(0, -drawDim * 0.5);
+        wCtx.rotate(pArrPose.rot);
+        wCtx.translate(0, drawDim * 0.5);
+      }
+      wCtx.scale(pArrPose.scX, pArrPose.scY);
+    }
 
     if (peer.dead) {
       wCtx.translate(0, -TILE * 0.5);
@@ -7459,17 +8217,17 @@ function drawRemotePeers(world) {
         wCtx.save();
         const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
         if (flipH < 0) wCtx.scale(-1, 1);
-        drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+        drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
         if (resolved.blinkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+          drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
         }
         if (resolved.talkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, hurtTint);
+          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
         }
         wCtx.restore();
       } else {
         const rgb = hexToRgb(peer.color || '#7be098');
-        const wfTint = hurtTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
+        const wfTint = peerTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
         const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
         const wfPose = peer.dead
           ? 'DEAD'
@@ -7497,7 +8255,7 @@ function drawRemotePeers(world) {
       const mDim = mOv.size || drawDim;
       wCtx.save();
       if (pf < 0) wCtx.scale(-1, 1);
-      drawSpriteWithOptionalTint(wCtx, mOv.canvas, -mDim * 0.5, -mDim, mDim, mDim, hurtTint);
+      drawSpriteWithOptionalTint(wCtx, mOv.canvas, -mDim * 0.5, -mDim, mDim, mDim, peerTint);
       wCtx.restore();
     }
 
@@ -7520,6 +8278,11 @@ function drawRemotePeers(world) {
           swingTimer: peer.swingTimer || 0
         });
       }
+    }
+
+    if (pArr && pArrPose) {
+      wCtx.restore();
+      drawCharTransitionForeground(wCtx, pArr, pArrPose, clamp(pArrProg, 0, 1), drawDim);
     }
 
     wCtx.restore();
@@ -7552,7 +8315,8 @@ function drawPlayerNameplate(footSx, footSy, rawName, accentColor, maxViewX) {
 function drawOnlinePlayerOverlays(world, alpha) {
   const inOnlineServer = Boolean(runtime.onlineRoom && runtime.onlineRoom.active);
   const hasPeers = Boolean(runtime.remotePeers && runtime.remotePeers.size > 0);
-  if (!inOnlineServer && !hasPeers) return;
+  const hasGhosts = Boolean(worldFX.peerTransitions && worldFX.peerTransitions.length > 0);
+  if (!inOnlineServer && !hasPeers && !hasGhosts) return;
 
   const myArea = getWorldCanonicalAreaKey(world);
   const sideW = state.menusHidden ? 0 : viewport.sidebarW;
@@ -7605,14 +8369,47 @@ function drawOnlinePlayerOverlays(world, alpha) {
     }
   }
 
+  // Fading nameplates for departing remote peer ghosts (warp / leave / logoff)
+  if (hasGhosts && inOnlineServer) {
+    wCtx.font = '13px "Pixellari", monospace';
+    for (let i = 0; i < worldFX.peerTransitions.length; i++) {
+      const g = worldFX.peerTransitions[i];
+      if (!g || !g.showNameplate || !g.name) continue;
+      if (g.areaName && myArea && g.areaName !== myArea) continue;
+      const gp = clamp((state.uiTime - g.startUiTime) / Math.max(0.1, g.duration || 0.54), 0, 1);
+      const fade = Math.pow(1 - gp, 1.4);
+      if (fade <= 0.02) continue;
+      const footScr = worldToScreen(g.wx, g.wy);
+      if (footScr.sx < -120 || footScr.sx > maxViewX + 120) continue;
+      wCtx.save();
+      wCtx.globalAlpha = fade;
+      drawPlayerNameplate(footScr.sx, footScr.sy, g.name, g.kind === 'logoff' ? '#8c99ad' : (g.color || '#7be098'), maxViewX);
+      wCtx.restore();
+    }
+  }
+
   // Local player's own nameplate underneath feet when live in an online server
-  if (inOnlineServer && !player.dead) {
+  const localCt = worldFX.charTransition;
+  let selfPlateAlpha = 1;
+  if (localCt) {
+    const lp = (state.uiTime - localCt.startUiTime) / Math.max(0.1, localCt.duration || 0.5);
+    if (lp >= 1 && localCt.holdHiddenAfter) selfPlateAlpha = 0;
+    else if (lp >= 0 && lp < 1) {
+      selfPlateAlpha = (localCt.kind === 'warp_out' || localCt.kind === 'leave' || localCt.kind === 'logoff')
+        ? clamp(1 - lp * 1.4, 0, 1)
+        : clamp(lp * 2.2, 0, 1);
+    }
+  }
+  if (inOnlineServer && !player.dead && selfPlateAlpha > 0.02) {
     const px = player.prevX + (player.x - player.prevX) * alpha;
     const py = player.prevY + (player.y - player.prevY) * alpha;
     const selfFoot = worldToScreen(px + player.w * 0.5, py + player.h);
     if (selfFoot.sx >= -120 && selfFoot.sx <= maxViewX + 120) {
+      wCtx.save();
+      wCtx.globalAlpha = selfPlateAlpha;
       wCtx.font = '13px "Pixellari", monospace';
       drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX);
+      wCtx.restore();
     }
   }
 
@@ -7684,6 +8481,7 @@ export function renderWorld(alpha) {
   drawPlayerBackdropShadow(world, alpha);
   drawCompanionDynamic(world, alpha, true);
   drawRemotePeers(world);
+  drawCharDepartureGhosts(world);
   drawPlayer(alpha);
   drawCompanionDynamic(world, alpha, false);
   drawFrontWorldDynamics(world, worldOriginX, worldOriginY, worldScale);

@@ -24,8 +24,8 @@ import { initEditorStaticUI } from './editor/ui.js';
 import { envSys } from './environment.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
-import { renderWorld } from './renderer.js';
-import { camera, getActiveWorld, state, viewport } from './state.js';
+import { renderWorld, triggerPlayerTransition } from './renderer.js';
+import { camera, getActiveWorld, player, state, viewport } from './state.js';
 import { loadAllFromStorageAsync, savePrefsNow, saveWorldsNow, sessionGuard } from './storage.js';
 import { initGlobalInputEvents, initWorldPointerEvents } from './ui/input.js';
 import { hideLoadingScreen, setLoadingProgress, yieldFrame } from './ui/loading.js';
@@ -415,6 +415,9 @@ async function init() {
     } else {
       // Returning visitor: fade loading screen directly into the live world (no Start Screen / build-out)
       hideLoadingScreen(false);
+      setTimeout(() => {
+        if (!player.dead) triggerPlayerTransition('enter', { silent: true });
+      }, 160);
       SFX.startGameMusic();
       updateAudioUI();
     }
