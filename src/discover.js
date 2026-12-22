@@ -2,7 +2,6 @@ import { SFX } from './audio.js';
 import {
   getWearableSlot,
   isDynamicCompanion,
-  isGearType,
   isHoldableInstrument,
   sanitizeWorldGravity,
   STARTER_TILE_ID

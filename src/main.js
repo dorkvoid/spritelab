@@ -7,13 +7,12 @@ import {
   editorModal,
   isAnyModalOpen,
   sceneryModal,
-  showToast,
   worldCanvas,
   worldMapModal,
   worldsModal,
   worldStage
 } from './dom.js';
-import { editorHasDraftableContent, flushEditorDraftNow, loadEditorDraft, renderDraftBar } from './editor/draft.js';
+import { editorHasDraftableContent, flushEditorDraftNow, renderDraftBar } from './editor/draft.js';
 import { isDynamicStudioOpen, renderDynamicStudioPreview } from './editor/dynamicUI.js';
 import { isInteractingStudioOpen, renderInteractingStudioPreview } from './editor/interactingUI.js';
 import { isSoundStudioOpen, renderSoundStudioPreview } from './editor/soundUI.js';

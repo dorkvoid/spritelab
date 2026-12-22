@@ -26,7 +26,6 @@ import {
   HOLDER_MAX_ITEMS,
   isAnimatedHarmSubType,
   isDeadlyHarmSubType,
-  isDynamicCompanion,
   isDynamicThingSubType,
   isEmergingHarmSubType,
   isGearType,
@@ -276,7 +275,7 @@ import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComp
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
 import { findPlaceLandmarks, getActiveWorld, getSpriteById, getWorldDisplayName, getWorldFamily, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
-import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas, stripHexAlpha } from '../utils.js';
+import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas } from '../utils.js';
 
 let _bodyGhostScratch = null;
 

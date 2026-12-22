@@ -55,7 +55,6 @@ import {
 import {
   edBrushHud,
   edDraftStatus,
-  editorCustomTextInput,
   editorModal,
   editorStageScroll,
   fitPasteCheck,

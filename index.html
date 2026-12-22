@@ -3020,6 +3020,7 @@
           </div>
           <div class="int-sim-actions">
             <button type="button" class="btn primary" id="intSimActBtn" data-tip="Simulate pressing Space / Action next to this Interacting">SPACE</button>
+            <button type="button" class="btn" id="intSimArrivesBtn" data-tip="Trigger When someone arrives (area entry) event">ARRIVES</button>
             <button type="button" class="btn" id="intSimApproachBtn" data-tip="Trigger Approaches event">APPROACH</button>
             <button type="button" class="btn" id="intSimNearBtn" data-tip="Trigger Nears event">NEAR</button>
             <button type="button" class="btn" id="intSimReachBtn" data-tip="Trigger Reaches event">REACH</button>
@@ -3105,6 +3106,7 @@
                 <span class="lbl">WHEN (TRIGGER)</span>
                 <select class="light-opt-select" id="intRuleTrigSelect">
                   <option value="default">SPACE / DEFAULT</option>
+                  <option value="someone_arrives">WHEN SOMEONE ARRIVES (AREA)</option>
                   <option value="hears">HEARS WORD</option>
                   <option value="hears_notes">HEARS NOTES</option>
                   <option value="gets">GETS ITEM</option>
@@ -3196,6 +3198,7 @@
               <button type="button" class="btn" data-snippet="Reaches: /bumps 300 70">+REACHES</button>
               <button type="button" class="btn" data-snippet=" /gives item">+/GIVES</button>
               <button type="button" class="btn" data-snippet=" /plays chime">+/PLAYS</button>
+              <button type="button" class="btn" data-snippet="When someone arrives: /radio https://youtu.be/B7QONhkLVtk">+ARRIVES RADIO</button>
               <button type="button" class="btn" data-snippet=" /radio https://youtu.be/B7QONhkLVtk">+/RADIO URL</button>
               <button type="button" class="btn" data-snippet=" /stops">+/STOPS</button>
               <button type="button" class="btn" data-snippet=" /is active">+/IS</button>
@@ -3265,6 +3268,7 @@
               <div class="int-guide-row"><code>/gives soda or candy</code><span>Equips or grants a linked sprite (add <code>audio-free</code> for silent).</span></div>
               <div class="int-guide-row"><code>/removes holdable|wearable|mountable|dynamic|*</code><span>Removes equipped gear from the player.</span></div>
               <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX, linked Sound/Music sprites, or any YouTube/Spotify/audio/video URL!</span></div>
+              <div class="int-guide-row"><code>When someone arrives: /radio https://youtu.be/...</code><span>Plays area-wide background music once when someone enters the area (never restarts when walking around).</span></div>
               <div class="int-guide-row"><code>/radio https://youtu.be/...</code><span>Streams YouTube, Spotify, or audio links in the compact Radio dock (use <code>/watch</code> for video, <code>/stops</code> to stop).</span></div>
               <div class="int-guide-row"><code>Hears http or youtu or spotify: /radio [heard]</code><span>Lets players paste any YouTube or Spotify link in chat to tune your Radio!</span></div>
               <div class="int-guide-row"><code>/DynamicName</code><span>Runs a linked Dynamic! Tick <strong>REPLACES</strong> on the Dynamic to swap in visually.</span></div>

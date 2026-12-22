@@ -47,6 +47,7 @@ export const SFX = (() => {
   let musicDelayIn = null;
   let customMusicDuck = false;
   let externalMediaDuck = false;
+  let externalSuspendedBuiltIn = false;
   let activeCustomTrackId = '';
   let whiteBuf = null;
   let pinkBuf = null;
@@ -936,7 +937,7 @@ export const SFX = (() => {
   }
 
   function scheduleAmbientPhrase() {
-    if (!synthState.active || !ctx) return;
+    if (!synthState.active || !ctx || externalMediaDuck) return;
     const nowCtx = ctx.currentTime;
     if (!synthState.nextBarTime || synthState.nextBarTime < nowCtx + 0.03) {
       synthState.nextBarTime = nowCtx + 0.07;
@@ -1034,6 +1035,10 @@ export const SFX = (() => {
   }
 
   function startAmbientSynth() {
+    if (externalMediaDuck) {
+      externalSuspendedBuiltIn = true;
+      return;
+    }
     if (synthState.active) return;
     if (!ensureContext()) return;
     synthState.active = true;
@@ -1463,7 +1468,7 @@ export const SFX = (() => {
   }
 
   function scheduleHubSanctuaryBar() {
-    if (!hubState.active || !ctx) return;
+    if (!hubState.active || !ctx || externalMediaDuck) return;
     const nowCtx = ctx.currentTime;
     if (!hubState.nextBarTime || hubState.nextBarTime < nowCtx + 0.03) {
       hubState.nextBarTime = nowCtx + 0.08;
@@ -1865,6 +1870,11 @@ export const SFX = (() => {
 
   function startMusic() {
     if (!cfg.musicEnabled || !musicAllowed) return;
+    if (externalMediaDuck) {
+      externalSuspendedBuiltIn = true;
+      musicBooted = true;
+      return;
+    }
     ensureContext();
     musicBooted = true;
     if (cfg.trackId === 'synth') {
@@ -3912,9 +3922,42 @@ export const SFX = (() => {
     }
   }
 
-  function setExternalMediaDuck(ducking) {
-    externalMediaDuck = Boolean(ducking);
+  function setExternalMediaDuck(ducking, opts = null) {
+    const next = Boolean(ducking);
+    const prev = externalMediaDuck;
+    externalMediaDuck = next;
+
+    if (next) {
+      // Suspend built-in synth, file audio & custom area sequencers so external media runs with 0 double-audio CPU overhead
+      if (synthState.active || fileState.playing || fileState.loading) {
+        externalSuspendedBuiltIn = true;
+      }
+      if (synthState.active) stopAmbientSynth();
+      if (fileState.audio && !fileState.audio.paused) {
+        cancelFileFade();
+        fileState.playRequestId++;
+        fileState.playing = false;
+        fileState.loading = false;
+        try { fileState.audio.pause(); } catch (_) {}
+      }
+      if (hubState.active) stopHubSanctuaryMusic();
+      if (customSequencer.isPlaying()) customSequencer.stop();
+      activeCustomTrackId = '';
+      applyCustomMusicDuck(false);
+      notifyUI();
+      return;
+    }
+
     applyCustomMusicDuck(customMusicDuck);
+    if (prev && !(opts && opts.suppressResume)) {
+      if (cfg.musicEnabled && !cfg.musicMuted && musicAllowed && (externalSuspendedBuiltIn || (!synthState.active && !fileState.playing && !fileState.loading))) {
+        externalSuspendedBuiltIn = false;
+        startMusic();
+      }
+    } else if (!next) {
+      externalSuspendedBuiltIn = false;
+    }
+    notifyUI();
   }
 
   function startCustomMusic(musicOpts, trackId = null, onStep = null, playConfig = null) {

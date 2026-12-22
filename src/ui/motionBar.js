@@ -1,6 +1,5 @@
 import { SFX } from '../audio.js';
 import {
-  defaultMotionOpts,
   isDynamicCompanion,
   isMotionBarEligible,
   MOTION_BAR_SLOTS,
@@ -22,7 +21,7 @@ import {
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
-import { getSpriteById, keys, player, runtime, state } from '../state.js';
+import { getSpriteById, player, runtime, state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
 import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';

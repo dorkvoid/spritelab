@@ -8,7 +8,7 @@ import {
   TILE,
   WEARABLE_SLOTS
 } from './constants.js';
-import { showToast } from './dom.js';
+import { showToast, warpFadeOverlay } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import { spawnBurstParticles, teleportPlayerToTile } from './fx.js';
 import {
@@ -20,6 +20,7 @@ import {
 import {
   extractMediaUrlToken,
   initMediaPlayer,
+  isMediaDismissed,
   isMediaPlayerActive,
   isSameMediaPlaying,
   parseMediaLink,
@@ -76,9 +77,10 @@ function getOrCreateMem(key) {
 
 function getProgram(sp) {
   if (!sp || sp.type !== 'INTERACTING') return null;
-  if (sp._interactProgram) return sp._interactProgram;
   const opts = sp.interactOpts || defaultInteractOpts();
-  sp._interactProgram = compileInteractingProgram(opts.script || '');
+  const src = String(opts.script || '');
+  if (sp._interactProgram && sp._interactProgram.source === src) return sp._interactProgram;
+  sp._interactProgram = compileInteractingProgram(src);
   return sp._interactProgram;
 }
 
@@ -325,14 +327,25 @@ export function restoreAllTempInteractTiles(world) {
   invalidateWorldTileIndex();
 }
 
-function executeLiveStep(world, key, tx, ty, sp, mem, step) {
+function executeLiveStep(world, key, tx, ty, sp, mem, step, triggerEv = null) {
   const opts = sp.interactOpts || defaultInteractOpts();
   const worldCtx = buildLiveWorldCtx(world);
   const wx = (tx + 0.5) * TILE;
   const wy = opts.affectsBelow ? (ty + 1) * TILE : ((ty + 1) * TILE - getSpriteWorldDrawSize(sp));
   const fx = getTileFxColors(sp, '#f28c38');
+  const isArrival = Boolean(triggerEv && triggerEv.type === 'someone' && triggerEv.sub === 'arrives');
+  const isPassive = isArrival || Boolean(
+    triggerEv && (
+      triggerEv.type === 'approaches' ||
+      triggerEv.type === 'nears' ||
+      triggerEv.type === 'reaches' ||
+      triggerEv.type === 'entered' ||
+      triggerEv.type === 'viewed'
+    )
+  );
   let fontOverride = null;
   let playedMedia = false;
+  let passiveMediaNoOp = false;
 
   for (let i = 0; i < (step.actions || []).length; i++) {
     const act = step.actions[i];
@@ -497,13 +510,20 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
       case 'plays': {
         const resolvedTarget = resolveTextPlaceholders(act.sound || '', mem, worldCtx).trim();
         const mediaMode = act.mediaMode || 'auto';
-        const media = parseMediaLink(resolvedTarget, { preferAudio: mediaMode === 'radio' });
+        const looksLikeUrl = /(?:https?:\/\/|spotify:|youtu\.be\/|youtube\.com\/|open\.spotify\.com\/|\.(?:mp3|ogg|oga|wav|m4a|aac|flac|opus|weba|mp4|webm|ogv|mov|m4v)(?:$|[?#]))/i.test(resolvedTarget);
+        const media = parseMediaLink(resolvedTarget, { preferAudio: mediaMode === 'radio' && looksLikeUrl });
         if (media) {
           playedMedia = true;
           if (isSameMediaPlaying(media)) {
-            if (mediaMode === 'video') {
+            if (!isPassive && mediaMode === 'video') {
               playMediaLink(media, { sourceName: sp.name || 'RADIO', key, tx, ty, mode: 'video', silent: true });
+            } else if (isPassive) {
+              passiveMediaNoOp = true;
             }
+            break;
+          }
+          if (isPassive && isMediaDismissed(media)) {
+            passiveMediaNoOp = true;
             break;
           }
           playMediaLink(media, {
@@ -511,22 +531,25 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
             key,
             tx,
             ty,
-            mode: mediaMode
-          });
-          spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
-          emitWorldEvent('mp:action', {
-            kind: 'interact_media',
-            tx,
-            ty,
-            url: media.url,
             mode: mediaMode,
-            sourceName: String(sp.name || 'RADIO').slice(0, 24)
+            passive: isPassive,
+            deferMount: isArrival,
+            silent: isArrival
           });
-          break;
-        }
-        if (mediaMode === 'radio' || mediaMode === 'video') {
-          SFX.playError();
-          showToast('UNSUPPORTED MEDIA LINK');
+          if (!isArrival) {
+            spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
+          }
+          // Only broadcast explicit user-triggered station changes to peers so arriving/approaching never interrupts others in the area
+          if (!isPassive) {
+            emitWorldEvent('mp:action', {
+              kind: 'interact_media',
+              tx,
+              ty,
+              url: media.url,
+              mode: mediaMode,
+              sourceName: String(sp.name || 'RADIO').slice(0, 24)
+            });
+          }
           break;
         }
         const sndSp = resolveRefSprite(sp, resolvedTarget);
@@ -538,8 +561,16 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
           if (!(SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === trackKey)) {
             SFX.startCustomMusic(sndSp.musicOpts, trackKey);
             runtime.activeWorldMusicKey = trackKey;
-            emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey, musicOpts: sndSp.musicOpts });
+            if (!isPassive) {
+              emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey, musicOpts: sndSp.musicOpts });
+            }
           }
+        } else if (mediaMode === 'radio' || mediaMode === 'video') {
+          if (!isPassive) {
+            SFX.playError();
+            showToast('UNSUPPORTED MEDIA LINK');
+          }
+          break;
         } else {
           SFX.playInteractSound(resolvedTarget);
           emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundName: String(resolvedTarget || '').slice(0, 40) });
@@ -803,35 +834,45 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
 
   let spoken = resolveTextPlaceholders(step.text || '', mem, worldCtx).trim();
   if (!playedMedia && spoken) {
-    const bareToken = extractMediaUrlToken(spoken);
-    if (bareToken && spoken.replace(bareToken, '').trim().length === 0) {
-      const bareMedia = parseMediaLink(bareToken);
-      if (bareMedia) {
+    const urlToken = extractMediaUrlToken(spoken);
+    if (urlToken) {
+      const urlMedia = parseMediaLink(urlToken, { preferAudio: false });
+      if (urlMedia) {
         playedMedia = true;
-        if (isSameMediaPlaying(bareMedia)) {
-          spoken = '';
+        spoken = spoken.replace(urlToken, '').replace(/\s{2,}/g, ' ').trim();
+        if (isSameMediaPlaying(urlMedia)) {
+          if (isPassive) passiveMediaNoOp = true;
+        } else if (isPassive && isMediaDismissed(urlMedia)) {
+          passiveMediaNoOp = true;
         } else {
-          playMediaLink(bareMedia, {
+          playMediaLink(urlMedia, {
             sourceName: sp.name || 'RADIO',
             key,
             tx,
             ty,
-            mode: 'auto'
+            mode: isArrival ? 'radio' : 'auto',
+            passive: isPassive,
+            deferMount: isArrival,
+            silent: isArrival
           });
-          spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
-          emitWorldEvent('mp:action', {
-            kind: 'interact_media',
-            tx,
-            ty,
-            url: bareMedia.url,
-            mode: 'auto',
-            sourceName: String(sp.name || 'RADIO').slice(0, 24)
-          });
-          spoken = `♪ ${bareMedia.provider}`;
+          if (!isArrival) {
+            spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
+          }
+          if (!isPassive) {
+            emitWorldEvent('mp:action', {
+              kind: 'interact_media',
+              tx,
+              ty,
+              url: urlMedia.url,
+              mode: 'auto',
+              sourceName: String(sp.name || 'RADIO').slice(0, 24)
+            });
+          }
         }
       }
     }
   }
+  if (passiveMediaNoOp && isPassive) return;
   if (spoken) {
     const fnt = fontOverride || mem.font || opts.font || 'BLACKWHITE';
     if (step.thought) {
@@ -889,12 +930,13 @@ export function dispatchInteractingEvent(world, key, tx, ty, sp, ev) {
   if (!res || res.segments.length === 0) return false;
 
   mem.queue.length = 0;
-  executeLiveStep(world, key, tx, ty, sp, mem, res.segments[0]);
+  executeLiveStep(world, key, tx, ty, sp, mem, res.segments[0], ev);
   let acc = res.segments[0].delayAfter || 2.0;
   for (let i = 1; i < res.segments.length; i++) {
     mem.queue.push({
       dueAt: state.simTime + acc,
-      step: res.segments[i]
+      step: res.segments[i],
+      triggerEv: ev
     });
     acc += res.segments[i].delayAfter || 2.0;
   }
@@ -1000,6 +1042,7 @@ export function stepInteractingTiles(world, dt) {
 
   const px = player.x + player.w * 0.5;
   const py = player.y + player.h * 0.5;
+  const veilOpen = Boolean(warpFadeOverlay && warpFadeOverlay.classList.contains('open'));
 
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
@@ -1012,7 +1055,7 @@ export function stepInteractingTiles(world, dt) {
     // Step queued double-space / waits steps
     if (mem && mem.queue.length > 0 && state.simTime >= mem.queue[0].dueAt) {
       const nextItem = mem.queue.shift();
-      executeLiveStep(world, it.key, it.tx, it.ty, sp, mem, nextItem.step);
+      executeLiveStep(world, it.key, it.tx, it.ty, sp, mem, nextItem.step, nextItem.triggerEv || null);
     }
 
     // Expire active Dynamic & fire ENDS <name>
@@ -1045,8 +1088,8 @@ export function stepInteractingTiles(world, dt) {
       }
     }
 
-    // Area-wide `Someone arrives` triggers once per area visit (anywhere in the area, never re-firing when walking away and back!)
-    if (!player.dead && prog.hasArrivesTrigger) {
+    // Area-wide `When someone arrives` triggers once per area visit after warp veil settles (anywhere in the area, never re-firing when walking around!)
+    if (!player.dead && !veilOpen && prog.hasArrivesTrigger) {
       const mArr = mem || getOrCreateMem(it.key);
       if (!mArr.wasArrived) {
         mArr.wasArrived = true;

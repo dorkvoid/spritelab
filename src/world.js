@@ -1,5 +1,15 @@
 import { SFX } from './audio.js';
-import { stopMediaPlayer } from './mediaPlayer.js';
+import { compileInteractingProgram } from './interactingEngine.js';
+import {
+  clearDismissedMedia,
+  extractMediaUrlToken,
+  getActiveMediaKey,
+  getMediaKey,
+  isMediaKeyDismissed,
+  isMediaPlayerActive,
+  parseMediaLink,
+  stopMediaPlayer
+} from './mediaPlayer.js';
 import {
   defaultCamOpts,
   getBigThingIntervalSec,
@@ -931,8 +941,108 @@ export function findNearbySeat(world) {
   return best;
 }
 
+function extractSpriteArrivalMediaKeys(sp) {
+  if (!sp || sp.type !== 'INTERACTING') return [];
+  const src = String((sp.interactOpts && sp.interactOpts.script) || '');
+  if (!src) return [];
+  if (!sp._interactProgram || sp._interactProgram.source !== src) {
+    sp._interactProgram = compileInteractingProgram(src);
+  }
+  const prog = sp._interactProgram;
+  if (prog && Array.isArray(prog._arrivalMediaKeys)) return prog._arrivalMediaKeys;
+  const out = [];
+  if (!prog || !prog.hasArrivesTrigger) {
+    if (prog) prog._arrivalMediaKeys = out;
+    return out;
+  }
+  const seen = new Set();
+  for (let i = 0; i < prog.allRules.length; i++) {
+    const r = prog.allRules[i];
+    if (!r || !r.triggers || !r.triggers.has('someone:arrives')) continue;
+    for (let s = 0; s < (r.segments || []).length; s++) {
+      const seg = r.segments[s];
+      for (let a = 0; a < (seg.actions || []).length; a++) {
+        const act = seg.actions[a];
+        if (act.type === 'plays' && act.sound) {
+          const m = parseMediaLink(act.sound, { preferAudio: act.mediaMode === 'radio' });
+          const mk = getMediaKey(m);
+          if (mk && !seen.has(mk)) {
+            seen.add(mk);
+            out.push(mk);
+          }
+        }
+      }
+      if (seg.text) {
+        const tok = extractMediaUrlToken(seg.text);
+        if (tok) {
+          const m = parseMediaLink(tok, { preferAudio: false });
+          const mk = getMediaKey(m);
+          if (mk && !seen.has(mk)) {
+            seen.add(mk);
+            out.push(mk);
+          }
+        }
+      }
+    }
+  }
+  prog._arrivalMediaKeys = out;
+  return out;
+}
+
+function collectWorldArrivalMediaKeys(world) {
+  const keysOut = [];
+  const main = world && world.layers && world.layers.main;
+  if (!main) return keysOut;
+  const checkedSpriteIds = new Set();
+  const seenMediaKeys = new Set();
+
+  for (const key in main) {
+    const id = main[key];
+    if (!id || id === STARTER_TILE_ID || checkedSpriteIds.has(id)) continue;
+    const sp = getSpriteById(id);
+    if (!sp || sp.type !== 'INTERACTING') continue;
+    checkedSpriteIds.add(id);
+    const spKeys = extractSpriteArrivalMediaKeys(sp);
+    for (let i = 0; i < spKeys.length; i++) {
+      const mk = spKeys[i];
+      if (!seenMediaKeys.has(mk)) {
+        seenMediaKeys.add(mk);
+        keysOut.push(mk);
+      }
+    }
+  }
+  return keysOut;
+}
+
+/* O(interactors) hot-path check: true only while an un-fired `When someone arrives` media link is still waiting to mount */
+export function worldHasPendingArrivalMedia() {
+  const list = runtime.interactors;
+  if (!list || list.length === 0) return false;
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    const mem = runtime.interactMem.get(it.key);
+    if (mem && mem.wasArrived) continue;
+    const sp = getSpriteById(it.id);
+    if (!sp || sp.type !== 'INTERACTING') continue;
+    const spKeys = extractSpriteArrivalMediaKeys(sp);
+    for (let k = 0; k < spKeys.length; k++) {
+      if (!isMediaKeyDismissed(spKeys[k])) return true;
+    }
+  }
+  return false;
+}
+
+function worldContinuesActiveMedia(world) {
+  const activeKey = getActiveMediaKey();
+  if (!activeKey) return false;
+  const arrivalKeys = collectWorldArrivalMediaKeys(world);
+  return arrivalKeys.includes(activeKey);
+}
+
 /* Sync runtime pools (MOVING, LIVING, DYNAMIC, SPARKLING) cleanly with placed world tiles */
-export function resetRuntimeWorld(world) {
+export function resetRuntimeWorld(world, opts = null) {
+  const sameWorld = Boolean(opts && opts.sameWorld);
+  const keepMediaOpt = Boolean(opts && opts.keepMedia);
   // Restore any temporary /places tiles before clearing runtime state so saved worlds stay clean
   if (world && world.layers && runtime.interactTempTiles && runtime.interactTempTiles.length > 0) {
     for (let i = runtime.interactTempTiles.length - 1; i >= 0; i--) {
@@ -989,7 +1099,15 @@ export function resetRuntimeWorld(world) {
   runtime.activeWorldMusicKey = null;
   runtime.recentNotes.length = 0;
   SFX.stopCustomMusic();
-  stopMediaPlayer();
+  if (!sameWorld && !keepMediaOpt) {
+    clearDismissedMedia();
+  }
+  const preserveMedia = keepMediaOpt || (isMediaPlayerActive() && worldContinuesActiveMedia(world));
+  if (!preserveMedia) {
+    const nextArrivalKeys = collectWorldArrivalMediaKeys(world);
+    const nextHasArrivalMedia = nextArrivalKeys.some(mk => !isMediaKeyDismissed(mk));
+    stopMediaPlayer({ suppressResume: nextHasArrivalMedia });
+  }
   runtime.interactMem.clear();
   runtime.interactWireActive.clear();
   runtime.playerStates.clear();
@@ -1626,6 +1744,8 @@ let _lastDlgTop = null;
 let _lastDlgMaxW = null;
 let _lastDlgTailX = null;
 let _lastDlgHasTail = null;
+let _lastDlgBoxW = 0;
+let _lastDlgBoxH = 0;
 
 export function updateDialoguePosition(force = false) {
   if (!runtime.dialogueSource) return;
@@ -1636,13 +1756,18 @@ export function updateDialoguePosition(force = false) {
   const minX = padX;
   const availW = Math.max(200, viewport.width - sideW - padX * 2);
   const maxW = Math.min(440, availW);
-  if (maxW !== _lastDlgMaxW) {
+  const maxWChanged = maxW !== _lastDlgMaxW;
+  if (maxWChanged) {
     _lastDlgMaxW = maxW;
     dialogueBox.style.maxWidth = `${maxW}px`;
   }
 
-  const boxW = dialogueBox.offsetWidth || 200;
-  const boxH = dialogueBox.offsetHeight || 64;
+  if (force || maxWChanged || _lastDlgBoxW <= 0 || _lastDlgBoxH <= 0) {
+    _lastDlgBoxW = dialogueBox.offsetWidth || 200;
+    _lastDlgBoxH = dialogueBox.offsetHeight || 64;
+  }
+  const boxW = _lastDlgBoxW;
+  const boxH = _lastDlgBoxH;
 
   const hasTile = Number.isFinite(runtime.dialogueSource.tx) && Number.isFinite(runtime.dialogueSource.ty);
   const wx = hasTile ? (runtime.dialogueSource.tx + 0.5) * TILE : (player.x + player.w * 0.5);

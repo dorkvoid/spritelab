@@ -2794,16 +2794,17 @@
 }
 
 .int-sim-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }
 
 .int-sim-actions .btn {
+  flex: 1 1 52px;
   height: 25px;
-  padding: 0 4px;
+  padding: 0 5px;
   justify-content: center;
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .int-sim-input-row {

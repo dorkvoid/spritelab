@@ -51,6 +51,7 @@ import {
   intScriptStatus,
   intSimActBtn,
   intSimApproachBtn,
+  intSimArrivesBtn,
   intSimChatInput,
   intSimGiveBtn,
   intSimGiveSelect,
@@ -562,20 +563,20 @@ function executeSimStep(step, opts) {
 
   let spoken = resolveTextPlaceholders(step.text || '', sim.memory, worldCtx).trim();
   if (!playedMedia && spoken) {
-    const bareToken = extractMediaUrlToken(spoken);
-    if (bareToken && spoken.replace(bareToken, '').trim().length === 0) {
-      const bareMedia = parseMediaLink(bareToken);
-      if (bareMedia) {
-        playMediaLink(bareMedia, {
+    const urlToken = extractMediaUrlToken(spoken);
+    if (urlToken) {
+      const urlMedia = parseMediaLink(urlToken, { preferAudio: false });
+      if (urlMedia) {
+        playMediaLink(urlMedia, {
           sourceName: (spriteNameInput && spriteNameInput.value.trim()) || 'RADIO',
           key: '__int_preview__',
           mode: 'auto',
           silent: true
         });
         playedMedia = true;
-        sim.actionNote = `MEDIA: ${bareMedia.provider}`;
+        sim.actionNote = `MEDIA: ${urlMedia.provider}`;
         sim.actionNoteUntil = state.uiTime + 2.4;
-        spoken = `♪ ${bareMedia.provider}`;
+        spoken = spoken.replace(urlToken, '').replace(/\s{2,}/g, ' ').trim();
       }
     }
   }
@@ -623,6 +624,9 @@ function triggerSandboxEvent(ev) {
     } else if (ev.type === 'gets') {
       sim.actionNote = `NO GETS MATCH FOR ${(ev.itemName || '').toUpperCase()}`;
       sim.actionNoteUntil = state.uiTime + 1.6;
+    } else if (ev.type === 'someone' && ev.sub === 'arrives') {
+      sim.actionNote = 'NO ARRIVES RULE';
+      sim.actionNoteUntil = state.uiTime + 1.4;
     } else {
       sim.actionNote = `NO RULE FOR ${ev.type.toUpperCase()}`;
       sim.actionNoteUntil = state.uiTime + 1.4;
@@ -1581,6 +1585,7 @@ export function initInteractingStudioUI() {
   // Live Test Sandbox Controls
   if (intSimResetBtn) intSimResetBtn.addEventListener('click', () => resetSandbox(false));
   if (intSimActBtn) intSimActBtn.addEventListener('click', () => triggerSandboxEvent({ type: 'act' }));
+  if (intSimArrivesBtn) intSimArrivesBtn.addEventListener('click', () => triggerSandboxEvent({ type: 'someone', sub: 'arrives', value: '' }));
   if (intSimApproachBtn) intSimApproachBtn.addEventListener('click', () => triggerSandboxEvent({ type: 'approaches' }));
   if (intSimNearBtn) intSimNearBtn.addEventListener('click', () => triggerSandboxEvent({ type: 'nears' }));
   if (intSimReachBtn) intSimReachBtn.addEventListener('click', () => triggerSandboxEvent({ type: 'reaches' }));

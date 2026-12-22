@@ -1,7 +1,7 @@
 import { SFX } from '../audio.js';
 import { isHoldableInstrument, WEARABLE_SLOTS } from '../constants.js';
-import { pocketBar, pocketBarSlots, pocketWornStrip, showToast } from '../dom.js';
-import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { pocketBar, pocketBarSlots, pocketWornStrip } from '../dom.js';
+import { onWorldEvent } from '../events.js';
 import { triggerGearAnim } from '../renderer.js';
 import {
   getEquippedWearableSprites,

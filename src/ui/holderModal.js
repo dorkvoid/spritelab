@@ -23,17 +23,16 @@ import {
 } from '../dom.js';
 import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
-import { canCloneSprite, canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
+import { canEditSprite, getSpriteCreatorLabel, isOwnedByCurrentUser } from '../integrity.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import {
   getSpriteById,
   isWearableEquipped,
-  rebuildSpriteIndex,
   runtime,
   state,
   toggleWearableSprite
 } from '../state.js';
-import { sanitizeSprite, savePrefsNow, saveSpritesNow, serializeSprite } from '../storage.js';
+import { sanitizeSprite, savePrefsNow, serializeSprite } from '../storage.js';
 import { openViewable, showDialogue } from '../world.js';
 import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';

@@ -515,27 +515,55 @@ export const envSys = (() => {
     }
   }
 
+  const _target = {
+    RAIN: 0,
+    SNOW: 0,
+    'VILLAGE DUST': 0,
+    'RISING HEAT': 0,
+    MIST: 0,
+    STEAM: 0,
+    CLOUDS: 0,
+    STARS: 0,
+    WIND: 0
+  };
+  const _steamSources = [];
+  const _heatSources = [];
+
   function update(world, dt) {
     if (!world || dt <= 0) return;
     envTime += dt;
 
+    const bgIdx = getBgEffectIndex(world);
+    const envEntries = bgIdx.envs;
+    const hasFadeOuts = worldFX.bgFadeOuts.length > 0;
+
+    // Fast O(1) idle bypass when a world has zero active environmentals, particles, or fading weather
+    if (
+      envEntries.length === 0 &&
+      !hasFadeOuts &&
+      particles.length === 0 &&
+      splashes.length === 0 &&
+      shootingStars.length === 0 &&
+      windX === 0 &&
+      windY === 0
+    ) {
+      let anyLevel = false;
+      for (const k in levels) {
+        if (levels[k] > 0) { anyLevel = true; break; }
+      }
+      if (!anyLevel) return;
+    }
+
     const ref = getLightRefPoint();
-    const target = {
-      RAIN: 0,
-      SNOW: 0,
-      'VILLAGE DUST': 0,
-      'RISING HEAT': 0,
-      MIST: 0,
-      STEAM: 0,
-      CLOUDS: 0,
-      STARS: 0,
-      WIND: 0
-    };
+    const target = _target;
+    for (const k in target) target[k] = 0;
     let targetWindX = 0;
     let targetWindY = 0;
     let windWeightSum = 0;
-    const steamSources = [];
-    const heatSources = [];
+    const steamSources = _steamSources;
+    const heatSources = _heatSources;
+    steamSources.length = 0;
+    heatSources.length = 0;
 
     const topLeft = screenToWorld(0, 0);
     const botRight = screenToWorld(viewport.width, viewport.height);
@@ -578,8 +606,6 @@ export const envSys = (() => {
       }
     };
 
-    const bgIdx = getBgEffectIndex(world);
-    const envEntries = bgIdx.envs;
     for (let i = 0; i < envEntries.length; i++) {
       const entry = envEntries[i];
       processTile(entry.sp, entry.tx, entry.ty, getBgEffectFadeIn(entry.key));
@@ -600,6 +626,7 @@ export const envSys = (() => {
     windX += (targetWindX - windX) * smoothK;
     windY += (targetWindY - windY) * smoothK;
     if (Math.abs(windX) < 0.05 && Math.abs(targetWindX) < 0.05) windX = 0;
+    if (Math.abs(windY) < 0.05 && Math.abs(targetWindY) < 0.05) windY = 0;
 
     for (const k in levels) {
       levels[k] += (target[k] - levels[k]) * smoothK;

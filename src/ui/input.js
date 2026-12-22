@@ -112,7 +112,6 @@ import {
   eraseTileAt,
   findNearbySeat,
   findWireNearWorldPos,
-  getMainTileInfo,
   getTileOrient,
   getWireTileInfo,
   getWorldLineTiles,

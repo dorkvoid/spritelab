@@ -12,7 +12,7 @@ import {
 } from './fx.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
 import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
-import { parseMediaLink, playMediaLink, stopMediaPlayer } from './mediaPlayer.js';
+import { isSameMediaPlaying, parseMediaLink, playMediaLink, stopMediaPlayer } from './mediaPlayer.js';
 import { detonateExplosive, loadWorldPlayerPos } from './physics.js';
 import {
   capturePeerVisualSnapshot,
@@ -2882,6 +2882,7 @@ function applyRemoteWorldAction(payload) {
     const mode = (payload.mode === 'radio' || payload.mode === 'video') ? payload.mode : 'auto';
     const media = parseMediaLink(rawUrl, { preferAudio: mode === 'radio' });
     if (media) {
+      if (isSameMediaPlaying(media)) return;
       playMediaLink(media, {
         sourceName: String(payload.sourceName || 'RADIO').slice(0, 24),
         mode,

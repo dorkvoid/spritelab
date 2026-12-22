@@ -832,6 +832,7 @@ export const intGuidePane = document.getElementById('intGuidePane');
 export const intStudioPreviewCanvas = document.getElementById('intStudioPreviewCanvas');
 export const intSimResetBtn = document.getElementById('intSimResetBtn');
 export const intSimActBtn = document.getElementById('intSimActBtn');
+export const intSimArrivesBtn = document.getElementById('intSimArrivesBtn');
 export const intSimApproachBtn = document.getElementById('intSimApproachBtn');
 export const intSimNearBtn = document.getElementById('intSimNearBtn');
 export const intSimReachBtn = document.getElementById('intSimReachBtn');

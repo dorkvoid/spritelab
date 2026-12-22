@@ -2,7 +2,6 @@ import { SFX } from '../audio.js';
 import {
   BASE_PALETTE,
   BIG_THING_MAX_HOURS,
-  BIG_THING_MAX_TRANSFORM_CELLS,
   BODY_STATES,
   defaultThingOpts,
   getTypeDef,
@@ -202,7 +201,7 @@ import {
   undoBtn,
   viewableModal
 } from '../dom.js';
-import { clearEditorDraft, editorHasDraftableContent, markEditorDirty, openEditorFromDraft } from './draft.js';
+import { clearEditorDraft, markEditorDirty, openEditorFromDraft } from './draft.js';
 import { initDynamicStudioUI, updateDynamicOptionsUI } from './dynamicUI.js';
 import { initInteractingStudioUI, updateInteractingOptionsUI } from './interactingUI.js';
 import { initSoundStudioUI, updateSoundOptionsUI } from './soundUI.js';
@@ -318,7 +317,7 @@ import {
   updateSymmetryUI
 } from './tools.js';
 import { notifyPixoEvent } from '../ui/pixo.js';
-import { closeOpenCustomSelect, initCustomSelects, syncCustomSelect } from '../ui/selects.js';
+import { closeOpenCustomSelect, initCustomSelects } from '../ui/selects.js';
 import { handleCreateButtonClick } from '../ui/sidebar.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { getSpriteById, state } from '../state.js';

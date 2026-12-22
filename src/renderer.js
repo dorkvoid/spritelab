@@ -4,8 +4,8 @@ import {
   defaultDynamicOpts,
   defaultLightOpts,
   defaultMotionOpts,
+  farbackHasArt,
   findLayMotionSprite,
-  getBigThingTileMult,
   getLiquidOpacity,
   getSpriteWorldDrawRect,
   getSpriteWorldDrawSize,
@@ -29,7 +29,6 @@ import {
 import { isAnyModalOpen, wCtx, zoomReadoutBtn } from './dom.js';
 import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { envSys } from './environment.js';
-import { farbackHasArt } from './constants.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
 import {
   camera,
@@ -41,7 +40,6 @@ import {
   getEquippedWearableSprites,
   getSpriteById,
   getWorldCanonicalAreaKey,
-  getWorldDisplayName,
   isBgEffectType,
   player,
   pointer,
@@ -52,7 +50,7 @@ import {
   worldFX,
   worldTileCache
 } from './state.js';
-import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, parseTileKey, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
 import {
   findNearbySeat,
   getMainTileInfo,
@@ -2811,25 +2809,24 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
     }
   }
 
-  // Smart-Fill BACK pass: auto-fill empty bg cells behind main/fg objects surrounded by BACK tiles
+  // Smart-Fill BACK pass: auto-fill empty bg cells behind visible main/fg objects surrounded by BACK tiles (O(visible chunks), zero full-world scan!)
   if (layer === 'bg' && !inFrontPass && !isBgPropsPass && getBgEffectIndex(world).hasBackTiles) {
     const bgMap = world.layers.bg;
     _seenSmartBack.clear();
-    const fillForegroundLayer = fgMap => {
-      if (!fgMap) return;
-      for (const fKey in fgMap) {
-        if (!isPlaceableTileId(fgMap[fKey]) || bgMap[fKey] || _seenSmartBack.has(fKey)) continue;
-        const fPt = parseTileKey(fKey);
-        if (!fPt) continue;
-        if (fPt.tx < minTx || fPt.tx > maxTx || fPt.ty < minTy || fPt.ty > maxTy) continue;
+    const fillForegroundEntries = fgEntries => {
+      if (!fgEntries || fgEntries.length === 0) return;
+      for (let fi = 0; fi < fgEntries.length; fi++) {
+        const fe = fgEntries[fi];
+        const fKey = fe.key;
+        if (!isPlaceableTileId(fe.id) || bgMap[fKey] || _seenSmartBack.has(fKey)) continue;
         _seenSmartBack.add(fKey);
-        const sf = resolveSmartFillBack(world, fPt.tx, fPt.ty);
+        const sf = resolveSmartFillBack(world, fe.tx, fe.ty, fKey);
         if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
           drawSnappedOrientedWorldImage(
             wCtx,
             sf.sp._canvases[0],
-            fPt.tx * TILE,
-            fPt.ty * TILE,
+            fe.tx * TILE,
+            fe.ty * TILE,
             TILE,
             TILE,
             sf.orient,
@@ -2840,8 +2837,10 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         }
       }
     };
-    fillForegroundLayer(world.layers.main);
-    fillForegroundLayer(world.layers.fg);
+    const mainVis = _frameVisReady ? _visMain : collectVisibleLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, _visFallback);
+    fillForegroundEntries(mainVis);
+    const fgVis = _frameVisReady ? _visFg : collectVisibleLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, _visFallback);
+    fillForegroundEntries(fgVis);
   }
 
   // Smooth fade-out sprites for recently erased background lights/effects
@@ -7102,18 +7101,17 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
     ? world.wires[pointer.hoverWireIdx]
     : null;
 
-  const mainMap = (world.layers && world.layers.main) || {};
   const visibleNodes = [];
   const seenNodeKeys = new Set();
 
-  for (const key in mainMap) {
-    const id = mainMap[key];
+  const bpMainEntries = collectVisibleLayerTiles(world, 'main', minTx - 2, maxTx + 2, minTy - 2, maxTy + 2, _visFallback);
+  for (let i = 0; i < bpMainEntries.length; i++) {
+    const e = bpMainEntries[i];
+    const key = e.key;
+    const id = e.id;
     if (!id || id === STARTER_TILE_ID) continue;
-    const pt = parseTileKey(key);
-    if (!pt) continue;
-    const tx = pt.tx;
-    const ty = pt.ty;
-    if (tx < minTx - 2 || tx > maxTx + 2 || ty < minTy - 2 || ty > maxTy + 2) continue;
+    const tx = e.tx;
+    const ty = e.ty;
     const info = getMainTileInfo(world, tx, ty);
     const meta = getWireNodeMeta(info);
     if (!meta) continue;
@@ -7142,19 +7140,18 @@ function drawBlueprintOverlay(world, alpha, minTx, maxTx, minTy, maxTy) {
     visibleNodes.push({ key, tx, ty, nx, ny, info, meta, outOn, inOn, isLit, isDragStart, isCompatTarget, isHoverWireEnd });
   }
 
-  // Also expose wireable bg-layer LIGHT tiles in Blueprint mode!
-  const bgMap = (world.layers && world.layers.bg) || {};
-  for (const key in bgMap) {
+  // Also expose wireable bg-layer LIGHT tiles in Blueprint mode (O(visible chunks))!
+  const bpBgEntries = collectVisibleLayerTiles(world, 'bg', minTx - 2, maxTx + 2, minTy - 2, maxTy + 2, _visFallback);
+  for (let i = 0; i < bpBgEntries.length; i++) {
+    const e = bpBgEntries[i];
+    const key = e.key;
     if (seenNodeKeys.has(key)) continue;
-    const id = bgMap[key];
+    const id = e.id;
     if (!id || id === STARTER_TILE_ID) continue;
     const sp = getSpriteById(id);
     if (!sp || sp.type !== 'LIGHT') continue;
-    const pt = parseTileKey(key);
-    if (!pt) continue;
-    const tx = pt.tx;
-    const ty = pt.ty;
-    if (tx < minTx - 2 || tx > maxTx + 2 || ty < minTy - 2 || ty > maxTy + 2) continue;
+    const tx = e.tx;
+    const ty = e.ty;
     const info = { tx, ty, key, id, sp, type: 'LIGHT', subType: sp.subType || 'LIGHT', orient: getTileOrient(world, 'bg', key), layer: 'bg' };
     const meta = getWireNodeMeta(info);
     if (!meta) continue;
@@ -8021,15 +8018,21 @@ function drawSpeechBubbles(alpha) {
     }
     const scr = worldToScreen(wx, wy);
 
-    const lines = wrapSpeechText(wCtx, b.text, maxWrapW);
-    let maxLineW = 0;
-    let totalChars = 0;
-    for (let l = 0; l < lines.length; l++) {
-      if (lines[l].width > maxLineW) maxLineW = lines[l].width;
-      for (let r = 0; r < lines[l].runs.length; r++) {
-        totalChars += lines[l].runs[r].text.length;
+    let wrap = b._wrapCache;
+    if (!wrap || wrap.text !== b.text || wrap.maxWrapW !== maxWrapW) {
+      const lines = wrapSpeechText(wCtx, b.text, maxWrapW);
+      let maxLineW = 0;
+      let totalChars = 0;
+      for (let l = 0; l < lines.length; l++) {
+        if (lines[l].width > maxLineW) maxLineW = lines[l].width;
+        for (let r = 0; r < lines[l].runs.length; r++) {
+          totalChars += lines[l].runs[r].text.length;
+        }
       }
+      wrap = { text: b.text, maxWrapW, lines, maxLineW, totalChars };
+      b._wrapCache = wrap;
     }
+    const { lines, maxLineW, totalChars } = wrap;
 
     const padX = 16;
     const padY = 10;
@@ -8690,10 +8693,21 @@ function drawRemotePeers(world) {
   }
 }
 
+const _nameplateWidthCache = new Map();
+const _gridMinorXs = [];
+const _gridMajorXs = [];
+const _gridMinorYs = [];
+const _gridMajorYs = [];
+
 function drawPlayerNameplate(footSx, footSy, rawName, accentColor, maxViewX) {
   const label = String(rawName || 'PLAYER').trim().toUpperCase().slice(0, 20);
   if (!label) return;
-  const tw = Math.ceil(wCtx.measureText(label).width);
+  let tw = _nameplateWidthCache.get(label);
+  if (tw === undefined) {
+    tw = Math.ceil(wCtx.measureText(label).width);
+    if (_nameplateWidthCache.size >= 128) _nameplateWidthCache.clear();
+    _nameplateWidthCache.set(label, tw);
+  }
   const bw = tw + 14;
   const bh = 16;
   const bx = Math.round(clamp(footSx - bw * 0.5, 6, maxViewX - bw - 6));
@@ -8859,35 +8873,46 @@ function drawWorldBackdrop(world) {
       const minJ = Math.floor(camCellY - cy / stepPx) - 1;
       const maxJ = Math.ceil(camCellY + (vh - cy) / stepPx) + 1;
 
-      const majorXs = majorEvery > 0 && dotStyle ? [] : null;
+      _gridMinorXs.length = 0;
+      _gridMajorXs.length = 0;
       for (let k = minK; k <= maxK; k++) {
         const isMajor = majorEvery > 0 && (((k % majorEvery) + majorEvery) % majorEvery === 0);
         const sx = cx + (k - camCellX) * stepPx;
         const px = Math.round(sx * dpr);
         if (px < -lineW || px > pw + lineW) continue;
-        wCtx.fillStyle = isMajor ? majorStyle : minorStyle;
-        wCtx.fillRect(px, 0, lineW, ph);
-        if (isMajor && majorXs) majorXs.push(px);
+        if (isMajor) _gridMajorXs.push(px);
+        else _gridMinorXs.push(px);
       }
 
-      const majorYs = majorEvery > 0 && dotStyle ? [] : null;
+      _gridMinorYs.length = 0;
+      _gridMajorYs.length = 0;
       for (let j = minJ; j <= maxJ; j++) {
         const isMajor = majorEvery > 0 && (((j % majorEvery) + majorEvery) % majorEvery === 0);
         const sy = cy + (j - camCellY) * stepPx;
         const py = Math.round(sy * dpr);
         if (py < -lineW || py > ph + lineW) continue;
-        wCtx.fillStyle = isMajor ? majorStyle : minorStyle;
-        wCtx.fillRect(0, py, pw, lineW);
-        if (isMajor && majorYs) majorYs.push(py);
+        if (isMajor) _gridMajorYs.push(py);
+        else _gridMinorYs.push(py);
+      }
+
+      if (_gridMinorXs.length || _gridMinorYs.length) {
+        wCtx.fillStyle = minorStyle;
+        for (let i = 0; i < _gridMinorXs.length; i++) wCtx.fillRect(_gridMinorXs[i], 0, lineW, ph);
+        for (let i = 0; i < _gridMinorYs.length; i++) wCtx.fillRect(0, _gridMinorYs[i], pw, lineW);
+      }
+      if (majorStyle && (_gridMajorXs.length || _gridMajorYs.length)) {
+        wCtx.fillStyle = majorStyle;
+        for (let i = 0; i < _gridMajorXs.length; i++) wCtx.fillRect(_gridMajorXs[i], 0, lineW, ph);
+        for (let i = 0; i < _gridMajorYs.length; i++) wCtx.fillRect(0, _gridMajorYs[i], pw, lineW);
       }
 
       // Subtle darkened 1-unit node right where major lines intersect (clean graph-paper feel)
-      if (dotStyle && majorXs && majorYs && majorXs.length && majorYs.length) {
+      if (dotStyle && _gridMajorXs.length && _gridMajorYs.length) {
         wCtx.fillStyle = dotStyle;
-        for (let xi = 0; xi < majorXs.length; xi++) {
-          const px = majorXs[xi];
-          for (let yi = 0; yi < majorYs.length; yi++) {
-            wCtx.fillRect(px, majorYs[yi], lineW, lineW);
+        for (let xi = 0; xi < _gridMajorXs.length; xi++) {
+          const px = _gridMajorXs[xi];
+          for (let yi = 0; yi < _gridMajorYs.length; yi++) {
+            wCtx.fillRect(px, _gridMajorYs[yi], lineW, lineW);
           }
         }
       }

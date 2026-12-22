@@ -81,7 +81,7 @@ import { closeChatBar } from './chat.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { closeMotionBar } from './motionBar.js';
 import { notifyPixoEvent, updatePixoUI } from './pixo.js';
-import { clearAllWorldWires, clearWorldHistory, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld, syncRuntimeEntities } from '../world.js';
+import { clearAllWorldWires, clearWorldHistory, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld } from '../world.js';
 
 /* =========================================================================
    TOPBAR, MODE SWITCHING, TRANSPORT EMBLEM, BUILD BRUSHES & TAB HIDE UI
@@ -183,7 +183,7 @@ export function setMode(nextMode, persist = true) {
     closeChatBar(true);
     closeInstrumentDock(true);
     closeMotionBar(true);
-    resetRuntimeWorld(getActiveWorld());
+    resetRuntimeWorld(getActiveWorld(), { sameWorld: true, keepMedia: true });
     notifyPixoEvent('build');
   } else {
     if (state.selectedSpriteId) {

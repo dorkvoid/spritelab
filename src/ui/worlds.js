@@ -32,7 +32,6 @@ import {
   findLandmarkByName,
   findPortalsInWorld,
   getActiveWorld,
-  getHomePersonalWorld,
   getRootWorld,
   getSpriteById,
   getSubareasOf,

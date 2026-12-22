@@ -160,8 +160,13 @@ function drawCreationThumb(canvas, sp, nowTime = state.uiTime) {
   ctx.drawImage(src, dx, dy, dw, dh);
 }
 
+let lastDiscoverAnimAt = 0;
+
 export function tickDiscoverAnimations() {
   if (!discoverModal || !discoverModal.classList.contains('open')) return;
+  const nowMs = performance.now();
+  if (nowMs - lastDiscoverAnimAt < 50) return;
+  lastDiscoverAnimAt = nowMs;
   const now = state.uiTime;
   for (let i = 0; i < animatedThumbs.length; i++) {
     const item = animatedThumbs[i];

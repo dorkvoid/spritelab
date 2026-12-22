@@ -51,7 +51,6 @@ import {
   isSelectionTool,
   liftSelectionToFloating,
   setFloatingRotation,
-  shiftSelectionMask,
   syncFloatingSelectionMask,
   updateSelectionUI
 } from './selection.js';

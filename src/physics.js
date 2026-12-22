@@ -33,10 +33,10 @@ import {
   spawnWaterBubble,
   teleportFromPortal,
   toggleActivatorSwitch,
-  triggerTileAnim,
   updateWorldFX
 } from './fx.js';
 import { isHubWorld } from './hubworld.js';
+import { isMediaPlayerActive } from './mediaPlayer.js';
 import {
   camera,
   getActiveWorld,
@@ -78,8 +78,8 @@ import {
   isWalkableBackAt,
   resetRuntimeWorld,
   screenToWorld,
-  syncRuntimeEntities,
-  tileKey
+  tileKey,
+  worldHasPendingArrivalMedia
 } from './world.js';
 
 function getBouncyLaunchVec(info) {
@@ -605,7 +605,11 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
   return false;
 }
 
+let lastLoadedWorldId = null;
+
 export function loadWorldPlayerPos(world) {
+  const isSameWorld = Boolean(world && world.id && world.id === lastLoadedWorldId);
+  lastLoadedWorldId = world && world.id ? world.id : null;
   const px = world.playerPos && Number.isFinite(world.playerPos.x) ? world.playerPos.x : world.spawn.x * TILE;
   const py = world.playerPos && Number.isFinite(world.playerPos.y) ? world.playerPos.y : world.spawn.y * TILE;
   state.gravityScale = sanitizeWorldGravity(world && world.gravityScale);
@@ -698,7 +702,7 @@ export function loadWorldPlayerPos(world) {
   worldFX.waterRipples.length = 0;
   seedBgPlaceOrder(world);
   envSys.reset();
-  resetRuntimeWorld(world);
+  resetRuntimeWorld(world, { sameWorld: isSameWorld, keepMedia: isSameWorld });
 }
 
 export function respawnPlayer(withFx = true, playRespawnSfx = false) {
@@ -769,7 +773,7 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   closeChatBar(true);
   closeInstrumentDock(true);
   if (state.mode === 'PLAY' && state.selectedSpriteId) deselectHeldBlock(false);
-  resetRuntimeWorld(world);
+  resetRuntimeWorld(world, { sameWorld: true, keepMedia: true });
   // Prevent a switch sitting directly on the spawn tile from immediately toggling ON on frame 1
   {
     const padX = PHYS.bodyPadX;
@@ -3169,7 +3173,15 @@ export function updateRuntimeObjects(world, dt) {
     }
   }
 
-  // 10. Custom MUSIC objects & Area BGM (erased-tile guard, closest AUTO LOOP zone, Blueprint WIRE control & floating note sparkles)
+  // 10. Custom MUSIC objects & Area BGM (skip starting/running built-in Area BGM while Interacting external media is active or pending arrival)
+  if (isMediaPlayerActive() || (!player.dead && worldHasPendingArrivalMedia())) {
+    if (SFX.isCustomMusicPlaying()) {
+      SFX.stopCustomMusic();
+      runtime.activeWorldMusicKey = null;
+    }
+    return;
+  }
+
   const areaBgmKey = world ? ('__area_bgm_' + world.id) : null;
   const areaBgmSp = (world && world.bgmSpriteId) ? getSpriteById(world.bgmSpriteId) : null;
   const validAreaBgm = Boolean(

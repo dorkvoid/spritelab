@@ -139,13 +139,14 @@ export const INTERACT_RECIPES = [
   },
   {
     id: 'radio_media',
-    label: 'RADIO / MEDIA',
-    desc: 'Plays YouTube, Spotify & audio/video links from presets or pasted in chat!',
-    tryHint: 'TRY IT: Say "station 1", "off", or paste any YouTube / Spotify URL in Test Chat!',
+    label: 'RADIO / AREA MUSIC',
+    desc: 'Plays YouTube, Spotify & audio links across the whole area on arrival, or tuned via chat!',
+    tryHint: 'TRY IT: Click ARRIVES to start area music, say "off", or paste a YouTube / Spotify URL in Test Chat!',
     solid: true,
     script: [
-      '// Paste any YouTube, Spotify, or audio/video link in chat (T) to tune this Radio!',
-      '*RADIO* Say "station 1", "station 2", "off", or paste a YouTube / Spotify link!',
+      '// Plays automatically for the whole area when someone arrives (never restarts when walking around)!',
+      'When someone arrives: /radio https://www.youtube.com/watch?v=B7QONhkLVtk /frame 2',
+      '*RADIO* Say "station 1", "station 2", "off", or paste any YouTube / Spotify link!',
       'Hears http or youtu or spotify: *CLICK* Tuning in! /radio [heard] /frame 2',
       'Hears station 1 or ambient: *CLICK* Station 1 — Ambient Radio! /radio https://www.youtube.com/watch?v=B7QONhkLVtk /frame 2',
       'Hears station 2 or lofi: *CLICK* Station 2 — Lo-Fi Radio! /radio https://youtu.be/jfKfPfyJRdk /frame 2',
@@ -247,7 +248,7 @@ function findConditionColon(line) {
   return -1;
 }
 
-const KNOWN_COND_START_RE = /^(hears-notes|hears|gets|touches|touched|hits|sees|they|has|hasn't|hasnt|is|isn't|isnt|approaches|nears|reaches|reached|entered|enters|viewed|someone|currently|not\s+currently|ends|in\s+|not\s+in\s+|activated|wired|their\s+|\[people\]|\[chance\b|\[editor\]|\[account\]|\[sitting\]|\[lying\])/i;
+const KNOWN_COND_START_RE = /^(?:when\s+)?(hears-notes|hears|gets|touches|touched|hits|sees|they|has|hasn't|hasnt|is|isn't|isnt|approaches|nears|reaches|reached|entered|enters|arrives?|arrived|viewed|someone|currently|not\s+currently|ends|in\s+|not\s+in\s+|activated|wired|their\s+|\[people\]|\[chance\b|\[editor\]|\[account\]|\[sitting\]|\[lying\])/i;
 
 function looksLikeConditionHead(lhs) {
   const t = lhs.trim();
@@ -268,7 +269,7 @@ function parseQuotedOrWild(raw) {
 }
 
 function parseSinglePredicate(rawAtom, inheritedVerb = null) {
-  const s = rawAtom.trim();
+  const s = rawAtom.trim().replace(/^when\s+/i, '').trim();
   if (!s) return null;
 
   // Numeric comparison: e.g. "their coins >= 10", "coins < 5", "[people] >= 2"
@@ -368,11 +369,12 @@ function parseSinglePredicate(rawAtom, inheritedVerb = null) {
     return { kind: 'sees', value: q.value, exact: q.exact, any: q.any, isEvent: true, verb: 'sees' };
   }
 
-  // Spatial triggers
+  // Spatial & area triggers
   if (/^approaches$/i.test(s)) return { kind: 'approaches', isEvent: true };
   if (/^nears$/i.test(s)) return { kind: 'nears', isEvent: true };
   if (/^reach(?:es|ed)$/i.test(s)) return { kind: 'reaches', isEvent: true };
   if (/^enter(?:ed|s)$/i.test(s)) return { kind: 'entered', isEvent: true };
+  if (/^arriv(?:es|ed|e)$/i.test(s)) return { kind: 'someone', sub: 'arrives', value: '', exact: false, any: true, isEvent: true };
   if (/^viewed$/i.test(s)) return { kind: 'viewed', isEvent: true };
   if (/^(?:activated|wired)$/i.test(s)) return { kind: 'activated', isEvent: true };
 
@@ -403,7 +405,11 @@ function parseSinglePredicate(rawAtom, inheritedVerb = null) {
     }
     const sm = rest.match(/^(\S+)(?:\s+([\s\S]*))?$/);
     if (sm) {
-      const sv = sm[1].toLowerCase();
+      let sv = sm[1].toLowerCase();
+      // Normalize area arrival synonyms ("someone arrives", "someone arrived", "someone enters", "someone entered")
+      if (sv === 'arrive' || sv === 'arrived' || sv === 'enters' || sv === 'enter' || sv === 'entered') {
+        sv = 'arrives';
+      }
       const q = parseQuotedOrWild(sm[2] || '');
       return { kind: 'someone', sub: sv, value: q.value, exact: q.exact, any: q.any, isEvent: true };
     }
@@ -597,8 +603,8 @@ function parseSlashCommand(rawCmd) {
     return { type: 'removes', target: m[1].trim().toLowerCase() };
   }
 
-  // /radio <url> (compact Radio audio bar) & /watch <url> (expanded video view)
-  m = s.match(/^radio\s+([\s\S]+)$/i);
+  // /radio, /music, /song <url-or-track> (compact Radio audio bar) & /watch <url> (expanded video view)
+  m = s.match(/^(?:radio|music|song)\s+([\s\S]+)$/i);
   if (m) {
     return { type: 'plays', sound: m[1].trim(), mediaMode: 'radio' };
   }
@@ -1001,6 +1007,25 @@ function compileRuleLine(protectedLine, lineIdx, contextId, id, errors, markerLa
       }
       bodyStr = protectedLine.slice(colonIdx + 1).trim();
     }
+  } else {
+    // Gracefully support colon-less event syntax like "When someone arrives /radio https://..." or "When someone arrives, https://..."
+    const noColonM = protectedLine.match(
+      /^((?:when\s+)?(?:someone\s+(?:arrives?|arrived|enters?|entered)|arrives?|approaches|nears|reaches|touches|touched))\s*(?:,\s*(?:then\s+)?|\bthen\s+|(?=\/|https?:\/\/|spotify:|(?:www\.|m\.|music\.)?youtube\.com\/|youtu\.be\/|open\.spotify\.com\/))([\s\S]+)$/i
+    );
+    if (noColonM) {
+      const lhs = restoreEscapes(noColonM[1]).trim();
+      condRaw = lhs;
+      cond = parseConditionExpr(lhs);
+      if (cond.error) {
+        errors.push(`Line ${lineIdx + 1}: ${cond.error}`);
+      }
+      bodyStr = noColonM[2].trim();
+    }
+  }
+
+  // Strip optional leading "then " when followed directly by a slash command or media URL
+  if (condRaw && /^then\s+(?:\/|https?:\/\/|spotify:|(?:www\.|m\.|music\.)?youtube\.com\/|youtu\.be\/|open\.spotify\.com\/)/i.test(bodyStr)) {
+    bodyStr = bodyStr.replace(/^then\s+/i, '').trim();
   }
 
   const parsedBody = parseResponseBody(bodyStr);
@@ -1517,6 +1542,14 @@ export function extractVisualRuleSummaries(rawScript) {
         badge = (isSub ? '- ' : '') + lhs.toUpperCase();
         preview = restoreEscapes(protectedL.slice(cIdx + 1)).trim() || '(action)';
       }
+    } else {
+      const noColonM = protectedL.match(
+        /^((?:when\s+)?(?:someone\s+(?:arrives?|arrived|enters?|entered)|arrives?|approaches|nears|reaches|touches|touched))\s*(?:,\s*(?:then\s+)?|\bthen\s+|(?=\/|https?:\/\/|spotify:|(?:www\.|m\.|music\.)?youtube\.com\/|youtu\.be\/|open\.spotify\.com\/))([\s\S]+)$/i
+      );
+      if (noColonM) {
+        badge = (isSub ? '- ' : '') + restoreEscapes(noColonM[1]).trim().toUpperCase();
+        preview = restoreEscapes(noColonM[2]).trim() || '(action)';
+      }
     }
 
     items.push({
@@ -1545,6 +1578,7 @@ export function formatVisualInteractRule({ triggerKind, triggerVal, speech, acti
   let lhs = '';
   switch (triggerKind) {
     case 'default': lhs = ''; break;
+    case 'someone_arrives': lhs = 'When someone arrives'; break;
     case 'hears': lhs = tv ? `Hears ${tv}` : 'Hears'; break;
     case 'hears_notes': lhs = `Hears-notes ${tv || 'C E G C'}`; break;
     case 'gets': lhs = tv ? `Gets ${tv}` : 'Gets'; break;
