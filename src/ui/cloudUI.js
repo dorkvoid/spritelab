@@ -309,7 +309,7 @@ export function updateCloudUI() {
     const occLbl = `${areaCount} ${areaCount === 1 ? 'PERSON' : 'PEOPLE'} IN AREA`;
     cloudInstStatusSub.className = 'inst-location-sub';
     if (inHub) {
-      cloudInstStatusSub.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING TO PUBLIC HUB...' : `PUBLIC PLAZA · ${occLbl}`;
+      cloudInstStatusSub.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING TO PUBLIC HUB...' : `SECTOR 00 TERMINAL · ${occLbl}`;
       cloudInstStatusSub.classList.add('is-public');
     } else if (curMode === 'public') {
       cloudInstStatusSub.textContent = `${inPublished ? 'PUBLIC INSTANCE' : 'PUBLIC WORLD'} · ${occLbl}`;

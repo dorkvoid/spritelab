@@ -234,13 +234,21 @@ export function getTintedSceneryLayerCanvas(layer, skyRgb) {
 /* Sample the active world's live sky tone (TOP LIGHT / FILL LIGHT / LIGHT over dark studio abyss) */
 const _skyColorCache = { world: null, sig: '', result: null };
 export function sampleWorldSkyColor(world) {
-  const baseR = 19;
-  const baseG = 24;
-  const baseB = 36;
+  const customBg = (world && world.backdropColor) ? hexToRgb(world.backdropColor) : null;
+  const baseR = customBg ? customBg.r : 19;
+  const baseG = customBg ? customBg.g : 24;
+  const baseB = customBg ? customBg.b : 36;
   const bgIdx = getBgEffectIndex(world);
   const lights = bgIdx ? bgIdx.bgLights : null;
   const hasFadeOuts = worldFX.bgFadeOuts.length > 0;
   if ((!lights || lights.length === 0) && !hasFadeOuts) {
+    if (customBg) {
+      return {
+        top: { r: Math.min(255, baseR + 4), g: Math.min(255, baseG + 4), b: Math.min(255, baseB + 3) },
+        horizon: { r: baseR, g: baseG, b: baseB },
+        tint: { r: baseR, g: baseG, b: baseB }
+      };
+    }
     return {
       top: { r: 15, g: 20, b: 31 },
       horizon: { r: 29, g: 38, b: 56 },

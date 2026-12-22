@@ -230,7 +230,8 @@ export function engageSeat(seat) {
     id: seat.id,
     mode: seat.mode,
     facing: seatFacing,
-    solidTop: seat.solidTop
+    solidTop: seat.solidTop,
+    baseY: typeof seat.baseY === 'number' ? seat.baseY : seat.seatY
   };
   runtime.swingLine = null;
   runtime.mount = null;
@@ -255,6 +256,7 @@ export function engageSeat(seat) {
 
 export function releaseSeat(withHop = false) {
   if (!runtime.seated) return false;
+  const prevSeated = runtime.seated;
   runtime.seated = null;
   runtime.seatCd = 0.35;
   runtime.seatNeedsDownRelease = Boolean(keys.down);
@@ -262,6 +264,10 @@ export function releaseSeat(withHop = false) {
   player.laying = false;
   player.scaleX = 0.90;
   player.scaleY = 1.12;
+  if (!withHop && typeof prevSeated.baseY === 'number' && player.y < prevSeated.baseY) {
+    player.y = prevSeated.baseY;
+    player.prevY = player.y;
+  }
   if (withHop) {
     player.vy = -85;
     player.grounded = false;

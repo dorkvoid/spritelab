@@ -850,7 +850,7 @@ function buildFeaturedHubCard() {
   stageBadges.className = 'discover-stage-badges';
   const offB = document.createElement('span');
   offB.className = 'discover-badge is-published';
-  offB.textContent = 'OFFICIAL PLAZA';
+  offB.textContent = 'PUBLIC TERMINAL';
   stageBadges.appendChild(offB);
   const hubOnline = getHubOccupancy();
   if (inHub) {
@@ -884,7 +884,7 @@ function buildFeaturedHubCard() {
 
   const sub = document.createElement('div');
   sub.className = 'discover-hub-sub';
-  sub.textContent = 'ASTRAL CITADEL · HELP GARDEN · FOUNTAIN PLAZA · HARMONY CONSERVATORY';
+  sub.textContent = 'SECTOR 00 · ARRIVAL DECK · REFERENCE BAY · ACOUSTIC STUDIO · DEPARTURE GATE';
 
   const acts = document.createElement('div');
   acts.className = 'discover-hub-acts';
@@ -1058,7 +1058,7 @@ function renderCurrentBrowseGrid() {
     if (discoverCountBadge) discoverCountBadge.textContent = 'LOADING...';
     if (activeTab === 'worlds') {
       const qLower = searchQuery.trim().toLowerCase();
-      if (!qLower || 'spritelab hub town plaza official'.includes(qLower)) {
+      if (!qLower || 'spritelab hub terminal plaza official sector 00'.includes(qLower)) {
         const hubCard = buildFeaturedHubCard();
         if (hubCard) discoverGrid.appendChild(hubCard);
       }
@@ -1079,7 +1079,7 @@ function renderCurrentBrowseGrid() {
 
   if (activeTab === 'worlds') {
     const qLower = searchQuery.trim().toLowerCase();
-    const showHub = !qLower || 'spritelab hub town plaza official'.includes(qLower);
+    const showHub = !qLower || 'spritelab hub terminal plaza official sector 00'.includes(qLower);
     if (showHub) {
       const hubCard = buildFeaturedHubCard();
       if (hubCard) discoverGrid.appendChild(hubCard);

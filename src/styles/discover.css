@@ -379,7 +379,7 @@
 .discover-badge.is-published {
   border-color: var(--accent);
   color: var(--accent-light);
-  background: var(--accent-dim);
+  background: rgba(34, 24, 15, 0.88);
 }
 
 .discover-card-foot {

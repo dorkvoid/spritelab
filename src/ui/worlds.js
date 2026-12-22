@@ -362,9 +362,14 @@ export function renderWorldPreviewCanvas(world, canvas) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  // Base dark-studio abyss backdrop
-  ctx.fillStyle = '#0d0e11';
+  // Base backdrop (dark-studio abyss by default, or blank-white transit grid for Hub)
+  ctx.fillStyle = (world && world.backdropColor) || '#0d0e11';
   ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
+  if (world && world.backdropStyle === 'terminal') {
+    ctx.fillStyle = 'rgba(138, 152, 174, 0.18)';
+    for (let gx = 16; gx < PREVIEW_W; gx += 16) ctx.fillRect(gx, 0, 1, PREVIEW_H);
+    for (let gy = 16; gy < PREVIEW_H; gy += 16) ctx.fillRect(0, gy, PREVIEW_W, 1);
+  }
 
   const bgEntries = parseWorldTileLayer(world, 'bg');
   const mainEntries = parseWorldTileLayer(world, 'main');
@@ -423,7 +428,11 @@ export function renderWorldPreviewCanvas(world, canvas) {
           sumY += e.ty + 0.5;
         }
       }
-      if (nearCount >= 2) {
+      if (isHubWorld(world)) {
+        tilePx = 9;
+        camTx = 0.5;
+        camTy = -2.4;
+      } else if (nearCount >= 2) {
         tilePx = 10;
         const cx = sumX / nearCount;
         const cy = sumY / nearCount;

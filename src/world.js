@@ -264,6 +264,10 @@ export function cleanupRuntimeSpriteRefs(spriteId, spriteAfter = null) {
       runtime.seated.mode = spriteAfter.poseAction;
       player.sitting = spriteAfter.poseAction === 'SIT';
       player.laying = spriteAfter.poseAction === 'LAY';
+      if (!runtime.seated.solidTop && typeof runtime.seated.baseY === 'number') {
+        player.y = runtime.seated.baseY - (player.laying ? 4 : 0);
+        player.prevY = player.y;
+      }
     }
   }
 
@@ -894,7 +898,8 @@ export function findNearbySeat(world) {
               orient: getTileOrient(world, layer, key),
               solidTop: true,
               seatX: tx * TILE,
-              seatY: (ty - 1) * TILE
+              seatY: (ty - 1) * TILE,
+              baseY: (ty - 1) * TILE
             };
           }
         } else {
@@ -902,6 +907,7 @@ export function findNearbySeat(world) {
           if (dist > TILE * 1.35) continue;
           if (dist < bestDist) {
             bestDist = dist;
+            const layLift = sp.poseAction === 'LAY' ? 4 : 0;
             best = {
               tx,
               ty,
@@ -913,7 +919,8 @@ export function findNearbySeat(world) {
               orient: getTileOrient(world, layer, key),
               solidTop: false,
               seatX: tx * TILE,
-              seatY: ty * TILE
+              seatY: ty * TILE - layLift,
+              baseY: ty * TILE
             };
           }
         }

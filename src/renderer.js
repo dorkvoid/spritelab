@@ -3347,6 +3347,56 @@ function resolveMotionFrameIndex(sp, elapsed, playMode) {
   return Math.min(len - 1, rawIdx);
 }
 
+/* Measure & cache exact back-edge and body-center offsets so rotated laying poses rest flush without sinking */
+function getSpriteLayMetrics(canvas, drawDim) {
+  const dim = drawDim || TILE;
+  if (!canvas || !canvas.width || !canvas.height) {
+    const sc = dim / TILE;
+    return { backDist: 7.5 * sc, centerOffY: 7.5 * sc };
+  }
+  if (canvas._layMetricsNorm) {
+    return {
+      backDist: canvas._layMetricsNorm.back * dim,
+      centerOffY: canvas._layMetricsNorm.centerY * dim
+    };
+  }
+  let back = 0.38;
+  let centerY = 0.5;
+  try {
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const tCtx = canvas.getContext('2d');
+    const data = tCtx && tCtx.getImageData(0, 0, cw, ch).data;
+    if (data) {
+      let minX = cw;
+      let minY = ch;
+      let maxY = -1;
+      for (let y = 0; y < ch; y++) {
+        const row = y * cw;
+        for (let x = 0; x < cw; x++) {
+          if (data[(row + x) * 4 + 3] > 16) {
+            if (x < minX) minX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (minX < cw) {
+        back = clamp(0.5 - minX / cw, -0.25, 0.5);
+      }
+      if (maxY >= minY) {
+        const midY = (minY + maxY + 1) * 0.5;
+        centerY = clamp(1 - midY / ch, 0.15, 0.85);
+      }
+    }
+  } catch (_) {
+    back = 0.38;
+    centerY = 0.5;
+  }
+  canvas._layMetricsNorm = { back, centerY };
+  return { backDist: back * dim, centerOffY: centerY * dim };
+}
+
 export function resolveBodyPose(sp) {
   // When laying on a LAYABLE bed/object, automatically play a SLEEP/LAY motion if one exists
   if (player.laying) {
@@ -3511,7 +3561,7 @@ const WF_PALETTE = [
   'rgba(226, 238, 252, 0.65)',// 3: soft wire highlight
   'rgba(238, 246, 255, 0.90)',// 4: crisp 2D wireframe square edges
   'rgba(255, 255, 255, 0.98)',// 5: bright 1px corner vertices & minimal pixel eyes
-  'rgba(10, 14, 22, 0.28)'    // 6: subtle 1px exterior contrast hairline for bright skies
+  'rgba(15, 22, 34, 0.42)'    // 6: crisp 1px exterior contrast hairline for bright skies & white terminal space
 ];
 
 function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
@@ -6083,11 +6133,12 @@ export function drawPlayerBackdropShadow(world, alpha) {
     charShadowCtx.translate(snapFootX - boxX + CHAR_SHADOW_OFF_X, snapFootY - boxY + CHAR_SHADOW_OFF_Y + swimBobY);
     const rotatedLay = player.laying && !(resolved && resolved.customLayMotion);
     if (rotatedLay) {
+      const lay = getSpriteLayMetrics(resolved && resolved.canvas, drawDim);
       const breath = 1 + Math.sin(state.simTime * 2.2) * 0.018;
-      charShadowCtx.translate(0, -Math.round(player.h * 0.34));
+      charShadowCtx.translate(0, -Math.round(lay.backDist * breath));
       charShadowCtx.rotate(player.facing >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
       charShadowCtx.scale(breath, 1 / breath);
-      charShadowCtx.translate(0, Math.floor(drawDim * 0.5));
+      charShadowCtx.translate(0, Math.round(lay.centerOffY));
     } else {
       const bodyTilt = player.swimTilt + player.hurtAngle;
       if (Math.abs(bodyTilt) > 0.004) {
@@ -6284,12 +6335,13 @@ export function drawPlayer(alpha) {
   }
   const rotatedLay = player.laying && !(resolved && resolved.customLayMotion);
   if (rotatedLay) {
-    // Rotate idle sprite horizontally 90 deg so character lies snugly on the bed / sleeping surface
+    // Rotate idle sprite horizontally 90 deg with pixel-exact back alignment so character rests cleanly above the floor
+    const lay = getSpriteLayMetrics(resolved && resolved.canvas, drawDim);
     const breath = 1 + Math.sin(state.simTime * 2.2) * 0.018;
-    wCtx.translate(0, -player.h * 0.34);
+    wCtx.translate(0, -(lay.backDist * breath));
     wCtx.rotate(player.facing >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
     wCtx.scale(breath, 1 / breath);
-    wCtx.translate(0, drawDim * 0.5);
+    wCtx.translate(0, lay.centerOffY);
   } else {
     const bodyTilt = player.swimTilt + player.hurtAngle;
     if (Math.abs(bodyTilt) > 0.004) {
@@ -8379,12 +8431,13 @@ function drawRemotePeers(world) {
       wCtx.translate(0, -TILE * 0.5);
       wCtx.rotate(pf * 0.45);
       wCtx.translate(0, TILE * 0.5);
-    } else if (peer.laying) {
+    } else if (peer.laying && !(resolved && resolved.customLayMotion)) {
+      const lay = getSpriteLayMetrics(resolved && resolved.canvas, drawDim);
       const breath = 1 + Math.sin(state.uiTime * 2.2) * 0.018;
-      wCtx.translate(0, -TILE * 0.34);
+      wCtx.translate(0, -(lay.backDist * breath));
       wCtx.rotate(pf >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
       wCtx.scale(breath, 1 / breath);
-      wCtx.translate(0, drawDim * 0.5);
+      wCtx.translate(0, lay.centerOffY);
     } else if (peer.swimming) {
       wCtx.translate(0, Math.sin(state.uiTime * 8) * 0.9);
     }
@@ -8611,6 +8664,81 @@ function drawOnlinePlayerOverlays(world, alpha) {
   wCtx.restore();
 }
 
+function drawWorldBackdrop(world) {
+  const vw = viewport.width;
+  const vh = viewport.height;
+  if (!world || !world.backdropColor) {
+    wCtx.fillStyle = '#0d0e11';
+    wCtx.fillRect(0, 0, vw, vh);
+    return;
+  }
+
+  if (world.backdropStyle === 'terminal') {
+    // Clean, luminous blank-slate studio white gradient (calm, spacious, non-glaring)
+    const grad = wCtx.createLinearGradient(0, 0, 0, vh);
+    grad.addColorStop(0, '#f7f9fc');
+    grad.addColorStop(0.55, world.backdropColor);
+    grad.addColorStop(1, '#e7edf5');
+    wCtx.fillStyle = grad;
+    wCtx.fillRect(0, 0, vw, vh);
+
+    // Subtle parallaxing infinite architectural drafting grid suspended outside of time
+    const zoom = Math.max(0.75, camera.zoom || 2);
+    const cellPx = Math.max(24, Math.round(TILE * zoom));
+    const majorStep = 5;
+    const parallax = 0.28;
+    const offX = ((-camera.x * zoom * parallax) % cellPx + cellPx) % cellPx;
+    const offY = ((-camera.y * zoom * parallax) % cellPx + cellPx) % cellPx;
+    const majCell = cellPx * majorStep;
+    const majOffX = ((-camera.x * zoom * parallax) % majCell + majCell) % majCell;
+    const majOffY = ((-camera.y * zoom * parallax) % majCell + majCell) % majCell;
+
+    wCtx.save();
+    // Minor hairline drafting divisions
+    wCtx.fillStyle = 'rgba(138, 152, 174, 0.13)';
+    for (let x = Math.floor(offX); x < vw; x += cellPx) {
+      wCtx.fillRect(x, 0, 1, vh);
+    }
+    for (let y = Math.floor(offY); y < vh; y += cellPx) {
+      wCtx.fillRect(0, y, vw, 1);
+    }
+
+    // Major sector coordinate lines + crisp minimal "+" fiducial crosses
+    wCtx.fillStyle = 'rgba(106, 122, 148, 0.21)';
+    for (let x = Math.floor(majOffX); x < vw; x += majCell) {
+      wCtx.fillRect(x, 0, 1, vh);
+    }
+    for (let y = Math.floor(majOffY); y < vh; y += majCell) {
+      wCtx.fillRect(0, y, vw, 1);
+    }
+    wCtx.fillStyle = 'rgba(84, 100, 126, 0.34)';
+    for (let y = Math.floor(majOffY); y < vh; y += majCell) {
+      for (let x = Math.floor(majOffX); x < vw; x += majCell) {
+        wCtx.fillRect(x - 3, y, 7, 1);
+        wCtx.fillRect(x, y - 3, 1, 7);
+      }
+    }
+
+    // Soft white atmospheric edge-wash at zenith and lower void so grid dissolves effortlessly into space
+    const topWash = wCtx.createLinearGradient(0, 0, 0, vh * 0.26);
+    topWash.addColorStop(0, 'rgba(247, 249, 252, 0.88)');
+    topWash.addColorStop(1, 'rgba(247, 249, 252, 0)');
+    wCtx.fillStyle = topWash;
+    wCtx.fillRect(0, 0, vw, Math.ceil(vh * 0.28));
+
+    const botWash = wCtx.createLinearGradient(0, vh * 0.72, 0, vh);
+    botWash.addColorStop(0, 'rgba(231, 237, 245, 0)');
+    botWash.addColorStop(1, 'rgba(231, 237, 245, 0.86)');
+    wCtx.fillStyle = botWash;
+    wCtx.fillRect(0, Math.floor(vh * 0.72), vw, Math.ceil(vh * 0.28));
+    wCtx.restore();
+    return;
+  }
+
+  wCtx.fillStyle = world.backdropColor;
+  wCtx.fillRect(0, 0, vw, vh);
+}
+
 export function renderWorld(alpha) {
   const world = getActiveWorld();
   pruneBgEffectFades();
@@ -8618,9 +8746,8 @@ export function renderWorld(alpha) {
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
 
-  // Infinite dark abyss backdrop
-  wCtx.fillStyle = '#0d0e11';
-  wCtx.fillRect(0, 0, viewport.width, viewport.height);
+  // Base backdrop (dark studio abyss by default, or blank-white transit terminal canvas for Hub)
+  drawWorldBackdrop(world);
 
   // Background Lighting Pass (LIGHT, FILL LIGHT, TOP LIGHT)
   drawBackgroundLights(world);

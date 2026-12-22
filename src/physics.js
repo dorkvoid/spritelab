@@ -3717,7 +3717,7 @@ export function stepPhysics(dt) {
         player.sleepZTimer -= dt;
         if (player.sleepZTimer <= 0) {
           player.sleepZTimer = 1.15 + Math.random() * 0.55;
-          const headOffX = player.facing >= 0 ? -4 : 4;
+          const headOffX = player.facing >= 0 ? -6 : 6;
           spawnParticle(
             player.x + player.w * 0.5 + headOffX,
             player.y + player.h * 0.35,

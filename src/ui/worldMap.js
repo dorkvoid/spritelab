@@ -641,7 +641,7 @@ function renderMapRail() {
   }
   if (mapFootStatus) {
     if (hubReadonly) {
-      mapFootStatus.textContent = 'PROTECTED HUB PLAZA · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
+      mapFootStatus.textContent = 'PROTECTED HUB TERMINAL · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
     } else if (visitingReadonly) {
       mapFootStatus.textContent = 'VISITING ROOM MAP · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
     } else {
