@@ -1686,7 +1686,7 @@
 
 .state-pill-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
 }
 
@@ -1861,10 +1861,20 @@
   word-break: break-word;
 }
 
+.body-cel-mode-panel.is-create .body-cel-mode-seg {
+  display: none;
+}
+
 .blink-guide-hint.is-talk {
   background: rgba(47, 143, 157, 0.16);
   border-color: #2f8f9d;
   color: #a9e6ee;
+}
+
+.blink-guide-hint.is-create {
+  background: rgba(217, 138, 43, 0.16);
+  border-color: #d98a2b;
+  color: #ffd8a8;
 }
 
 .blink-guide-hint.visible {

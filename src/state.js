@@ -55,6 +55,7 @@ export const state = {
   motionBarOpen: false,
   motionBarSlot: 0,
   chatOpen: false,
+  editorOpen: false,
   windowUnfocused: false,
   menusHidden: false,
   speechLogOpen: false,       // Hideable corner speech history log (persisted in sprite_engine_prefs_v3)
@@ -231,6 +232,8 @@ export const player = {
   blinkDur: 0,
   talkTimer: 0,
   climbAnimAcc: 0,
+  createAnimAcc: 0,
+  createBoostUntil: 0,
   scaleX: 1,
   scaleY: 1,
   maxBreath: 10,

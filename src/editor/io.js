@@ -665,6 +665,8 @@ export function openEditor(spriteId = null) {
   updateEditorRightsUI();
   editor.hydrating = false;
   editorModal.classList.add('open');
+  state.editorOpen = true;
+  emitWorldEvent('editor:state-changed', { open: true });
   notifyPixoEvent('editorOpen');
   // Compute best integer zoom after modal is visible
   requestAnimationFrame(() => {
@@ -1214,6 +1216,8 @@ export function closeEditor(fromSave = false) {
   uiTooltip.classList.remove('show');
   edDraftStatus.classList.remove('show');
   editorModal.classList.remove('open');
+  state.editorOpen = false;
+  emitWorldEvent('editor:state-changed', { open: false, saved: Boolean(fromSave) });
   renderDraftBar();
   if (!fromSave) notifyPixoEvent('editorClose');
 }

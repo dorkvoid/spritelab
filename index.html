@@ -1798,7 +1798,7 @@
           <div class="preview-stage">
             <canvas id="previewCanvas" width="19" height="19"></canvas>
           </div>
-          <!-- BODY Gameplay Action Cels (8 cels: Stand, Walk, Jump, Fall, Climb, Sit, Blink, Talk) -->
+          <!-- BODY Gameplay Action Cels (9 cels: Stand, Walk, Jump, Fall, Climb, Sit, Create, Blink, Talk) -->
           <div id="bodyStateTabsWrap" style="display:none;">
             <div class="state-pill-grid" id="bodyStateTabs">
               <button type="button" class="btn state-tab active" data-bstate="STAND" data-tip="Standing still pose">STAND</button>
@@ -1807,8 +1807,9 @@
               <button type="button" class="btn state-tab" data-bstate="FALL" data-tip="Falling downward pose">FALL</button>
               <button type="button" class="btn state-tab" data-bstate="CLIMB" data-tip="Climbing ladders and climbable walls">CLIMB</button>
               <button type="button" class="btn state-tab" data-bstate="SIT" data-tip="Sitting on chairs (also shown when bumped)">SIT</button>
+              <button type="button" class="btn state-tab" data-bstate="CREATE" data-tip="Creating pose shown while you draw in Create (1 cel flips left and right like Climb)">CREATE</button>
               <button type="button" class="btn state-tab" data-bstate="BLINK" data-tip="Closed eyes drawn on top of your Stand pose">BLINK</button>
-              <button type="button" class="btn state-tab" data-bstate="TALK" data-tip="Talking mouth drawn on top of your Stand pose while typing or speaking">TALK</button>
+              <button type="button" class="btn state-tab" data-bstate="TALK" data-tip="Talking mouth drawn on top of your Stand pose while speaking">TALK</button>
             </div>
             <div class="body-cel-mode-panel" id="bodyCelModePanel">
               <div class="body-cel-mode-row">

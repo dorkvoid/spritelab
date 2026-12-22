@@ -394,6 +394,11 @@ export function initChatUI() {
     bumpSpeakerBubbles('peer_' + payload.peerId, 38, 'speech', true);
   });
 
+  onWorldEvent('peer:creating', payload => {
+    if (!payload || !payload.peerId) return;
+    bumpSpeakerBubbles('peer_' + payload.peerId, 96, 'speech', true);
+  });
+
   onWorldEvent('peer:say', payload => {
     if (!payload || !payload.peerId || !payload.text) return;
     pushSpeechBubble({

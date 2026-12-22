@@ -3464,9 +3464,12 @@ export function resolveBodyPose(sp) {
   const sc = sp._stateCanvases;
   const standList = (sc.STAND && sc.STAND.length) ? sc.STAND : sp._canvases;
 
+  const isCreating = Boolean(state.editorOpen && !player.dead);
   let pose = 'STAND';
   if (player.dead || runtime.hurtFlash > 0) {
     pose = 'SIT';
+  } else if (isCreating) {
+    pose = 'CREATE';
   } else if (player.laying) {
     // Fallback when no SLEEP/LAY motion exists: idle STAND sprite rotated 90 deg horizontally
     pose = 'STAND';
@@ -3483,6 +3486,7 @@ export function resolveBodyPose(sp) {
     pose = 'WALK';
   }
 
+  const hasCustomCreate = Boolean(sc.CREATE && sc.CREATE.length);
   const list = (sc[pose] && sc[pose].length) ? sc[pose] : standList;
   const fps = getSpriteStateFps(sp, pose);
   let canvas = list[0];
@@ -3501,12 +3505,24 @@ export function resolveBodyPose(sp) {
       canvas = list[0];
       flipClimb = (Math.floor(player.climbAnimAcc) % 2 === 1);
     }
+  } else if (pose === 'CREATE' && hasCustomCreate) {
+    const rate = (player.createBoostUntil || 0) > state.uiTime ? fps : Math.max(1.6, fps * 0.45);
+    const dtUi = Math.min(0.1, Math.max(0, state.uiTime - (player._lastCreateUiTime || state.uiTime)));
+    player._lastCreateUiTime = state.uiTime;
+    player.createAnimAcc = (player.createAnimAcc || 0) + dtUi * rate;
+    const tick = Math.floor(player.createAnimAcc);
+    if (list.length > 1) {
+      canvas = list[tick % list.length];
+    } else {
+      canvas = list[0];
+      flipClimb = (tick % 2 === 1);
+    }
   } else if (list.length > 1) {
     canvas = list[Math.floor(state.simTime * fps) % list.length];
   }
 
   // BLINK & TALK can each be OVERLAY (drawn on top of STAND) or REPLACE (full standalone sprite)
-  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length)) || (pose === 'CREATE' && !hasCustomCreate);
   const blinkReplace = Boolean(sp.stateModes && sp.stateModes.BLINK === 'REPLACE');
   const talkReplace = Boolean(sp.stateModes && sp.stateModes.TALK === 'REPLACE');
 
@@ -3566,8 +3582,10 @@ const WF_PALETTE = [
 
 function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
   const f = facing < 0 ? -1 : 1;
-  const eyePose = pose === 'DEAD' ? 'D' : ((pose === 'JUMP' || pose === 'CLIMB') ? 'U' : (pose === 'FALL' ? 'F' : (pose === 'SIT' ? 'S' : 'N')));
-  const key = `${f}|${blinking ? 1 : 0}|${eyePose}|${hurt ? 1 : 0}`;
+  const isCreate = pose === 'CREATE';
+  const eyePose = pose === 'DEAD' ? 'D' : ((pose === 'JUMP' || pose === 'CLIMB' || isCreate) ? 'U' : (pose === 'FALL' ? 'F' : (pose === 'SIT' ? 'S' : 'N')));
+  const createBit = isCreate ? (step & 1) : 0;
+  const key = `${f}|${blinking ? 1 : 0}|${eyePose}|${hurt ? 1 : 0}|${isCreate ? 1 : 0}|${createBit}`;
   if (key === lastWireframeKey) return;
   lastWireframeKey = key;
 
@@ -3622,7 +3640,7 @@ function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
     px(11, ey + 1, 5);
     px(10, ey + 2, 5); px(12, ey + 2, 5);
   } else {
-    const ey = (pose === 'JUMP' || pose === 'CLIMB')
+    const ey = (pose === 'JUMP' || pose === 'CLIMB' || isCreate)
       ? (baseEyeY - 1)
       : (pose === 'FALL' ? (baseEyeY + 1) : baseEyeY);
     if (hurt) {
@@ -3634,6 +3652,12 @@ function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
     } else {
       px(9, ey, 5); px(9, ey + 1, 5);
       px(13, ey, 5); px(13, ey + 1, 5);
+    }
+    // Subtle alternating pixel spark above the wireframe when creating
+    if (isCreate) {
+      const sx = createBit ? 13 : 5;
+      px(sx, 2, 5);
+      px(sx + 1, 1, 3);
     }
   }
 
@@ -5955,7 +5979,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
 function resolveWireframePoseState() {
   let wfPose = 'STAND';
   let wfStep = 0;
-  if (player.climbing) {
+  if (state.editorOpen && !player.dead) {
+    wfPose = 'CREATE';
+    wfStep = Math.floor(state.uiTime * 3.5) & 1;
+  } else if (player.climbing) {
     wfPose = 'CLIMB';
     wfStep = Math.floor(player.climbAnimAcc) & 1;
   } else if (player.inLiquid && player.swimming) {
@@ -7773,6 +7800,109 @@ function drawTypingDotsBubble(ctx, scrX, scrY, playW, clipTopY, borderColor, now
   }
 }
 
+function drawLiveCreationBubble(ctx, scrX, scrY, playW, clipTopY, peer, now) {
+  const live = peer && peer.createLive ? peer.createLive : null;
+  const wellSize = 64;
+  const pad = 5;
+  const headH = 18;
+  const bw = wellSize + pad * 2;
+  const bh = headH + wellSize + pad;
+  const minX = 10;
+  const maxX = Math.max(minX, playW - 10 - bw);
+  const bx = Math.round(clamp(scrX - bw * 0.5, minX, maxX));
+  const minHoldY = clipTopY + 10;
+  const bob = Math.round(Math.sin(now * 2.4 + (peer.id ? peer.id.charCodeAt(0) : 0)) * 1.5);
+  const age = live && Number.isFinite(live.startedAt) ? Math.max(0, now - live.startedAt) : 1;
+  const popIn = clamp(age / 0.2, 0, 1);
+  const popEase = 1 - Math.pow(1 - popIn, 3);
+  const popLift = Math.round((1 - popEase) * 6);
+  const by = Math.round(clamp(scrY - bh - 10, minHoldY, viewport.height - bh - 16)) + bob + popLift;
+  if (by + bh + 6 < clipTopY || by > viewport.height + 20) return;
+
+  const strokeAge = live && Number.isFinite(live.updatedAt) ? Math.max(0, now - live.updatedAt) : 9;
+  const strokePulse = strokeAge < 0.38 ? (1 - strokeAge / 0.38) : 0;
+
+  ctx.save();
+  if (popEase < 0.995) ctx.globalAlpha = popEase;
+
+  // Crisp pixel drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.fillRect(bx + 3, by + 3, bw, bh);
+
+  // Dark-studio card frame
+  ctx.fillStyle = 'rgba(18, 20, 26, 0.96)';
+  ctx.fillRect(bx, by, bw, bh);
+  const borderCol = strokePulse > 0.25 ? '#f28c38' : (peer.color || '#d98a2b');
+  ctx.fillStyle = borderCol;
+  ctx.fillRect(bx, by, bw, 2);
+  ctx.fillRect(bx, by + bh - 2, bw, 2);
+  ctx.fillRect(bx, by, 2, bh);
+  ctx.fillRect(bx + bw - 2, by, 2, bh);
+
+  // Header strip: pulsing live amber dot + object type label
+  const dotPulse = 0.55 + 0.45 * Math.sin(now * 5.2);
+  ctx.fillStyle = strokePulse > 0.2 ? '#ffd48c' : (dotPulse > 0.65 ? '#f28c38' : '#b86824');
+  ctx.fillRect(bx + 6, by + 7, 4, 4);
+
+  const label = (live && live.type) ? live.type.replace(/_/g, ' ').slice(0, 8) : 'CREATE';
+  ctx.font = '12px "Pixellari", monospace';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = strokePulse > 0.25 ? '#ffe1b0' : '#cfd6e4';
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(bx + 13, by + 2, bw - 17, headH - 2);
+  ctx.clip();
+  ctx.fillText(label, bx + 13, by + 4);
+  ctx.restore();
+
+  // Checkerboard pixel preview well (64x64 CSS px -> exact integer 3x for 19px, 2x for 29px & 32px)
+  const wx0 = bx + pad;
+  const wy0 = by + headH;
+  const chk = 8;
+  for (let cy = 0; cy < wellSize; cy += chk) {
+    for (let cx = 0; cx < wellSize; cx += chk) {
+      ctx.fillStyle = (((cx / chk) + (cy / chk)) & 1) === 0 ? '#151820' : '#1c202b';
+      ctx.fillRect(wx0 + cx, wy0 + cy, chk, chk);
+    }
+  }
+
+  // Subtle well inner hairline border
+  ctx.fillStyle = strokePulse > 0.25 ? 'rgba(242, 140, 56, 0.55)' : '#2c3242';
+  ctx.fillRect(wx0 - 1, wy0 - 1, wellSize + 2, 1);
+  ctx.fillRect(wx0 - 1, wy0 + wellSize, wellSize + 2, 1);
+  ctx.fillRect(wx0 - 1, wy0, 1, wellSize);
+  ctx.fillRect(wx0 + wellSize, wy0, 1, wellSize);
+
+  if (live && live.canvas && live.hasPixels) {
+    const srcW = Math.max(1, live.w || live.canvas.width || TILE);
+    const srcH = Math.max(1, live.h || live.canvas.height || TILE);
+    const maxDim = Math.max(srcW, srcH);
+    const intScale = maxDim <= 32 ? Math.max(1, Math.floor(wellSize / maxDim)) : 0;
+    const drawW = intScale ? (srcW * intScale) : Math.max(8, Math.round((srcW / maxDim) * wellSize));
+    const drawH = intScale ? (srcH * intScale) : Math.max(8, Math.round((srcH / maxDim) * wellSize));
+    const dx = wx0 + Math.floor((wellSize - drawW) * 0.5);
+    const dy = wy0 + Math.floor((wellSize - drawH) * 0.5);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(live.canvas, dx, dy, drawW, drawH);
+  } else {
+    // Clean minimal animated drafting dots before the first brushstroke lands
+    const dSz = 4;
+    const gap = 7;
+    const tot = dSz * 3 + gap * 2;
+    const sx = wx0 + Math.round((wellSize - tot) * 0.5);
+    const sy = wy0 + Math.round((wellSize - dSz) * 0.5) + 1;
+    for (let d = 0; d < 3; d++) {
+      const wave = Math.max(0, Math.sin(now * 5.4 - d * 1.1));
+      const lift = Math.round(wave * 3);
+      ctx.fillStyle = wave > 0.45 ? '#ffd48c' : (wave > 0.15 ? '#f28c38' : '#586175');
+      ctx.fillRect(sx + d * (dSz + gap), sy - lift, dSz, dSz);
+    }
+  }
+
+  ctx.restore();
+}
+
 function drawSpeechBubbles(alpha) {
   const now = state.uiTime;
   if (runtime.speechBubbles && runtime.speechBubbles.length > 0) {
@@ -7783,21 +7913,21 @@ function drawSpeechBubbles(alpha) {
     }
   }
 
-  const selfTyping = Boolean(state.chatOpen && state.mode === 'PLAY' && !player.dead);
+  const selfTyping = Boolean(!state.editorOpen && state.chatOpen && state.mode === 'PLAY' && !player.dead);
   const activeWorld = getActiveWorld();
   const myArea = activeWorld ? getWorldCanonicalAreaKey(activeWorld) : '';
   let anyPeerTyping = false;
+  let anyPeerCreating = false;
   if (runtime.remotePeers && runtime.remotePeers.size > 0) {
     for (const peer of runtime.remotePeers.values()) {
-      if (peer && peer.typing && !peer.dead && peer.areaName === myArea) {
-        anyPeerTyping = true;
-        break;
-      }
+      if (!peer || peer.dead || peer.areaName !== myArea) continue;
+      if (peer.typing) anyPeerTyping = true;
+      if (peer.creating) anyPeerCreating = true;
     }
   }
 
   const hasBubbles = Boolean(runtime.speechBubbles && runtime.speechBubbles.length > 0);
-  if (!hasBubbles && !selfTyping && !anyPeerTyping) return;
+  if (!hasBubbles && !selfTyping && !anyPeerTyping && !anyPeerCreating) return;
 
   const px = player.prevX + (player.x - player.prevX) * alpha;
   const py = player.prevY + (player.y - player.prevY) * alpha;
@@ -7997,11 +8127,20 @@ function drawSpeechBubbles(alpha) {
   }
   if (anyPeerTyping) {
     for (const peer of runtime.remotePeers.values()) {
-      if (!peer || !peer.typing || peer.dead || peer.areaName !== myArea) continue;
+      if (!peer || !peer.typing || peer.creating || peer.dead || peer.areaName !== myArea) continue;
       const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
       const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
       const scr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 8);
       drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer.color || '#7be098', now);
+    }
+  }
+  if (anyPeerCreating) {
+    for (const peer of runtime.remotePeers.values()) {
+      if (!peer || !peer.creating || peer.dead || peer.areaName !== myArea) continue;
+      const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+      const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
+      const scr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 8);
+      drawLiveCreationBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer, now);
     }
   }
 
@@ -8252,6 +8391,8 @@ function resolvePeerBodyPose(bodySp, peer) {
   let pose = 'STAND';
   if (peer.dead || peer.hurt) {
     pose = 'SIT';
+  } else if (peer.creating || peer.pose === 'CREATE') {
+    pose = 'CREATE';
   } else if (peer.laying) {
     pose = 'STAND';
   } else if (peer.climbing || peer.pose === 'CLIMB') {
@@ -8268,6 +8409,7 @@ function resolvePeerBodyPose(bodySp, peer) {
     pose = 'WALK';
   }
 
+  const hasCustomCreate = Boolean(sc.CREATE && sc.CREATE.length);
   const list = (sc[pose] && sc[pose].length) ? sc[pose] : standList;
   const fps = getSpriteStateFps(bodySp, pose);
   let canvas = list[0];
@@ -8287,11 +8429,19 @@ function resolvePeerBodyPose(bodySp, peer) {
       canvas = list[0];
       flipClimb = (acc % 2 === 1);
     }
+  } else if (pose === 'CREATE' && hasCustomCreate) {
+    const acc = Math.floor(peer.createAnimAcc || 0);
+    if (list.length > 1) {
+      canvas = list[acc % list.length];
+    } else {
+      canvas = list[0];
+      flipClimb = (acc % 2 === 1);
+    }
   } else if (list.length > 1) {
     canvas = list[Math.floor(state.uiTime * fps) % list.length];
   }
 
-  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length));
+  const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length)) || (pose === 'CREATE' && !hasCustomCreate);
   const blinkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.BLINK === 'REPLACE');
   const talkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.TALK === 'REPLACE');
 
@@ -8479,8 +8629,8 @@ function drawRemotePeers(world) {
         const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
         const wfPose = peer.dead
           ? 'DEAD'
-          : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND')))));
-        const wfStep = Math.floor(state.uiTime * 11) & 3;
+          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND'))))));
+        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * 11) & 3);
         wCtx.save();
         wCtx.translate(-TILE * 0.5, -TILE);
         drawDefaultWireframe(

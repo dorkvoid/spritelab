@@ -225,9 +225,12 @@ import {
   thingInFrontCheck,
   thingInFrontRow,
   thingLightweightCheck,
+  editorModal,
+  spriteNameInput,
   thingLightweightLabel,
   thingLightweightRow
 } from '../dom.js';
+import { emitWorldEvent } from '../events.js';
 import { markEditorDirty } from './draft.js';
 import { updateDynamicOptionsUI } from './dynamicUI.js';
 import { updateInteractingOptionsUI } from './interactingUI.js';
@@ -1314,7 +1317,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
     editor.frameIdx = 0;
   }
 
-  // Handle transitions into / out of BODY 8-cel rig
+  // Handle transitions into / out of BODY 9-cel rig
   if (nowBodyRig && !wasBodyRig) {
     const curList = editor.frames.map(f => f.slice());
     editor.stateFrames = {};
@@ -1498,7 +1501,7 @@ export function drawEditorCanvas() {
           if (nextIdx !== prevIdx) drawEditorGhostPixels(editor.frames[nextIdx], 0.16);
         }
       } else if (editor.bodyState !== 'CLIMB' && editor.bodyState !== 'STAND') {
-        const prevStateMap = { WALK: 'STAND', JUMP: 'WALK', FALL: 'JUMP', SIT: 'CLIMB', BLINK: 'STAND', TALK: 'STAND' };
+        const prevStateMap = { WALK: 'STAND', JUMP: 'WALK', FALL: 'JUMP', SIT: 'CLIMB', CREATE: 'STAND', BLINK: 'STAND', TALK: 'STAND' };
         const prevSt = prevStateMap[editor.bodyState];
         const prevList = prevSt && editor.stateFrames[prevSt];
         if (Array.isArray(prevList) && prevList.length > 0) {
@@ -2604,7 +2607,7 @@ export function renderEditorPreview() {
       }
     } else if (editor.bodyState === 'WALK' && list.length === 1 && editor.playing) {
       basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;
-    } else if (editor.bodyState === 'CLIMB' && list.length === 1 && editor.playing) {
+    } else if ((editor.bodyState === 'CLIMB' || editor.bodyState === 'CREATE') && list.length === 1 && editor.playing) {
       basePixels = activeComposite;
       flipX = (editor.previewTick % 2 === 1);
     } else if (list.length > 1 && editor.playing) {
@@ -3130,6 +3133,7 @@ export function renderCelsStrip() {
       editor.frameIdx = i;
       editor.previewIdx = i;
       refreshEditorAll();
+      emitWorldEvent('editor:canvas-changed', { stroke: false });
     });
     celsStrip.appendChild(item);
   }
@@ -3146,4 +3150,106 @@ export function refreshEditorAll() {
   drawEditorCanvas();
   renderEditorPreview();
   renderCelsStrip();
+}
+
+let _livePreviewCanvas = null;
+let _livePreviewCtx = null;
+
+/* Fast crisp snapshot of the active Create Editor canvas for online live-view sharing */
+export function captureEditorLivePreview() {
+  if (!state.editorOpen && (!editorModal || !editorModal.classList.contains('open'))) {
+    return null;
+  }
+  const rawSize = clamp(Math.round(Number(editor.size) || TILE), 8, 57);
+  const activePx = getCompositeFramePixels();
+  let composite = activePx;
+
+  // Composite BLINK / TALK overlay cels over STAND[0] so viewers see the whole character
+  if (
+    isBodyRigMode() &&
+    (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK') &&
+    !(editor.stateModes && editor.stateModes[editor.bodyState] === 'REPLACE')
+  ) {
+    const standBase = editor.stateFrames && editor.stateFrames.STAND && editor.stateFrames.STAND[0];
+    if (Array.isArray(standBase) && standBase.length === rawSize * rawSize) {
+      composite = standBase.slice();
+      for (let i = 0; i < composite.length; i++) {
+        if (activePx && activePx[i]) composite[i] = activePx[i];
+      }
+    }
+  }
+
+  const outDim = rawSize > 38 ? 38 : rawSize;
+  const typeLabel = String(editor.type || 'SOLID').toUpperCase().slice(0, 14);
+  const nameLabel = (spriteNameInput && spriteNameInput.value ? spriteNameInput.value : '').trim().toUpperCase().slice(0, 16);
+
+  let hasPixels = false;
+  if (Array.isArray(composite)) {
+    for (let i = 0; i < composite.length; i++) {
+      if (composite[i]) { hasPixels = true; break; }
+    }
+  }
+
+  if (!hasPixels) {
+    return {
+      active: true,
+      hasPixels: false,
+      img: '',
+      w: outDim,
+      h: outDim,
+      type: typeLabel,
+      name: nameLabel
+    };
+  }
+
+  if (!_livePreviewCanvas) {
+    _livePreviewCanvas = document.createElement('canvas');
+    _livePreviewCtx = _livePreviewCanvas.getContext('2d');
+  }
+  if (_livePreviewCanvas.width !== outDim || _livePreviewCanvas.height !== outDim) {
+    _livePreviewCanvas.width = outDim;
+    _livePreviewCanvas.height = outDim;
+  }
+  _livePreviewCtx.imageSmoothingEnabled = false;
+  const imgData = _livePreviewCtx.createImageData(outDim, outDim);
+  const data = imgData.data;
+  const scaleStep = rawSize / outDim;
+  for (let y = 0; y < outDim; y++) {
+    const sy = outDim === rawSize ? y : Math.min(rawSize - 1, Math.floor((y + 0.5) * scaleStep));
+    const srcRow = sy * rawSize;
+    const dstRow = y * outDim;
+    for (let x = 0; x < outDim; x++) {
+      const sx = outDim === rawSize ? x : Math.min(rawSize - 1, Math.floor((x + 0.5) * scaleStep));
+      const hex = composite[srcRow + sx];
+      if (!hex) continue;
+      const rgb = hexToRgb(hex);
+      if (!rgb) continue;
+      const a255 = Math.round(clamp(rgb.a, 0, 1) * 255);
+      if (a255 <= 0) continue;
+      const off = (dstRow + x) * 4;
+      data[off] = rgb.r;
+      data[off + 1] = rgb.g;
+      data[off + 2] = rgb.b;
+      data[off + 3] = a255;
+    }
+  }
+  _livePreviewCtx.putImageData(imgData, 0, 0);
+
+  let img = '';
+  try {
+    img = _livePreviewCanvas.toDataURL('image/png');
+    if (img.length > 10000) img = '';
+  } catch (_) {
+    img = '';
+  }
+
+  return {
+    active: true,
+    hasPixels: Boolean(img),
+    img,
+    w: outDim,
+    h: outDim,
+    type: typeLabel,
+    name: nameLabel
+  };
 }

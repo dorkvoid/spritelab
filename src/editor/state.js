@@ -54,6 +54,7 @@ import {
   sizeValInput,
   sizeValInput2
 } from '../dom.js';
+import { emitWorldEvent } from '../events.js';
 import { getCurrentCreatorId, getCurrentCreatorName } from '../integrity.js';
 import { markEditorDirty } from './draft.js';
 import { refreshEditorAll, renderEditorPreview, updatePreviewHeaderUI } from './render.js';
@@ -416,22 +417,28 @@ export function updateBodyStateTabDots() {
   });
   const isBlink = editor.bodyState === 'BLINK';
   const isTalk = editor.bodyState === 'TALK';
+  const isCreate = editor.bodyState === 'CREATE';
   const showMode = isBlink || isTalk;
+  const showPanel = showMode || isCreate;
   const curMode = showMode && editor.stateModes && editor.stateModes[editor.bodyState] === 'REPLACE'
     ? 'REPLACE'
     : 'OVERLAY';
 
   if (bodyCelModePanel) {
-    bodyCelModePanel.classList.toggle('visible', showMode);
+    bodyCelModePanel.classList.toggle('visible', showPanel);
     bodyCelModePanel.classList.toggle('is-talk', isTalk);
+    bodyCelModePanel.classList.toggle('is-create', isCreate);
   }
   if (bodyCelModeOverlayBtn) bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
   if (bodyCelModeReplaceBtn) bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
-  if (bodyCopyStandBtn) bodyCopyStandBtn.classList.toggle('visible', showMode && curMode === 'REPLACE');
+  if (bodyCopyStandBtn) bodyCopyStandBtn.classList.toggle('visible', (showMode && curMode === 'REPLACE') || isCreate);
 
-  blinkGuideHint.classList.toggle('visible', showMode);
+  blinkGuideHint.classList.toggle('visible', showPanel);
   blinkGuideHint.classList.toggle('is-talk', isTalk);
-  if (isTalk) {
+  blinkGuideHint.classList.toggle('is-create', isCreate);
+  if (isCreate) {
+    blinkGuideHint.textContent = 'Shown while creating. 1 cel flips left & right; add cels for custom animation.';
+  } else if (isTalk) {
     blinkGuideHint.textContent = curMode === 'REPLACE'
       ? 'Full sprite — replaces Stand while talking.'
       : 'Draw only the talking mouth over Stand.';
@@ -473,6 +480,7 @@ export function selectBodyState(st) {
   editor.previewTick = 0;
   updateBodyStateTabDots();
   updatePreviewHeaderUI();
+  emitWorldEvent('editor:canvas-changed', { stroke: false });
   refreshEditorAll();
 }
 

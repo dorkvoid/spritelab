@@ -1480,7 +1480,7 @@ export function initEditorStaticUI() {
     bodyCopyStandBtn.addEventListener('click', () => {
       if (!isBodyRigMode()) return;
       const st = editor.bodyState;
-      if (st !== 'BLINK' && st !== 'TALK') return;
+      if (st !== 'BLINK' && st !== 'TALK' && st !== 'CREATE') return;
       const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
       if (!standBase) return;
       clearEditorSelection(true);

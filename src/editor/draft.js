@@ -61,9 +61,10 @@ import {
   updateEditorRightsUI,
   updateEditorSaveControls
 } from './state.js';
+import { emitWorldEvent } from '../events.js';
 import { getCurrentCreatorId, getCurrentCreatorName } from '../integrity.js';
 import { setEditorTool, updateBrushUI, updateShapeFillBtnUI, updateSymmetryUI } from './tools.js';
-import { getSpriteById, state } from '../state.js';
+import { getSpriteById, player, state } from '../state.js';
 import { decodeFrame, encodeFrame, sessionGuard } from '../storage.js';
 import {
   clamp,
@@ -232,6 +233,8 @@ export function markEditorDirty(immediate = false) {
   if (!sessionGuard.isOwner()) return;
   if (editor.hydrating || !editorModal.classList.contains('open')) return;
   editor.dirty = true;
+  player.createBoostUntil = state.uiTime + 0.75;
+  emitWorldEvent('editor:canvas-changed', { stroke: true });
   if (immediate) flushEditorDraftNow(true);
   else scheduleEditorDraftSave();
 }
@@ -437,6 +440,8 @@ export function openEditorFromDraft() {
   editor.hydrating = false;
   setEditorMsg(draft.editingId && !sourceStillExists ? 'RESUMED DRAFT (NEW COPY)' : 'RESUMED DRAFT');
   editorModal.classList.add('open');
+  state.editorOpen = true;
+  emitWorldEvent('editor:state-changed', { open: true });
 
   requestAnimationFrame(() => {
     if (isLightGlowMode()) {

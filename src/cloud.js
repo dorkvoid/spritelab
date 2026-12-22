@@ -53,8 +53,9 @@ import { spawnMotionLaunchProjectileAt, spawnMotionParticleBurstAt } from './ui/
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
+import { captureEditorLivePreview } from './editor/render.js';
 import { eraseTileAt, getMainTileInfo, placeTileAt, syncRuntimeEntities, syncWiredTargets, tileKey } from './world.js';
-import { getTileFxColors } from './utils.js';
+import { getSpriteStateFps, getTileFxColors } from './utils.js';
 
 /* =========================================================================
    OFFLINE-FIRST SUPABASE CLOUD SAVES & REALTIME LIVE HANGOUTS
@@ -2323,10 +2324,16 @@ function createPeerRecord(src) {
     blinking: Boolean(src.blinking),
     talking: Boolean(src.talking),
     typing: Boolean(src.typing),
+    creating: Boolean(src.creating),
     talkUntil: 0,
     hurt: Boolean(src.hurt),
     swingTimer: src.swinging ? 0.22 : 0,
     climbAnimAcc: 0,
+    createAnimAcc: 0,
+    createBoostUntil: 0,
+    createLive: null,
+    createLiveRev: 0,
+    lastCreateSparkAt: 0,
     bodyId: src.bodyId || null,
     wear: {
       BACK: (src.wear && src.wear.BACK) || null,
@@ -3304,6 +3311,10 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   cloudState.roomBuildMode = 'view';
   cloudState.roomPeers = [];
   runtime.remotePeers.clear();
+  peerCreateReqAt.clear();
+  lastCreateLiveSig = '';
+  clearTimeout(createLiveTrailingTimer);
+  createLiveTrailingTimer = null;
 
   if (!keepPublishedWorld) {
     if (!wasPublishedVisit && runtime.remoteSprites) runtime.remoteSprites.clear();
@@ -3796,6 +3807,10 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   lastAutoWorldSyncReqAt = 0;
   if (runtime.peerSprites) runtime.peerSprites.clear();
   runtime.remotePeers.clear();
+  peerCreateReqAt.clear();
+  lastCreateLiveSig = '';
+  clearTimeout(createLiveTrailingTimer);
+  createLiveTrailingTimer = null;
   cloudState.roomCode = topic;
   cloudState.instanceTopic = topic;
   lastRoomJoinSpec = { topic, opts: { ...o } };
@@ -4061,13 +4076,42 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.laying = Boolean(payload.laying);
         peer.swimming = Boolean(payload.swimming);
         const wasTyping = Boolean(peer.typing);
+        const wasCreating = Boolean(peer.creating);
         peer.dead = Boolean(payload.dead);
         peer.blinking = Boolean(payload.blinking);
         peer.talking = Boolean(payload.talking);
         peer.typing = Boolean(payload.typing);
+        peer.creating = Boolean(payload.creating);
         peer.hurt = Boolean(payload.hurt);
         if (peer.typing && !wasTyping && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
           emitWorldEvent('peer:typing', { peerId: peer.id });
+        }
+        if (peer.creating) {
+          if (!wasCreating) {
+            if (!peer.createLive) {
+              peer.createLive = {
+                active: true,
+                imgUrl: '',
+                canvas: null,
+                w: TILE,
+                h: TILE,
+                type: '',
+                name: '',
+                hasPixels: false,
+                rev: 0,
+                receivedOnce: false,
+                startedAt: state.uiTime,
+                updatedAt: state.uiTime,
+                _loadSeq: 0
+              };
+            }
+            if (!payload.areaName || payload.areaName === getCurrentAreaKey()) {
+              emitWorldEvent('peer:creating', { peerId: peer.id });
+            }
+          }
+        } else if (wasCreating) {
+          peer.createLive = null;
+          peer.createLiveRev = 0;
         }
         if (payload.swinging && peer.swingTimer <= 0.04) peer.swingTimer = 0.22;
         if (payload.mountId !== undefined) peer.mountId = payload.mountId || null;
@@ -4098,6 +4142,12 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.lastMoveAt = state.uiTime;
       }
       if (peer.lastMoveAt === -99) peer.lastMoveAt = state.uiTime;
+      if (peer.creating) {
+        const incomingCreateRev = Number(payload.createRev) || 0;
+        if (!peer.createLive || !peer.createLive.receivedOnce || incomingCreateRev > (peer.createLiveRev || 0)) {
+          requestPeerCreateLive(peer.id);
+        }
+      }
       const incomingRev = Number(payload.avatarRev) || 0;
       if (incomingRev > (peer.hydratedAvatarRev || 0)) {
         peer.avatarRev = incomingRev;
@@ -4161,6 +4211,18 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
       if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
       broadcastMyAvatar(true, payload.fromPeerId);
+      if (state.editorOpen) broadcastMyCreateLive(true, payload.fromPeerId);
+    });
+
+    ch.on('broadcast', { event: 'create_live' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq) return;
+      applyIncomingCreateLive(payload);
+    });
+
+    ch.on('broadcast', { event: 'request_create_live' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
+      if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+      if (state.editorOpen) broadcastMyCreateLive(true, payload.fromPeerId);
     });
 
     ch.on('broadcast', { event: 'world_action' }, ({ payload }) => {
@@ -4650,8 +4712,188 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
   return { ok: true, totalTiles };
 }
 
+let myCreateLiveRev = 0;
+let lastCreateLiveSentAt = 0;
+let lastCreateLiveSig = '';
+let createLiveTrailingTimer = null;
+const peerCreateReqAt = new Map();
+
+function requestPeerCreateLive(targetPeerId) {
+  if (!isHangoutSocketLive() || !targetPeerId || targetPeerId === clientPeerId) return;
+  const now = performance.now();
+  const prev = peerCreateReqAt.get(targetPeerId) || 0;
+  if (now - prev < 1600) return;
+  peerCreateReqAt.set(targetPeerId, now);
+  sendHangoutBroadcast('request_create_live', {
+    fromPeerId: clientPeerId,
+    targetPeerId
+  });
+}
+
+function broadcastMyCreateLive(force = false, targetPeerId = '', saved = false) {
+  if (!isHangoutSocketLive()) return;
+  if (!state.editorOpen || player.dead) {
+    clearTimeout(createLiveTrailingTimer);
+    createLiveTrailingTimer = null;
+    if (force || lastCreateLiveSig !== '') {
+      lastCreateLiveSig = '';
+      myCreateLiveRev++;
+      sendHangoutBroadcast('create_live', {
+        peerId: clientPeerId,
+        targetPeerId: targetPeerId || '',
+        areaName: getCurrentAreaKey(),
+        active: false,
+        saved: Boolean(saved),
+        rev: myCreateLiveRev
+      });
+    }
+    return;
+  }
+
+  const now = performance.now();
+  if (!force && !targetPeerId) {
+    const elapsed = now - lastCreateLiveSentAt;
+    if (elapsed < 300) {
+      if (!createLiveTrailingTimer) {
+        createLiveTrailingTimer = setTimeout(() => {
+          createLiveTrailingTimer = null;
+          broadcastMyCreateLive(false);
+        }, Math.max(24, 316 - elapsed));
+      }
+      return;
+    }
+  }
+  clearTimeout(createLiveTrailingTimer);
+  createLiveTrailingTimer = null;
+
+  const snap = captureEditorLivePreview();
+  if (!snap) return;
+  const sig = `${snap.type}|${snap.name}|${snap.w}x${snap.h}|${snap.hasPixels ? 1 : 0}|${snap.img}`;
+  if (!force && !targetPeerId && sig === lastCreateLiveSig) return;
+
+  lastCreateLiveSentAt = now;
+  lastCreateLiveSig = sig;
+  if (!targetPeerId) myCreateLiveRev++;
+
+  sendHangoutBroadcast('create_live', {
+    peerId: clientPeerId,
+    targetPeerId: targetPeerId || '',
+    areaName: getCurrentAreaKey(),
+    active: true,
+    img: snap.img,
+    w: snap.w,
+    h: snap.h,
+    type: snap.type,
+    name: snap.name,
+    hasPixels: Boolean(snap.hasPixels),
+    rev: myCreateLiveRev
+  });
+}
+
+function applyIncomingCreateLive(payload) {
+  if (!payload || !payload.peerId || payload.peerId === clientPeerId) return;
+  if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
+  const peer = runtime.remotePeers.get(payload.peerId);
+  if (!peer) return;
+
+  const sameArea = !payload.areaName || payload.areaName === getCurrentAreaKey();
+  if (!payload.active) {
+    const wasCreating = Boolean(peer.creating);
+    peer.creating = false;
+    peer.createLive = null;
+    peer.createLiveRev = 0;
+    if (wasCreating && payload.saved && sameArea && canSpawnRemoteCosmeticFx()) {
+      const cx = peer.x + TILE * 0.5;
+      const cy = peer.y - 6;
+      const cols = ['#ffd48c', '#f28c38', '#ffffff', '#ffe5b0'];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+        const spd = 22 + Math.random() * 20;
+        spawnParticle(cx, cy, Math.cos(ang) * spd, Math.sin(ang) * spd - 14, 0.55 + Math.random() * 0.2, cols[i % cols.length], 2.2, 24, { glimmer: true });
+      }
+    }
+    return;
+  }
+
+  const wasCreating = Boolean(peer.creating);
+  peer.creating = true;
+  const rev = Number(payload.rev) || 0;
+  const isNewStroke = rev > (peer.createLiveRev || 0);
+  if (rev > (peer.createLiveRev || 0)) peer.createLiveRev = rev;
+  if (isNewStroke) peer.createBoostUntil = state.uiTime + 0.85;
+
+  if (!peer.createLive) {
+    peer.createLive = {
+      active: true,
+      imgUrl: '',
+      canvas: null,
+      w: TILE,
+      h: TILE,
+      type: '',
+      name: '',
+      hasPixels: false,
+      rev: 0,
+      receivedOnce: false,
+      startedAt: state.uiTime,
+      updatedAt: state.uiTime,
+      _loadSeq: 0
+    };
+  }
+  const live = peer.createLive;
+  live.active = true;
+  live.receivedOnce = true;
+  live.w = Math.max(8, Math.min(57, Math.round(Number(payload.w) || TILE)));
+  live.h = Math.max(8, Math.min(57, Math.round(Number(payload.h) || TILE)));
+  live.type = String(payload.type || '').toUpperCase().slice(0, 14);
+  live.name = String(payload.name || '').toUpperCase().slice(0, 16);
+  live.hasPixels = Boolean(payload.hasPixels);
+  live.rev = rev;
+  if (isNewStroke || !wasCreating) live.updatedAt = state.uiTime;
+
+  if (!wasCreating && sameArea) {
+    emitWorldEvent('peer:creating', { peerId: peer.id });
+  }
+  if (isNewStroke && live.hasPixels && sameArea && canSpawnRemoteCosmeticFx() && (state.uiTime - (peer.lastCreateSparkAt || 0) >= 0.45)) {
+    peer.lastCreateSparkAt = state.uiTime;
+    const cx = peer.x + TILE * 0.5 + (Math.random() - 0.5) * 12;
+    const cy = peer.y - 2;
+    spawnParticle(cx, cy, (Math.random() - 0.5) * 16, -24 - Math.random() * 14, 0.55, '#ffd48c', 1.8, -8, { glimmer: true });
+    spawnParticle(cx + 2, cy - 2, (Math.random() - 0.5) * 12, -18 - Math.random() * 12, 0.45, '#ffffff', 1.4, -6);
+  }
+
+  const rawImg = typeof payload.img === 'string' ? payload.img : '';
+  if (!live.hasPixels || !rawImg) {
+    live.imgUrl = '';
+    live.canvas = null;
+    return;
+  }
+  if (!rawImg.startsWith('data:image/png;base64,') || rawImg.length > 12000) return;
+  if (rawImg === live.imgUrl && live.canvas) return;
+
+  live.imgUrl = rawImg;
+  const seq = ++live._loadSeq;
+  const im = new Image();
+  im.onload = () => {
+    if (!peer.createLive || peer.createLive !== live || live._loadSeq !== seq) return;
+    const iw = Math.max(1, Math.min(64, im.naturalWidth || live.w));
+    const ih = Math.max(1, Math.min(64, im.naturalHeight || live.h));
+    const c = document.createElement('canvas');
+    c.width = iw;
+    c.height = ih;
+    const cx2 = c.getContext('2d');
+    cx2.imageSmoothingEnabled = false;
+    cx2.clearRect(0, 0, iw, ih);
+    cx2.drawImage(im, 0, 0, iw, ih);
+    live.canvas = c;
+    live.w = iw;
+    live.h = ih;
+  };
+  im.src = rawImg;
+}
+
 function computeMyPoseCode() {
   if (player.dead) return 'DEAD';
+  if (state.editorOpen) return 'CREATE';
   if (player.laying) return 'LAY';
   if (player.climbing) return 'CLIMB';
   if (player.inLiquid) return player.swimming ? 'SWIM' : 'STAND';
@@ -4678,9 +4920,11 @@ function broadcastMyPosition(force = false) {
   const vy = Math.round(player.vy);
   const areaName = getCurrentAreaKey();
   const pose = computeMyPoseCode();
+  const creating = Boolean(state.editorOpen && !player.dead);
+  const createRev = creating ? myCreateLiveRev : 0;
   const blinking = Boolean(player.blinkDur > 0 || state.windowUnfocused);
-  const talking = Boolean(!player.dead && !player.laying && player.talkTimer > 0);
-  const typing = Boolean(state.chatOpen && state.mode === 'PLAY' && !player.dead);
+  const talking = Boolean(!player.dead && !player.laying && !creating && player.talkTimer > 0);
+  const typing = Boolean(!creating && state.chatOpen && state.mode === 'PLAY' && !player.dead);
   const hurt = Boolean(runtime.hurtFlash > 0 || player.damageFlashTimer > 0);
   const swinging = runtime.holdSwingTimer > 0;
   const mountTx = runtime.mount && Number.isFinite(runtime.mount.tx) ? runtime.mount.tx : null;
@@ -4692,7 +4936,7 @@ function broadcastMyPosition(force = false) {
   const compMarker = comp ? (comp.marker || 'DEFAULT') : undefined;
   const myWorldRev = (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') ? hostWorldRev : 0;
 
-  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${talking ? 1 : 0}|${typing ? 1 : 0}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
+  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${talking ? 1 : 0}|${typing ? 1 : 0}|${creating ? 1 : 0}|${createRev}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
   if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 2200) return;
 
   lastBroadcastPosAt = now;
@@ -4718,6 +4962,8 @@ function broadcastMyPosition(force = false) {
     blinking,
     talking,
     typing,
+    creating,
+    createRev,
     hurt,
     swinging,
     mountId: av.mountId,
@@ -4782,6 +5028,13 @@ export function tickCloudHangout(dt) {
     if (peer.climbing) {
       const dClimb = Math.hypot(peer.x - prevX, peer.y - prevY);
       if (dClimb > 0.15) peer.climbAnimAcc = (peer.climbAnimAcc || 0) + dClimb * 0.16;
+    }
+    if (peer.creating && !peer.dead) {
+      const cBodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+      const cFps = cBodySp ? getSpriteStateFps(cBodySp, 'CREATE') : 4;
+      const strokeActive = (peer.createBoostUntil || 0) > state.uiTime;
+      const rate = strokeActive ? cFps : Math.max(1.6, cFps * 0.45);
+      peer.createAnimAcc = (peer.createAnimAcc || 0) + dt * rate;
     }
     // Same-area remote peer Motion expiry & sustained particle FX (never global!)
     if (peer.motionId && !peer.dead) {
@@ -4888,6 +5141,21 @@ export function initCloudSync() {
   };
   onWorldEvent('player:body-change', onLocalAvatarChanged);
   onWorldEvent('player:gear-change', onLocalAvatarChanged);
+
+  onWorldEvent('editor:state-changed', payload => {
+    if (!isHangoutSocketLive()) return;
+    if (payload && payload.open) {
+      broadcastMyPosition(true);
+      broadcastMyCreateLive(true);
+    } else {
+      broadcastMyCreateLive(true, '', Boolean(payload && payload.saved));
+      broadcastMyPosition(true);
+    }
+  });
+  onWorldEvent('editor:canvas-changed', () => {
+    if (!isHangoutSocketLive() || !state.editorOpen) return;
+    broadcastMyCreateLive(false);
+  });
   onWorldEvent('player:motion', payload => {
     if (!isHangoutSocketLive()) return;
     getMyAvatarSpec();
