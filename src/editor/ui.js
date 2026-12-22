@@ -1474,19 +1474,19 @@ export function initEditorStaticUI() {
   });
   if (bodyCelModeOverlayBtn) {
     bodyCelModeOverlayBtn.addEventListener('click', () => {
-      setEditorBodyCelMode('OVERLAY');
+      setEditorBodyCelMode(editor.bodyState === 'RUN' ? 'WALK' : 'OVERLAY');
       SFX.playButton('soft');
     });
   }
   if (bodyCelModeSyncBtn) {
     bodyCelModeSyncBtn.addEventListener('click', () => {
-      setEditorBodyCelMode('SYNC');
+      setEditorBodyCelMode(editor.bodyState === 'RUN' ? 'STAND' : 'SYNC');
       SFX.playButton('soft');
     });
   }
   if (bodyCelModeReplaceBtn) {
     bodyCelModeReplaceBtn.addEventListener('click', () => {
-      setEditorBodyCelMode('REPLACE');
+      setEditorBodyCelMode(editor.bodyState === 'RUN' ? 'HOLD' : 'REPLACE');
       SFX.playButton('soft');
     });
   }
@@ -1526,20 +1526,22 @@ export function initEditorStaticUI() {
       if (!isBodyRigMode()) return;
       if (isEditorFxOpen()) cancelEditorFx(true);
       const st = editor.bodyState;
-      if (st !== 'BLINK' && st !== 'TALK' && st !== 'CREATE') return;
-      const standList = editor.stateFrames.STAND;
-      const standBase = Array.isArray(standList) && standList.length > 0
-        ? (standList[editor.frameIdx % standList.length] || standList[0])
+      if (st !== 'BLINK' && st !== 'TALK' && st !== 'CREATE' && st !== 'RUN') return;
+      const walkList = editor.stateFrames.WALK;
+      const useWalk = st === 'RUN' && Array.isArray(walkList) && walkList.some(f => hasAnyPixel(f));
+      const srcList = useWalk ? walkList : editor.stateFrames.STAND;
+      const srcBase = Array.isArray(srcList) && srcList.length > 0
+        ? (srcList[editor.frameIdx % srcList.length] || srcList[0])
         : null;
-      if (!standBase) return;
+      if (!srcBase) return;
       clearEditorSelection(true);
       pushUndo();
-      editor.frames[editor.frameIdx] = standBase.slice();
+      editor.frames[editor.frameIdx] = srcBase.slice();
       markEditorDirty();
       updateBodyStateTabDots();
       refreshEditorAll();
       SFX.playButton('soft');
-      setEditorMsg(`COPIED STAND INTO ${st}`);
+      setEditorMsg(`COPIED ${useWalk ? 'WALK' : 'STAND'} INTO ${st}`);
     });
   }
 

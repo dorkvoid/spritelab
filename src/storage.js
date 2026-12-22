@@ -922,7 +922,7 @@ export function sanitizeSprite(raw) {
       stateFps[st] = clamp(parseInt(srcStateFps[st], 10) || fps, 1, 24);
     }
     const cleanModes = sanitizeBodyStateModes(raw.stateModes);
-    if (cleanModes.BLINK !== 'OVERLAY' || cleanModes.TALK !== 'OVERLAY') {
+    if (cleanModes.BLINK !== 'OVERLAY' || cleanModes.TALK !== 'OVERLAY' || cleanModes.RUN !== 'WALK') {
       stateModes = cleanModes;
     }
   }
@@ -1169,7 +1169,7 @@ export function serializeSprite(sp) {
     size: sp.size,
     fps: sp.fps,
     stateFps: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.stateFps : undefined,
-    stateModes: (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.stateModes && (sp.stateModes.BLINK !== 'OVERLAY' || sp.stateModes.TALK !== 'OVERLAY')) ? sp.stateModes : undefined,
+    stateModes: (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.stateModes && (sp.stateModes.BLINK !== 'OVERLAY' || sp.stateModes.TALK !== 'OVERLAY' || (sp.stateModes.RUN && sp.stateModes.RUN !== 'WALK'))) ? sp.stateModes : undefined,
     animMode: sp.animMode,
     frames: sp.frames,
     states: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.states : undefined,

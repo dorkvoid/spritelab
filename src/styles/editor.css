@@ -1835,7 +1835,13 @@
   color: #a9e6ee;
 }
 
-.body-cel-mode-panel:not(.is-talk) .body-cel-mode-seg .btn.active {
+.body-cel-mode-panel.is-run .body-cel-mode-seg .btn.active {
+  background: rgba(47, 168, 122, 0.26);
+  border-color: #2fa87a;
+  color: #a8f0d4;
+}
+
+.body-cel-mode-panel:not(.is-talk):not(.is-run) .body-cel-mode-seg .btn.active {
   background: rgba(194, 77, 122, 0.26);
   border-color: #c24d7a;
   color: #f3b8ce;
@@ -1865,7 +1871,8 @@
   word-break: break-word;
 }
 
-.body-cel-mode-panel.is-create .body-cel-mode-seg {
+.body-cel-mode-panel.is-create .body-cel-mode-seg,
+.body-cel-mode-panel.hide-seg .body-cel-mode-seg {
   display: none;
 }
 
@@ -1879,6 +1886,12 @@
   background: rgba(217, 138, 43, 0.16);
   border-color: #d98a2b;
   color: #ffd8a8;
+}
+
+.blink-guide-hint.is-run {
+  background: rgba(47, 168, 122, 0.16);
+  border-color: #2fa87a;
+  color: #a8f0d4;
 }
 
 .blink-guide-hint.visible {

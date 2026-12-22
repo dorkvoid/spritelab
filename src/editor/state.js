@@ -438,31 +438,94 @@ export function updateBodyStateTabDots() {
   const isBlink = editor.bodyState === 'BLINK';
   const isTalk = editor.bodyState === 'TALK';
   const isCreate = editor.bodyState === 'CREATE';
+  const isRun = editor.bodyState === 'RUN';
   const showMode = isBlink || isTalk;
-  const showPanel = showMode || isCreate;
-  const curMode = showMode ? getEditorBodyCelMode(editor.bodyState) : 'REPLACE';
+  const showPanel = showMode || isCreate || isRun;
+  const curMode = (showMode || isRun) ? getEditorBodyCelMode(editor.bodyState) : 'REPLACE';
   const standLen = Array.isArray(editor.stateFrames.STAND) ? Math.max(1, editor.stateFrames.STAND.length) : 1;
   const curLen = Array.isArray(editor.frames) ? Math.max(1, editor.frames.length) : 1;
+  const hasRunArt = isRun && Array.isArray(editor.frames) && editor.frames.some(f => hasAnyPixel(f));
+  const hasWalkArt = Array.isArray(editor.stateFrames.WALK) && editor.stateFrames.WALK.some(f => hasAnyPixel(f));
+  const hideSeg = isCreate || (isRun && (!hasRunArt || curLen > 1));
 
   if (bodyCelModePanel) {
     bodyCelModePanel.classList.toggle('visible', showPanel);
     bodyCelModePanel.classList.toggle('is-talk', isTalk);
     bodyCelModePanel.classList.toggle('is-create', isCreate);
+    bodyCelModePanel.classList.toggle('is-run', isRun);
+    bodyCelModePanel.classList.toggle('hide-seg', hideSeg);
   }
-  if (bodyCelModeOverlayBtn) bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
-  if (bodyCelModeSyncBtn) bodyCelModeSyncBtn.classList.toggle('active', curMode === 'SYNC');
-  if (bodyCelModeReplaceBtn) bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
+  if (isRun) {
+    if (bodyCelModeOverlayBtn) {
+      bodyCelModeOverlayBtn.textContent = 'ALT WALK';
+      bodyCelModeOverlayBtn.dataset.tip = 'Alternate 1-cel Run with Walk frame 1 (falls back to Stand if Walk is blank)';
+      bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'WALK');
+    }
+    if (bodyCelModeSyncBtn) {
+      bodyCelModeSyncBtn.textContent = 'ALT STAND';
+      bodyCelModeSyncBtn.dataset.tip = 'Alternate 1-cel Run with Stand frame 1 (like 1-cel Walk)';
+      bodyCelModeSyncBtn.classList.toggle('active', curMode === 'STAND');
+    }
+    if (bodyCelModeReplaceBtn) {
+      bodyCelModeReplaceBtn.textContent = 'HOLD';
+      bodyCelModeReplaceBtn.dataset.tip = 'Hold this single Run pose steadily while sprinting (great for dash or glide poses)';
+      bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'HOLD');
+    }
+  } else {
+    if (bodyCelModeOverlayBtn) {
+      bodyCelModeOverlayBtn.textContent = 'OVERLAY';
+      bodyCelModeOverlayBtn.dataset.tip = 'Draw just the blinking eyes or talking mouth over Stand (auto-follows animated Stand and plays all blink cels)';
+      bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
+    }
+    if (bodyCelModeSyncBtn) {
+      bodyCelModeSyncBtn.textContent = 'SYNC';
+      bodyCelModeSyncBtn.dataset.tip = '1-to-1 per-frame overlay locked to each animated Stand frame (draw custom eyes/mouth for every idle frame)';
+      bodyCelModeSyncBtn.classList.toggle('active', curMode === 'SYNC');
+    }
+    if (bodyCelModeReplaceBtn) {
+      bodyCelModeReplaceBtn.textContent = 'FULL';
+      bodyCelModeReplaceBtn.dataset.tip = 'Draw an entirely separate full sprite instead of drawing over Stand';
+      bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
+    }
+  }
   if (bodyMatchStandBtn) {
     const showMatch = showMode && curMode === 'SYNC' && standLen > 1 && curLen < standLen;
     bodyMatchStandBtn.classList.toggle('visible', showMatch);
     if (showMatch) bodyMatchStandBtn.textContent = `MATCH STAND (${standLen})`;
   }
-  if (bodyCopyStandBtn) bodyCopyStandBtn.classList.toggle('visible', (showMode && curMode === 'REPLACE') || isCreate);
+  if (bodyCopyStandBtn) {
+    const showCopy = (showMode && curMode === 'REPLACE') || isCreate || isRun;
+    bodyCopyStandBtn.classList.toggle('visible', showCopy);
+    if (isRun) {
+      bodyCopyStandBtn.textContent = hasWalkArt ? 'COPY WALK' : 'COPY STAND';
+      bodyCopyStandBtn.dataset.tip = hasWalkArt
+        ? 'Copy your Walk pose into this frame as a starting point'
+        : 'Copy your Stand pose into this frame as a starting point';
+    } else {
+      bodyCopyStandBtn.textContent = 'COPY STAND';
+      bodyCopyStandBtn.dataset.tip = 'Copy your Stand pose into this frame as a starting point';
+    }
+  }
 
   blinkGuideHint.classList.toggle('visible', showPanel);
   blinkGuideHint.classList.toggle('is-talk', isTalk);
   blinkGuideHint.classList.toggle('is-create', isCreate);
-  if (isCreate) {
+  blinkGuideHint.classList.toggle('is-run', isRun);
+  if (isRun) {
+    if (!hasRunArt) {
+      blinkGuideHint.textContent = 'Optional — hold Shift to run. Leave blank to auto-speed Walk with a forward lean.';
+    } else if (curLen > 1) {
+      blinkGuideHint.textContent = `Playing custom ${curLen}-cel run cycle when holding Shift.`;
+    } else if (curMode === 'HOLD') {
+      blinkGuideHint.textContent = '1-cel Run holds steadily while sprinting (add cels for a custom loop).';
+    } else if (curMode === 'STAND') {
+      blinkGuideHint.textContent = '1-cel Run alternates with Stand 1 while sprinting (add cels for a custom loop).';
+    } else {
+      blinkGuideHint.textContent = hasWalkArt
+        ? '1-cel Run alternates with Walk 1 while sprinting (add cels for a custom loop).'
+        : '1-cel Run alternates with Stand 1 until Walk is drawn (add cels for a custom loop).';
+    }
+  } else if (isCreate) {
     blinkGuideHint.textContent = 'Shown while creating. 1 cel flips left & right; add cels for custom animation.';
   } else if (isTalk) {
     if (curMode === 'REPLACE') {
@@ -494,16 +557,21 @@ export function updateBodyStateTabDots() {
 }
 
 export function getEditorBodyCelMode(st = editor.bodyState) {
-  if (st !== 'BLINK' && st !== 'TALK') return 'REPLACE';
   const raw = editor.stateModes && editor.stateModes[st];
+  if (st === 'RUN') {
+    return raw === 'STAND' ? 'STAND' : (raw === 'HOLD' ? 'HOLD' : 'WALK');
+  }
+  if (st !== 'BLINK' && st !== 'TALK') return 'REPLACE';
   return raw === 'REPLACE' ? 'REPLACE' : (raw === 'SYNC' ? 'SYNC' : 'OVERLAY');
 }
 
 export function setEditorBodyCelMode(mode) {
   if (!isBodyRigMode()) return;
   const st = editor.bodyState;
-  if (st !== 'BLINK' && st !== 'TALK') return;
-  const next = mode === 'REPLACE' ? 'REPLACE' : (mode === 'SYNC' ? 'SYNC' : 'OVERLAY');
+  if (st !== 'BLINK' && st !== 'TALK' && st !== 'RUN') return;
+  const next = st === 'RUN'
+    ? (mode === 'STAND' ? 'STAND' : (mode === 'HOLD' ? 'HOLD' : 'WALK'))
+    : (mode === 'REPLACE' ? 'REPLACE' : (mode === 'SYNC' ? 'SYNC' : 'OVERLAY'));
   if (!editor.stateModes || typeof editor.stateModes !== 'object') {
     editor.stateModes = defaultBodyStateModes();
   }

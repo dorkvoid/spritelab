@@ -3503,8 +3503,15 @@ export function resolveBodyPose(sp) {
       if (list.length > 1) {
         canvas = list[Math.floor(state.simTime * fps) % list.length];
       } else {
-        const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
-        canvas = (Math.floor(state.simTime * fps) % 2 === 0) ? list[0] : walkAlt;
+        const runMode = (sp.stateModes && sp.stateModes.RUN) || 'WALK';
+        if (runMode === 'HOLD') {
+          canvas = list[0];
+        } else if (runMode === 'STAND') {
+          canvas = (Math.floor(state.simTime * fps) % 2 === 0) ? list[0] : standList[0];
+        } else {
+          const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
+          canvas = (Math.floor(state.simTime * fps) % 2 === 0) ? list[0] : walkAlt;
+        }
       }
     } else {
       const fastWalkFps = getSpriteStateFps(sp, 'WALK') * 1.45;
@@ -8715,8 +8722,15 @@ function resolvePeerBodyPose(bodySp, peer) {
       if (list.length > 1) {
         canvas = list[Math.floor(state.uiTime * fps) % list.length];
       } else {
-        const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
-        canvas = (Math.floor(state.uiTime * fps) % 2 === 0) ? list[0] : walkAlt;
+        const runMode = (bodySp.stateModes && bodySp.stateModes.RUN) || 'WALK';
+        if (runMode === 'HOLD') {
+          canvas = list[0];
+        } else if (runMode === 'STAND') {
+          canvas = (Math.floor(state.uiTime * fps) % 2 === 0) ? list[0] : standList[0];
+        } else {
+          const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
+          canvas = (Math.floor(state.uiTime * fps) % 2 === 0) ? list[0] : walkAlt;
+        }
       }
     } else {
       const fastWalkFps = getSpriteStateFps(bodySp, 'WALK') * 1.45;

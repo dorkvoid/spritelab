@@ -2713,9 +2713,16 @@ export function renderEditorPreview() {
     } else if (editor.bodyState === 'WALK' && list.length === 1 && editor.playing) {
       basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;
     } else if (editor.bodyState === 'RUN' && list.length === 1 && editor.playing) {
-      const walkList = editor.stateFrames.WALK;
-      const walkBase = (Array.isArray(walkList) && walkList[0] && hasAnyPixel(walkList[0])) ? walkList[0] : standPx;
-      basePixels = (editor.previewTick % 2 === 0) ? activeComposite : walkBase;
+      const runMode = getEditorBodyCelMode('RUN');
+      if (runMode === 'HOLD' || !hasAnyPixel(activeComposite)) {
+        basePixels = activeComposite;
+      } else if (runMode === 'STAND') {
+        basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;
+      } else {
+        const walkList = editor.stateFrames.WALK;
+        const walkBase = (Array.isArray(walkList) && walkList[0] && hasAnyPixel(walkList[0])) ? walkList[0] : standPx;
+        basePixels = (editor.previewTick % 2 === 0) ? activeComposite : walkBase;
+      }
     } else if ((editor.bodyState === 'CLIMB' || editor.bodyState === 'CREATE') && list.length === 1 && editor.playing) {
       basePixels = activeComposite;
       flipX = (editor.previewTick % 2 === 1);

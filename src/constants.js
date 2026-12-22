@@ -78,15 +78,17 @@ export const BODY_STATE_COLORS = {
 };
 
 export function defaultBodyStateModes() {
-  return { BLINK: 'OVERLAY', TALK: 'OVERLAY' };
+  return { BLINK: 'OVERLAY', TALK: 'OVERLAY', RUN: 'WALK' };
 }
 
 export function sanitizeBodyStateModes(raw) {
   const src = (raw && typeof raw === 'object') ? raw : {};
-  const clean = v => (v === 'REPLACE' ? 'REPLACE' : (v === 'SYNC' ? 'SYNC' : 'OVERLAY'));
+  const cleanOverlay = v => (v === 'REPLACE' ? 'REPLACE' : (v === 'SYNC' ? 'SYNC' : 'OVERLAY'));
+  const cleanRun = v => (v === 'STAND' ? 'STAND' : (v === 'HOLD' ? 'HOLD' : 'WALK'));
   return {
-    BLINK: clean(src.BLINK),
-    TALK: clean(src.TALK)
+    BLINK: cleanOverlay(src.BLINK),
+    TALK: cleanOverlay(src.TALK),
+    RUN: cleanRun(src.RUN)
   };
 }
 
