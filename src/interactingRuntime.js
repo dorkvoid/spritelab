@@ -21,6 +21,7 @@ import {
   extractMediaUrlToken,
   initMediaPlayer,
   isMediaPlayerActive,
+  isSameMediaPlaying,
   parseMediaLink,
   playMediaLink,
   stopMediaPlayer
@@ -498,6 +499,13 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         const mediaMode = act.mediaMode || 'auto';
         const media = parseMediaLink(resolvedTarget, { preferAudio: mediaMode === 'radio' });
         if (media) {
+          playedMedia = true;
+          if (isSameMediaPlaying(media)) {
+            if (mediaMode === 'video') {
+              playMediaLink(media, { sourceName: sp.name || 'RADIO', key, tx, ty, mode: 'video', silent: true });
+            }
+            break;
+          }
           playMediaLink(media, {
             sourceName: sp.name || 'RADIO',
             key,
@@ -505,7 +513,6 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
             ty,
             mode: mediaMode
           });
-          playedMedia = true;
           spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
           emitWorldEvent('mp:action', {
             kind: 'interact_media',
@@ -527,9 +534,12 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
           SFX.playCustomSound(sndSp.soundOpts);
           emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundOpts: sndSp.soundOpts });
         } else if (sndSp && sndSp.type === 'MUSIC' && sndSp.musicOpts) {
-          SFX.startCustomMusic(sndSp.musicOpts, 'int_' + key);
-          runtime.activeWorldMusicKey = 'int_' + key;
-          emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey: 'int_' + key, musicOpts: sndSp.musicOpts });
+          const trackKey = 'int_' + key;
+          if (!(SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === trackKey)) {
+            SFX.startCustomMusic(sndSp.musicOpts, trackKey);
+            runtime.activeWorldMusicKey = trackKey;
+            emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey, musicOpts: sndSp.musicOpts });
+          }
         } else {
           SFX.playInteractSound(resolvedTarget);
           emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundName: String(resolvedTarget || '').slice(0, 40) });
@@ -797,24 +807,28 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
     if (bareToken && spoken.replace(bareToken, '').trim().length === 0) {
       const bareMedia = parseMediaLink(bareToken);
       if (bareMedia) {
-        playMediaLink(bareMedia, {
-          sourceName: sp.name || 'RADIO',
-          key,
-          tx,
-          ty,
-          mode: 'auto'
-        });
         playedMedia = true;
-        spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
-        emitWorldEvent('mp:action', {
-          kind: 'interact_media',
-          tx,
-          ty,
-          url: bareMedia.url,
-          mode: 'auto',
-          sourceName: String(sp.name || 'RADIO').slice(0, 24)
-        });
-        spoken = `♪ ${bareMedia.provider}`;
+        if (isSameMediaPlaying(bareMedia)) {
+          spoken = '';
+        } else {
+          playMediaLink(bareMedia, {
+            sourceName: sp.name || 'RADIO',
+            key,
+            tx,
+            ty,
+            mode: 'auto'
+          });
+          spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
+          emitWorldEvent('mp:action', {
+            kind: 'interact_media',
+            tx,
+            ty,
+            url: bareMedia.url,
+            mode: 'auto',
+            sourceName: String(sp.name || 'RADIO').slice(0, 24)
+          });
+          spoken = `♪ ${bareMedia.provider}`;
+        }
       }
     }
   }
@@ -1031,6 +1045,15 @@ export function stepInteractingTiles(world, dt) {
       }
     }
 
+    // Area-wide `Someone arrives` triggers once per area visit (anywhere in the area, never re-firing when walking away and back!)
+    if (!player.dead && prog.hasArrivesTrigger) {
+      const mArr = mem || getOrCreateMem(it.key);
+      if (!mArr.wasArrived) {
+        mArr.wasArrived = true;
+        dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub: 'arrives', value: '' });
+      }
+    }
+
     // Spatial triggers (only compute when player alive and program uses spatial rules)
     if (player.dead || !prog.hasSpatialTriggers) continue;
 
@@ -1040,9 +1063,7 @@ export function stepInteractingTiles(world, dt) {
     const distTiles = Math.hypot(px - cx, py - cy) / TILE;
     const nearR = clamp(Number(opts.range) || 4, 2, 10);
     const approachR = Math.max(6, nearR + 2.5);
-    const arriveR = Math.max(10, approachR + 3);
 
-    const isArrived = distTiles <= arriveR;
     const isApproach = distTiles <= approachR;
     const isNear = distTiles <= nearR;
     const isReach =
@@ -1051,9 +1072,6 @@ export function stepInteractingTiles(world, dt) {
       player.y + player.h > it.ty * TILE - 1 &&
       player.y < (it.ty + 1) * TILE + 1;
 
-    if (isArrived && !m.wasArrived) {
-      dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'someone', sub: 'arrives', value: '' });
-    }
     if (isApproach && !m.wasApproach) {
       dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'approaches' });
     }
@@ -1083,7 +1101,6 @@ export function stepInteractingTiles(world, dt) {
       m.viewedFired = false;
     }
 
-    m.wasArrived = isArrived;
     m.wasApproach = isApproach;
     m.wasNear = isNear;
     m.wasReach = isReach;

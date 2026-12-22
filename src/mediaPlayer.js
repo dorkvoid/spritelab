@@ -387,6 +387,29 @@ export function initMediaPlayer() {
   }
 }
 
+/* Canonical track identity so equivalent YouTube / Spotify / direct URLs never restart an already-playing link */
+export function getMediaKey(media) {
+  if (!media || typeof media !== 'object' || !media.kind) return '';
+  if (media.kind === 'youtube') {
+    if (media.id) return `yt:${media.id}:${media.listId || ''}`;
+    if (media.listId) return `ytlist:${media.listId}`;
+  } else if (media.kind === 'spotify') {
+    if (media.id) return `sp:${media.subKind || 'track'}:${media.id}`;
+  }
+  return `${media.kind}:${media.url || ''}`;
+}
+
+export function isSameMediaPlaying(mediaOrRaw, opts = null) {
+  if (!dockState.active || !dockState.media) return false;
+  const media = (mediaOrRaw && typeof mediaOrRaw === 'object' && mediaOrRaw.kind)
+    ? mediaOrRaw
+    : parseMediaLink(mediaOrRaw, { preferAudio: Boolean(opts && opts.preferAudio) });
+  if (!media) return false;
+  const curKey = getMediaKey(dockState.media);
+  const nextKey = getMediaKey(media);
+  return Boolean(curKey && nextKey && curKey === nextKey);
+}
+
 export function playMediaLink(mediaOrRaw, opts = null) {
   if (!dockState.initialized) initMediaPlayer();
   const mode = (opts && opts.mode) || 'auto'; // 'auto' | 'radio' | 'video'
@@ -394,6 +417,22 @@ export function playMediaLink(mediaOrRaw, opts = null) {
     ? mediaOrRaw
     : parseMediaLink(mediaOrRaw, { preferAudio: mode === 'radio' });
   if (!media || !dockEl || !dockBodyEl) return false;
+
+  // Never tear down or restart the exact same link when it is already actively playing in this area
+  if (dockState.active && dockState.media && !(opts && opts.forceRestart)) {
+    const curKey = getMediaKey(dockState.media);
+    const nextKey = getMediaKey(media);
+    if (curKey && curKey === nextKey) {
+      if ((media.kind === 'youtube' || media.kind === 'video') && mode === 'video' && dockState.compact) {
+        dockState.compact = false;
+        syncDockLayout();
+      }
+      if (dockState.nativeEl && dockState.nativeEl.paused && opts && opts.resumeIfPaused) {
+        dockState.nativeEl.play().catch(() => {});
+      }
+      return true;
+    }
+  }
 
   clearMediaBody();
 

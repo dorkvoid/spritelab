@@ -964,7 +964,8 @@ export function compileInteractingProgram(rawScript) {
     ruleCount: allRules.length,
     contextCount,
     markerCount: Object.keys(markers).length,
-    hasSpatialTriggers: allRules.some(r => r.triggers.has('approaches') || r.triggers.has('nears') || r.triggers.has('reaches') || r.triggers.has('entered') || r.triggers.has('viewed') || r.triggers.has('someone:arrives')),
+    hasArrivesTrigger: allRules.some(r => r.triggers.has('someone:arrives')),
+    hasSpatialTriggers: allRules.some(r => r.triggers.has('approaches') || r.triggers.has('nears') || r.triggers.has('reaches') || r.triggers.has('entered') || r.triggers.has('viewed')),
     hasHears: allRules.some(r => r.triggers.has('hears') || r.triggers.has('someone:says') || r.triggers.has('someone:shouts'))
   };
 }
