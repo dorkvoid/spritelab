@@ -23,6 +23,7 @@ import {
   cloudOnlinePlayersList,
   cloudPasswordInput,
   cloudPolicyBuildBtn,
+  cloudPolicyEditorsBtn,
   cloudPolicySeg,
   cloudPolicyViewBtn,
   cloudPrivPartyBtn,
@@ -44,6 +45,8 @@ import {
   cloudStatusPill,
   cloudSyncNowBtn,
   cloudUserEmailEl,
+  cloudWorldEditorsList,
+  cloudWorldEditorsWrap,
   discoverHangoutAuthCallout,
   discoverModal,
   discoverTabHangout,
@@ -51,6 +54,7 @@ import {
   showToast
 } from '../dom.js';
 import {
+  canLocalGuestBuildInRoom,
   cloudLinkProvider,
   cloudResendConfirmation,
   cloudSignIn,
@@ -63,19 +67,23 @@ import {
   copyTextToClipboard,
   createCurrentInviteLink,
   getActiveAreaOccupancy,
+  getActiveWorldEditors,
   getCloudSummaryText,
   joinOnlinePlayer,
+  kickPeerFromRoom,
   leaveHangoutRoom,
   refreshOnlineLobbyConnection,
+  removeWorldEditor,
   sendPlayerInvite,
   setInstanceMode,
-  setRoomBuildMode,
-  syncCloudNow
+  setRoomBuildPolicy,
+  syncCloudNow,
+  toggleWorldEditor
 } from '../cloud.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { isHubWorld } from '../hubworld.js';
 import { isBrowserOnline } from '../integrity.js';
-import { getActiveWorld, getWorldDisplayName, isVisitingWorld } from '../state.js';
+import { getActiveWorld, getRootWorld, getWorldDisplayName, isVisitingWorld } from '../state.js';
 
 /* =========================================================================
    ONLINE INSTANCE PRIVACY, LIVE PLAYERS ROSTER & ACCOUNT UI (INSIDE DISCOVER)
@@ -343,22 +351,68 @@ export function updateCloudUI() {
     if (cloudPrivPublicBtn) cloudPrivPublicBtn.classList.toggle('active', curMode === 'public');
   }
 
+  const isOwnedPersonal = Boolean(world && !inHub && !inVisiting);
+  const ownedRoot = isOwnedPersonal ? (getRootWorld(world) || world) : null;
+  const activeRootEditors = isOwnedPersonal ? getActiveWorldEditors() : [];
+  const activeEditorSet = new Set(
+    isOwnedPersonal
+      ? activeRootEditors.map(e => e && e.userId).filter(Boolean)
+      : (Array.isArray(cloudState.roomEditorUserIds) ? cloudState.roomEditorUserIds : [])
+  );
+
   if (cloudRoomPolicyRow) {
     const isPersonalHosted = inRoom && !inHub && !inPublished;
-    const isHost = Boolean(cloudState.isRoomHost) && isPersonalHosted;
-    const canBuild = cloudState.roomBuildMode === 'build' && isPersonalHosted;
-    cloudRoomPolicyRow.style.display = isPersonalHosted ? 'flex' : 'none';
+    const showForHost = isOwnedPersonal && (inRoom || activeRootEditors.length > 0);
+    const isHost = isOwnedPersonal;
+    const curPolicy = isOwnedPersonal
+      ? ((ownedRoot && (ownedRoot.buildPolicy === 'open' || ownedRoot.buildPolicy === 'editors')) ? ownedRoot.buildPolicy : 'owner')
+      : (cloudState.roomBuildPolicy || 'owner');
+    const guestCanBuild = inPersonalGuest && canLocalGuestBuildInRoom(world);
+
+    cloudRoomPolicyRow.style.display = (isPersonalHosted || showForHost) ? 'flex' : 'none';
     if (cloudPolicySeg) cloudPolicySeg.style.display = isHost ? 'flex' : 'none';
-    if (cloudPolicyViewBtn) cloudPolicyViewBtn.classList.toggle('active', !canBuild);
-    if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.classList.toggle('active', canBuild);
+    if (cloudPolicyViewBtn) cloudPolicyViewBtn.classList.toggle('active', curPolicy === 'owner');
+    if (cloudPolicyEditorsBtn) cloudPolicyEditorsBtn.classList.toggle('active', curPolicy === 'editors');
+    if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.classList.toggle('active', curPolicy === 'open');
     if (cloudRoomPolicyBadge) {
       cloudRoomPolicyBadge.style.display = isHost ? 'none' : 'inline-flex';
-      if (canBuild) {
-        cloudRoomPolicyBadge.textContent = 'CO-OP BUILD';
+      if (!cloudState.hostPresent && inPersonalGuest) {
+        cloudRoomPolicyBadge.textContent = 'HOST OFFLINE';
+        cloudRoomPolicyBadge.className = 'cloud-policy-badge is-offline';
+      } else if (guestCanBuild) {
+        cloudRoomPolicyBadge.textContent = curPolicy === 'editors' ? 'EDITOR · BUILD' : 'OPEN BUILD';
         cloudRoomPolicyBadge.className = 'cloud-policy-badge is-build';
       } else {
-        cloudRoomPolicyBadge.textContent = 'VIEW ONLY';
+        cloudRoomPolicyBadge.textContent = curPolicy === 'editors' ? 'EDITORS ONLY' : 'VIEW ONLY';
         cloudRoomPolicyBadge.className = 'cloud-policy-badge is-view';
+      }
+    }
+  }
+
+  if (cloudWorldEditorsWrap && cloudWorldEditorsList) {
+    const showSavedEditors = isOwnedPersonal && activeRootEditors.length > 0;
+    cloudWorldEditorsWrap.style.display = showSavedEditors ? 'block' : 'none';
+    cloudWorldEditorsList.innerHTML = '';
+    if (showSavedEditors) {
+      for (let i = 0; i < activeRootEditors.length; i++) {
+        const ed = activeRootEditors[i];
+        if (!ed || !ed.userId) continue;
+        const chip = document.createElement('span');
+        chip.className = 'cloud-editor-chip';
+        const nm = document.createElement('span');
+        nm.textContent = ed.name || 'EDITOR';
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'cloud-editor-chip-x';
+        rm.textContent = '×';
+        rm.title = `Remove ${ed.name || 'editor'} from World Editors`;
+        rm.addEventListener('click', () => {
+          SFX.playButton('soft');
+          removeWorldEditor(ed.userId);
+        });
+        chip.appendChild(nm);
+        chip.appendChild(rm);
+        cloudWorldEditorsList.appendChild(chip);
       }
     }
   }
@@ -370,6 +424,8 @@ export function updateCloudUI() {
   if (cloudRoomPeersList) {
     cloudRoomPeersList.innerHTML = '';
     const peers = Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers : [];
+    const canHostModerate = Boolean(cloudState.isRoomHost && inRoom && !inHub);
+    const canHostPromoteEditors = Boolean(canHostModerate && isOwnedPersonal);
     if (peers.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
@@ -386,12 +442,44 @@ export function updateCloudUI() {
         const nm = document.createElement('span');
         nm.className = 'cloud-peer-name';
         nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
+        const isPeerEditor = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
         const role = document.createElement('span');
-        role.className = 'cloud-peer-area';
-        role.textContent = p.isHost ? 'HOST' : 'LIVE';
+        role.className = 'cloud-peer-area' + (p.isHost ? ' is-host' : (isPeerEditor ? ' is-editor' : ''));
+        role.textContent = p.isHost ? 'HOST' : (isPeerEditor ? 'EDITOR' : 'LIVE');
         row.appendChild(dot);
         row.appendChild(nm);
         row.appendChild(role);
+
+        if (canHostModerate && !p.isSelf) {
+          const acts = document.createElement('div');
+          acts.className = 'cloud-peer-acts';
+          if (canHostPromoteEditors && p.userId) {
+            const edBtn = document.createElement('button');
+            edBtn.type = 'button';
+            edBtn.className = 'btn cloud-peer-btn' + (isPeerEditor ? ' is-active' : '');
+            edBtn.textContent = isPeerEditor ? 'EDITOR ✓' : '+ EDIT';
+            edBtn.dataset.tip = isPeerEditor
+              ? 'Remove Editor build access for this player'
+              : 'Trust this player as a World Editor so they can build here';
+            edBtn.addEventListener('click', () => {
+              SFX.playButton('soft');
+              toggleWorldEditor(p.userId, p.name);
+            });
+            acts.appendChild(edBtn);
+          }
+          const kickBtn = document.createElement('button');
+          kickBtn.type = 'button';
+          kickBtn.className = 'btn danger cloud-peer-btn';
+          kickBtn.textContent = 'KICK';
+          kickBtn.dataset.tip = 'Remove this player from your instance';
+          kickBtn.addEventListener('click', () => {
+            SFX.playButton('soft');
+            kickPeerFromRoom(p.id, p.userId, p.name);
+          });
+          acts.appendChild(kickBtn);
+          row.appendChild(acts);
+        }
+
         cloudRoomPeersList.appendChild(row);
       }
     }
@@ -695,8 +783,9 @@ export function initCloudUI() {
   if (cloudPrivPartyBtn) cloudPrivPartyBtn.addEventListener('click', () => switchPrivacy('party'));
   if (cloudPrivPublicBtn) cloudPrivPublicBtn.addEventListener('click', () => switchPrivacy('public'));
 
-  if (cloudPolicyViewBtn) cloudPolicyViewBtn.addEventListener('click', () => setRoomBuildMode('view'));
-  if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.addEventListener('click', () => setRoomBuildMode('build'));
+  if (cloudPolicyViewBtn) cloudPolicyViewBtn.addEventListener('click', () => { SFX.playButton('soft'); setRoomBuildPolicy('owner'); });
+  if (cloudPolicyEditorsBtn) cloudPolicyEditorsBtn.addEventListener('click', () => { SFX.playButton('soft'); setRoomBuildPolicy('editors'); });
+  if (cloudPolicyBuildBtn) cloudPolicyBuildBtn.addEventListener('click', () => { SFX.playButton('soft'); setRoomBuildPolicy('open'); });
 
   if (cloudCopyInviteLinkBtn) {
     let copyResetTimer = null;
@@ -751,7 +840,7 @@ export function initCloudUI() {
   if (cloudLeaveRoomBtn) {
     cloudLeaveRoomBtn.addEventListener('click', async () => {
       const w = getActiveWorld();
-      if (w && w.isPublishedVisit) {
+      if (w && (w.isPublishedVisit || !isVisitingWorld(w))) {
         await setInstanceMode('private');
       } else {
         await leaveHangoutRoom(false);

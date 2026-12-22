@@ -3079,6 +3079,83 @@
   color: #82ebb0;
 }
 
+.cloud-policy-badge.is-offline {
+  border-color: rgba(224, 108, 108, 0.55);
+  color: #f3a4a4;
+}
+
+.cloud-peer-area.is-host {
+  color: var(--accent-light);
+}
+
+.cloud-peer-area.is-editor {
+  color: #82ebb0;
+}
+
+.cloud-peer-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.cloud-peer-btn {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.cloud-peer-btn.is-active {
+  background: rgba(110, 224, 154, 0.16);
+  border-color: rgba(110, 224, 154, 0.6);
+  color: #82ebb0;
+}
+
+.inst-editors-wrap {
+  padding-top: 2px;
+}
+
+.cloud-editors-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cloud-editor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 5px 0 7px;
+  background: rgba(110, 224, 154, 0.10);
+  border: 1px solid rgba(110, 224, 154, 0.42);
+  color: #9ff0bf;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cloud-editor-chip-x {
+  appearance: none;
+  background: transparent;
+  border: none;
+  color: #9ff0bf;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.cloud-editor-chip-x:hover {
+  color: #ff8e8e;
+}
+
+#modeBuildBtn.is-locked {
+  opacity: 0.48;
+}
+
 /* Featured Spritelab Hub banner in Worlds modal */
 .world-hub-banner {
   grid-column: 1 / -1;

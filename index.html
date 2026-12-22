@@ -622,12 +622,18 @@
             </div>
 
             <div class="cloud-policy-row" id="cloudRoomPolicyRow" style="display:none;">
-              <span class="lbl">VISITORS</span>
-              <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="Visitor build permissions">
-                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="View only">VIEW</button>
-                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Allow visitors to build">BUILD</button>
+              <span class="lbl">BUILDING</span>
+              <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="World build permissions">
+                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="Only you can build — visitors are view only">ONLY ME</button>
+                <button type="button" class="btn" id="cloudPolicyEditorsBtn" data-tip="Only you and trusted World Editors can build">EDITORS</button>
+                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Anyone in this instance can build">EVERYONE</button>
               </div>
               <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">VIEW ONLY</span>
+            </div>
+
+            <div class="inst-editors-wrap" id="cloudWorldEditorsWrap" style="display:none;">
+              <div class="lbl" style="margin-bottom:4px;">WORLD EDITORS</div>
+              <div class="cloud-editors-chips" id="cloudWorldEditorsList"></div>
             </div>
 
             <div class="inst-peers-wrap" id="cloudRoomActiveWrap" style="display:none;">

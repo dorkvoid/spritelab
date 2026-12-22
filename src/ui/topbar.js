@@ -73,6 +73,7 @@ import {
   worldHistory
 } from '../state.js';
 import { isHubWorld } from '../hubworld.js';
+import { canEditWorldNow } from '../integrity.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
@@ -80,7 +81,7 @@ import { closeChatBar } from './chat.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { closeMotionBar } from './motionBar.js';
 import { notifyPixoEvent, updatePixoUI } from './pixo.js';
-import { clearAllWorldWires, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld, syncRuntimeEntities } from '../world.js';
+import { clearAllWorldWires, clearWorldHistory, countWireableNodes, deselectHeldBlock, hideDialogue, resetPhysicsRuntime, resetRuntimeWorld, syncRuntimeEntities } from '../world.js';
 
 /* =========================================================================
    TOPBAR, MODE SWITCHING, TRANSPORT EMBLEM, BUILD BRUSHES & TAB HIDE UI
@@ -116,6 +117,17 @@ export function flashBuildTransportIcon(kind) {
 
 export function setMode(nextMode, persist = true) {
   if (nextMode !== 'PLAY' && nextMode !== 'BUILD') return;
+  if (nextMode === 'BUILD') {
+    const guard = canEditWorldNow(getActiveWorld());
+    if (!guard.allowed) {
+      if (persist) {
+        SFX.playError();
+        showToast(guard.reason || 'WORLD IS VIEW ONLY');
+      }
+      if (state.mode !== 'PLAY') setMode('PLAY', false);
+      return;
+    }
+  }
   const prevMode = state.mode;
   state.mode = nextMode;
   pointer.action = null;
@@ -514,6 +526,16 @@ export function updateTopUI() {
   if (openHubLabel) {
     openHubLabel.textContent = 'HOME';
   }
+  const editGuard = canEditWorldNow(world);
+  if (modeBuildBtn) {
+    modeBuildBtn.classList.toggle('is-locked', !editGuard.allowed);
+    modeBuildBtn.dataset.tip = editGuard.allowed
+      ? 'Build Mode (B) — edit tiles, wires, and joints'
+      : (editGuard.reason || 'View Only — building is locked in this world');
+  }
+  if (state.mode === 'BUILD' && !editGuard.allowed) {
+    setMode('PLAY', false);
+  }
   syncAudioAreaBgmSelect();
   updatePhysUI();
   const hasGear = Boolean(
@@ -588,6 +610,19 @@ export function initTopbarUI() {
     });
   }
   onWorldEvent('cloud:status', () => updateTopUI());
+  onWorldEvent('room:edit-access-changed', payload => {
+    const guard = canEditWorldNow(getActiveWorld());
+    if (state.mode === 'BUILD' && !guard.allowed) {
+      clearWorldHistory();
+      setMode('PLAY', false);
+      if (payload && payload.toast) {
+        showToast(payload.toast);
+      }
+    } else if (payload && payload.toast && !guard.allowed) {
+      showToast(payload.toast);
+    }
+    updateTopUI();
+  });
   toolStampBtn.addEventListener('click', () => setBuildTool('STAMP'));
   toolRectBtn.addEventListener('click', () => setBuildTool('RECT'));
   toolLineBtn.addEventListener('click', () => setBuildTool('LINE'));

@@ -1068,12 +1068,32 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
     ? raw.bgmSpriteId.trim()
     : null;
 
+  const rawBuildPolicy = typeof raw.buildPolicy === 'string' ? raw.buildPolicy.trim().toLowerCase() : '';
+  const buildPolicy = (rawBuildPolicy === 'editors' || rawBuildPolicy === 'open') ? rawBuildPolicy : 'owner';
+  const editors = [];
+  if (Array.isArray(raw.editors)) {
+    const seenEd = new Set();
+    for (let i = 0; i < raw.editors.length && editors.length < 64; i++) {
+      const e = raw.editors[i];
+      if (!e) continue;
+      const uid = typeof e === 'string' ? e.trim() : (typeof e.userId === 'string' ? e.userId.trim() : '');
+      if (!uid || seenEd.has(uid)) continue;
+      seenEd.add(uid);
+      const nm = (typeof e === 'object' && typeof e.name === 'string' && e.name.trim())
+        ? e.name.trim().toUpperCase().slice(0, 20)
+        : 'EDITOR';
+      editors.push({ userId: uid, name: nm });
+    }
+  }
+
   return {
     id: worldId,
     name: (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : ('WORLD ' + fallbackIdx)).toUpperCase().slice(0, 24),
     parentWorldId,
     bgmSpriteId: rawBgm,
     gravityScale: sanitizeWorldGravity(raw.gravityScale),
+    buildPolicy,
+    editors,
     updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
     spawn: { x: spawnX, y: spawnY },
     playerPos: { x: playerX, y: playerY },

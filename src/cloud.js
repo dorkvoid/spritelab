@@ -27,6 +27,7 @@ import {
   equipWearableSprite,
   getActiveWorld,
   getHomePersonalWorld,
+  getRootWorld,
   getSpriteById,
   getWorldCanonicalAreaKey,
   getWorldDisplayName,
@@ -237,9 +238,77 @@ export const cloudState = {
   roomStatus: 'idle', // 'idle' | 'joining' | 'live' | 'error'
   isRoomHost: false,
   isPublicHub: false,
-  roomBuildMode: 'view', // 'view' | 'build' (Hub & Published Worlds are always 'view')
-  roomPeers: [] // [{ id, userId, name, color, areaName, isHost, isSelf }]
+  hostPresent: false,
+  hostedRootWorldId: '',
+  roomBuildPolicy: 'owner', // 'owner' | 'editors' | 'open'
+  roomEditorUserIds: [],    // userIds explicitly granted Editor build permission on this world
+  roomBuildMode: 'view',    // derived convenience mirror: 'view' | 'build'
+  roomPeers: []             // [{ id, userId, name, color, areaName, isHost, isSelf }]
 };
+
+let hostSeenInRoom = false;
+let hostMissingSince = 0;
+const sessionKickedUserIds = new Set();
+
+function getActivePersonalRootWorld() {
+  const w = getActiveWorld();
+  if (!w || isHubWorld(w) || isVisitingWorld(w)) return null;
+  return getRootWorld(w) || w;
+}
+
+function normalizeBuildPolicy(raw) {
+  if (raw === 'open' || raw === 'build') return 'open';
+  if (raw === 'editors') return 'editors';
+  return 'owner';
+}
+
+function syncHostedWorldPolicyFromRoot() {
+  const rootW = getActivePersonalRootWorld();
+  if (!rootW) {
+    cloudState.hostedRootWorldId = '';
+    cloudState.roomBuildPolicy = 'owner';
+    cloudState.roomEditorUserIds = [];
+    cloudState.roomBuildMode = 'view';
+    return;
+  }
+  cloudState.hostedRootWorldId = rootW.id;
+  cloudState.roomBuildPolicy = normalizeBuildPolicy(rootW.buildPolicy);
+  cloudState.roomEditorUserIds = Array.isArray(rootW.editors)
+    ? rootW.editors.map(e => (typeof e === 'string' ? e : (e && e.userId))).filter(Boolean)
+    : [];
+  cloudState.roomBuildMode = cloudState.roomBuildPolicy === 'owner' ? 'view' : 'build';
+}
+
+export function canLocalGuestBuildInRoom(world = getActiveWorld()) {
+  if (!world || !isVisitingWorld(world) || world.isPublishedVisit) return false;
+  if (cloudState.isPublicHub || !isBrowserOnline() || cloudState.roomStatus !== 'live') return false;
+  if (!cloudState.hostPresent) return false;
+  if (cloudState.roomBuildPolicy === 'open') return true;
+  if (cloudState.roomBuildPolicy === 'editors') {
+    const myUid = cloudState.user ? cloudState.user.id : '';
+    return Boolean(myUid && Array.isArray(cloudState.roomEditorUserIds) && cloudState.roomEditorUserIds.includes(myUid));
+  }
+  return false;
+}
+
+function notifyEditAccessChanged(toast = '') {
+  emitWorldEvent('room:edit-access-changed', { toast });
+}
+
+function isPeerAuthorizedToBuild(senderPeerId) {
+  if (!senderPeerId) return false;
+  const peers = Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers : [];
+  const p = peers.find(item => item && item.id === senderPeerId);
+  if (!p) return false;
+  if (p.isHost) return true;
+  if (p.userId && sessionKickedUserIds.has(p.userId)) return false;
+  if (!cloudState.isRoomHost && !cloudState.hostPresent) return false;
+  if (cloudState.roomBuildPolicy === 'open') return true;
+  if (cloudState.roomBuildPolicy === 'editors') {
+    return Boolean(p.userId && Array.isArray(cloudState.roomEditorUserIds) && cloudState.roomEditorUserIds.includes(p.userId));
+  }
+  return false;
+}
 
 setIntegrityIdentity('', cloudState.displayName);
 setRoomEditGuard(world => {
@@ -250,8 +319,16 @@ setRoomEditGuard(world => {
     if (!isBrowserOnline() || cloudState.roomStatus !== 'live') {
       return { ok: false, reason: 'VISITING WORLD IS PROTECTED' };
     }
-    if (cloudState.roomBuildMode !== 'build') {
-      return { ok: false, reason: 'HOST SET ROOM TO VIEW ONLY' };
+    if (!cloudState.hostPresent) {
+      return { ok: false, reason: 'HOST LEFT — VIEW ONLY' };
+    }
+    if (!canLocalGuestBuildInRoom(world)) {
+      return {
+        ok: false,
+        reason: cloudState.roomBuildPolicy === 'editors'
+          ? 'ONLY WORLD EDITORS CAN BUILD'
+          : 'HOST SET WORLD TO VIEW ONLY'
+      };
     }
     return { ok: true, reason: '' };
   }
@@ -2128,6 +2205,10 @@ export async function sendPlayerInvite(targetPlayer) {
     }
   }
 
+  if (targetPlayer && targetPlayer.userId) {
+    sessionKickedUserIds.delete(targetPlayer.userId);
+  }
+
   const invPayload = {
     inviteId: 'inv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
     targetUserId: targetPlayer.userId,
@@ -3002,6 +3083,9 @@ function refreshRoomPeerListFromPresence() {
     if (!dinfo || (nowMs - dinfo.at) > 6000) recentBroadcastDepartures.delete(dpid);
   }
 
+  const prevGuestCouldBuild = !cloudState.isRoomHost && canLocalGuestBuildInRoom();
+  let hostFoundInPresence = false;
+
   for (const key in pres) {
     const arr = pres[key];
     if (!Array.isArray(arr) || arr.length === 0) continue;
@@ -3009,8 +3093,17 @@ function refreshRoomPeerListFromPresence() {
     if (!latest || !latest.peerId) continue;
     if (latest.peerId !== clientPeerId && recentBroadcastDepartures.has(latest.peerId)) continue;
     if (latest.isHost && !cloudState.isRoomHost && !cloudState.isPublicHub) {
-      if (latest.buildMode === 'view' || latest.buildMode === 'build') {
-        cloudState.roomBuildMode = latest.buildMode;
+      hostFoundInPresence = true;
+      hostSeenInRoom = true;
+      hostMissingSince = 0;
+      cloudState.hostPresent = true;
+      if (latest.buildPolicy === 'owner' || latest.buildPolicy === 'editors' || latest.buildPolicy === 'open') {
+        cloudState.roomBuildPolicy = latest.buildPolicy;
+      } else if (latest.buildMode === 'view' || latest.buildMode === 'build') {
+        cloudState.roomBuildPolicy = latest.buildMode === 'build' ? 'open' : 'owner';
+      }
+      if (Array.isArray(latest.editorUserIds)) {
+        cloudState.roomEditorUserIds = latest.editorUserIds.filter(id => typeof id === 'string' && id);
       }
       if (latest.userId) cloudState.instanceHostUserId = latest.userId;
       if (latest.name) cloudState.instanceHostName = String(latest.name).slice(0, 20);
@@ -3060,6 +3153,23 @@ function refreshRoomPeerListFromPresence() {
     }
   }
   cloudState.roomPeers = list;
+  // Guest Host-Presence Watchdog: the instant the host leaves presence, lock building immediately!
+  const activeW = getActiveWorld();
+  const isPersonalGuest = Boolean(!cloudState.isRoomHost && !cloudState.isPublicHub && isVisitingWorld(activeW) && !activeW.isPublishedVisit);
+  if (isPersonalGuest) {
+    if (!hostFoundInPresence && hostSeenInRoom) {
+      cloudState.hostPresent = false;
+      if (!hostMissingSince) hostMissingSince = Date.now();
+    }
+    const nextGuestCanBuild = canLocalGuestBuildInRoom(activeW);
+    cloudState.roomBuildMode = nextGuestCanBuild ? 'build' : 'view';
+    if (prevGuestCouldBuild && !nextGuestCanBuild) {
+      pendingOutgoingTileOps.clear();
+      notifyEditAccessChanged(!cloudState.hostPresent ? 'HOST DISCONNECTED — VIEW ONLY' : 'BUILDING DISABLED BY HOST');
+    } else if (!prevGuestCouldBuild && nextGuestCanBuild) {
+      notifyEditAccessChanged();
+    }
+  }
   notifyCloudUI();
 }
 
@@ -3132,6 +3242,27 @@ function broadcastMyPeerTransition(kind = 'enter', extra = null, targetChannel =
   }
 }
 
+function broadcastRoomClosedOnChannel(ch, reason = 'host_left', message = '') {
+  if (!ch || !cloudState.isRoomHost || cloudState.isPublicHub) return false;
+  const curW = getActiveWorld();
+  if (!curW || isHubWorld(curW) || isVisitingWorld(curW)) return false;
+  try {
+    ch.send({
+      type: 'broadcast',
+      event: 'room_closed',
+      payload: {
+        hostPeerId: clientPeerId,
+        hostUserId: cloudState.user ? cloudState.user.id : '',
+        reason: String(reason || 'host_left'),
+        message: String(message || 'HOST LEFT THE WORLD').toUpperCase().slice(0, 48)
+      }
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /* Synchronous instant logoff & WebSocket teardown when closing/reloading browser tab */
 export function handleBrowserUnloadDisconnect() {
   if (unloadDisconnected) return;
@@ -3139,6 +3270,7 @@ export function handleBrowserUnloadDisconnect() {
   if (!hangoutChannel && !lobbyChannel) return;
   try {
     if (hangoutChannel && isHangoutSocketLive()) {
+      broadcastRoomClosedOnChannel(hangoutChannel, 'host_left', 'HOST LEFT THE WORLD');
       broadcastMyPeerTransition('logoff', { leavingRoom: true, reason: 'browser_close' }, hangoutChannel);
     }
   } catch (_) {}
@@ -3194,10 +3326,12 @@ async function trackHangoutPresence(force = false) {
     compId: av.compId,
     avatarRev: av.avatarRev,
     isHost: Boolean(cloudState.isRoomHost),
-    buildMode: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'view' : cloudState.roomBuildMode,
+    buildPolicy: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'owner' : cloudState.roomBuildPolicy,
+    editorUserIds: (cloudState.isPublicHub || getActiveWorldKind() === 'published' || !cloudState.isRoomHost) ? [] : cloudState.roomEditorUserIds.slice(0, 64),
+    buildMode: (cloudState.isPublicHub || getActiveWorldKind() === 'published') ? 'view' : (cloudState.roomBuildPolicy === 'open' ? 'build' : 'view'),
     onlineAt: Date.now()
   };
-  const sig = `${payload.name}|${payload.areaName}|${payload.bodyId}|${payload.holdId}|${payload.mountId}|${payload.compId}|${payload.avatarRev}|${payload.isHost ? 1 : 0}|${payload.buildMode}`;
+  const sig = `${payload.name}|${payload.areaName}|${payload.bodyId}|${payload.holdId}|${payload.mountId}|${payload.compId}|${payload.avatarRev}|${payload.isHost ? 1 : 0}|${payload.buildPolicy}|${payload.editorUserIds.join(',')}`;
   if (!force && sig === lastHangoutTrackSig) return;
   const now = Date.now();
   const waitMs = 1200 - (now - lastHangoutTrackAt);
@@ -3257,9 +3391,13 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   const wasPublishedVisit = Boolean(curWorld && curWorld.isPublishedVisit);
   const wasPersonalVisit = isVisitingWorld(curWorld) && !wasPublishedVisit;
   const wasPublicHub = Boolean(cloudState.isPublicHub);
+  const wasPersonalHost = Boolean(cloudState.isRoomHost && !wasPublicHub && !wasPublishedVisit && !wasPersonalVisit);
 
   const chToRemove = hangoutChannel;
   const wasLive = Boolean(chToRemove && isHangoutSocketLive());
+  if (wasLive && wasPersonalHost && !o.skipRoomClose) {
+    broadcastRoomClosedOnChannel(chToRemove, o.closeReason || 'host_left', o.closeMessage || 'HOST LEFT THE WORLD');
+  }
   if (wasLive && (Date.now() - lastDepartureBroadcastAt) > 900) {
     broadcastMyPeerTransition(depKind, {
       leavingRoom: true,
@@ -3267,9 +3405,12 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
       light: o.light
     }, chToRemove);
     lastDepartureBroadcastAt = Date.now();
-    if (flushMs > 0) {
-      await new Promise(resolve => setTimeout(resolve, flushMs));
+    const waitMs = wasPersonalHost && !o.skipRoomClose ? Math.max(flushMs, 75) : flushMs;
+    if (waitMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, waitMs));
     }
+  } else if (wasLive && wasPersonalHost && !o.skipRoomClose) {
+    await new Promise(resolve => setTimeout(resolve, 75));
   }
   hangoutChannel = null;
   if (chToRemove && supabaseClient) {
@@ -3308,7 +3449,14 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   cloudState.roomStatus = 'idle';
   cloudState.isRoomHost = false;
   cloudState.isPublicHub = false;
+  cloudState.hostPresent = false;
+  cloudState.hostedRootWorldId = '';
+  cloudState.roomBuildPolicy = 'owner';
+  cloudState.roomEditorUserIds = [];
   cloudState.roomBuildMode = 'view';
+  hostSeenInRoom = false;
+  hostMissingSince = 0;
+  sessionKickedUserIds.clear();
   cloudState.roomPeers = [];
   runtime.remotePeers.clear();
   peerCreateReqAt.clear();
@@ -3322,6 +3470,7 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
   }
 
   trackOnlineLobbyPresence();
+  notifyEditAccessChanged();
   notifyCloudUI();
 
   if ((wasPersonalVisit && isVisitingWorld(state.activeWorldId)) || (!silent && wasPublicHub && isHubWorld(state.activeWorldId))) {
@@ -3329,7 +3478,7 @@ export async function leaveHangoutRoom(silent = false, keepPublishedWorld = fals
     if (home) {
       emitWorldEvent('world:warp-request', {
         worldId: home.id,
-        toast: !silent ? 'RETURNED HOME' : undefined
+        toast: o.returnToast || (!silent ? 'RETURNED HOME' : undefined)
       });
     }
   }
@@ -3346,7 +3495,7 @@ function canBroadcastWorldEdits() {
   const world = getActiveWorld();
   if (!world || cloudState.isPublicHub || isHubWorld(world) || world.isPublishedVisit) return false;
   if (cloudState.isRoomHost) return !isVisitingWorld(world);
-  return isVisitingWorld(world) && cloudState.roomBuildMode === 'build';
+  return canLocalGuestBuildInRoom(world);
 }
 
 function isSpriteUsedInWorld(world, spriteId) {
@@ -3595,6 +3744,7 @@ function flushOutgoingTileOps() {
     const hasSprites = Object.keys(inlineSprites).length > 0;
     sendHangoutBroadcast('tile_batch', {
       peerId: clientPeerId,
+      userId: cloudState.user ? cloudState.user.id : '',
       name: myName,
       areaName,
       worldRev: cloudState.isRoomHost ? hostWorldRev : 0,
@@ -3709,9 +3859,21 @@ function applyIncomingAreaSyncPayload(payload) {
   sanitized.hostName = hostLabel;
   sanitized.areaKey = canonicalAreaKey;
   runtime.visitingWorld = sanitized;
+  cloudState.hostPresent = true;
+  hostSeenInRoom = true;
+  hostMissingSince = 0;
+  if (payload.buildPolicy === 'owner' || payload.buildPolicy === 'editors' || payload.buildPolicy === 'open') {
+    cloudState.roomBuildPolicy = payload.buildPolicy;
+  }
+  if (Array.isArray(payload.editorUserIds)) {
+    cloudState.roomEditorUserIds = payload.editorUserIds.filter(id => typeof id === 'string' && id);
+  }
+  cloudState.roomBuildMode = canLocalGuestBuildInRoom(sanitized) ? 'build' : 'view';
   state.gravityScale = hostGrav;
   guestAppliedWorldRev = Math.max(sameVisitingArea ? guestAppliedWorldRev : 0, Number(payload.worldRev) || 0);
   guestRevDriftSince = 0;
+  notifyEditAccessChanged();
+  notifyCloudUI();
 
   if (sameVisitingArea) {
     invalidateBgEffectIndex();
@@ -3772,10 +3934,16 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
 
   const prevCh = hangoutChannel;
   const prevWasLive = Boolean(prevCh && isHangoutSocketLive());
+  const prevWasPersonalHost = Boolean(cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal');
+  if (prevWasLive && prevWasPersonalHost && !o.skipPrevRoomClose) {
+    broadcastRoomClosedOnChannel(prevCh, o.closeReason || 'host_left', o.closeMessage || 'HOST LEFT THE WORLD');
+  }
   if (prevWasLive && (Date.now() - lastDepartureBroadcastAt) > 900) {
     broadcastMyPeerTransition(o.departureKind || 'leave', { leavingRoom: true }, prevCh);
     lastDepartureBroadcastAt = Date.now();
-    await new Promise(resolve => setTimeout(resolve, 45));
+    await new Promise(resolve => setTimeout(resolve, prevWasPersonalHost && !o.skipPrevRoomClose ? 75 : 45));
+  } else if (prevWasLive && prevWasPersonalHost && !o.skipPrevRoomClose) {
+    await new Promise(resolve => setTimeout(resolve, 75));
   }
   hangoutChannel = null;
   if (prevCh && supabaseClient) {
@@ -3820,8 +3988,21 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
   cloudState.roomStatus = 'joining';
   cloudState.isPublicHub = isHubRoom;
   cloudState.isRoomHost = asHost;
-  cloudState.roomBuildMode = 'view';
+  hostSeenInRoom = false;
+  hostMissingSince = 0;
+  if (retryAttempt === 0) sessionKickedUserIds.clear();
+  if (asHost && !isHubRoom && getActiveWorldKind() === 'personal') {
+    cloudState.hostPresent = true;
+    syncHostedWorldPolicyFromRoot();
+  } else {
+    cloudState.hostPresent = false;
+    cloudState.hostedRootWorldId = '';
+    cloudState.roomBuildPolicy = 'owner';
+    cloudState.roomEditorUserIds = [];
+    cloudState.roomBuildMode = 'view';
+  }
   cloudState.roomPeers = [];
+  notifyEditAccessChanged();
   notifyCloudUI();
   trackOnlineLobbyPresence();
 
@@ -4022,6 +4203,24 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           knownRoomPeerIds.delete(pid);
           runtime.remotePeers.delete(pid);
           cloudState.roomPeers = cloudState.roomPeers.filter(p => p && p.id !== pid);
+          const curW = getActiveWorld();
+          const isHostLeavingGuestRoom = Boolean(
+            !cloudState.isRoomHost &&
+            !cloudState.isPublicHub &&
+            isVisitingWorld(curW) &&
+            !curW.isPublishedVisit &&
+            ((curW.hostPeerId && pid === curW.hostPeerId) || (payload.userId && cloudState.instanceHostUserId && payload.userId === cloudState.instanceHostUserId))
+          );
+          if (isHostLeavingGuestRoom) {
+            cloudState.hostPresent = false;
+            cloudState.roomBuildPolicy = 'owner';
+            cloudState.roomEditorUserIds = [];
+            cloudState.roomBuildMode = 'view';
+            pendingOutgoingTileOps.clear();
+            notifyEditAccessChanged('HOST LEFT THE WORLD');
+            leaveHangoutRoom(true, false, { returnToast: 'HOST LEFT THE WORLD' });
+            return;
+          }
           notifyCloudUI();
           if (wasKnown && roomLiveAt > 0 && (Date.now() - roomLiveAt) > 1500 && cloudState.roomPeers.length <= 16) {
             const pName = String((peer && peer.name) || payload.name || 'PLAYER').toUpperCase().slice(0, 20);
@@ -4284,14 +4483,96 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     });
 
     ch.on('broadcast', { event: 'room_policy' }, ({ payload }) => {
-      if (mySeq !== roomTransitionSeq || !payload || cloudState.isPublicHub || getActiveWorldKind() === 'published') return;
-      if (payload.buildMode === 'view' || payload.buildMode === 'build') {
-        const changed = cloudState.roomBuildMode !== payload.buildMode;
-        cloudState.roomBuildMode = payload.buildMode;
-        notifyCloudUI();
-        if (changed) {
-          showToast(payload.buildMode === 'build' ? 'HOST ALLOWED CO-OP BUILDING' : 'HOST SET WORLD TO VIEW ONLY');
-        }
+      if (mySeq !== roomTransitionSeq || !payload || cloudState.isRoomHost || cloudState.isPublicHub || getActiveWorldKind() === 'published') return;
+      const curW = getActiveWorld();
+      if (curW && curW.hostPeerId && payload.hostPeerId && payload.hostPeerId !== curW.hostPeerId) return;
+      const prevCanBuild = canLocalGuestBuildInRoom(curW);
+      if (payload.buildPolicy === 'owner' || payload.buildPolicy === 'editors' || payload.buildPolicy === 'open') {
+        cloudState.roomBuildPolicy = payload.buildPolicy;
+      } else if (payload.buildMode === 'view' || payload.buildMode === 'build') {
+        cloudState.roomBuildPolicy = payload.buildMode === 'build' ? 'open' : 'owner';
+      }
+      if (Array.isArray(payload.editorUserIds)) {
+        cloudState.roomEditorUserIds = payload.editorUserIds.filter(id => typeof id === 'string' && id);
+      }
+      cloudState.hostPresent = true;
+      hostSeenInRoom = true;
+      hostMissingSince = 0;
+      const nextCanBuild = canLocalGuestBuildInRoom(curW);
+      cloudState.roomBuildMode = nextCanBuild ? 'build' : 'view';
+      notifyCloudUI();
+      if (prevCanBuild && !nextCanBuild) {
+        pendingOutgoingTileOps.clear();
+        notifyEditAccessChanged(
+          cloudState.roomBuildPolicy === 'editors'
+            ? 'EDITOR ACCESS REMOVED — VIEW ONLY'
+            : 'HOST SET WORLD TO VIEW ONLY'
+        );
+      } else if (!prevCanBuild && nextCanBuild) {
+        notifyEditAccessChanged();
+        showToast(
+          cloudState.roomBuildPolicy === 'editors'
+            ? 'HOST MADE YOU AN EDITOR — YOU CAN BUILD!'
+            : 'HOST ALLOWED EVERYONE TO BUILD'
+        );
+      } else {
+        notifyEditAccessChanged();
+      }
+    });
+
+    ch.on('broadcast', { event: 'room_closed' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || cloudState.isRoomHost || cloudState.isPublicHub) return;
+      const curW = getActiveWorld();
+      if (!curW || !isVisitingWorld(curW) || curW.isPublishedVisit) return;
+      if (curW.hostPeerId && payload.hostPeerId && payload.hostPeerId !== curW.hostPeerId) return;
+      cloudState.hostPresent = false;
+      cloudState.roomBuildPolicy = 'owner';
+      cloudState.roomEditorUserIds = [];
+      cloudState.roomBuildMode = 'view';
+      pendingOutgoingTileOps.clear();
+      const msg = String(payload.message || 'HOST CLOSED THIS WORLD').toUpperCase().slice(0, 48);
+      notifyEditAccessChanged();
+      leaveHangoutRoom(true, false, { returnToast: msg });
+    });
+
+    ch.on('broadcast', { event: 'room_migrate' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || cloudState.isRoomHost || cloudState.isPublicHub) return;
+      const curW = getActiveWorld();
+      if (!curW || !isVisitingWorld(curW) || curW.isPublishedVisit) return;
+      if (curW.hostPeerId && payload.hostPeerId && payload.hostPeerId !== curW.hostPeerId) return;
+      const nextTopic = typeof payload.nextTopic === 'string' ? payload.nextTopic.trim() : '';
+      if (!nextTopic || nextTopic === cloudState.instanceTopic) return;
+      const nextMode = payload.nextMode === 'public' ? 'public' : 'party';
+      showToast(nextMode === 'public' ? 'HOST MADE WORLD PUBLIC' : 'FOLLOWING HOST TO PARTY');
+      joinInstanceRoom(nextTopic, {
+        mode: nextMode,
+        asHost: false,
+        isHub: false,
+        needsWorldSync: true,
+        hostUserId: payload.hostUserId || cloudState.instanceHostUserId,
+        hostName: payload.hostName || cloudState.instanceHostName
+      });
+    });
+
+    ch.on('broadcast', { event: 'room_kick' }, ({ payload }) => {
+      if (mySeq !== roomTransitionSeq || !payload || cloudState.isRoomHost || cloudState.isPublicHub) return;
+      const myUid = cloudState.user ? cloudState.user.id : '';
+      const isTarget =
+        (payload.targetPeerId && payload.targetPeerId === clientPeerId) ||
+        (myUid && payload.targetUserId && payload.targetUserId === myUid);
+      if (!isTarget) return;
+      cloudState.hostPresent = false;
+      cloudState.roomBuildPolicy = 'owner';
+      cloudState.roomEditorUserIds = [];
+      cloudState.roomBuildMode = 'view';
+      pendingOutgoingTileOps.clear();
+      notifyEditAccessChanged();
+      const curW = getActiveWorld();
+      if (curW && isVisitingWorld(curW) && curW.isPublishedVisit) {
+        leaveHangoutRoom(true, true);
+        showToast('REMOVED FROM PARTY BY HOST');
+      } else {
+        leaveHangoutRoom(true, false, { returnToast: 'REMOVED FROM INSTANCE BY HOST' });
       }
     });
 
@@ -4312,7 +4593,23 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     ch.on('broadcast', { event: 'request_world_sync' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
       if (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') {
+        if (payload.fromUserId && sessionKickedUserIds.has(payload.fromUserId)) {
+          sendHangoutBroadcast('room_kick', {
+            hostPeerId: clientPeerId,
+            hostUserId: cloudState.user ? cloudState.user.id : '',
+            targetPeerId: payload.fromPeerId,
+            targetUserId: payload.fromUserId
+          });
+          return;
+        }
         shareActiveAreaToRoom(true, payload.fromPeerId);
+        sendHangoutBroadcast('room_policy', {
+          hostPeerId: clientPeerId,
+          hostUserId: cloudState.user ? cloudState.user.id : '',
+          buildPolicy: cloudState.roomBuildPolicy,
+          editorUserIds: cloudState.roomEditorUserIds.slice(0, 64),
+          buildMode: cloudState.roomBuildPolicy === 'open' ? 'build' : 'view'
+        });
       }
     });
 
@@ -4399,12 +4696,23 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
       const world = getActiveWorld();
       if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
+      if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
       if (cloudState.isRoomHost) {
-        if (cloudState.roomBuildMode !== 'build') return;
-        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+        if (!isPeerAuthorizedToBuild(payload.peerId)) {
+          // Reject unauthorized guest edit and gently correct their policy state
+          sendHangoutBroadcast('room_policy', {
+            hostPeerId: clientPeerId,
+            hostUserId: cloudState.user ? cloudState.user.id : '',
+            buildPolicy: cloudState.roomBuildPolicy,
+            editorUserIds: cloudState.roomEditorUserIds.slice(0, 64),
+            buildMode: cloudState.roomBuildPolicy === 'open' ? 'build' : 'view'
+          });
+          return;
+        }
       } else {
         if (!isVisitingWorld(world)) return;
-        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+        const fromHost = Boolean(world.hostPeerId && payload.peerId === world.hostPeerId);
+        if (!fromHost && !isPeerAuthorizedToBuild(payload.peerId)) return;
       }
       applyRemoteTileOps(payload.ops, payload.sprites || null, payload.worldRev || 0);
     });
@@ -4413,12 +4721,22 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.peerId || payload.peerId === clientPeerId) return;
       const world = getActiveWorld();
       if (!world || isHubWorld(world) || cloudState.isPublicHub || world.isPublishedVisit) return;
+      if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
       if (cloudState.isRoomHost) {
-        if (cloudState.roomBuildMode !== 'build') return;
-        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+        if (!isPeerAuthorizedToBuild(payload.peerId)) {
+          sendHangoutBroadcast('room_policy', {
+            hostPeerId: clientPeerId,
+            hostUserId: cloudState.user ? cloudState.user.id : '',
+            buildPolicy: cloudState.roomBuildPolicy,
+            editorUserIds: cloudState.roomEditorUserIds.slice(0, 64),
+            buildMode: cloudState.roomBuildPolicy === 'open' ? 'build' : 'view'
+          });
+          return;
+        }
       } else {
         if (!isVisitingWorld(world)) return;
-        if (payload.areaName && payload.areaName !== getCurrentAreaKey()) return;
+        const fromHost = Boolean(world.hostPeerId && payload.peerId === world.hostPeerId);
+        if (!fromHost && !isPeerAuthorizedToBuild(payload.peerId)) return;
       }
       const inlineSprites = (payload.spriteData && payload.spriteId)
         ? { [payload.spriteId]: payload.spriteData }
@@ -4488,17 +4806,20 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
           awaitingHostWorldSync = true;
           const sendReq = () => {
             if (!isHangoutSocketLive() || mySeq !== roomTransitionSeq || !awaitingHostWorldSync) return;
-            sendHangoutBroadcast('request_world_sync', { fromPeerId: clientPeerId });
+            sendHangoutBroadcast('request_world_sync', {
+              fromPeerId: clientPeerId,
+              fromUserId: cloudState.user ? cloudState.user.id : ''
+            });
           };
           sendReq();
-          worldSyncRetryTimer = setTimeout(sendReq, 1200);
+          worldSyncRetryTimer = setTimeout(sendReq, 1100);
           worldSyncTimeoutTimer = setTimeout(() => {
             if (mySeq === roomTransitionSeq && awaitingHostWorldSync) {
               clearWorldSyncTimers();
               showToast('HOST IS NO LONGER IN THAT WORLD');
               leaveHangoutRoom(true);
             }
-          }, 5500);
+          }, 4200);
         }
         notifyCloudUI();
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
@@ -4576,18 +4897,51 @@ export async function setInstanceMode(nextMode) {
 
   // Owned Personal World: PRIVATE (solo) | PARTY (invite-only) | PUBLIC (open to anyone online)
   if (clean === 'private') {
-    await leaveHangoutRoom(true);
+    await leaveHangoutRoom(true, false, {
+      closeReason: 'private',
+      closeMessage: 'HOST MADE THIS WORLD PRIVATE',
+      flushMs: 85
+    });
     return { ok: true, mode: 'private' };
   }
   if (clean === 'party') {
     const partyTopic = (cloudState.instanceMode === 'party' && cloudState.isRoomHost && cloudState.instanceTopic.startsWith('party:'))
       ? cloudState.instanceTopic
       : `party:${generateInstanceToken()}`;
-    return joinInstanceRoom(partyTopic, { mode: 'party', asHost: true, isHub: false });
+    return joinInstanceRoom(partyTopic, {
+      mode: 'party',
+      asHost: true,
+      isHub: false,
+      closeReason: 'party_only',
+      closeMessage: 'HOST SWITCHED TO AN INVITE-ONLY PARTY'
+    });
   }
   const pubRootId = world.parentWorldId || world.id;
   const pubPersonalTopic = `user:${cloudState.user.id}:${pubRootId}`;
-  return joinInstanceRoom(pubPersonalTopic, { mode: 'public', asHost: true, isHub: false });
+  // Opening a live Party up to Public: seamlessly bring existing party friends along!
+  let migratedParty = false;
+  if (
+    cloudState.isRoomHost &&
+    cloudState.instanceMode === 'party' &&
+    isHangoutSocketLive() &&
+    cloudState.instanceTopic !== pubPersonalTopic
+  ) {
+    sendHangoutBroadcast('room_migrate', {
+      hostPeerId: clientPeerId,
+      hostUserId: cloudState.user.id,
+      hostName: String(cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20),
+      nextTopic: pubPersonalTopic,
+      nextMode: 'public'
+    });
+    migratedParty = true;
+    await new Promise(resolve => setTimeout(resolve, 75));
+  }
+  return joinInstanceRoom(pubPersonalTopic, {
+    mode: 'public',
+    asHost: true,
+    isHub: false,
+    skipPrevRoomClose: migratedParty
+  });
 }
 
 export async function joinPublicHubRoom() {
@@ -4607,17 +4961,126 @@ export async function joinPublicHubRoom() {
   return { ok: true, topic: HUB_INSTANCE_TOPIC };
 }
 
-export function setRoomBuildMode(mode) {
-  if (!cloudState.isRoomHost || cloudState.isPublicHub || getActiveWorldKind() !== 'personal') return false;
-  const next = mode === 'build' ? 'build' : 'view';
-  if (cloudState.roomBuildMode === next) return true;
-  cloudState.roomBuildMode = next;
-  if (isHangoutSocketLive()) {
-    trackHangoutPresence();
-    sendHangoutBroadcast('room_policy', { hostPeerId: clientPeerId, buildMode: next });
+function broadcastCurrentRoomPolicy() {
+  if (!cloudState.isRoomHost || cloudState.isPublicHub || getActiveWorldKind() !== 'personal') return;
+  if (!isHangoutSocketLive()) return;
+  trackHangoutPresence(true);
+  sendHangoutBroadcast('room_policy', {
+    hostPeerId: clientPeerId,
+    hostUserId: cloudState.user ? cloudState.user.id : '',
+    buildPolicy: cloudState.roomBuildPolicy,
+    editorUserIds: cloudState.roomEditorUserIds.slice(0, 64),
+    buildMode: cloudState.roomBuildPolicy === 'open' ? 'build' : 'view'
+  });
+}
+
+export function setRoomBuildPolicy(policy) {
+  const rootW = getActivePersonalRootWorld();
+  if (!rootW) return false;
+  const next = normalizeBuildPolicy(policy);
+  const changed = rootW.buildPolicy !== next || cloudState.roomBuildPolicy !== next;
+  rootW.buildPolicy = next;
+  cloudState.roomBuildPolicy = next;
+  cloudState.roomBuildMode = next === 'owner' ? 'view' : 'build';
+  saveWorldsNow(false);
+  if (cloudState.isRoomHost && !cloudState.isPublicHub && isHangoutSocketLive()) {
+    broadcastCurrentRoomPolicy();
   }
   notifyCloudUI();
-  showToast(next === 'build' ? 'VISITORS CAN BUILD' : 'VISITORS: VIEW ONLY');
+  if (changed) {
+    const label = next === 'open'
+      ? 'EVERYONE IN INSTANCE CAN BUILD'
+      : (next === 'editors' ? 'ONLY WORLD EDITORS CAN BUILD' : 'ONLY YOU CAN BUILD (VIEW ONLY)');
+    showToast(label);
+  }
+  return true;
+}
+
+export function setRoomBuildMode(mode) {
+  return setRoomBuildPolicy(mode === 'build' ? 'open' : 'owner');
+}
+
+export function getActiveWorldEditors() {
+  const rootW = getActivePersonalRootWorld();
+  if (!rootW || !Array.isArray(rootW.editors)) return [];
+  return rootW.editors;
+}
+
+export function toggleWorldEditor(userId, displayName = 'EDITOR') {
+  const uid = typeof userId === 'string' ? userId.trim() : '';
+  if (!uid || (cloudState.user && uid === cloudState.user.id)) return false;
+  const rootW = getActivePersonalRootWorld();
+  if (!rootW) return false;
+  if (!Array.isArray(rootW.editors)) rootW.editors = [];
+  const cleanName = String(displayName || 'EDITOR').trim().toUpperCase().slice(0, 20) || 'EDITOR';
+  const idx = rootW.editors.findIndex(e => e && e.userId === uid);
+  let added = false;
+  if (idx >= 0) {
+    rootW.editors.splice(idx, 1);
+  } else {
+    if (rootW.editors.length >= 64) {
+      SFX.playError();
+      showToast('MAX 64 EDITORS PER WORLD');
+      return false;
+    }
+    rootW.editors.push({ userId: uid, name: cleanName });
+    added = true;
+    // Automatically enable EDITORS policy when promoting someone from ONLY ME so it works in 1 click!
+    if (!rootW.buildPolicy || rootW.buildPolicy === 'owner') {
+      rootW.buildPolicy = 'editors';
+    }
+  }
+  syncHostedWorldPolicyFromRoot();
+  saveWorldsNow(false);
+  broadcastCurrentRoomPolicy();
+  notifyCloudUI();
+  showToast(added ? `${cleanName} IS NOW A WORLD EDITOR` : `REMOVED ${cleanName} AS EDITOR`);
+  return true;
+}
+
+export function removeWorldEditor(userId) {
+  const uid = typeof userId === 'string' ? userId.trim() : '';
+  if (!uid) return false;
+  const rootW = getActivePersonalRootWorld();
+  if (!rootW || !Array.isArray(rootW.editors)) return false;
+  const idx = rootW.editors.findIndex(e => e && e.userId === uid);
+  if (idx < 0) return false;
+  const removedName = (rootW.editors[idx] && rootW.editors[idx].name) || 'EDITOR';
+  rootW.editors.splice(idx, 1);
+  syncHostedWorldPolicyFromRoot();
+  saveWorldsNow(false);
+  broadcastCurrentRoomPolicy();
+  notifyCloudUI();
+  showToast(`REMOVED ${removedName} AS EDITOR`);
+  return true;
+}
+
+export function kickPeerFromRoom(peerId, userId = '', displayName = 'PLAYER') {
+  if (!cloudState.isRoomHost || cloudState.isPublicHub || !isHangoutSocketLive()) return false;
+  const pid = typeof peerId === 'string' ? peerId.trim() : '';
+  const uid = typeof userId === 'string' ? userId.trim() : '';
+  if (!pid || pid === clientPeerId) return false;
+  if (uid && cloudState.user && uid === cloudState.user.id) return false;
+  if (uid) sessionKickedUserIds.add(uid);
+
+  sendHangoutBroadcast('room_kick', {
+    hostPeerId: clientPeerId,
+    hostUserId: cloudState.user ? cloudState.user.id : '',
+    targetPeerId: pid,
+    targetUserId: uid
+  });
+
+  const peer = runtime.remotePeers.get(pid);
+  if (peer && !document.hidden && peer.areaName === getCurrentAreaKey()) {
+    const snap = capturePeerVisualSnapshot(peer);
+    spawnCharDepartureGhost('leave', snap, { color: peer.color });
+  }
+  recentBroadcastDepartures.set(pid, { kind: 'leave', at: Date.now() });
+  knownRoomPeerIds.delete(pid);
+  runtime.remotePeers.delete(pid);
+  cloudState.roomPeers = cloudState.roomPeers.filter(p => p && p.id !== pid);
+  notifyCloudUI();
+  showToast(`REMOVED ${String(displayName || 'PLAYER').toUpperCase().slice(0, 20)} FROM INSTANCE`);
   return true;
 }
 
@@ -4675,6 +5138,8 @@ export function shareActiveAreaToRoom(silent = false, targetPeerId = '') {
     areaKey: getCurrentAreaKey(),
     areaName: getCurrentAreaKey(),
     worldRev: hostWorldRev,
+    buildPolicy: cloudState.roomBuildPolicy,
+    editorUserIds: cloudState.roomEditorUserIds.slice(0, 64),
     gravityScale: sanitizeWorldGravity(world.gravityScale),
     bgmSpriteId: world.bgmSpriteId || null,
     layers: world.layers,
@@ -5011,6 +5476,15 @@ export function tickCloudHangout(dt) {
     ensureRealtimeHealth(false);
   }
   if (!hangoutChannel || cloudState.roomStatus !== 'live') return;
+  // Guest Host-Presence Watchdog: auto-exit ghost personal instance if host stays disconnected for 4s
+  if (!cloudState.isRoomHost && !cloudState.isPublicHub && hostSeenInRoom && hostMissingSince > 0) {
+    const curW = getActiveWorld();
+    if (curW && isVisitingWorld(curW) && !curW.isPublishedVisit && (nowMs - hostMissingSince) >= 4000) {
+      hostMissingSince = 0;
+      leaveHangoutRoom(true, false, { returnToast: 'HOST LEFT THE WORLD' });
+      return;
+    }
+  }
   broadcastMyPosition(false);
   const lerp = Math.min(1, dt * 15);
   const myAreaKey = getCurrentAreaKey();
@@ -5320,21 +5794,24 @@ export function initCloudSync() {
         leaveHangoutRoom(true);
         return;
       }
-      // If hosting a live Party or Public personal instance and switching subareas/worlds, keep guests synced!
+      // If hosting a live Party or Public personal instance:
+      // - Subareas within the SAME root world stay synced seamlessly!
+      // - Switching to a DIFFERENT root personal world closes the old instance so guests aren't stranded or pulled into another private world!
       if (cloudState.isRoomHost && cloudState.roomStatus === 'live') {
+        const nextW = getActiveWorld();
+        const nextRootId = (nextW && nextW.parentWorldId) ? nextW.parentWorldId : nextId;
+        if (cloudState.hostedRootWorldId && nextRootId !== cloudState.hostedRootWorldId) {
+          leaveHangoutRoom(true, false, {
+            closeReason: 'host_switched_world',
+            closeMessage: 'HOST SWITCHED TO ANOTHER WORLD',
+            flushMs: 75
+          });
+          return;
+        }
         pendingOutgoingTileOps.clear();
         clearTimeout(outgoingTileFlushTimer);
         outgoingTileFlushTimer = null;
         hostWorldRev++;
-        const nextW = getActiveWorld();
-        const rootId = (nextW && nextW.parentWorldId) ? nextW.parentWorldId : nextId;
-        if (cloudState.instanceMode === 'public' && cloudState.user) {
-          const nextPubTopic = `user:${cloudState.user.id}:${rootId}`;
-          if (cloudState.instanceTopic !== nextPubTopic && cloudState.roomPeers.length <= 1) {
-            joinInstanceRoom(nextPubTopic, { mode: 'public', asHost: true, isHub: false, arrivalKind });
-            return;
-          }
-        }
         roomSentSpriteStamps.clear();
         trackHangoutPresence();
         trackOnlineLobbyPresence();
