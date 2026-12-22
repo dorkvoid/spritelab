@@ -136,6 +136,21 @@ export const INTERACT_RECIPES = [
       'Reaches: **WHOA!** /bumps 300 72 /rumbles 1.5 /plays bounce',
       'Approaches: Watch your step, [name]!'
     ].join('\n')
+  },
+  {
+    id: 'radio_media',
+    label: 'RADIO / MEDIA',
+    desc: 'Plays YouTube, Spotify & audio/video links from presets or pasted in chat!',
+    tryHint: 'TRY IT: Say "station 1", "off", or paste any YouTube / Spotify URL in Test Chat!',
+    solid: true,
+    script: [
+      '// Paste any YouTube, Spotify, or audio/video link in chat (T) to tune this Radio!',
+      '*RADIO* Say "station 1", "station 2", "off", or paste a YouTube / Spotify link!',
+      'Hears http or youtu or spotify: *CLICK* Tuning in! /radio [heard] /frame 2',
+      'Hears station 1 or ambient: *CLICK* Station 1 — Ambient Radio! /radio https://www.youtube.com/watch?v=B7QONhkLVtk /frame 2',
+      'Hears station 2 or lofi: *CLICK* Station 2 — Lo-Fi Radio! /radio https://youtu.be/jfKfPfyJRdk /frame 2',
+      'Hears off or stop or mute: *CLICK* Radio off. /stops /frame 1'
+    ].join('\n')
   }
 ];
 
@@ -582,14 +597,33 @@ function parseSlashCommand(rawCmd) {
     return { type: 'removes', target: m[1].trim().toLowerCase() };
   }
 
-  // /plays <sound>
-  m = s.match(/^plays?\s+([\s\S]+)$/i);
+  // /radio <url> (compact Radio audio bar) & /watch <url> (expanded video view)
+  m = s.match(/^radio\s+([\s\S]+)$/i);
   if (m) {
-    return { type: 'plays', sound: m[1].trim() };
+    return { type: 'plays', sound: m[1].trim(), mediaMode: 'radio' };
+  }
+  m = s.match(/^watch\s+([\s\S]+)$/i);
+  if (m) {
+    return { type: 'plays', sound: m[1].trim(), mediaMode: 'video' };
   }
 
-  // /stops
-  if (/^stops?$/i.test(s)) return { type: 'stops' };
+  // /plays [radio|audio|video] <sound-or-url>
+  m = s.match(/^plays?\s+([\s\S]+)$/i);
+  if (m) {
+    let rawTarget = m[1].trim();
+    let mediaMode = 'auto';
+    if (/^(?:radio|audio)\s+\S+/i.test(rawTarget)) {
+      mediaMode = 'radio';
+      rawTarget = rawTarget.replace(/^(?:radio|audio)\s+/i, '').trim();
+    } else if (/^video\s+\S+/i.test(rawTarget)) {
+      mediaMode = 'video';
+      rawTarget = rawTarget.replace(/^video\s+/i, '').trim();
+    }
+    return { type: 'plays', sound: rawTarget, mediaMode };
+  }
+
+  // /stops [music|media|radio]
+  if (/^stops?(?:\s+(?:music|media|radio|video|audio))?$/i.test(s)) return { type: 'stops' };
 
   // /activates
   if (/^activates?$/i.test(s)) return { type: 'activates' };
@@ -1530,6 +1564,8 @@ export function formatVisualInteractRule({ triggerKind, triggerVal, speech, acti
     case 'none': act = ''; break;
     case 'gives': act = av ? `/gives ${av}` : ''; break;
     case 'plays': act = `/plays ${(av || 'chime').toLowerCase()}`; break;
+    case 'play_media': act = `/plays ${av || 'https://youtu.be/B7QONhkLVtk'}`; break;
+    case 'radio_media': act = `/radio ${av || 'https://youtu.be/B7QONhkLVtk'}`; break;
     case 'stops': act = '/stops'; break;
     case 'is': act = `/is ${av || 'active'}`; break;
     case 'isnt': act = `/isn't ${av || 'active'}`; break;

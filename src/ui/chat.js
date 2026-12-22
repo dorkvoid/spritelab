@@ -252,7 +252,7 @@ export function pushSpeechBubble(opts) {
 }
 
 export function speakPlayerMessage(rawText) {
-  const text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const text = String(rawText || '').replace(/\s+/g, ' ').trim().slice(0, 220);
   if (!text) return false;
   const cmd = text.toLowerCase();
   if (cmd === '/hub' || cmd === '/plaza') {

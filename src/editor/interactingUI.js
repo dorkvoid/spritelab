@@ -85,6 +85,7 @@ import {
   INTERACT_SOUND_NAMES,
   resolveTextPlaceholders
 } from '../interactingEngine.js';
+import { extractMediaUrlToken, getActiveMediaInfo, parseMediaLink, playMediaLink, stopMediaPlayer } from '../mediaPlayer.js';
 import { drawDefaultWireframe } from '../renderer.js';
 import { getActiveWorld, getSpriteById, state } from '../state.js';
 import { closeOpenCustomSelect, syncCustomSelect } from '../ui/selects.js';
@@ -229,6 +230,8 @@ function resetSandbox(silent = false) {
   sim.rumbleUntil = 0;
   sim.wireFlashUntil = 0;
   sim.bumpOffset = { x: 0, y: 0, vx: 0, vy: 0 };
+  const curMedia = getActiveMediaInfo();
+  if (curMedia && curMedia.sourceKey === '__int_preview__') stopMediaPlayer();
   updateSimMemoryReadout();
   renderInteractingStudioPreview();
   if (!silent) SFX.playButton('soft');
@@ -253,6 +256,8 @@ export function closeInteractingStudio(silent = false) {
   if (!wasOpen) return false;
   closeOpenCustomSelect(false);
   if (SFX.getCustomMusicId() === '__int_preview__') SFX.stopCustomMusic();
+  const curMedia = getActiveMediaInfo();
+  if (curMedia && curMedia.sourceKey === '__int_preview__') stopMediaPlayer();
   interactingStudioModal.classList.remove('open');
   updateInteractingOptionsUI();
   renderEditorPreview();
@@ -399,6 +404,7 @@ function buildSimWorldCtx() {
 function executeSimStep(step, opts) {
   const worldCtx = buildSimWorldCtx();
   let fontOverride = null;
+  let playedMedia = false;
 
   for (const act of (step.actions || [])) {
     if (act.type === 'set-state') {
@@ -459,21 +465,41 @@ function executeSimStep(step, opts) {
       sim.actionNote = `REMOVED ${act.target.toUpperCase()}`;
       sim.actionNoteUntil = state.uiTime + 1.8;
     } else if (act.type === 'plays') {
-      const sndSp = findRefSpriteByName(act.sound);
-      if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
-        SFX.playCustomSound(sndSp.soundOpts);
-        sim.actionNote = `PLAYS SOUND: ${sndSp.name}`;
-      } else if (sndSp && sndSp.type === 'MUSIC' && sndSp.musicOpts) {
-        SFX.startCustomMusic(sndSp.musicOpts, '__int_preview__');
-        sim.actionNote = `PLAYS MUSIC: ${sndSp.name}`;
+      const resolvedTarget = resolveTextPlaceholders(act.sound || '', sim.memory, worldCtx).trim();
+      const mediaMode = act.mediaMode || 'auto';
+      const media = parseMediaLink(resolvedTarget, { preferAudio: mediaMode === 'radio' });
+      if (media) {
+        playMediaLink(media, {
+          sourceName: (spriteNameInput && spriteNameInput.value.trim()) || 'RADIO',
+          key: '__int_preview__',
+          mode: mediaMode,
+          silent: true
+        });
+        playedMedia = true;
+        sim.actionNote = `${mediaMode === 'radio' ? 'RADIO' : 'MEDIA'}: ${media.provider}`;
+        sim.actionNoteUntil = state.uiTime + 2.4;
+      } else if (mediaMode === 'radio' || mediaMode === 'video') {
+        SFX.playError();
+        sim.actionNote = 'INVALID MEDIA LINK';
+        sim.actionNoteUntil = state.uiTime + 1.8;
       } else {
-        SFX.playInteractSound(act.sound);
-        sim.actionNote = `SFX: ${act.sound.toUpperCase()}`;
+        const sndSp = findRefSpriteByName(resolvedTarget);
+        if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
+          SFX.playCustomSound(sndSp.soundOpts);
+          sim.actionNote = `PLAYS SOUND: ${sndSp.name}`;
+        } else if (sndSp && sndSp.type === 'MUSIC' && sndSp.musicOpts) {
+          SFX.startCustomMusic(sndSp.musicOpts, '__int_preview__');
+          sim.actionNote = `PLAYS MUSIC: ${sndSp.name}`;
+        } else {
+          SFX.playInteractSound(resolvedTarget);
+          sim.actionNote = `SFX: ${resolvedTarget.toUpperCase()}`;
+        }
+        sim.actionNoteUntil = state.uiTime + 1.6;
       }
-      sim.actionNoteUntil = state.uiTime + 1.6;
     } else if (act.type === 'stops') {
       SFX.stopCustomMusic();
-      sim.actionNote = 'STOPPED MUSIC';
+      stopMediaPlayer();
+      sim.actionNote = 'STOPPED MUSIC / RADIO';
       sim.actionNoteUntil = state.uiTime + 1.6;
     } else if (act.type === 'activates') {
       sim.memory.activatedWire = !sim.memory.activatedWire;
@@ -534,7 +560,25 @@ function executeSimStep(step, opts) {
     }
   }
 
-  const spoken = resolveTextPlaceholders(step.text || '', sim.memory, worldCtx).trim();
+  let spoken = resolveTextPlaceholders(step.text || '', sim.memory, worldCtx).trim();
+  if (!playedMedia && spoken) {
+    const bareToken = extractMediaUrlToken(spoken);
+    if (bareToken && spoken.replace(bareToken, '').trim().length === 0) {
+      const bareMedia = parseMediaLink(bareToken);
+      if (bareMedia) {
+        playMediaLink(bareMedia, {
+          sourceName: (spriteNameInput && spriteNameInput.value.trim()) || 'RADIO',
+          key: '__int_preview__',
+          mode: 'auto',
+          silent: true
+        });
+        playedMedia = true;
+        sim.actionNote = `MEDIA: ${bareMedia.provider}`;
+        sim.actionNoteUntil = state.uiTime + 2.4;
+        spoken = `♪ ${bareMedia.provider}`;
+      }
+    }
+  }
   if (spoken) {
     const fnt = fontOverride || sim.memory.font || opts.font || 'BLACKWHITE';
     sim.bubble = {
@@ -1323,6 +1367,7 @@ function updateRuleComposerHints() {
   if (intRuleActValField) intRuleActValField.style.display = showCustomText ? 'flex' : 'none';
   if (intRuleActValLbl && intRuleActVal) {
     if (ak === 'gives') { intRuleActValLbl.textContent = 'ITEM NAME'; intRuleActVal.placeholder = 'soda'; }
+    else if (ak === 'play_media' || ak === 'radio_media') { intRuleActValLbl.textContent = 'YOUTUBE / SPOTIFY / AUDIO URL'; intRuleActVal.placeholder = 'https://youtu.be/... or [heard]'; }
     else if (ak === 'bumps') { intRuleActValLbl.textContent = 'DEG FORCE'; intRuleActVal.placeholder = '300 70'; }
     else if (ak === 'heals' || ak === 'harms') { intRuleActValLbl.textContent = 'HP (1-100)'; intRuleActVal.placeholder = '50'; }
     else if (ak === 'rumbles') { intRuleActValLbl.textContent = 'SECONDS'; intRuleActVal.placeholder = '2'; }

@@ -1388,6 +1388,244 @@
   color: #e9e4dc;
 }
 
+/* =========================================================================
+   FLOATING INTERACTING RADIO & MEDIA DOCK (YOUTUBE · SPOTIFY · AUDIO/VIDEO)
+   ========================================================================= */
+.media-dock {
+  position: fixed;
+  top: 52px;
+  left: 12px;
+  width: 292px;
+  z-index: 320;
+  display: none;
+  flex-direction: column;
+  background: rgba(15, 17, 23, 0.95);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.media-dock.open {
+  display: flex;
+}
+
+.app.menus-hidden .media-dock {
+  top: 12px;
+}
+
+.media-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  background: rgba(24, 27, 36, 0.96);
+  border-bottom: 1px solid var(--border);
+}
+
+.media-dock-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.media-eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.media-eq-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  background: var(--accent);
+  animation: mediaEqBounce 0.72s ease-in-out infinite alternate;
+}
+
+.media-eq-bars i:nth-child(2) { height: 9px; animation-delay: 0.16s; }
+.media-eq-bars i:nth-child(3) { height: 6px; animation-delay: 0.34s; }
+.media-eq-bars i:nth-child(4) { height: 10px; animation-delay: 0.52s; }
+
+.media-eq-bars.paused i {
+  animation: none;
+  height: 3px;
+  background: var(--text-dim);
+}
+
+@keyframes mediaEqBounce {
+  0% { height: 3px; }
+  100% { height: 11px; }
+}
+
+.media-dock-source {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-main);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.media-dock-provider {
+  font-size: 10px;
+  line-height: 12px;
+  padding: 1px 4px;
+  background: rgba(242, 140, 56, 0.18);
+  border: 1px solid rgba(242, 140, 56, 0.55);
+  color: #ffc585;
+  flex-shrink: 0;
+}
+
+.media-dock[data-provider="spotify"] .media-dock-provider {
+  background: rgba(30, 215, 96, 0.16);
+  border-color: rgba(30, 215, 96, 0.55);
+  color: #82f0a8;
+}
+
+.media-dock[data-provider="audio"] .media-dock-provider {
+  background: rgba(66, 178, 230, 0.16);
+  border-color: rgba(66, 178, 230, 0.55);
+  color: #9ce0ff;
+}
+
+.media-dock-acts {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.media-dock-mini {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.media-dock-close:hover {
+  border-color: #d9534f;
+  color: #ff9a96;
+}
+
+.media-dock-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 13px;
+  background: rgba(13, 15, 20, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.media-dock-label {
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.media-dock-status {
+  color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.media-dock-body {
+  position: relative;
+  width: 100%;
+  background: #0a0b0f;
+}
+
+.media-iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: #0a0b0f;
+}
+
+.media-iframe-yt {
+  height: 164px;
+}
+
+.media-iframe-spotify {
+  height: 80px;
+}
+
+.media-dock.is-expanded .media-iframe-spotify {
+  height: 232px;
+}
+
+/* Compact Radio Mode: collapses video visually to 1px while keeping YouTube audio streaming reliably */
+.media-dock.is-compact .media-dock-body {
+  height: 1px;
+  opacity: 0.01;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.media-native-video {
+  display: block;
+  width: 100%;
+  max-height: 168px;
+  background: #000;
+}
+
+.media-native-audio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  background: rgba(15, 17, 23, 0.96);
+}
+
+.media-ctrl-btn {
+  height: 22px;
+  padding: 0 7px;
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.media-prog-wrap {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.media-prog-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--accent);
+}
+
+.media-time {
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.media-vol-slider {
+  width: 48px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .motion-bar {
   position: fixed;
   left: calc((100% - var(--sidebar-w)) * 0.5);

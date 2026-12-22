@@ -18,6 +18,14 @@ import {
   resolveTextPlaceholders
 } from './interactingEngine.js';
 import {
+  extractMediaUrlToken,
+  initMediaPlayer,
+  isMediaPlayerActive,
+  parseMediaLink,
+  playMediaLink,
+  stopMediaPlayer
+} from './mediaPlayer.js';
+import {
   captureCompanionVisual,
   captureCurrentCharVisual,
   triggerBodyAnim,
@@ -131,7 +139,7 @@ function buildLiveWorldCtx(world) {
     lying: Boolean(player.laying),
     playerVx: player.vx || 0,
     playerVy: player.vy || 0,
-    musicPlaying: SFX.isCustomMusicPlaying()
+    musicPlaying: SFX.isCustomMusicPlaying() || isMediaPlayerActive()
   };
 }
 
@@ -323,6 +331,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
   const wy = opts.affectsBelow ? (ty + 1) * TILE : ((ty + 1) * TILE - getSpriteWorldDrawSize(sp));
   const fx = getTileFxColors(sp, '#f28c38');
   let fontOverride = null;
+  let playedMedia = false;
 
   for (let i = 0; i < (step.actions || []).length; i++) {
     const act = step.actions[i];
@@ -485,7 +494,35 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
         break;
       }
       case 'plays': {
-        const sndSp = resolveRefSprite(sp, act.sound);
+        const resolvedTarget = resolveTextPlaceholders(act.sound || '', mem, worldCtx).trim();
+        const mediaMode = act.mediaMode || 'auto';
+        const media = parseMediaLink(resolvedTarget, { preferAudio: mediaMode === 'radio' });
+        if (media) {
+          playMediaLink(media, {
+            sourceName: sp.name || 'RADIO',
+            key,
+            tx,
+            ty,
+            mode: mediaMode
+          });
+          playedMedia = true;
+          spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
+          emitWorldEvent('mp:action', {
+            kind: 'interact_media',
+            tx,
+            ty,
+            url: media.url,
+            mode: mediaMode,
+            sourceName: String(sp.name || 'RADIO').slice(0, 24)
+          });
+          break;
+        }
+        if (mediaMode === 'radio' || mediaMode === 'video') {
+          SFX.playError();
+          showToast('UNSUPPORTED MEDIA LINK');
+          break;
+        }
+        const sndSp = resolveRefSprite(sp, resolvedTarget);
         if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
           SFX.playCustomSound(sndSp.soundOpts);
           emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundOpts: sndSp.soundOpts });
@@ -494,13 +531,14 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
           runtime.activeWorldMusicKey = 'int_' + key;
           emitWorldEvent('mp:action', { kind: 'interact_music', tx, ty, trackKey: 'int_' + key, musicOpts: sndSp.musicOpts });
         } else {
-          SFX.playInteractSound(act.sound);
-          emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundName: String(act.sound || '').slice(0, 40) });
+          SFX.playInteractSound(resolvedTarget);
+          emitWorldEvent('mp:action', { kind: 'interact_sound', tx, ty, soundName: String(resolvedTarget || '').slice(0, 40) });
         }
         break;
       }
       case 'stops': {
         SFX.stopCustomMusic();
+        stopMediaPlayer();
         runtime.activeWorldMusicKey = null;
         emitWorldEvent('mp:action', { kind: 'interact_stop_music', tx, ty });
         break;
@@ -753,7 +791,33 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step) {
     }
   }
 
-  const spoken = resolveTextPlaceholders(step.text || '', mem, worldCtx).trim();
+  let spoken = resolveTextPlaceholders(step.text || '', mem, worldCtx).trim();
+  if (!playedMedia && spoken) {
+    const bareToken = extractMediaUrlToken(spoken);
+    if (bareToken && spoken.replace(bareToken, '').trim().length === 0) {
+      const bareMedia = parseMediaLink(bareToken);
+      if (bareMedia) {
+        playMediaLink(bareMedia, {
+          sourceName: sp.name || 'RADIO',
+          key,
+          tx,
+          ty,
+          mode: 'auto'
+        });
+        playedMedia = true;
+        spawnBurstParticles(wx, wy + TILE * 0.25, '#42b2e6', 7, 46, '#ffffff');
+        emitWorldEvent('mp:action', {
+          kind: 'interact_media',
+          tx,
+          ty,
+          url: bareMedia.url,
+          mode: 'auto',
+          sourceName: String(sp.name || 'RADIO').slice(0, 24)
+        });
+        spoken = `♪ ${bareMedia.provider}`;
+      }
+    }
+  }
   if (spoken) {
     const fnt = fontOverride || mem.font || opts.font || 'BLACKWHITE';
     if (step.thought) {
@@ -1093,6 +1157,7 @@ function handleBuiltInChatCommands(rawText) {
 export function initInteractingRuntime() {
   if (initialized) return;
   initialized = true;
+  initMediaPlayer();
 
   onWorldEvent('player:say', payload => {
     if (!payload || !payload.text || state.mode !== 'PLAY') return;

@@ -1,4 +1,5 @@
 import { SFX } from './audio.js';
+import { stopMediaPlayer } from './mediaPlayer.js';
 import {
   defaultCamOpts,
   getBigThingIntervalSec,
@@ -988,6 +989,7 @@ export function resetRuntimeWorld(world) {
   runtime.activeWorldMusicKey = null;
   runtime.recentNotes.length = 0;
   SFX.stopCustomMusic();
+  stopMediaPlayer();
   runtime.interactMem.clear();
   runtime.interactWireActive.clear();
   runtime.playerStates.clear();

@@ -46,6 +46,7 @@ export const SFX = (() => {
   let musicDelayR = null;
   let musicDelayIn = null;
   let customMusicDuck = false;
+  let externalMediaDuck = false;
   let activeCustomTrackId = '';
   let whiteBuf = null;
   let pinkBuf = null;
@@ -508,9 +509,9 @@ export const SFX = (() => {
     const audio = fileState.audio;
     if (!audio) return;
     cancelFileFade();
-    const muted = Boolean(cfg.musicMuted || !cfg.musicEnabled);
+    const muted = Boolean(cfg.musicMuted || !cfg.musicEnabled || externalMediaDuck);
     const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
-    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
+    const duckScale = externalMediaDuck ? 0 : (customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0);
     const target = muted ? 0 : clamp(cfg.musicVol * duckScale, 0, 1);
     audio.muted = muted;
     if (immediate || !fileState.playing || muted) {
@@ -542,13 +543,13 @@ export const SFX = (() => {
       sfxGain.gain.setTargetAtTime(cfg.sfxMuted ? 0 : cfg.sfxVol, now, 0.02);
     }
     const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
-    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
+    const duckScale = externalMediaDuck ? 0 : (customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0);
     if (musicGain && ctx) {
-      const mTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : cfg.musicVol * duckScale;
+      const mTarget = (cfg.musicMuted || !cfg.musicEnabled || externalMediaDuck) ? 0 : cfg.musicVol * duckScale;
       musicGain.gain.setTargetAtTime(mTarget, now, 0.08);
     }
     if (areaBgmGain && ctx) {
-      const aTarget = (cfg.musicMuted || !cfg.musicEnabled) ? 0 : clamp(cfg.musicVol * 2.1, 0, 1.0);
+      const aTarget = (cfg.musicMuted || !cfg.musicEnabled || externalMediaDuck) ? 0 : clamp(cfg.musicVol * 2.1, 0, 1.0);
       areaBgmGain.gain.setTargetAtTime(aTarget, now, 0.06);
     }
     syncFileVolume(immediateFile);
@@ -3893,16 +3894,27 @@ export const SFX = (() => {
   function applyCustomMusicDuck(ducking) {
     customMusicDuck = Boolean(ducking);
     const isFullArea = customMusicDuck && activeCustomTrackId.startsWith('__area_bgm_');
-    const duckScale = customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0;
+    const duckScale = externalMediaDuck ? 0 : (customMusicDuck ? (isFullArea ? 0 : 0.14) : 1.0);
     if (musicGain && ctx) {
-      const target = (cfg.musicMuted || !cfg.musicEnabled) ? 0.0001 : Math.max(0.0001, cfg.musicVol * duckScale);
+      const target = (cfg.musicMuted || !cfg.musicEnabled || externalMediaDuck) ? 0.0001 : Math.max(0.0001, cfg.musicVol * duckScale);
       try {
         musicGain.gain.setTargetAtTime(target, ctx.currentTime, 0.22);
+      } catch (_) {}
+    }
+    if (areaBgmGain && ctx) {
+      const aTarget = (cfg.musicMuted || !cfg.musicEnabled || externalMediaDuck) ? 0.0001 : Math.max(0.0001, clamp(cfg.musicVol * 2.1, 0, 1.0));
+      try {
+        areaBgmGain.gain.setTargetAtTime(aTarget, ctx.currentTime, 0.22);
       } catch (_) {}
     }
     if (fileState.audio && !fileState.audio.paused) {
       syncFileVolume(false);
     }
+  }
+
+  function setExternalMediaDuck(ducking) {
+    externalMediaDuck = Boolean(ducking);
+    applyCustomMusicDuck(customMusicDuck);
   }
 
   function startCustomMusic(musicOpts, trackId = null, onStep = null, playConfig = null) {
@@ -4128,6 +4140,7 @@ export const SFX = (() => {
     startCustomMusic,
     updateCustomMusic,
     stopCustomMusic,
+    setExternalMediaDuck,
     isCustomMusicPlaying,
     getCustomMusicId,
     playEnvPreview,

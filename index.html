@@ -396,7 +396,7 @@
   <!-- IN-WORLD SPEECH BAR (ENTER / T IN PLAY MODE) -->
   <div class="chat-bar" id="chatBar" role="dialog" aria-label="Say something">
     <span class="chat-tag">SAY</span>
-    <input type="text" class="chat-input" id="chatInput" maxlength="120" placeholder="TYPE TO SPEAK..." autocomplete="off" spellcheck="false" aria-label="Chat message">
+    <input type="text" class="chat-input" id="chatInput" maxlength="220" placeholder="TYPE TO SPEAK..." autocomplete="off" spellcheck="false" aria-label="Chat message">
     <button type="button" class="btn primary chat-send-btn" id="chatSendBtn">SEND</button>
   </div>
 
@@ -421,6 +421,27 @@
       </div>
       <div class="speech-log-list" id="speechLogList"></div>
     </div>
+  </div>
+
+  <!-- INTERACTING FLOATING RADIO & MEDIA DOCK (YOUTUBE, SPOTIFY, AUDIO/VIDEO LINKS) -->
+  <div class="media-dock" id="mediaDock" role="region" aria-label="Radio and Media Player">
+    <div class="media-dock-head">
+      <div class="media-dock-title-wrap">
+        <span class="media-eq-bars" id="mediaDockEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="media-dock-source" id="mediaDockSource">RADIO</span>
+        <span class="media-dock-provider" id="mediaDockProvider">YOUTUBE</span>
+      </div>
+      <div class="media-dock-acts">
+        <button type="button" class="btn media-dock-mini" id="mediaDockToggleBtn" title="Toggle Radio / Video view">RADIO</button>
+        <a class="btn media-dock-mini media-dock-link" id="mediaDockOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
+        <button type="button" class="btn media-dock-mini media-dock-close" id="mediaDockCloseBtn" title="Stop &amp; close media">&times;</button>
+      </div>
+    </div>
+    <div class="media-dock-sub">
+      <span class="media-dock-label" id="mediaDockLabel">MEDIA STREAM</span>
+      <span class="media-dock-status" id="mediaDockStatus">TUNED IN</span>
+    </div>
+    <div class="media-dock-body" id="mediaDockBody"></div>
   </div>
 
   <!-- PER-BODY MOTION BAR (DOWN / S WHILE IDLE ON GROUND) -->
@@ -3107,7 +3128,9 @@
                   <option value="none">NONE (SPEECH ONLY)</option>
                   <option value="gives">/GIVES ITEM</option>
                   <option value="plays">/PLAYS SOUND / MUSIC</option>
-                  <option value="stops">/STOPS MUSIC</option>
+                  <option value="play_media">/PLAYS LINK (YT / SPOTIFY)</option>
+                  <option value="radio_media">/RADIO LINK (AUDIO BAR)</option>
+                  <option value="stops">/STOPS MUSIC &amp; RADIO</option>
                   <option value="is">/IS STATE</option>
                   <option value="isnt">/ISN'T STATE</option>
                   <option value="they_are">/THEY ARE STATE</option>
@@ -3166,6 +3189,8 @@
               <button type="button" class="btn" data-snippet="Reaches: /bumps 300 70">+REACHES</button>
               <button type="button" class="btn" data-snippet=" /gives item">+/GIVES</button>
               <button type="button" class="btn" data-snippet=" /plays chime">+/PLAYS</button>
+              <button type="button" class="btn" data-snippet=" /radio https://youtu.be/B7QONhkLVtk">+/RADIO URL</button>
+              <button type="button" class="btn" data-snippet=" /stops">+/STOPS</button>
               <button type="button" class="btn" data-snippet=" /is active">+/IS</button>
               <button type="button" class="btn" data-snippet=" /they are hero">+/THEY ARE</button>
               <button type="button" class="btn" data-snippet=" /+1 their coins">+/+1 NUM</button>
@@ -3232,7 +3257,9 @@
               <div class="int-guide-title">ACTIONS (/COMMANDS) &amp; NUMBERS</div>
               <div class="int-guide-row"><code>/gives soda or candy</code><span>Equips or grants a linked sprite (add <code>audio-free</code> for silent).</span></div>
               <div class="int-guide-row"><code>/removes holdable|wearable|mountable|dynamic|*</code><span>Removes equipped gear from the player.</span></div>
-              <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX (chime, plonk, coin, pop, door, sparkle, bounce...).</span></div>
+              <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX, linked Sound/Music sprites, or any YouTube/Spotify/audio/video URL!</span></div>
+              <div class="int-guide-row"><code>/radio https://youtu.be/...</code><span>Streams YouTube, Spotify, or audio links in the compact Radio dock (use <code>/watch</code> for video, <code>/stops</code> to stop).</span></div>
+              <div class="int-guide-row"><code>Hears http or youtu or spotify: /radio [heard]</code><span>Lets players paste any YouTube or Spotify link in chat to tune your Radio!</span></div>
               <div class="int-guide-row"><code>/DynamicName</code><span>Runs a linked Dynamic! Tick <strong>REPLACES</strong> on the Dynamic to swap in visually.</span></div>
               <div class="int-guide-row"><code>/activates  /frame 2</code><span>Triggers Blueprint wires &amp; switches Interacting cels.</span></div>
               <div class="int-guide-row"><code>/bumps 300 70  /transports here</code><span>Launches or teleports the player.</span></div>
