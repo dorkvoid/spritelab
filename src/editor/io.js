@@ -47,6 +47,7 @@ import {
   sanitizeSoundOpts,
   sanitizeSurfaceSound,
   sanitizeThingOpts,
+  supportsBehindPlayer,
   supportsPoseAction,
   supportsSurfaceSound,
   TILE
@@ -540,6 +541,7 @@ export function openEditor(spriteId = null) {
     editor.holderOpts = sanitizeHolderOpts(existing.holderOpts);
     editor.surfaceSound = sanitizeSurfaceSound(existing.surfaceSound);
     editor.poseAction = sanitizePoseAction(existing.poseAction);
+    editor.behindPlayer = Boolean(existing.behindPlayer);
     editor.soundTouched = true;
     editor.poseTouched = true;
     editor.lightGlowCell = 0;
@@ -620,6 +622,7 @@ export function openEditor(spriteId = null) {
     editor.holderOpts = defaultHolderOpts();
     editor.surfaceSound = 'DEFAULT';
     editor.poseAction = 'NONE';
+    editor.behindPlayer = false;
     editor.soundTouched = false;
     editor.poseTouched = false;
     editor.lightGlowCell = 0;
@@ -1028,6 +1031,7 @@ export function saveCurrentSprite(asCopy = false) {
       target.surfaceSound = savedSnd !== 'DEFAULT' ? savedSnd : undefined;
       const savedPose = supportsPoseAction(editor.type) ? sanitizePoseAction(editor.poseAction) : 'NONE';
       target.poseAction = savedPose !== 'NONE' ? savedPose : undefined;
+      target.behindPlayer = (supportsBehindPlayer(editor.type) && editor.behindPlayer) ? true : undefined;
       target.updatedAt = Date.now();
       rebuildSpriteCanvases(target);
       const migratedCount = migrateSpritePlacementsAcrossWorlds(
@@ -1144,7 +1148,8 @@ export function saveCurrentSprite(asCopy = false) {
         : undefined,
       poseAction: (supportsPoseAction(editor.type) && sanitizePoseAction(editor.poseAction) !== 'NONE')
         ? sanitizePoseAction(editor.poseAction)
-        : undefined
+        : undefined,
+      behindPlayer: (supportsBehindPlayer(editor.type) && editor.behindPlayer) ? true : undefined
     });
     if (created) {
       state.sprites.push(created);

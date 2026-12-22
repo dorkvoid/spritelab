@@ -649,6 +649,8 @@ export const surfaceSoundSelect = document.getElementById('surfaceSoundSelect');
 export const testSurfaceSoundBtn = document.getElementById('testSurfaceSoundBtn');
 export const poseActionRow = document.getElementById('poseActionRow');
 export const poseActionSelect = document.getElementById('poseActionSelect');
+export const behindPlayerRow = document.getElementById('behindPlayerRow');
+export const behindPlayerCheck = document.getElementById('behindPlayerCheck');
 
 export const celsStrip = document.getElementById('celsStrip');
 export const edFrameCounter = document.getElementById('edFrameCounter');

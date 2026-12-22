@@ -173,6 +173,7 @@ export function buildEditorDraftPayload() {
     holderOpts: editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined,
     surfaceSound: editor.surfaceSound && editor.surfaceSound !== 'DEFAULT' ? editor.surfaceSound : undefined,
     poseAction: editor.poseAction && editor.poseAction !== 'NONE' ? editor.poseAction : undefined,
+    behindPlayer: editor.behindPlayer ? true : undefined,
     palette: editor.palette.slice(0, 64),
     frames: encodedFrames,
     states: isBodyRigMode() ? encodedStates : undefined,
@@ -340,6 +341,7 @@ export function openEditorFromDraft() {
   }
   editor.surfaceSound = sanitizeSurfaceSound(draft.surfaceSound);
   editor.poseAction = sanitizePoseAction(draft.poseAction);
+  editor.behindPlayer = Boolean(draft.behindPlayer);
   editor.allowClone = Boolean(draft.allowClone);
   editor.isRemixing = Boolean(draft.isRemixing);
   editor.creatorId = typeof draft.creatorId === 'string' && draft.creatorId.trim() ? draft.creatorId.trim() : getCurrentCreatorId();

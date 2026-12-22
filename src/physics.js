@@ -499,6 +499,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     const baseVy = PHYS.bounceVel * scaleY;
     const highVy = PHYS.bounceHighVel * scaleY;
     player.grounded = false;
+    player.climbing = false;
+    player.climbCooldown = 0.16;
     player.airFromJump = true;
     player.jumpCutDone = true;
     player.jumpBufTimer = 0;
@@ -529,6 +531,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
   if (hitFace === 'bottom') {
     if (vec.y <= 0.15) return false;
     player.grounded = false;
+    player.climbing = false;
+    player.climbCooldown = 0.16;
     player.jumpCutDone = true;
     player.bounceBoostTimer = 0;
     player.bounceBoostVecY = 0;
@@ -549,6 +553,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     const dir = hitFace === 'left' ? -1 : 1;
     if (dir < 0 ? (vec.x >= -0.15) : (vec.x <= 0.15)) return false;
     player.grounded = false;
+    player.climbing = false;
+    player.climbCooldown = 0.16;
     player.airFromJump = true;
     player.jumpCutDone = true;
     player.jumpBufTimer = 0;
@@ -618,6 +624,7 @@ export function loadWorldPlayerPos(world) {
   player.surfaceSound = 'DEFAULT';
   player.surfaceColor = null;
   player.climbing = false;
+  player.climbCooldown = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -710,6 +717,7 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   player.surfaceSound = 'DEFAULT';
   player.surfaceColor = null;
   player.climbing = false;
+  player.climbCooldown = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -954,6 +962,7 @@ export function revivePlayerNearDeath() {
   player.onSticky = false;
   player.surfaceSound = 'DEFAULT';
   player.climbing = false;
+  player.climbCooldown = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -3620,6 +3629,7 @@ export function stepPhysics(dt) {
 
   if (player.coyoteTimer > 0) player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   if (player.jumpBufTimer > 0) player.jumpBufTimer = Math.max(0, player.jumpBufTimer - dt);
+  if (player.climbCooldown > 0) player.climbCooldown = Math.max(0, player.climbCooldown - dt);
   if (player.landTimer > 0) player.landTimer = Math.max(0, player.landTimer - dt);
   if (player.jumpTimer > 0) player.jumpTimer = Math.max(0, player.jumpTimer - dt);
   if (player.actTimer > 0) player.actTimer = Math.max(0, player.actTimer - dt);
@@ -3783,6 +3793,7 @@ export function stepPhysics(dt) {
         player.vy = -165;
         player.grounded = false;
         player.climbing = false;
+        player.climbCooldown = 0.22;
         player.hurtAngle = 0;
         player.hurtAngVel = away * 10.5;
         player.scaleX = 0.86;
@@ -4026,15 +4037,34 @@ export function stepPhysics(dt) {
     player.liquidHazardTickTimer = 0;
   }
 
-  // Climbing entry / exit (ladders & walkable backs; stepping off sideways grants brief coyote jump for ladder parkour!)
+  // Climbing entry / exit: always auto-latch onto climbables (ladders, vines, walkable backs, climbable big things)
+  // so you never walk or fall straight through them; stepping off sideways/top grants brief coyote jump!
   const wasClimbing = player.climbing;
-  if (overlapClimb && !player.inLiquid && !runtime.mount) {
-    if (keys.up || (keys.down && !player.grounded)) {
-      player.climbing = true;
-      player.grounded = false;
-      player.sitting = false;
-      player.laying = false;
-      player.sleepZTimer = 0;
+  if (
+    overlapClimb &&
+    !player.inLiquid &&
+    !runtime.mount &&
+    !runtime.swingLine &&
+    pushCount === 0 &&
+    player.climbCooldown <= 0
+  ) {
+    player.climbing = true;
+    player.grounded = false;
+    player.sitting = false;
+    player.laying = false;
+    player.sleepZTimer = 0;
+    player.fallTimer = 0;
+    player.airFromJump = false;
+    player.jumpBufTimer = 0;
+    if (!wasClimbing) {
+      if (player.vy > 45) {
+        // Tactile catch grab when arresting a fall onto a climbable
+        player.scaleX = 1.08;
+        player.scaleY = 0.93;
+        SFX.playClimbStep();
+        player.climbSoundTimer = 0.24;
+      }
+      player.vy = 0;
     }
   } else {
     if (wasClimbing) {
@@ -4239,6 +4269,7 @@ export function stepPhysics(dt) {
     const vDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
     player.vx = moveDir * PHYS.climbSpeed * 0.85;
     player.vy = vDir * PHYS.climbSpeed;
+    player.jumpBufTimer = 0;
     if (vDir !== 0 || moveDir !== 0) {
       player.climbAnimAcc += dt * 6;
       player.climbSoundTimer -= dt;
@@ -4246,13 +4277,6 @@ export function stepPhysics(dt) {
         SFX.playClimbStep();
         player.climbSoundTimer = 0.24;
       }
-    }
-    if (player.jumpBufTimer > 0 && !keys.up) {
-      player.climbing = false;
-      player.vy = PHYS.jumpVel * 0.9;
-      player.airFromJump = true;
-      player.jumpBufTimer = 0;
-      SFX.playJump(false);
     }
   } else {
     player.swimming = false;
@@ -4459,20 +4483,27 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Apply horizontal movement with tightened symmetric collider, directional one-way walls & jump ledge-lip forgiveness
+  // Apply horizontal movement with tightened symmetric collider, directional one-way walls, full 3-face slopes & jump ledge-lip forgiveness
   const prevLeft = player.x + padX;
   const prevRight = player.x + player.w - padX;
   player.x += player.vx * dt;
   const hTop = Math.floor((player.y + padTop + 1) / TILE);
   // Use a tight 0.05px bottom epsilon so flat floors never snag while walking straight into a 1-tile gap always drops cleanly!
   const hBot = Math.floor((player.y + player.h - 0.05) / TILE);
+  const getSlopeNormal = info => {
+    const baseNx = isUpLeftSlopeSubType(info.subType) ? 1 : -1;
+    return transformOrientVec(baseNx, -1, info.orient || 0);
+  };
   const isAscendingSlopeInto = (hitTx, hitTy, dir) => {
     if (isFullSolidAt(world, hitTx, hitTy - 1)) return false;
+    const aboveInfo = getMainTileInfo(world, hitTx, hitTy - 1);
+    if (aboveInfo && aboveInfo.type === 'SLOPE' && getSlopeNormal(aboveInfo).y > 0) return false;
     const adjInfo = getMainTileInfo(world, hitTx - dir, hitTy);
     if (!adjInfo || adjInfo.type !== 'SLOPE') return false;
-    const baseNx = isUpLeftSlopeSubType(adjInfo.subType) ? 1 : -1;
-    const sn = transformOrientVec(baseNx, -1, adjInfo.orient || 0);
-    return sn.y < 0 && Math.sign(sn.x) === -dir;
+    const sn = getSlopeNormal(adjInfo);
+    if (!(sn.y < 0 && Math.sign(sn.x) === -dir)) return false;
+    // Only step cleanly over the top corner of hitTx when feet are actually near the ramp's top lip
+    return (player.y + player.h) <= hitTy * TILE + 6.5;
   };
   const tryLedgeStepUp = (hitTx, hitTy) => {
     // Only offer ledge-lip step-up during an actual jump/launch — walking straight off a ledge into a 1-tile gap must drop!
@@ -4523,7 +4554,41 @@ export function stepPhysics(dt) {
         }
         break;
       }
-      const rPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, rTx, ty)) : null;
+      const rTileInfo = !solid ? getMainTileInfo(world, rTx, ty) : null;
+      if (rTileInfo && rTileInfo.type === 'SLOPE') {
+        const sn = getSlopeNormal(rTileInfo);
+        const sx0 = rTx * TILE;
+        const sy0 = ty * TILE;
+        if (sn.x > 0) {
+          // Solid vertical LEFT face of a `\` floor slope or upside-down `/` ceiling slope
+          if (ty === hBot && isAscendingSlopeInto(rTx, ty, 1)) {
+            continue;
+          }
+          if (ty === hBot && sn.y > 0 && tryLedgeStepUp(rTx, ty)) {
+            break;
+          }
+          const hitsVerticalFace = prevRight <= sx0 + 4.5;
+          if (hitsVerticalFace && (player.y + player.h) > sy0 + 0.5 && (player.y + padTop) < sy0 + TILE - 0.5) {
+            player.x = sx0 - (player.w - padX);
+            player.vx = 0;
+            break;
+          }
+        } else if (sn.y > 0) {
+          // Diagonal underside of an upside-down `\` ceiling slope (solid top-right triangle: ly <= lx)
+          const ay0 = player.y + padTop;
+          const ax1 = player.x + player.w - padX;
+          if (ay0 < sy0 + TILE - 0.25 && (player.y + player.h) > sy0 + 0.25) {
+            const ly = clamp(ay0 - sy0, 0, TILE);
+            const diagX = sx0 + ly;
+            if (ax1 > diagX) {
+              player.x = diagX - (player.w - padX);
+              player.vx = 0;
+              break;
+            }
+          }
+        }
+      }
+      const rPushVec = !solid ? getActivePushWindVec(rTileInfo) : null;
       if (rPushVec && rPushVec.x < -0.35 && prevRight <= rTx * TILE + 5) {
         player.x = rTx * TILE - (player.w - padX);
         player.vx = Math.min(player.vx, rPushVec.x * 40);
@@ -4555,7 +4620,42 @@ export function stepPhysics(dt) {
         }
         break;
       }
-      const lPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, lTx, ty)) : null;
+      const lTileInfo = !solid ? getMainTileInfo(world, lTx, ty) : null;
+      if (lTileInfo && lTileInfo.type === 'SLOPE') {
+        const sn = getSlopeNormal(lTileInfo);
+        const sx0 = lTx * TILE;
+        const sx1 = sx0 + TILE;
+        const sy0 = ty * TILE;
+        if (sn.x < 0) {
+          // Solid vertical RIGHT face of a `/` floor slope or upside-down `\` ceiling slope
+          if (ty === hBot && isAscendingSlopeInto(lTx, ty, -1)) {
+            continue;
+          }
+          if (ty === hBot && sn.y > 0 && tryLedgeStepUp(lTx, ty)) {
+            break;
+          }
+          const hitsVerticalFace = prevLeft >= sx1 - 4.5;
+          if (hitsVerticalFace && (player.y + player.h) > sy0 + 0.5 && (player.y + padTop) < sy0 + TILE - 0.5) {
+            player.x = sx1 - padX;
+            player.vx = 0;
+            break;
+          }
+        } else if (sn.y > 0) {
+          // Diagonal underside of an upside-down `/` ceiling slope (solid top-left triangle: lx + ly <= TILE)
+          const ay0 = player.y + padTop;
+          const ax0 = player.x + padX;
+          if (ay0 < sy0 + TILE - 0.25 && (player.y + player.h) > sy0 + 0.25) {
+            const ly = clamp(ay0 - sy0, 0, TILE);
+            const diagX = sx0 + (TILE - ly);
+            if (ax0 < diagX) {
+              player.x = diagX - padX;
+              player.vx = 0;
+              break;
+            }
+          }
+        }
+      }
+      const lPushVec = !solid ? getActivePushWindVec(lTileInfo) : null;
       if (lPushVec && lPushVec.x > 0.35 && prevLeft >= (lTx + 1) * TILE - 5) {
         player.x = (lTx + 1) * TILE - padX;
         player.vx = Math.max(player.vx, lPushVec.x * 40);
@@ -4582,7 +4682,7 @@ export function stepPhysics(dt) {
     const footTy = Math.floor((player.y + player.h - 0.001) / TILE);
     const centerFootTx = Math.floor((player.x + player.w * 0.5) / TILE);
     const centerFootInfo = getMainTileInfo(world, centerFootTx, footTy);
-    const onRampCenter = Boolean(centerFootInfo && centerFootInfo.type === 'SLOPE');
+    const onRampCenter = Boolean(centerFootInfo && centerFootInfo.type === 'SLOPE' && getSlopeNormal(centerFootInfo).y < 0);
     let landedTileInfo = null;
     let bouncyHit = null;
     let conveyorHit = null;
@@ -4591,7 +4691,15 @@ export function stepPhysics(dt) {
         // Let the walkable slope smoothly carry the player up to the adjacent flat top instead of popping early
         continue;
       }
-      const solid = isFullSolidAt(world, tx, footTy);
+      const tileInfoAtFoot = getMainTileInfo(world, tx, footTy);
+      const slopeTopTol = onRampCenter ? 1.5 : 2.5;
+      const solidSlopeTop = Boolean(
+        tileInfoAtFoot &&
+        tileInfoAtFoot.type === 'SLOPE' &&
+        getSlopeNormal(tileInfoAtFoot).y > 0 &&
+        prevBottom <= footTy * TILE + slopeTopTol
+      );
+      const solid = isFullSolidAt(world, tx, footTy) || solidSlopeTop;
       const oneWayTol = player.airFromJump ? 3.5 : 0.25;
       const oneWay = runtime.dropThruTimer <= 0 && !player.climbing && isOneWaySupportAt(world, tx, footTy) && prevBottom <= footTy * TILE + oneWayTol;
       if (solid || oneWay) {
@@ -4600,9 +4708,6 @@ export function stepPhysics(dt) {
           player.vy = 0;
           player.grounded = true;
           player.airFromJump = false;
-          if (player.climbing && keys.down) {
-            player.climbing = false;
-          }
         }
         const tileInfo = getMainTileInfo(world, tx, footTy);
         if (!landedTileInfo || tx === centerFootTx) {
@@ -4748,20 +4853,26 @@ export function stepPhysics(dt) {
     }
 
     for (let tx = vLeft; tx <= vRight; tx++) {
-      const solid = isFullSolidAt(world, tx, headTy);
+      const headInfo = getMainTileInfo(world, tx, headTy);
+      const solidSlopeBottom = Boolean(
+        headInfo &&
+        headInfo.type === 'SLOPE' &&
+        getSlopeNormal(headInfo).y < 0 &&
+        prevTop >= (headTy + 1) * TILE - 2.5
+      );
+      const solid = isFullSolidAt(world, tx, headTy) || solidSlopeBottom;
       const oneWayCeil = !solid && isOneWayCeilingAt(world, tx, headTy) && prevTop >= (headTy + 1) * TILE - 3.5;
       if (solid || oneWayCeil) {
         player.y = (headTy + 1) * TILE - padTop;
         player.vy = 0;
-        if (solid) {
-          const hitInfo = getMainTileInfo(world, tx, headTy);
-          if (hitInfo && hitInfo.type === 'BOUNCY') {
-            triggerBouncyContact(hitInfo, tx, headTy, 'bottom');
-          } else if (hitInfo && hitInfo.type === 'CRUMBLING' && hitInfo.subType !== 'FLEXIBLE') {
-            const upsideDown = transformOrientVec(0, -1, hitInfo.orient || 0).y > 0;
-            if ((hitInfo.subType === 'INSTANT' || upsideDown) && !runtime.crumbling.has(hitInfo.key)) {
-              const cDur = hitInfo.subType === 'INSTANT' ? 0.10 : 0.24;
-              runtime.crumbling.set(hitInfo.key, {
+        if (solid && headInfo) {
+          if (headInfo.type === 'BOUNCY') {
+            triggerBouncyContact(headInfo, tx, headTy, 'bottom');
+          } else if (headInfo.type === 'CRUMBLING' && headInfo.subType !== 'FLEXIBLE') {
+            const upsideDown = transformOrientVec(0, -1, headInfo.orient || 0).y > 0;
+            if ((headInfo.subType === 'INSTANT' || upsideDown) && !runtime.crumbling.has(headInfo.key)) {
+              const cDur = headInfo.subType === 'INSTANT' ? 0.10 : 0.24;
+              runtime.crumbling.set(headInfo.key, {
                 state: 'shake',
                 timer: cDur,
                 duration: cDur,
@@ -4769,13 +4880,13 @@ export function stepPhysics(dt) {
               });
               SFX.playCrumbleShake();
             }
-          } else if (hitInfo && hitInfo.type === 'HARMFUL') {
-            if (applyHarmfulContact(hitInfo, tx * TILE + TILE * 0.5)) return;
+          } else if (headInfo.type === 'HARMFUL') {
+            if (applyHarmfulContact(headInfo, tx * TILE + TILE * 0.5)) return;
           }
         }
         break;
       }
-      const uPushVec = !solid ? getActivePushWindVec(getMainTileInfo(world, tx, headTy)) : null;
+      const uPushVec = !solid ? getActivePushWindVec(headInfo) : null;
       if (uPushVec && uPushVec.y > 0.35 && prevTop >= (headTy + 1) * TILE - 6) {
         player.y = (headTy + 1) * TILE - padTop;
         player.vy = Math.max(player.vy, uPushVec.y * 55);
@@ -4811,61 +4922,160 @@ export function stepPhysics(dt) {
     }
   }
 
-  // 45-degree SLOPE & SLIDEY SLOPE collision (upright walkable ramps + downhill snap + ceiling bevels)
-  const footCx = player.x + player.w * 0.5;
-  const slopeTx = Math.floor(footCx / TILE);
-  const baseSlopeTy = Math.floor((player.y + player.h - 1) / TILE);
-  let slopeTy = baseSlopeTy;
-  let slopeInfo = getMainTileInfo(world, slopeTx, slopeTy);
-  if ((!slopeInfo || slopeInfo.type !== 'SLOPE') && wasGrounded && player.vy >= 0 && !player.grounded) {
-    const belowSlope = getMainTileInfo(world, slopeTx, baseSlopeTy + 1);
-    if (belowSlope && belowSlope.type === 'SLOPE') {
-      slopeTy = baseSlopeTy + 1;
-      slopeInfo = belowSlope;
-    }
-  }
-  if (slopeInfo && slopeInfo.type === 'SLOPE' && player.vy >= 0) {
-    const baseNx = isUpLeftSlopeSubType(slopeInfo.subType) ? 1 : -1;
-    const sn = transformOrientVec(baseNx, -1, slopeInfo.orient || 0);
-    if (sn.y < 0) {
-      const localX = clamp(footCx - slopeTx * TILE, 0, TILE);
-      const surfaceOffset = sn.x > 0 ? localX : (TILE - localX);
-      const targetY = slopeTy * TILE + surfaceOffset - player.h;
-      const snapBand = wasGrounded ? 6.5 : 4.5;
-      if (player.y >= targetY - snapBand) {
-        player.y = targetY;
-        player.vy = 0;
-        player.grounded = true;
-        player.airFromJump = false;
-        player.surfaceSound = resolveSurfaceSound(slopeInfo);
-        player.surfaceColor = getTileFxColors(slopeInfo, '#8a94a8').main;
-        if (isSlideySlopeSubType(slopeInfo.subType)) {
-          player.onSlip = true;
-          player.vx = clamp(player.vx + Math.sign(sn.x) * 195 * dt, -PHYS.walkMax * 1.45, PHYS.walkMax * 1.45);
+  // 45-degree SLOPE & SLIDEY SLOPE diagonal collision (full-width AABB corner SAT for ramps + ceiling undersides)
+  {
+    const ax0 = player.x + padX;
+    const ax1 = player.x + player.w - padX;
+    const sLeftTx = Math.floor(ax0 / TILE);
+    const sRightTx = Math.floor((ax1 - 0.001) / TILE);
+
+    // 1. Walkable upright floor slopes (sn.y < 0)
+    // Always prevent penetration (even while climbing or rising mid-jump), and snap smoothly when grounded/falling
+    {
+      const allowSnapDown = player.vy >= 0 && !player.climbing;
+      const baseFootTy = Math.floor((player.y + player.h - 0.5) / TILE);
+      let bestFloor = null;
+      for (let sty = baseFootTy - 1; sty <= baseFootTy + 1; sty++) {
+        for (let stx = sLeftTx; stx <= sRightTx; stx++) {
+          const sInfo = getMainTileInfo(world, stx, sty);
+          if (!sInfo || sInfo.type !== 'SLOPE') continue;
+          const sn = getSlopeNormal(sInfo);
+          if (sn.y >= 0) continue;
+          const sx0 = stx * TILE;
+          const sx1 = sx0 + TILE;
+          const sy0 = sty * TILE;
+          const sy1 = sy0 + TILE;
+          if (ax1 <= sx0 + 0.01 || ax0 >= sx1 - 0.01) continue;
+          // Never teleport upward onto a ramp if player came from strictly underneath it
+          if (prevTop >= sy1 - 2.0 || prevBottom > sy1 + 6.5) continue;
+          const px = sn.x < 0 ? ax1 : ax0;
+          const localX = clamp(px - sx0, 0, TILE);
+          const surfY = sy0 + (sn.x > 0 ? localX : (TILE - localX));
+          const curBottom = player.y + player.h;
+          const validContact = allowSnapDown
+            ? (wasGrounded
+              ? (curBottom >= surfY - 7.5 && curBottom <= sy1 + 5.5)
+              : (prevBottom <= surfY + 5.5 && curBottom >= surfY - 1.0 && curBottom <= sy1 + 4.5))
+            : (curBottom > surfY + 0.05 && curBottom <= sy1 + 4.5 && prevBottom <= sy1 + 4.5);
+          if (!validContact) continue;
+          const targetY = surfY - player.h;
+          // Never pull downward into a flat solid floor the player is already standing on
+          if (player.grounded && targetY > player.y + 0.05) continue;
+          if (!bestFloor || targetY < bestFloor.targetY) {
+            bestFloor = { targetY, info: sInfo, sn };
+          }
+        }
+      }
+      if (bestFloor) {
+        // Verify lifting onto the ramp won't clip the player's head into a solid ceiling or ceiling slope
+        let headBlocked = false;
+        if (bestFloor.targetY < player.y - 0.05) {
+          const nextAy0 = bestFloor.targetY + padTop;
+          const nextHeadTy = Math.floor(nextAy0 / TILE);
+          for (let tx = sLeftTx; tx <= sRightTx; tx++) {
+            if (isFullSolidAt(world, tx, nextHeadTy)) {
+              headBlocked = true;
+              break;
+            }
+            const cInfo = getMainTileInfo(world, tx, nextHeadTy);
+            if (cInfo && cInfo.type === 'SLOPE') {
+              const csn = getSlopeNormal(cInfo);
+              if (csn.y < 0 && prevTop >= (nextHeadTy + 1) * TILE - 2.5 && nextAy0 < (nextHeadTy + 1) * TILE - 0.5) {
+                headBlocked = true;
+                break;
+              }
+              if (csn.y > 0) {
+                const cpx = csn.x < 0 ? ax1 : ax0;
+                const clx = clamp(cpx - tx * TILE, 0, TILE);
+                const cCeilY = nextHeadTy * TILE + (csn.x > 0 ? (TILE - clx) : clx);
+                if (nextAy0 < cCeilY - 0.5) {
+                  headBlocked = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        if (headBlocked) {
+          player.x = prevLeft - padX;
+          player.vx = 0;
+        } else {
+          player.y = bestFloor.targetY;
+          if (allowSnapDown) {
+            player.vy = 0;
+            player.grounded = true;
+            player.airFromJump = false;
+            player.surfaceSound = resolveSurfaceSound(bestFloor.info);
+            player.surfaceColor = getTileFxColors(bestFloor.info, '#8a94a8').main;
+            if (isSlideySlopeSubType(bestFloor.info.subType)) {
+              player.onSlip = true;
+              player.vx = clamp(player.vx + Math.sign(bestFloor.sn.x) * 195 * dt, -PHYS.walkMax * 1.45, PHYS.walkMax * 1.45);
+            }
+          } else if (player.climbing && player.vy > 0) {
+            player.vy = 0;
+          }
         }
       }
     }
-  }
-  const headSlopeTy = Math.floor((player.y + padTop + 1) / TILE);
-  const headSlopeInfo = getMainTileInfo(world, slopeTx, headSlopeTy);
-  if (headSlopeInfo && headSlopeInfo.type === 'SLOPE' && player.vy <= 0) {
-    const baseNx = isUpLeftSlopeSubType(headSlopeInfo.subType) ? 1 : -1;
-    const hsn = transformOrientVec(baseNx, -1, headSlopeInfo.orient || 0);
-    if (hsn.y > 0) {
-      const localX = clamp(footCx - slopeTx * TILE, 0, TILE);
-      const ceilY = headSlopeTy * TILE + (hsn.x > 0 ? (TILE - localX) : localX);
-      if (player.y + padTop < ceilY && player.y + player.h > headSlopeTy * TILE) {
-        player.y = ceilY - padTop;
-        if (player.vy < 0) {
-          player.vx += Math.sign(hsn.x) * Math.min(85, Math.abs(player.vy) * 0.28);
-          player.vy = 0;
+
+    // 2. Ceiling / upside-down slope undersides (sn.y > 0): push cleanly out along diagonal (never clip through floor or wedge!)
+    {
+      const cAx0 = player.x + padX;
+      const cAx1 = player.x + player.w - padX;
+      const cLeftTx = Math.floor(cAx0 / TILE);
+      const cRightTx = Math.floor((cAx1 - 0.001) / TILE);
+      const cTopTy = Math.floor((player.y + padTop) / TILE);
+      const cBotTy = Math.floor((player.y + player.h - 0.5) / TILE);
+      for (let cty = cTopTy; cty <= cBotTy; cty++) {
+        for (let ctx = cLeftTx; ctx <= cRightTx; ctx++) {
+          const cInfo = getMainTileInfo(world, ctx, cty);
+          if (!cInfo || cInfo.type !== 'SLOPE') continue;
+          const hsn = getSlopeNormal(cInfo);
+          if (hsn.y <= 0) continue;
+          const cx0 = ctx * TILE;
+          const cx1 = cx0 + TILE;
+          const cy0 = cty * TILE;
+          const curAx0 = player.x + padX;
+          const curAx1 = player.x + player.w - padX;
+          if (curAx1 <= cx0 + 0.01 || curAx0 >= cx1 - 0.01) continue;
+          // Skip if standing cleanly on top of this ceiling slope's flat top face
+          if (prevBottom <= cy0 + 1.5 && (player.y + player.h) <= cy0 + 1.5) continue;
+          const px = hsn.x < 0 ? curAx1 : curAx0;
+          const localX = clamp(px - cx0, 0, TILE);
+          const ceilY = cy0 + (hsn.x > 0 ? (TILE - localX) : localX);
+          const curAy0 = player.y + padTop;
+          if (curAy0 < ceilY - 0.05 && (player.y + player.h) > cy0 + 0.5) {
+            const pushDown = ceilY - curAy0;
+            // Check whether pushing vertically down would shove feet into a solid floor below
+            let floorBlocked = player.grounded;
+            if (!floorBlocked) {
+              const nextFootTy = Math.floor((player.y + pushDown + player.h - 0.2) / TILE);
+              for (let ftx = cLeftTx; ftx <= cRightTx; ftx++) {
+                if (isFullSolidAt(world, ftx, nextFootTy)) {
+                  floorBlocked = true;
+                  break;
+                }
+              }
+            }
+            if (floorBlocked) {
+              // Push horizontally cleanly along outward diagonal side (stops walking through ceiling slopes!)
+              player.x += Math.sign(hsn.x) * pushDown;
+              if (Math.sign(player.vx) === -Math.sign(hsn.x)) player.vx = 0;
+            } else {
+              player.y = ceilY - padTop;
+              if (player.vy < 0) {
+                player.vx += Math.sign(hsn.x) * Math.min(85, Math.abs(player.vy) * 0.28);
+                player.vy = 0;
+              }
+            }
+          }
         }
       }
     }
   }
 
   // Landing impact foley, dust & squash
-  if (!wasGrounded && player.grounded && !player.inLiquid && preImpactVy > 65) {
+  if (!wasGrounded && player.grounded && !player.inLiquid && !player.climbing && preImpactVy > 65) {
     const imp = clamp((preImpactVy - 55) / 210, 0.2, 1.0);
     player.landTimer = 0.12;
     player.scaleX = 1 + imp * 0.18;
@@ -4876,7 +5086,7 @@ export function stepPhysics(dt) {
   }
 
   // Running dust & material-aware footsteps
-  if (player.grounded && !player.inLiquid && Math.abs(player.vx) > 22) {
+  if (player.grounded && !player.inLiquid && !player.climbing && Math.abs(player.vx) > 22) {
     player.runDustTimer -= dt;
     if (player.runDustTimer <= 0) {
       player.runDustTimer = player.onSlip ? 0.12 : 0.18;

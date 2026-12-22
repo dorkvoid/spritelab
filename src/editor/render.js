@@ -34,6 +34,7 @@ import {
   isVeryBigThingSubType,
   LIGHT_GLOW_SIZE,
   maxSizeForType,
+  supportsBehindPlayer,
   supportsPoseAction,
   supportsSurfaceSound,
   TILE,
@@ -43,6 +44,8 @@ import {
   actAttrNote,
   actAutoResetCheck,
   actAutoResetRow,
+  behindPlayerCheck,
+  behindPlayerRow,
   actChanceRow,
   actChanceSelect,
   actChangeSolidRow,
@@ -987,16 +990,21 @@ export function updateMotionOptionsUI() {
 export function updatePropOptionsUI() {
   const showSound = supportsSurfaceSound(editor.type);
   const showPose = supportsPoseAction(editor.type);
-  const anyVisible = showSound || showPose;
+  const showBehind = supportsBehindPlayer(editor.type);
+  const anyVisible = showSound || showPose || showBehind;
   if (editorPropOptsWrap) editorPropOptsWrap.classList.toggle('visible', anyVisible);
   if (!anyVisible) return;
   if (surfaceSoundRow) surfaceSoundRow.style.display = showSound ? 'flex' : 'none';
   if (poseActionRow) poseActionRow.style.display = showPose ? 'flex' : 'none';
+  if (behindPlayerRow) behindPlayerRow.style.display = showBehind ? 'flex' : 'none';
   if (showSound && surfaceSoundSelect) {
     surfaceSoundSelect.value = editor.surfaceSound || 'DEFAULT';
   }
   if (showPose && poseActionSelect) {
     poseActionSelect.value = editor.poseAction || 'NONE';
+  }
+  if (showBehind && behindPlayerCheck) {
+    behindPlayerCheck.checked = Boolean(editor.behindPlayer);
   }
 }
 

@@ -1947,6 +1947,7 @@ function resolveSmartFillBack(world, tx, ty, keyOpt = null) {
 function isSolidMainTile(id, sp, key) {
   if (id === STARTER_TILE_ID) return true;
   if (!sp) return false;
+  if (sp.behindPlayer) return false;
   if (sp.type === 'SOLID' || sp.type === 'SLOPE' || sp.type === 'BOUNCY' || sp.type === 'SLIDEY') {
     return true;
   }
@@ -2913,12 +2914,12 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     }
   }
 
-  if (!drawSolid) return hasInFront;
-
-  // 2. MOVING solid platforms (render in front of player, non-solid objects & shadows)
+  // 2. MOVING solid platforms (render in front of player by default, or behind player when behindPlayer is toggled)
   for (const m of runtime.moving.values()) {
     const sp = getSpriteById(m.id);
     if (!sp || isGearType(sp.type)) continue;
+    const isBehind = Boolean(sp.behindPlayer);
+    if (isBehind ? !drawNonSolid : !drawSolid) continue;
     const c = resolveTileFrameCanvas(sp, 'main', m.key);
     if (!c) continue;
     const mx = (m.prevX !== undefined ? m.prevX : m.x) + (m.x - (m.prevX !== undefined ? m.prevX : m.x)) * alpha;
@@ -2926,6 +2927,8 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     const mSz = getSpriteWorldDrawSize(sp);
     drawOrientedCanvas(wCtx, c, mx + TILE * 0.5, my + TILE - mSz * 0.5, mSz, mSz, m.orient || 0);
   }
+
+  if (!drawSolid) return hasInFront;
 
   // 3. DYNAMIC solid crates, balls, heavy metal, wheels, thrusters & explosives
   for (const dyn of runtime.dynamics.values()) {
@@ -2958,7 +2961,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       wCtx.drawImage(c, drawLeft, drawTop, dSz, dSz);
     }
 
-    // Cyan pin corners on frozen mid-air DYNAMIC rigid bodies (People Playground style)
+    // Cyan pin corners on frozen mid-air PHYSICS rigid bodies
     if (dyn.frozen) {
       wCtx.save();
       wCtx.fillStyle = '#6fe6ff';

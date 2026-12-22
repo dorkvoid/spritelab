@@ -38,6 +38,7 @@ import {
   sanitizeThingOpts,
   sanitizeWorldGravity,
   SCENERY_MAX_LAYERS,
+  supportsBehindPlayer,
   supportsPoseAction,
   supportsSurfaceSound,
   STARTER_TILE_ID,
@@ -885,6 +886,7 @@ export function sanitizeSprite(raw) {
   const surfaceSound = rawSound !== 'DEFAULT' ? rawSound : undefined;
   const rawPose = supportsPoseAction(type) ? sanitizePoseAction(raw.poseAction) : 'NONE';
   const poseAction = rawPose !== 'NONE' ? rawPose : undefined;
+  const behindPlayer = (supportsBehindPlayer(type) && Boolean(raw.behindPlayer)) ? true : undefined;
 
   let states;
   let stateFps;
@@ -950,6 +952,7 @@ export function sanitizeSprite(raw) {
     holderOpts,
     surfaceSound,
     poseAction,
+    behindPlayer,
     creatorId: typeof raw.creatorId === 'string' && raw.creatorId.trim() ? raw.creatorId.trim().slice(0, 64) : undefined,
     creatorName: typeof raw.creatorName === 'string' && raw.creatorName.trim() ? raw.creatorName.trim().toUpperCase().slice(0, 20) : undefined,
     allowClone: Boolean(raw.allowClone),
@@ -1156,6 +1159,7 @@ export function serializeSprite(sp) {
     holderOpts: sp.type === 'HOLDER' ? sp.holderOpts : undefined,
     surfaceSound: (supportsSurfaceSound(sp.type) && sp.surfaceSound && sp.surfaceSound !== 'DEFAULT') ? sp.surfaceSound : undefined,
     poseAction: (supportsPoseAction(sp.type) && sp.poseAction && sp.poseAction !== 'NONE') ? sp.poseAction : undefined,
+    behindPlayer: (supportsBehindPlayer(sp.type) && sp.behindPlayer) ? true : undefined,
     creatorId: sp.creatorId || undefined,
     creatorName: sp.creatorName || undefined,
     allowClone: Boolean(sp.allowClone) || undefined,

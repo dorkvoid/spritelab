@@ -136,6 +136,7 @@ import {
   playAnimBtn,
   pngFileInput,
   poseActionSelect,
+  behindPlayerCheck,
   prevFrameBtn,
   previewCanvas,
   previewTile1Btn,
@@ -957,6 +958,12 @@ export function initEditorStaticUI() {
     editor.poseTouched = true;
     markEditorDirty();
   });
+  if (behindPlayerCheck) {
+    behindPlayerCheck.addEventListener('change', () => {
+      editor.behindPlayer = Boolean(behindPlayerCheck.checked);
+      markEditorDirty();
+    });
+  }
 
   // Light Subtype Option Controls
   setFirstPaletteBtn.addEventListener('click', () => {

@@ -703,6 +703,17 @@ export function supportsPoseAction(typeId) {
   );
 }
 
+export function supportsBehindPlayer(typeId) {
+  return (
+    typeId === 'SOLID' ||
+    typeId === 'SLOPE' ||
+    typeId === 'SLIDEY' ||
+    typeId === 'BOUNCY' ||
+    typeId === 'CRUMBLING' ||
+    typeId === 'MOVING'
+  );
+}
+
 export function sanitizeSurfaceSound(raw) {
   const s = typeof raw === 'string' ? raw.trim().toUpperCase() : 'DEFAULT';
   return SURFACE_SOUNDS.includes(s) ? s : 'DEFAULT';

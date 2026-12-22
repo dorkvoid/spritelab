@@ -103,6 +103,7 @@ export const editor = {
   holderOpts: defaultHolderOpts(),
   surfaceSound: 'DEFAULT',
   poseAction: 'NONE',
+  behindPlayer: false,
   soundTouched: false,
   poseTouched: false,
   lightGlowCell: 0,

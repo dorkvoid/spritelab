@@ -196,6 +196,7 @@ export const player = {
   surfaceSound: 'DEFAULT',
   surfaceColor: null,
   climbing: false,
+  climbCooldown: 0,
   inLiquid: false,
   inThickLiquid: false,
   swimming: false,
