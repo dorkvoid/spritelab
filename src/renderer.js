@@ -8674,63 +8674,25 @@ function drawWorldBackdrop(world) {
   }
 
   if (world.backdropStyle === 'terminal') {
-    // Clean, luminous blank-slate studio white gradient (calm, spacious, non-glaring)
-    const grad = wCtx.createLinearGradient(0, 0, 0, vh);
-    grad.addColorStop(0, '#f7f9fc');
-    grad.addColorStop(0.55, world.backdropColor);
-    grad.addColorStop(1, '#e7edf5');
-    wCtx.fillStyle = grad;
+    // Calm, flat, hollow off-white canvas (simple, open, non-glaring)
+    wCtx.fillStyle = world.backdropColor;
     wCtx.fillRect(0, 0, vw, vh);
 
-    // Subtle parallaxing infinite architectural drafting grid suspended outside of time
+    // Whisper-light subtle drafting-paper grid (no crosshairs, no sci-fi HUD feel)
     const zoom = Math.max(0.75, camera.zoom || 2);
     const cellPx = Math.max(24, Math.round(TILE * zoom));
-    const majorStep = 5;
-    const parallax = 0.28;
+    const parallax = 0.2;
     const offX = ((-camera.x * zoom * parallax) % cellPx + cellPx) % cellPx;
     const offY = ((-camera.y * zoom * parallax) % cellPx + cellPx) % cellPx;
-    const majCell = cellPx * majorStep;
-    const majOffX = ((-camera.x * zoom * parallax) % majCell + majCell) % majCell;
-    const majOffY = ((-camera.y * zoom * parallax) % majCell + majCell) % majCell;
 
     wCtx.save();
-    // Minor hairline drafting divisions
-    wCtx.fillStyle = 'rgba(138, 152, 174, 0.13)';
+    wCtx.fillStyle = 'rgba(176, 184, 196, 0.16)';
     for (let x = Math.floor(offX); x < vw; x += cellPx) {
       wCtx.fillRect(x, 0, 1, vh);
     }
     for (let y = Math.floor(offY); y < vh; y += cellPx) {
       wCtx.fillRect(0, y, vw, 1);
     }
-
-    // Major sector coordinate lines + crisp minimal "+" fiducial crosses
-    wCtx.fillStyle = 'rgba(106, 122, 148, 0.21)';
-    for (let x = Math.floor(majOffX); x < vw; x += majCell) {
-      wCtx.fillRect(x, 0, 1, vh);
-    }
-    for (let y = Math.floor(majOffY); y < vh; y += majCell) {
-      wCtx.fillRect(0, y, vw, 1);
-    }
-    wCtx.fillStyle = 'rgba(84, 100, 126, 0.34)';
-    for (let y = Math.floor(majOffY); y < vh; y += majCell) {
-      for (let x = Math.floor(majOffX); x < vw; x += majCell) {
-        wCtx.fillRect(x - 3, y, 7, 1);
-        wCtx.fillRect(x, y - 3, 1, 7);
-      }
-    }
-
-    // Soft white atmospheric edge-wash at zenith and lower void so grid dissolves effortlessly into space
-    const topWash = wCtx.createLinearGradient(0, 0, 0, vh * 0.26);
-    topWash.addColorStop(0, 'rgba(247, 249, 252, 0.88)');
-    topWash.addColorStop(1, 'rgba(247, 249, 252, 0)');
-    wCtx.fillStyle = topWash;
-    wCtx.fillRect(0, 0, vw, Math.ceil(vh * 0.28));
-
-    const botWash = wCtx.createLinearGradient(0, vh * 0.72, 0, vh);
-    botWash.addColorStop(0, 'rgba(231, 237, 245, 0)');
-    botWash.addColorStop(1, 'rgba(231, 237, 245, 0.86)');
-    wCtx.fillStyle = botWash;
-    wCtx.fillRect(0, Math.floor(vh * 0.72), vw, Math.ceil(vh * 0.28));
     wCtx.restore();
     return;
   }

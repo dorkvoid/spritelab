@@ -429,7 +429,7 @@ export function renderWorldPreviewCanvas(world, canvas) {
         }
       }
       if (isHubWorld(world)) {
-        tilePx = 9;
+        tilePx = 8;
         camTx = 0.5;
         camTy = -2.4;
       } else if (nearCount >= 2) {

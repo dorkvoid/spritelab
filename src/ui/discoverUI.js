@@ -850,7 +850,7 @@ function buildFeaturedHubCard() {
   stageBadges.className = 'discover-stage-badges';
   const offB = document.createElement('span');
   offB.className = 'discover-badge is-published';
-  offB.textContent = 'PUBLIC TERMINAL';
+  offB.textContent = 'PUBLIC HUB';
   stageBadges.appendChild(offB);
   const hubOnline = getHubOccupancy();
   if (inHub) {
@@ -884,7 +884,7 @@ function buildFeaturedHubCard() {
 
   const sub = document.createElement('div');
   sub.className = 'discover-hub-sub';
-  sub.textContent = 'SECTOR 00 · ARRIVAL DECK · REFERENCE BAY · ACOUSTIC STUDIO · DEPARTURE GATE';
+  sub.textContent = 'OPEN WHITE SPACE FOR ONLINE HANGOUTS & CHAT';
 
   const acts = document.createElement('div');
   acts.className = 'discover-hub-acts';
