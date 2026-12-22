@@ -63,10 +63,11 @@ export const KEY_SESSION_LOCK = 'sprite_engine_session_lock_v3';
 export const KEY_SESSION_HANDOFF = 'sprite_engine_session_handoff_v3';
 
 export const TILE_ANIM_MODES = ['LOOP', 'PING-PONG', 'TOUCH', 'INTERACT'];
-export const BODY_STATES = ['STAND', 'WALK', 'JUMP', 'FALL', 'CLIMB', 'SIT', 'CREATE', 'BLINK', 'TALK'];
+export const BODY_STATES = ['STAND', 'WALK', 'RUN', 'JUMP', 'FALL', 'CLIMB', 'SIT', 'CREATE', 'BLINK', 'TALK'];
 export const BODY_STATE_COLORS = {
   STAND: '#3e6fc9',
   WALK: '#3d9460',
+  RUN: '#2fa87a',
   JUMP: '#d4822e',
   FALL: '#c25240',
   CLIMB: '#8252bd',
@@ -82,9 +83,10 @@ export function defaultBodyStateModes() {
 
 export function sanitizeBodyStateModes(raw) {
   const src = (raw && typeof raw === 'object') ? raw : {};
+  const clean = v => (v === 'REPLACE' ? 'REPLACE' : (v === 'SYNC' ? 'SYNC' : 'OVERLAY'));
   return {
-    BLINK: src.BLINK === 'REPLACE' ? 'REPLACE' : 'OVERLAY',
-    TALK: src.TALK === 'REPLACE' ? 'REPLACE' : 'OVERLAY'
+    BLINK: clean(src.BLINK),
+    TALK: clean(src.TALK)
   };
 }
 
@@ -1045,6 +1047,9 @@ export function migrateLegacyType(rawType, rawSubType) {
 
 export const PHYS = {
   walkMax: 112,               // Calm ~5.9 tiles/sec exploratory pace
+  runMax: 184,                // Brisk ~9.7 tiles/sec sprint when holding Shift
+  runAccel: 860,              // Snappy sprint ramp-up
+  runJumpBoost: 1.04,         // Subtle running jump lift for lively platforming
   groundAccel: 650,           // Weighted ramp-up
   groundDecel: 720,           // Smooth deliberate stop
   airAccel: 450,

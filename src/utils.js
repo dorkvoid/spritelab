@@ -180,6 +180,186 @@ export function hasAnyPixel(pixels) {
   return false;
 }
 
+/* Shift a square pixel buffer by integer (dx, dy) without wrapping */
+export function shiftPixelBuffer(src, size, dx, dy) {
+  const out = createEmptyPixels(size);
+  if (!Array.isArray(src) || src.length !== size * size) return out;
+  const sdx = Math.round(dx || 0);
+  const sdy = Math.round(dy || 0);
+  if (sdx === 0 && sdy === 0) return src.slice();
+  for (let y = 0; y < size; y++) {
+    const ny = y + sdy;
+    if (ny < 0 || ny >= size) continue;
+    const srcRow = y * size;
+    const dstRow = ny * size;
+    for (let x = 0; x < size; x++) {
+      const nx = x + sdx;
+      if (nx < 0 || nx >= size) continue;
+      out[dstRow + nx] = src[srcRow + x] || null;
+    }
+  }
+  return out;
+}
+
+/* Auto-Follow face/head tracker for animated STAND idles + OVERLAY Blink/Talk cels.
+   Computes the exact integer pixel shift (dx, dy) of the face region around the overlay
+   on each STAND[k] frame relative to STAND[0], so blinking eyes & talking mouths ride
+   bobbing/breathing/swaying animated idles in exact pixel lockstep. */
+export function computeOverlayFollowOffsets(standFrames, overlayFrames, size) {
+  const count = Array.isArray(standFrames) ? standFrames.length : 0;
+  if (count <= 1 || !Number.isFinite(size) || size <= 0) {
+    return [{ dx: 0, dy: 0 }];
+  }
+  const s = Math.round(size);
+  const len = s * s;
+  const ref = standFrames[0];
+  const zeroList = Array.from({ length: count }, () => ({ dx: 0, dy: 0 }));
+  if (!Array.isArray(ref) || ref.length !== len) return zeroList;
+
+  // 1. Anchor patch around the overlay's own pixels (eyes for BLINK, mouth for TALK)
+  let minX = s;
+  let minY = s;
+  let maxX = -1;
+  let maxY = -1;
+  if (Array.isArray(overlayFrames)) {
+    for (let fi = 0; fi < overlayFrames.length; fi++) {
+      const fr = overlayFrames[fi];
+      if (!Array.isArray(fr) || fr.length !== len) continue;
+      for (let y = 0; y < s; y++) {
+        const row = y * s;
+        for (let x = 0; x < s; x++) {
+          if (fr[row + x]) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+    }
+  }
+
+  // Fallback when overlay is blank: anchor to upper half (head region) of STAND[0]
+  if (maxX < minX) {
+    for (let y = 0; y < s; y++) {
+      const row = y * s;
+      for (let x = 0; x < s; x++) {
+        if (ref[row + x]) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX) return zeroList;
+    maxY = minY + Math.max(4, Math.floor((maxY - minY) * 0.52));
+  }
+
+  const PAD = 4;
+  const px0 = clamp(minX - PAD, 0, s - 1);
+  const py0 = clamp(minY - PAD, 0, s - 1);
+  const px1 = clamp(maxX + PAD, 0, s - 1);
+  const py1 = clamp(maxY + PAD, 0, s - 1);
+
+  const patchPts = [];
+  let opaqueCount = 0;
+  for (let y = py0; y <= py1; y++) {
+    const row = y * s;
+    for (let x = px0; x <= px1; x++) {
+      const hex = ref[row + x] || null;
+      if (hex) {
+        const rgb = hexToRgb(hex);
+        patchPts.push({ x, y, hex, r: rgb.r, g: rgb.g, b: rgb.b });
+        opaqueCount++;
+      } else {
+        patchPts.push({ x, y, hex: null, r: 0, g: 0, b: 0 });
+      }
+    }
+  }
+  if (opaqueCount === 0) return zeroList;
+
+  const SEARCH = 4;
+  const out = [{ dx: 0, dy: 0 }];
+  const rgbCache = new Map();
+  const getRgb = hex => {
+    let v = rgbCache.get(hex);
+    if (!v) {
+      v = hexToRgb(hex);
+      rgbCache.set(hex, v);
+    }
+    return v;
+  };
+
+  for (let fi = 1; fi < count; fi++) {
+    const cur = standFrames[fi];
+    if (!Array.isArray(cur) || cur.length !== len) {
+      out.push({ dx: 0, dy: 0 });
+      continue;
+    }
+
+    let bestDx = 0;
+    let bestDy = 0;
+    let bestScore = -1e9;
+    let bestMatchedOpaque = 0;
+    let zeroScore = -1e9;
+
+    for (let dy = -SEARCH; dy <= SEARCH; dy++) {
+      for (let dx = -SEARCH; dx <= SEARCH; dx++) {
+        let score = -0.08 * (dx * dx + dy * dy);
+        let matchedOpaque = 0;
+
+        for (let pi = 0; pi < patchPts.length; pi++) {
+          const pt = patchPts[pi];
+          const nx = pt.x + dx;
+          const ny = pt.y + dy;
+          const curHex = (nx >= 0 && nx < s && ny >= 0 && ny < s) ? (cur[ny * s + nx] || null) : null;
+
+          if (pt.hex) {
+            if (!curHex) {
+              score -= 3;
+            } else if (curHex === pt.hex) {
+              score += 4;
+              matchedOpaque++;
+            } else {
+              const c = getRgb(curHex);
+              if (Math.abs(c.r - pt.r) + Math.abs(c.g - pt.g) + Math.abs(c.b - pt.b) <= 45) {
+                score += 2;
+                matchedOpaque++;
+              } else {
+                score -= 2;
+              }
+            }
+          } else {
+            if (!curHex) score += 1;
+            else score -= 3;
+          }
+        }
+
+        if (dx === 0 && dy === 0) zeroScore = score;
+        if (score > bestScore) {
+          bestScore = score;
+          bestDx = dx;
+          bestDy = dy;
+          bestMatchedOpaque = matchedOpaque;
+        }
+      }
+    }
+
+    if (
+      (bestDx !== 0 || bestDy !== 0) &&
+      bestScore >= zeroScore + 2 &&
+      bestMatchedOpaque >= opaqueCount * 0.52
+    ) {
+      out.push({ dx: bestDx, dy: bestDy });
+    } else {
+      out.push({ dx: 0, dy: 0 });
+    }
+  }
+
+  return out;
+}
+
 /* Clean sequential naming for new items & duplicates (e.g. ROCK -> ROCK 2 -> ROCK 3) */
 export function generateUniqueName(baseName, existingNames, maxLen, startFromOne = false) {
   const used = new Set(existingNames.map(n => String(n || '').trim().toUpperCase()));

@@ -2846,9 +2846,11 @@ function createPeerRecord(src) {
     swimming: Boolean(src.swimming),
     dead: Boolean(src.dead),
     blinking: Boolean(src.blinking),
+    blinkStartedAt: src.blinking ? state.uiTime : 0,
     talking: Boolean(src.talking),
     typing: Boolean(src.typing),
     creating: Boolean(src.creating),
+    createLiveOn: src.createLiveOn !== undefined ? Boolean(src.createLiveOn) : Boolean(src.creating),
     talkUntil: 0,
     hurt: Boolean(src.hurt),
     swingTimer: src.swinging ? 0.22 : 0,
@@ -4720,17 +4722,26 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.swimming = Boolean(payload.swimming);
         const wasTyping = Boolean(peer.typing);
         const wasCreating = Boolean(peer.creating);
+        const wasBlinking = Boolean(peer.blinking);
         peer.dead = Boolean(payload.dead);
         peer.blinking = Boolean(payload.blinking);
+        if (peer.blinking && !wasBlinking) {
+          peer.blinkStartedAt = state.uiTime;
+        }
+        const incomingLiveOn = payload.createLiveOn !== undefined ? Boolean(payload.createLiveOn) : Boolean(payload.creating);
         peer.talking = Boolean(payload.talking);
         peer.typing = Boolean(payload.typing);
         peer.creating = Boolean(payload.creating);
+        peer.createLiveOn = Boolean(peer.creating && incomingLiveOn);
         peer.hurt = Boolean(payload.hurt);
         if (peer.typing && !wasTyping && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
           emitWorldEvent('peer:typing', { peerId: peer.id });
         }
         if (peer.creating) {
-          if (!wasCreating) {
+          if (!wasCreating && (!payload.areaName || payload.areaName === getCurrentAreaKey())) {
+            emitWorldEvent('peer:creating', { peerId: peer.id });
+          }
+          if (peer.createLiveOn && state.showLiveCreateView !== false) {
             if (!peer.createLive) {
               peer.createLive = {
                 active: true,
@@ -4748,11 +4759,11 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
                 _loadSeq: 0
               };
             }
-            if (!payload.areaName || payload.areaName === getCurrentAreaKey()) {
-              emitWorldEvent('peer:creating', { peerId: peer.id });
-            }
+          } else {
+            peer.createLive = null;
+            peer.createLiveRev = 0;
           }
-        } else if (wasCreating) {
+        } else if (wasCreating || peer.createLive) {
           peer.createLive = null;
           peer.createLiveRev = 0;
         }
@@ -4785,7 +4796,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         peer.lastMoveAt = state.uiTime;
       }
       if (peer.lastMoveAt === -99) peer.lastMoveAt = state.uiTime;
-      if (peer.creating) {
+      if (peer.creating && peer.createLiveOn && state.showLiveCreateView !== false) {
         const incomingCreateRev = Number(payload.createRev) || 0;
         if (!peer.createLive || !peer.createLive.receivedOnce || incomingCreateRev > (peer.createLiveRev || 0)) {
           requestPeerCreateLive(peer.id);
@@ -4854,7 +4865,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
       if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
       if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
       broadcastMyAvatar(true, payload.fromPeerId);
-      if (state.editorOpen) broadcastMyCreateLive(true, payload.fromPeerId);
+      if (state.editorOpen && state.shareLiveCreate !== false) broadcastMyCreateLive(true, payload.fromPeerId);
     });
 
     ch.on('broadcast', { event: 'create_live' }, ({ payload }) => {
@@ -4865,7 +4876,7 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
     ch.on('broadcast', { event: 'request_create_live' }, ({ payload }) => {
       if (mySeq !== roomTransitionSeq || !payload || !payload.fromPeerId || payload.fromPeerId === clientPeerId) return;
       if (payload.targetPeerId && payload.targetPeerId !== clientPeerId) return;
-      if (state.editorOpen) broadcastMyCreateLive(true, payload.fromPeerId);
+      if (state.editorOpen && state.shareLiveCreate !== false) broadcastMyCreateLive(true, payload.fromPeerId);
     });
 
     ch.on('broadcast', { event: 'world_action' }, ({ payload }) => {
@@ -5641,7 +5652,8 @@ function requestPeerCreateLive(targetPeerId) {
 
 function broadcastMyCreateLive(force = false, targetPeerId = '', saved = false) {
   if (!isHangoutSocketLive()) return;
-  if (!state.editorOpen || player.dead) {
+  const shouldShare = Boolean(state.editorOpen && !player.dead && state.shareLiveCreate !== false);
+  if (!shouldShare) {
     clearTimeout(createLiveTrailingTimer);
     createLiveTrailingTimer = null;
     if (force || lastCreateLiveSig !== '') {
@@ -5652,6 +5664,7 @@ function broadcastMyCreateLive(force = false, targetPeerId = '', saved = false) 
         targetPeerId: targetPeerId || '',
         areaName: getCurrentAreaKey(),
         active: false,
+        stillCreating: Boolean(state.editorOpen && !player.dead),
         saved: Boolean(saved),
         rev: myCreateLiveRev
       });
@@ -5708,10 +5721,12 @@ function applyIncomingCreateLive(payload) {
   const sameArea = !payload.areaName || payload.areaName === getCurrentAreaKey();
   if (!payload.active) {
     const wasCreating = Boolean(peer.creating);
-    peer.creating = false;
+    const stillCreating = Boolean(payload.stillCreating);
+    peer.creating = stillCreating;
+    peer.createLiveOn = false;
     peer.createLive = null;
     peer.createLiveRev = 0;
-    if (wasCreating && payload.saved && sameArea && canSpawnRemoteCosmeticFx()) {
+    if (wasCreating && !stillCreating && payload.saved && sameArea && canSpawnRemoteCosmeticFx()) {
       const cx = peer.x + TILE * 0.5;
       const cy = peer.y - 6;
       const cols = ['#ffd48c', '#f28c38', '#ffffff', '#ffe5b0'];
@@ -5726,10 +5741,18 @@ function applyIncomingCreateLive(payload) {
 
   const wasCreating = Boolean(peer.creating);
   peer.creating = true;
+  peer.createLiveOn = true;
   const rev = Number(payload.rev) || 0;
   const isNewStroke = rev > (peer.createLiveRev || 0);
   if (rev > (peer.createLiveRev || 0)) peer.createLiveRev = rev;
   if (isNewStroke) peer.createBoostUntil = state.uiTime + 0.85;
+  if (!wasCreating && sameArea) {
+    emitWorldEvent('peer:creating', { peerId: peer.id });
+  }
+  if (state.showLiveCreateView === false) {
+    peer.createLive = null;
+    return;
+  }
 
   if (!peer.createLive) {
     peer.createLive = {
@@ -5759,9 +5782,6 @@ function applyIncomingCreateLive(payload) {
   live.rev = rev;
   if (isNewStroke || !wasCreating) live.updatedAt = state.uiTime;
 
-  if (!wasCreating && sameArea) {
-    emitWorldEvent('peer:creating', { peerId: peer.id });
-  }
   if (isNewStroke && live.hasPixels && sameArea && canSpawnRemoteCosmeticFx() && (state.uiTime - (peer.lastCreateSparkAt || 0) >= 0.45)) {
     peer.lastCreateSparkAt = state.uiTime;
     const cx = peer.x + TILE * 0.5 + (Math.random() - 0.5) * 12;
@@ -5808,7 +5828,7 @@ function computeMyPoseCode() {
   if (player.inLiquid) return player.swimming ? 'SWIM' : 'STAND';
   if (player.sitting) return 'SIT';
   if (!player.grounded) return player.vy < 0 ? 'JUMP' : 'FALL';
-  if (Math.abs(player.vx) > 8) return 'WALK';
+  if (Math.abs(player.vx) > 8) return player.running ? 'RUN' : 'WALK';
   return 'STAND';
 }
 
@@ -5830,7 +5850,8 @@ function broadcastMyPosition(force = false) {
   const areaName = getCurrentAreaKey();
   const pose = computeMyPoseCode();
   const creating = Boolean(state.editorOpen && !player.dead);
-  const createRev = creating ? myCreateLiveRev : 0;
+  const createLiveOn = Boolean(creating && state.shareLiveCreate !== false);
+  const createRev = createLiveOn ? myCreateLiveRev : 0;
   const blinking = Boolean(player.blinkDur > 0 || state.windowUnfocused);
   const talking = Boolean(!player.dead && !player.laying && !creating && player.talkTimer > 0);
   const typing = Boolean(!creating && state.chatOpen && state.mode === 'PLAY' && !player.dead);
@@ -5845,7 +5866,7 @@ function broadcastMyPosition(force = false) {
   const compMarker = comp ? (comp.marker || 'DEFAULT') : undefined;
   const myWorldRev = (cloudState.isRoomHost && !cloudState.isPublicHub && getActiveWorldKind() === 'personal') ? hostWorldRev : 0;
 
-  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${talking ? 1 : 0}|${typing ? 1 : 0}|${creating ? 1 : 0}|${createRev}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
+  const sig = `${px}|${py}|${player.facing}|${pose}|${blinking ? 1 : 0}|${talking ? 1 : 0}|${typing ? 1 : 0}|${creating ? 1 : 0}|${createLiveOn ? 1 : 0}|${createRev}|${hurt ? 1 : 0}|${swinging ? 1 : 0}|${av.avatarRev}|${myWorldRev}|${mountTx}|${mountTy}|${compX}|${compY}|${compMarker}|${areaName}`;
   if (!force && sig === lastBroadcastPayload && (now - lastBroadcastPosAt) < 2200) return;
 
   lastBroadcastPosAt = now;
@@ -5872,6 +5893,7 @@ function broadcastMyPosition(force = false) {
     talking,
     typing,
     creating,
+    createLiveOn,
     createRev,
     hurt,
     swinging,
@@ -6064,15 +6086,35 @@ export function initCloudSync() {
     if (!isHangoutSocketLive()) return;
     if (payload && payload.open) {
       broadcastMyPosition(true);
-      broadcastMyCreateLive(true);
+      if (state.shareLiveCreate !== false) broadcastMyCreateLive(true);
     } else {
       broadcastMyCreateLive(true, '', Boolean(payload && payload.saved));
       broadcastMyPosition(true);
     }
   });
   onWorldEvent('editor:canvas-changed', () => {
-    if (!isHangoutSocketLive() || !state.editorOpen) return;
+    if (!isHangoutSocketLive() || !state.editorOpen || state.shareLiveCreate === false) return;
     broadcastMyCreateLive(false);
+  });
+  onWorldEvent('prefs:live-create-changed', payload => {
+    if (payload && payload.shareChanged && isHangoutSocketLive() && state.editorOpen) {
+      broadcastMyPosition(true);
+      broadcastMyCreateLive(true);
+    }
+    if (payload && payload.showChanged) {
+      if (state.showLiveCreateView === false) {
+        for (const peer of runtime.remotePeers.values()) {
+          if (peer) peer.createLive = null;
+        }
+      } else if (isHangoutSocketLive()) {
+        for (const peer of runtime.remotePeers.values()) {
+          if (peer && peer.creating && peer.createLiveOn && !peer.dead) {
+            peerCreateReqAt.delete(peer.id);
+            requestPeerCreateLive(peer.id);
+          }
+        }
+      }
+    }
   });
   onWorldEvent('player:motion', payload => {
     if (!isHangoutSocketLive()) return;

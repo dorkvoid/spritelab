@@ -29,6 +29,8 @@ export const state = {
   timeScale: 1.0,             // 1.0 | 0.5 | 0.25 People Playground slow-mo physics
   gravityScale: 1.0,          // 1.0 | 0.4 | 0.0 | 1.8 sandbox gravity multiplier
   showWiresInPlay: false,     // Hidden by default; wires appear cleanly inside BUILD Blueprint Wire tool
+  showLiveCreateView: true,   // Show floating live canvas previews above other players while they create
+  shareLiveCreate: true,      // Broadcast your live canvas strokes to nearby players while the Create Editor is open
   wireInvertMode: false,      // Blueprint Wire tool polarity toggle (false = normal, true = inverted !)
   sidebarFilter: 'ALL',       // 'ALL' | 'TILES' | 'BODIES'
   sidebarSearch: '',          // Live search query across sprite name & creation type/subtype
@@ -227,9 +229,11 @@ export const player = {
   swimSoundTimer: 0,
   sitting: false,
   laying: false,
+  running: false,
   sleepZTimer: 0,
   blinkTimer: 3.2,
   blinkDur: 0,
+  blinkMaxDur: 0.14,
   talkTimer: 0,
   climbAnimAcc: 0,
   createAnimAcc: 0,
@@ -298,7 +302,8 @@ export const keys = {
   right: false,
   up: false,
   down: false,
-  space: false
+  space: false,
+  run: false
 };
 
 export const pointer = {

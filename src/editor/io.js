@@ -939,7 +939,7 @@ export function saveCurrentSprite(asCopy = false) {
       savedStateFps[st] = clamp(Math.round(editor.stateFps[st] || editor.fps || 6), 1, 24);
     }
     const cleanModes = sanitizeBodyStateModes(editor.stateModes);
-    if (cleanModes.BLINK === 'REPLACE' || cleanModes.TALK === 'REPLACE') {
+    if (cleanModes.BLINK !== 'OVERLAY' || cleanModes.TALK !== 'OVERLAY') {
       savedStateModes = cleanModes;
     }
     encodedFrames = encodedStates.STAND;

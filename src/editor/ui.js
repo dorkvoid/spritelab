@@ -37,7 +37,9 @@ import {
   bigStartPointSelect,
   bodyCelModeOverlayBtn,
   bodyCelModeReplaceBtn,
+  bodyCelModeSyncBtn,
   bodyCopyStandBtn,
+  bodyMatchStandBtn,
   bodyStateTabs,
   brushShapeBtn,
   brushSizeBtn,
@@ -69,6 +71,7 @@ import {
   dupFrameBtn,
   bodyGhostBtn,
   edGridBtn,
+  edLiveViewBtn,
   edRightsBtn,
   editorCustomTextInput,
   portalDestQuickSelect,
@@ -291,9 +294,12 @@ import {
   syncActiveFramesFromState,
   syncLightGlowBuffers,
   updateBodyStateTabDots,
+  updateEditorLiveViewUI,
   updateEditorRightsUI,
   updateEditorSaveControls
 } from './state.js';
+import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { savePrefsNow } from '../storage.js';
 import {
   canExportSprite,
   getCurrentCreatorId,
@@ -321,7 +327,7 @@ import { closeOpenCustomSelect, initCustomSelects } from '../ui/selects.js';
 import { handleCreateButtonClick } from '../ui/sidebar.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { getSpriteById, state } from '../state.js';
-import { clamp, createEmptyPixels, createWheelStepper, normalizeHex, normalizeWheelDelta, pixelsToCanvas } from '../utils.js';
+import { clamp, computeOverlayFollowOffsets, createEmptyPixels, createWheelStepper, hasAnyPixel, normalizeHex, normalizeWheelDelta, pixelsToCanvas, shiftPixelBuffer } from '../utils.js';
 import { closeViewable, hideDialogue } from '../world.js';
 
 const TYPE_CATEGORY_MAP = {
@@ -1472,10 +1478,47 @@ export function initEditorStaticUI() {
       SFX.playButton('soft');
     });
   }
+  if (bodyCelModeSyncBtn) {
+    bodyCelModeSyncBtn.addEventListener('click', () => {
+      setEditorBodyCelMode('SYNC');
+      SFX.playButton('soft');
+    });
+  }
   if (bodyCelModeReplaceBtn) {
     bodyCelModeReplaceBtn.addEventListener('click', () => {
       setEditorBodyCelMode('REPLACE');
       SFX.playButton('soft');
+    });
+  }
+  if (bodyMatchStandBtn) {
+    bodyMatchStandBtn.addEventListener('click', () => {
+      if (!isBodyRigMode()) return;
+      const st = editor.bodyState;
+      if (st !== 'BLINK' && st !== 'TALK') return;
+      const standList = editor.stateFrames.STAND;
+      if (!Array.isArray(standList) || standList.length <= 1) return;
+      if (isEditorFxOpen()) cancelEditorFx(true);
+      clearEditorSelection(true);
+      const policy = getEditorCelPolicy();
+      const targetCount = Math.min(standList.length, policy.max || 16);
+      if (editor.frames.length >= targetCount) {
+        setEditorMsg(`ALREADY HAS ${editor.frames.length} CELS`);
+        return;
+      }
+      pushUndo(true);
+      const seed = hasAnyPixel(editor.frames[0]) ? editor.frames[0] : null;
+      const offs = seed ? computeOverlayFollowOffsets(standList, editor.frames, editor.size) : null;
+      while (editor.frames.length < targetCount) {
+        const k = editor.frames.length;
+        const off = (offs && offs[k]) || { dx: 0, dy: 0 };
+        editor.frames.push(seed ? shiftPixelBuffer(seed, editor.size, off.dx, off.dy) : createEmptyPixels(editor.size));
+      }
+      editor.stateFrames[st] = editor.frames;
+      markEditorDirty();
+      updateBodyStateTabDots();
+      refreshEditorAll();
+      SFX.playButton('soft');
+      setEditorMsg(seed ? `MATCHED & AUTO-ALIGNED ${targetCount} CELS` : `CREATED ${targetCount} MATCHING CELS`);
     });
   }
   if (bodyCopyStandBtn) {
@@ -1484,7 +1527,10 @@ export function initEditorStaticUI() {
       if (isEditorFxOpen()) cancelEditorFx(true);
       const st = editor.bodyState;
       if (st !== 'BLINK' && st !== 'TALK' && st !== 'CREATE') return;
-      const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
+      const standList = editor.stateFrames.STAND;
+      const standBase = Array.isArray(standList) && standList.length > 0
+        ? (standList[editor.frameIdx % standList.length] || standList[0])
+        : null;
       if (!standBase) return;
       clearEditorSelection(true);
       pushUndo();
@@ -1716,6 +1762,25 @@ export function initEditorStaticUI() {
       setEditorMsg(editor.allowClone ? 'REMIXABLE (DRAG TO +CREATE ALLOWED)' : 'LOCKED (PLACE ONLY — NO REMIX)');
     });
   }
+
+  if (edLiveViewBtn) {
+    edLiveViewBtn.addEventListener('click', () => {
+      state.shareLiveCreate = !(state.shareLiveCreate !== false);
+      savePrefsNow();
+      updateEditorLiveViewUI();
+      SFX.playButton('soft');
+      emitWorldEvent('prefs:live-create-changed', {
+        source: 'editor',
+        shareChanged: true,
+        shareLiveCreate: Boolean(state.shareLiveCreate)
+      });
+      setEditorMsg(state.shareLiveCreate ? 'LIVE CREATE VIEW ON' : 'LIVE CREATE VIEW OFF (PRIVATE)');
+    });
+  }
+  onWorldEvent('prefs:live-create-changed', () => {
+    updateEditorLiveViewUI();
+  });
+  updateEditorLiveViewUI();
 
   const guardEditorExport = () => {
     const curSp = editor.editingId

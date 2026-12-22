@@ -51,7 +51,7 @@ import {
   viewport,
   worldFX
 } from './state.js';
-import { clamp, evalEmergingHazard, getDeadlyMovingParams, getTileFxColors, orientToTransform, parseTileKey, transformOrientVec } from './utils.js';
+import { clamp, evalEmergingHazard, getDeadlyMovingParams, getSpriteStateFps, getTileFxColors, orientToTransform, parseTileKey, transformOrientVec } from './utils.js';
 import { emitWorldEvent } from './events.js';
 import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { savePrefsNow } from './storage.js';
@@ -657,9 +657,11 @@ export function loadWorldPlayerPos(world) {
   player.swimSoundTimer = 0;
   player.sitting = false;
   player.laying = false;
+  player.running = false;
   player.sleepZTimer = 0;
   player.blinkTimer = 2.8 + Math.random() * 2.2;
   player.blinkDur = 0;
+  player.blinkMaxDur = 0.14;
   player.talkTimer = 0;
   player.climbAnimAcc = 0;
   player.scaleX = 1;
@@ -741,6 +743,7 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   player.airFromJump = false;
   player.sitting = false;
   player.laying = false;
+  player.running = false;
   player.sleepZTimer = 0;
   player.scaleX = 0.88;
   player.scaleY = 1.14;
@@ -895,6 +898,7 @@ export function triggerPlayerDeath(cause, isRagdoll = false, knockDir = 0) {
   player.climbing = false;
   player.sitting = false;
   player.laying = false;
+  player.running = false;
   player.sleepZTimer = 0;
   player.swimming = false;
   player.swimTilt = 0;
@@ -976,6 +980,7 @@ export function revivePlayerNearDeath() {
   player.liquidHazardTickTimer = 0;
   player.sitting = false;
   player.laying = false;
+  player.running = false;
   player.sleepZTimer = 0;
   player.fallTimer = 0;
   player.dead = false;
@@ -3666,13 +3671,26 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Periodic blink timer
+  // Periodic blink timer (dynamically fits multi-frame BLINK animations at their exact FPS)
   if (player.blinkDur > 0) {
     player.blinkDur = Math.max(0, player.blinkDur - dt);
   } else {
     player.blinkTimer -= dt;
     if (player.blinkTimer <= 0) {
-      player.blinkDur = 0.14;
+      let dur = 0.14;
+      const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+      if (bodySp && bodySp._stateCanvases && Array.isArray(bodySp._stateCanvases.BLINK) && bodySp._stateCanvases.BLINK.length > 0) {
+        const blinkMode = (bodySp.stateModes && bodySp.stateModes.BLINK) || 'OVERLAY';
+        const blinkCount = bodySp._stateCanvases.BLINK.length;
+        const blinkFps = getSpriteStateFps(bodySp, 'BLINK');
+        if (blinkCount > 1 && blinkMode !== 'SYNC') {
+          dur = clamp(blinkCount / blinkFps, 0.14, 2.5);
+        } else if (blinkMode === 'SYNC') {
+          dur = clamp(Math.max(0.14, 1 / blinkFps), 0.14, 0.65);
+        }
+      }
+      player.blinkMaxDur = dur;
+      player.blinkDur = dur;
       player.blinkTimer = 2.6 + Math.random() * 3.4;
     }
   }
@@ -3723,6 +3741,7 @@ export function stepPhysics(dt) {
       player.grounded = true;
       player.sitting = s.mode === 'SIT';
       player.laying = s.mode === 'LAY';
+      player.running = false;
       player.facing = s.facing;
       // Soft drifting pixel Zzz motes when peacefully laying/sleeping
       if (player.laying) {
@@ -4104,6 +4123,7 @@ export function stepPhysics(dt) {
       player.climbing = false;
       player.sitting = false;
   player.laying = false;
+  player.running = false;
   player.sleepZTimer = 0;
       player.swimming = false;
       const reelDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
@@ -4145,6 +4165,7 @@ export function stepPhysics(dt) {
       }
     }
   } else if (player.inLiquid) {
+    player.running = false;
     // Liquid physics: automatic buoyancy floats player cleanly to the top surface (viscous THICK sinks deeper & slower)
     const thick = player.inThickLiquid;
     const targetFloatY = surfaceY - (thick ? player.h * 0.06 : player.h * 0.24);
@@ -4277,6 +4298,7 @@ export function stepPhysics(dt) {
     }
   } else if (player.climbing) {
     player.swimming = false;
+    player.running = false;
     player.swimTilt = 0;
     const vDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
     player.vx = moveDir * PHYS.climbSpeed * 0.85;
@@ -4294,11 +4316,15 @@ export function stepPhysics(dt) {
     player.swimming = false;
     player.swimTilt += (0 - player.swimTilt) * (1 - Math.exp(-12 * dt));
 
-    // Ground / Air horizontal motion (with MOUNTABLE boost, SLIDEY ice friction & STICKY drag)
+    // Ground / Air horizontal motion (with Shift sprint, MOUNTABLE boost, SLIDEY ice friction & STICKY drag)
     const stickySlow = player.onSticky ? 0.40 : 1.0;
-    const maxSpd = ((runtime.mount && runtime.mount.subType === 'GROUND') ? PHYS.walkMax * 1.48 : PHYS.walkMax) * stickySlow;
+    const wantRun = Boolean(keys.run && !player.onSticky && !player.sitting && !player.laying);
+    const baseMaxSpd = (runtime.mount && runtime.mount.subType === 'GROUND')
+      ? (wantRun ? PHYS.runMax * 1.18 : PHYS.walkMax * 1.48)
+      : (wantRun ? PHYS.runMax : PHYS.walkMax);
+    const maxSpd = baseMaxSpd * stickySlow;
     const accel = player.grounded
-      ? (player.onSlip ? PHYS.slipAccel : (player.onSticky ? PHYS.groundAccel * 0.55 : PHYS.groundAccel))
+      ? (player.onSlip ? PHYS.slipAccel : (player.onSticky ? PHYS.groundAccel * 0.55 : (wantRun ? PHYS.runAccel : PHYS.groundAccel)))
       : PHYS.airAccel;
     const decel = player.grounded
       ? (player.onSlip ? PHYS.slipDecel : (player.onSticky ? PHYS.groundDecel * 1.35 : PHYS.groundDecel))
@@ -4323,6 +4349,16 @@ export function stepPhysics(dt) {
       if (Math.abs(player.vx) <= step) player.vx = 0;
       else player.vx -= Math.sign(player.vx) * step;
     }
+
+    player.running = Boolean(
+      !player.dead &&
+      !player.inLiquid &&
+      !player.climbing &&
+      !player.sitting &&
+      !player.laying &&
+      !player.onSticky &&
+      ((wantRun && moveDir !== 0 && Math.abs(player.vx) > 42) || Math.abs(player.vx) > PHYS.walkMax + 16)
+    );
 
     // S/Down: drop through ONE-WAY platforms OR settle onto a SITTABLE / LAYABLE object (never sit on plain ground!)
     if (keys.down && player.grounded) {
@@ -4365,7 +4401,8 @@ export function stepPhysics(dt) {
         player.scaleY = 0.88;
       } else if (player.coyoteTimer > 0) {
         const wasCoyote = !player.grounded;
-        player.vy = PHYS.jumpVel;
+        const isRunJump = Boolean(player.running && Math.abs(player.vx) > PHYS.walkMax * 0.95);
+        player.vy = isRunJump ? (PHYS.jumpVel * PHYS.runJumpBoost) : PHYS.jumpVel;
         player.grounded = false;
         player.airFromJump = true;
         player.sitting = false;
@@ -5097,17 +5134,22 @@ export function stepPhysics(dt) {
     SFX.playLand(imp, player.surfaceSound);
   }
 
-  // Running dust & material-aware footsteps
+  // Running dust & material-aware footsteps (brisker cadence when sprinting!)
   if (player.grounded && !player.inLiquid && !player.climbing && Math.abs(player.vx) > 22) {
+    const isSprinting = Boolean(player.running && Math.abs(player.vx) > PHYS.walkMax * 0.85);
     player.runDustTimer -= dt;
     if (player.runDustTimer <= 0) {
-      player.runDustTimer = player.onSlip ? 0.12 : 0.18;
+      player.runDustTimer = isSprinting
+        ? (player.onSlip ? 0.08 : 0.10)
+        : (player.onSlip ? 0.12 : 0.18);
       spawnRunDust(player.x + player.w * 0.5, player.y + player.h, Math.sign(player.vx), player.surfaceSound, false, player.surfaceColor);
     }
     player.stepTimer -= dt;
     if (player.stepTimer <= 0) {
       SFX.playStep(player.surfaceSound);
-      player.stepTimer = player.onSlip ? 0.24 : 0.28;
+      player.stepTimer = isSprinting
+        ? (player.onSlip ? 0.17 : 0.19)
+        : (player.onSlip ? 0.24 : 0.28);
     }
   } else {
     player.stepTimer = Math.min(player.stepTimer, 0.06);

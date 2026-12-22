@@ -91,6 +91,7 @@ import { setBuildTool, setMode, updateAudioUI, updateTopUI } from './ui/topbar.j
 import { closeWorldsModal } from './ui/worlds.js';
 import {
   clamp,
+  computeOverlayFollowOffsets,
   computePixelsDominantColors,
   createEmptyPixels,
   hasAnyPixel,
@@ -751,16 +752,32 @@ export function rebuildSpriteCanvases(sp) {
 
   if (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.states) {
     sp._stateCanvases = {};
+    const decodedStates = {};
     for (const st of BODY_STATES) {
       if (Array.isArray(sp.states[st]) && sp.states[st].length > 0) {
-        sp._stateCanvases[st] = sp.states[st].map(f => pixelsToCanvas(decodeFrame(f, s), s));
+        const decList = sp.states[st].map(f => decodeFrame(f, s));
+        decodedStates[st] = decList;
+        sp._stateCanvases[st] = decList.map(px => pixelsToCanvas(px, s));
       }
     }
     if (!sp._stateCanvases.STAND || sp._stateCanvases.STAND.length === 0) {
       sp._stateCanvases.STAND = sp._canvases;
+      decodedStates.STAND = (Array.isArray(sp.frames) ? sp.frames : []).map((f, idx) =>
+        (idx === 0 && decodedFirst) ? decodedFirst : decodeFrame(f, s)
+      );
+    }
+    const standDec = decodedStates.STAND;
+    if (Array.isArray(standDec) && standDec.length > 1) {
+      sp._stateFollowOffsets = {
+        BLINK: computeOverlayFollowOffsets(standDec, decodedStates.BLINK, s),
+        TALK: computeOverlayFollowOffsets(standDec, decodedStates.TALK, s)
+      };
+    } else {
+      sp._stateFollowOffsets = null;
     }
   } else {
     sp._stateCanvases = null;
+    sp._stateFollowOffsets = null;
   }
 
   if (sp.type === 'LIGHT' && sp.subType === 'LIGHT GLOW') {
@@ -905,7 +922,7 @@ export function sanitizeSprite(raw) {
       stateFps[st] = clamp(parseInt(srcStateFps[st], 10) || fps, 1, 24);
     }
     const cleanModes = sanitizeBodyStateModes(raw.stateModes);
-    if (cleanModes.BLINK === 'REPLACE' || cleanModes.TALK === 'REPLACE') {
+    if (cleanModes.BLINK !== 'OVERLAY' || cleanModes.TALK !== 'OVERLAY') {
       stateModes = cleanModes;
     }
   }
@@ -1152,7 +1169,7 @@ export function serializeSprite(sp) {
     size: sp.size,
     fps: sp.fps,
     stateFps: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.stateFps : undefined,
-    stateModes: (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.stateModes && (sp.stateModes.BLINK === 'REPLACE' || sp.stateModes.TALK === 'REPLACE')) ? sp.stateModes : undefined,
+    stateModes: (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp.stateModes && (sp.stateModes.BLINK !== 'OVERLAY' || sp.stateModes.TALK !== 'OVERLAY')) ? sp.stateModes : undefined,
     animMode: sp.animMode,
     frames: sp.frames,
     states: (sp.type === 'BODY' && sp.subType !== 'MOTION') ? sp.states : undefined,
@@ -1254,6 +1271,8 @@ export function savePrefsNow() {
       tutorialDone: Boolean(state.tutorialDone),
       pixoTooltips: Boolean(state.pixoTooltips),
       showWiresInPlay: Boolean(state.showWiresInPlay),
+      showLiveCreateView: Boolean(state.showLiveCreateView),
+      shareLiveCreate: Boolean(state.shareLiveCreate),
       sfxVol: SFX.cfg.sfxVol,
       musicVol: SFX.cfg.musicVol,
       sfxMuted: SFX.cfg.sfxMuted,
@@ -1357,6 +1376,12 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         }
         if (typeof p.showWiresInPlay === 'boolean') {
           state.showWiresInPlay = p.showWiresInPlay;
+        }
+        if (typeof p.showLiveCreateView === 'boolean') {
+          state.showLiveCreateView = p.showLiveCreateView;
+        }
+        if (typeof p.shareLiveCreate === 'boolean') {
+          state.shareLiveCreate = p.shareLiveCreate;
         }
         SFX.applySavedPrefs(p);
       }

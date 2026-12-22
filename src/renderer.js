@@ -23,6 +23,7 @@ import {
   LIGHT_FILL_MODES,
   LIGHT_GLOW_SIZE,
   LIGHT_PROXIMITY_RADIUS,
+  PHYS,
   STARTER_TILE_ID,
   TILE
 } from './constants.js';
@@ -3482,16 +3483,39 @@ export function resolveBodyPose(sp) {
   } else if (!player.grounded) {
     pose = player.vy < 0 ? 'JUMP' : 'FALL';
   } else if (Math.abs(player.vx) > 8) {
-    pose = 'WALK';
+    pose = player.running ? 'RUN' : 'WALK';
   }
 
   const hasCustomCreate = Boolean(sc.CREATE && sc.CREATE.length);
-  const list = (sc[pose] && sc[pose].length) ? sc[pose] : standList;
+  const hasCustomRun = Boolean(sc.RUN && sc.RUN.length);
+  const list = (sc[pose] && sc[pose].length)
+    ? sc[pose]
+    : (pose === 'RUN' && sc.WALK && sc.WALK.length ? sc.WALK : standList);
   const fps = getSpriteStateFps(sp, pose);
+  const standFps = getSpriteStateFps(sp, 'STAND');
+  const standIdx = standList.length > 1 ? (Math.floor(state.simTime * standFps) % standList.length) : 0;
   let canvas = list[0];
   let flipClimb = false;
+  let fallbackRunLean = false;
 
-  if (pose === 'WALK') {
+  if (pose === 'RUN') {
+    if (hasCustomRun) {
+      if (list.length > 1) {
+        canvas = list[Math.floor(state.simTime * fps) % list.length];
+      } else {
+        const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
+        canvas = (Math.floor(state.simTime * fps) % 2 === 0) ? list[0] : walkAlt;
+      }
+    } else {
+      const fastWalkFps = getSpriteStateFps(sp, 'WALK') * 1.45;
+      fallbackRunLean = true;
+      if (list.length > 1) {
+        canvas = list[Math.floor(state.simTime * fastWalkFps) % list.length];
+      } else {
+        canvas = (Math.floor(state.simTime * fastWalkFps) % 2 === 0) ? list[0] : standList[0];
+      }
+    }
+  } else if (pose === 'WALK') {
     if (list.length > 1) {
       canvas = list[Math.floor(state.simTime * fps) % list.length];
     } else {
@@ -3516,29 +3540,72 @@ export function resolveBodyPose(sp) {
       canvas = list[0];
       flipClimb = (tick % 2 === 1);
     }
+  } else if (list === standList) {
+    canvas = standList[standIdx];
   } else if (list.length > 1) {
     canvas = list[Math.floor(state.simTime * fps) % list.length];
   }
 
-  // BLINK & TALK can each be OVERLAY (drawn on top of STAND) or REPLACE (full standalone sprite)
+  // BLINK & TALK modes: OVERLAY (auto-follows animated STAND + animates all cels), SYNC (1:1 per STAND frame), or REPLACE (full standalone sprite)
   const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length)) || (pose === 'CREATE' && !hasCustomCreate);
-  const blinkReplace = Boolean(sp.stateModes && sp.stateModes.BLINK === 'REPLACE');
-  const talkReplace = Boolean(sp.stateModes && sp.stateModes.TALK === 'REPLACE');
+  const blinkMode = (sp.stateModes && sp.stateModes.BLINK) || 'OVERLAY';
+  const talkMode = (sp.stateModes && sp.stateModes.TALK) || 'OVERLAY';
+  const blinkReplace = blinkMode === 'REPLACE';
+  const talkReplace = talkMode === 'REPLACE';
 
   const shouldBlink = !player.dead && usingStandBase && (player.laying || player.blinkDur > 0 || state.windowUnfocused);
   const blinkList = sc.BLINK;
-  const blinkFrame = (shouldBlink && blinkList && blinkList.length > 0)
-    ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(sp, 'BLINK')) % blinkList.length]
-    : null;
+  let blinkFrame = null;
+  let blinkOffX = 0;
+  let blinkOffY = 0;
+  if (shouldBlink && blinkList && blinkList.length > 0) {
+    if (blinkMode === 'SYNC') {
+      blinkFrame = blinkList[standIdx % blinkList.length];
+    } else {
+      if (player.laying || state.windowUnfocused) {
+        const closedIdx = blinkList.length > 1 ? Math.floor(blinkList.length / 2) : 0;
+        blinkFrame = blinkList[closedIdx];
+      } else if (blinkList.length > 1) {
+        const blinkFps = getSpriteStateFps(sp, 'BLINK');
+        const maxDur = player.blinkMaxDur || (blinkList.length / blinkFps);
+        const elapsed = Math.max(0, maxDur - player.blinkDur);
+        const bIdx = clamp(Math.floor(elapsed * blinkFps), 0, blinkList.length - 1);
+        blinkFrame = blinkList[bIdx];
+      } else {
+        blinkFrame = blinkList[0];
+      }
+      if (blinkMode === 'OVERLAY' && sp._stateFollowOffsets && sp._stateFollowOffsets.BLINK) {
+        const off = sp._stateFollowOffsets.BLINK[standIdx];
+        if (off) {
+          blinkOffX = off.dx || 0;
+          blinkOffY = off.dy || 0;
+        }
+      }
+    }
+  }
 
   const shouldTalk = !player.dead && !player.laying && usingStandBase && player.talkTimer > 0;
   const talkList = sc.TALK;
   let talkFrame = null;
+  let talkOffX = 0;
+  let talkOffY = 0;
   if (shouldTalk && talkList && talkList.length > 0) {
-    const talkTick = Math.floor(state.simTime * getSpriteStateFps(sp, 'TALK'));
-    talkFrame = talkList.length > 1
-      ? talkList[talkTick % talkList.length]
-      : ((talkTick % 2 === 0) ? talkList[0] : null);
+    const talkFps = getSpriteStateFps(sp, 'TALK');
+    const talkTick = Math.floor(state.simTime * talkFps);
+    if (talkMode === 'SYNC') {
+      talkFrame = (talkTick % 2 === 0) ? talkList[standIdx % talkList.length] : null;
+    } else {
+      talkFrame = talkList.length > 1
+        ? talkList[talkTick % talkList.length]
+        : ((talkTick % 2 === 0) ? talkList[0] : null);
+      if (talkFrame && talkMode === 'OVERLAY' && sp._stateFollowOffsets && sp._stateFollowOffsets.TALK) {
+        const off = sp._stateFollowOffsets.TALK[standIdx];
+        if (off) {
+          talkOffX = off.dx || 0;
+          talkOffY = off.dy || 0;
+        }
+      }
+    }
   }
 
   let blinkOverlay = null;
@@ -3556,7 +3623,22 @@ export function resolveBodyPose(sp) {
     }
   }
 
-  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, hideGear, flipClimb, size: sp.size, customLayMotion: false };
+  return {
+    canvas,
+    blinkOverlay,
+    blinkOffX,
+    blinkOffY,
+    talkOverlay,
+    talkOffX,
+    talkOffY,
+    motionOverlay,
+    hideBaseBody,
+    hideGear,
+    flipClimb,
+    fallbackRunLean,
+    size: sp.size,
+    customLayMotion: false
+  };
 }
 
 /* Crisp integer 19x19 translucent 2D pixel wireframe square fallback (zero per-frame allocs) */
@@ -3582,9 +3664,10 @@ const WF_PALETTE = [
 function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
   const f = facing < 0 ? -1 : 1;
   const isCreate = pose === 'CREATE';
-  const eyePose = pose === 'DEAD' ? 'D' : ((pose === 'JUMP' || pose === 'CLIMB' || isCreate) ? 'U' : (pose === 'FALL' ? 'F' : (pose === 'SIT' ? 'S' : 'N')));
-  const createBit = isCreate ? (step & 1) : 0;
-  const key = `${f}|${blinking ? 1 : 0}|${eyePose}|${hurt ? 1 : 0}|${isCreate ? 1 : 0}|${createBit}`;
+  const isRun = pose === 'RUN';
+  const eyePose = pose === 'DEAD' ? 'D' : ((pose === 'JUMP' || pose === 'CLIMB' || isCreate) ? 'U' : (pose === 'FALL' ? 'F' : (pose === 'SIT' ? 'S' : (isRun ? 'R' : 'N'))));
+  const animBit = (isCreate || isRun) ? (step & 1) : 0;
+  const key = `${f}|${blinking ? 1 : 0}|${eyePose}|${hurt ? 1 : 0}|${isCreate ? 1 : 0}|${isRun ? 1 : 0}|${animBit}`;
   if (key === lastWireframeKey) return;
   lastWireframeKey = key;
 
@@ -3649,14 +3732,19 @@ function rasterizeDefaultWireframe(facing, blinking, pose, step, hurt) {
       px(8, ey + 1, 5); px(9, ey + 1, 5);
       px(12, ey + 1, 5); px(13, ey + 1, 5);
     } else {
-      px(9, ey, 5); px(9, ey + 1, 5);
-      px(13, ey, 5); px(13, ey + 1, 5);
+      const exOff = isRun ? 1 : 0;
+      px(9 + exOff, ey, 5); px(9 + exOff, ey + 1, 5);
+      px(13 + exOff, ey, 5); px(13 + exOff, ey + 1, 5);
     }
     // Subtle alternating pixel spark above the wireframe when creating
     if (isCreate) {
-      const sx = createBit ? 13 : 5;
+      const sx = animBit ? 13 : 5;
       px(sx, 2, 5);
       px(sx + 1, 1, 3);
+    } else if (isRun) {
+      // Crisp trailing speed pixel behind wireframe while sprinting
+      px(0, animBit ? 10 : 14, 5);
+      px(1, animBit ? 10 : 14, 3);
     }
   }
 
@@ -5991,8 +6079,8 @@ function resolveWireframePoseState() {
   } else if (!player.grounded && !player.inLiquid) {
     wfPose = player.vy < 0 ? 'JUMP' : 'FALL';
   } else if (Math.abs(player.vx) > 8 && !player.laying) {
-    wfPose = 'WALK';
-    wfStep = Math.floor(state.simTime * 11) & 3;
+    wfPose = player.running ? 'RUN' : 'WALK';
+    wfStep = Math.floor(state.simTime * (player.running ? 16 : 11)) & 3;
   }
   return { wfPose, wfStep };
 }
@@ -6193,7 +6281,8 @@ export function drawPlayerBackdropShadow(world, alpha) {
       charShadowCtx.scale(breath, 1 / breath);
       charShadowCtx.translate(0, Math.round(lay.centerOffY));
     } else {
-      const bodyTilt = player.swimTilt + player.hurtAngle;
+      const runTilt = (resolved && resolved.fallbackRunLean) ? (player.facing * 0.065) : 0;
+      const bodyTilt = player.swimTilt + player.hurtAngle + runTilt;
       if (Math.abs(bodyTilt) > 0.004) {
         charShadowCtx.translate(0, -Math.floor(player.h * 0.5));
         charShadowCtx.rotate(bodyTilt);
@@ -6382,10 +6471,11 @@ function drawRemotePeersBackdropShadows(world, topLeft, botRight) {
         charShadowCtx.restore();
       } else {
         const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+        const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
         const wfPose = peer.dead
           ? 'DEAD'
-          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND'))))));
-        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * 11) & 3);
+          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
+        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
         const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
         charShadowCtx.save();
         charShadowCtx.translate(wfDx, -TILE);
@@ -6545,7 +6635,8 @@ export function drawPlayer(alpha) {
     wCtx.scale(breath, 1 / breath);
     wCtx.translate(0, lay.centerOffY);
   } else {
-    const bodyTilt = player.swimTilt + player.hurtAngle;
+    const runTilt = (resolved && resolved.fallbackRunLean) ? (player.facing * 0.065) : 0;
+    const bodyTilt = player.swimTilt + player.hurtAngle + runTilt;
     if (Math.abs(bodyTilt) > 0.004) {
       wCtx.translate(0, -player.h * 0.5);
       wCtx.rotate(bodyTilt);
@@ -6648,10 +6739,26 @@ export function drawPlayer(alpha) {
         if (flipH < 0) wCtx.scale(-1, 1);
         drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
         if (resolved.blinkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
+          drawSpriteWithOptionalTint(
+            wCtx,
+            resolved.blinkOverlay,
+            -drawDim * 0.5 + (resolved.blinkOffX || 0),
+            -drawDim + (resolved.blinkOffY || 0),
+            drawDim,
+            drawDim,
+            effectiveCharTint
+          );
         }
         if (resolved.talkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
+          drawSpriteWithOptionalTint(
+            wCtx,
+            resolved.talkOverlay,
+            -drawDim * 0.5 + (resolved.talkOffX || 0),
+            -drawDim + (resolved.talkOffY || 0),
+            drawDim,
+            drawDim,
+            effectiveCharTint
+          );
         }
         wCtx.restore();
       } else {
@@ -8091,11 +8198,12 @@ function drawSpeechBubbles(alpha) {
   const myArea = activeWorld ? getWorldCanonicalAreaKey(activeWorld) : '';
   let anyPeerTyping = false;
   let anyPeerCreating = false;
+  const showLiveCreate = state.showLiveCreateView !== false;
   if (runtime.remotePeers && runtime.remotePeers.size > 0) {
     for (const peer of runtime.remotePeers.values()) {
       if (!peer || peer.dead || peer.areaName !== myArea) continue;
       if (peer.typing) anyPeerTyping = true;
-      if (peer.creating) anyPeerCreating = true;
+      if (showLiveCreate && peer.creating && peer.createLiveOn) anyPeerCreating = true;
     }
   }
 
@@ -8313,9 +8421,9 @@ function drawSpeechBubbles(alpha) {
       drawTypingDotsBubble(wCtx, scr.sx, scr.sy, playW, clipTopY, peer.color || '#7be098', now);
     }
   }
-  if (anyPeerCreating) {
+  if (anyPeerCreating && showLiveCreate) {
     for (const peer of runtime.remotePeers.values()) {
-      if (!peer || !peer.creating || peer.dead || peer.areaName !== myArea) continue;
+      if (!peer || !peer.creating || !peer.createLiveOn || peer.dead || peer.areaName !== myArea) continue;
       const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
       const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
       const scr = worldToScreen(peer.x + TILE * 0.5, peer.y + TILE - pTopOff - 8);
@@ -8584,17 +8692,42 @@ function resolvePeerBodyPose(bodySp, peer) {
     pose = 'JUMP';
   } else if (peer.pose === 'FALL' || (!peer.grounded && peer.vy >= -6)) {
     pose = 'FALL';
+  } else if (peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16) {
+    pose = 'RUN';
   } else if (peer.pose === 'WALK' || Math.abs(peer.vx || 0) > 8 || dxMove > 0.35) {
     pose = 'WALK';
   }
 
   const hasCustomCreate = Boolean(sc.CREATE && sc.CREATE.length);
-  const list = (sc[pose] && sc[pose].length) ? sc[pose] : standList;
+  const hasCustomRun = Boolean(sc.RUN && sc.RUN.length);
+  const list = (sc[pose] && sc[pose].length)
+    ? sc[pose]
+    : (pose === 'RUN' && sc.WALK && sc.WALK.length ? sc.WALK : standList);
   const fps = getSpriteStateFps(bodySp, pose);
+  const standFps = getSpriteStateFps(bodySp, 'STAND');
+  const standIdx = standList.length > 1 ? (Math.floor(state.uiTime * standFps) % standList.length) : 0;
   let canvas = list[0];
   let flipClimb = false;
+  let fallbackRunLean = false;
 
-  if (pose === 'WALK') {
+  if (pose === 'RUN') {
+    if (hasCustomRun) {
+      if (list.length > 1) {
+        canvas = list[Math.floor(state.uiTime * fps) % list.length];
+      } else {
+        const walkAlt = (sc.WALK && sc.WALK.length) ? sc.WALK[0] : standList[0];
+        canvas = (Math.floor(state.uiTime * fps) % 2 === 0) ? list[0] : walkAlt;
+      }
+    } else {
+      const fastWalkFps = getSpriteStateFps(bodySp, 'WALK') * 1.45;
+      fallbackRunLean = true;
+      if (list.length > 1) {
+        canvas = list[Math.floor(state.uiTime * fastWalkFps) % list.length];
+      } else {
+        canvas = (Math.floor(state.uiTime * fastWalkFps) % 2 === 0) ? list[0] : standList[0];
+      }
+    }
+  } else if (pose === 'WALK') {
     if (list.length > 1) {
       canvas = list[Math.floor(state.uiTime * fps) % list.length];
     } else {
@@ -8616,28 +8749,70 @@ function resolvePeerBodyPose(bodySp, peer) {
       canvas = list[0];
       flipClimb = (acc % 2 === 1);
     }
+  } else if (list === standList) {
+    canvas = standList[standIdx];
   } else if (list.length > 1) {
     canvas = list[Math.floor(state.uiTime * fps) % list.length];
   }
 
   const usingStandBase = (pose === 'STAND') || (pose === 'SIT' && !(sc.SIT && sc.SIT.length)) || (pose === 'CREATE' && !hasCustomCreate);
-  const blinkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.BLINK === 'REPLACE');
-  const talkReplace = Boolean(bodySp.stateModes && bodySp.stateModes.TALK === 'REPLACE');
+  const blinkMode = (bodySp.stateModes && bodySp.stateModes.BLINK) || 'OVERLAY';
+  const talkMode = (bodySp.stateModes && bodySp.stateModes.TALK) || 'OVERLAY';
+  const blinkReplace = blinkMode === 'REPLACE';
+  const talkReplace = talkMode === 'REPLACE';
 
   const shouldBlink = !peer.dead && usingStandBase && (peer.laying || peer.blinking);
   const blinkList = sc.BLINK;
-  const blinkFrame = (shouldBlink && blinkList && blinkList.length > 0)
-    ? blinkList[Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'BLINK')) % blinkList.length]
-    : null;
+  let blinkFrame = null;
+  let blinkOffX = 0;
+  let blinkOffY = 0;
+  if (shouldBlink && blinkList && blinkList.length > 0) {
+    if (blinkMode === 'SYNC') {
+      blinkFrame = blinkList[standIdx % blinkList.length];
+    } else {
+      if (peer.laying) {
+        const closedIdx = blinkList.length > 1 ? Math.floor(blinkList.length / 2) : 0;
+        blinkFrame = blinkList[closedIdx];
+      } else if (blinkList.length > 1) {
+        const blinkFps = getSpriteStateFps(bodySp, 'BLINK');
+        const elapsed = Math.max(0, state.uiTime - (peer.blinkStartedAt || state.uiTime));
+        const bIdx = clamp(Math.floor(elapsed * blinkFps), 0, blinkList.length - 1);
+        blinkFrame = blinkList[bIdx];
+      } else {
+        blinkFrame = blinkList[0];
+      }
+      if (blinkMode === 'OVERLAY' && bodySp._stateFollowOffsets && bodySp._stateFollowOffsets.BLINK) {
+        const off = bodySp._stateFollowOffsets.BLINK[standIdx];
+        if (off) {
+          blinkOffX = off.dx || 0;
+          blinkOffY = off.dy || 0;
+        }
+      }
+    }
+  }
 
   const shouldTalk = !peer.dead && !peer.laying && usingStandBase && (Boolean(peer.talking) || (peer.talkUntil || 0) > state.uiTime);
   const talkList = sc.TALK;
   let talkFrame = null;
+  let talkOffX = 0;
+  let talkOffY = 0;
   if (shouldTalk && talkList && talkList.length > 0) {
-    const talkTick = Math.floor(state.uiTime * getSpriteStateFps(bodySp, 'TALK'));
-    talkFrame = talkList.length > 1
-      ? talkList[talkTick % talkList.length]
-      : ((talkTick % 2 === 0) ? talkList[0] : null);
+    const talkFps = getSpriteStateFps(bodySp, 'TALK');
+    const talkTick = Math.floor(state.uiTime * talkFps);
+    if (talkMode === 'SYNC') {
+      talkFrame = (talkTick % 2 === 0) ? talkList[standIdx % talkList.length] : null;
+    } else {
+      talkFrame = talkList.length > 1
+        ? talkList[talkTick % talkList.length]
+        : ((talkTick % 2 === 0) ? talkList[0] : null);
+      if (talkFrame && talkMode === 'OVERLAY' && bodySp._stateFollowOffsets && bodySp._stateFollowOffsets.TALK) {
+        const off = bodySp._stateFollowOffsets.TALK[standIdx];
+        if (off) {
+          talkOffX = off.dx || 0;
+          talkOffY = off.dy || 0;
+        }
+      }
+    }
   }
 
   let blinkOverlay = null;
@@ -8655,7 +8830,21 @@ function resolvePeerBodyPose(bodySp, peer) {
     }
   }
 
-  return { canvas, blinkOverlay, talkOverlay, motionOverlay, hideBaseBody, hideGear, flipClimb, size: bodySp.size };
+  return {
+    canvas,
+    blinkOverlay,
+    blinkOffX,
+    blinkOffY,
+    talkOverlay,
+    talkOffX,
+    talkOffY,
+    motionOverlay,
+    hideBaseBody,
+    hideGear,
+    flipClimb,
+    fallbackRunLean,
+    size: bodySp.size
+  };
 }
 
 function drawPeerCompanionDynamic(world, peer, behindPass) {
@@ -8762,6 +8951,10 @@ function drawRemotePeers(world) {
       wCtx.translate(0, lay.centerOffY);
     } else if (peer.swimming) {
       wCtx.translate(0, Math.sin(state.uiTime * 8) * 0.9);
+    } else if (resolved && resolved.fallbackRunLean) {
+      wCtx.translate(0, -TILE * 0.5);
+      wCtx.rotate(pf * 0.065);
+      wCtx.translate(0, TILE * 0.5);
     }
 
     // 1. Ridden MOUNTABLE underneath remote peer
@@ -8789,20 +8982,37 @@ function drawRemotePeers(world) {
         if (flipH < 0) wCtx.scale(-1, 1);
         drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
         if (resolved.blinkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.blinkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
+          drawSpriteWithOptionalTint(
+            wCtx,
+            resolved.blinkOverlay,
+            -drawDim * 0.5 + (resolved.blinkOffX || 0),
+            -drawDim + (resolved.blinkOffY || 0),
+            drawDim,
+            drawDim,
+            peerTint
+          );
         }
         if (resolved.talkOverlay) {
-          drawSpriteWithOptionalTint(wCtx, resolved.talkOverlay, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
+          drawSpriteWithOptionalTint(
+            wCtx,
+            resolved.talkOverlay,
+            -drawDim * 0.5 + (resolved.talkOffX || 0),
+            -drawDim + (resolved.talkOffY || 0),
+            drawDim,
+            drawDim,
+            peerTint
+          );
         }
         wCtx.restore();
       } else {
         const rgb = hexToRgb(peer.color || '#7be098');
         const wfTint = peerTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
         const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+        const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
         const wfPose = peer.dead
           ? 'DEAD'
-          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND'))))));
-        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * 11) & 3);
+          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
+        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
         wCtx.save();
         wCtx.translate(-TILE * 0.5, -TILE);
         drawDefaultWireframe(

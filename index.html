@@ -145,6 +145,16 @@
         </div>
       </div>
 
+      <div class="audio-row">
+        <span class="lbl">LIVE CREATE VIEW</span>
+        <button type="button" class="btn active" id="physLiveCreateToggleBtn" data-tip="Show floating live canvas previews above other players while they create" style="height:24px;padding:0 10px;">ON</button>
+      </div>
+
+      <div class="audio-row">
+        <span class="lbl">SHARE MY CREATE</span>
+        <button type="button" class="btn active" id="physShareCreateToggleBtn" data-tip="Let nearby players watch your canvas live while you draw in Create" style="height:24px;padding:0 10px;">ON</button>
+      </div>
+
       <div class="menu-div"></div>
 
       <div class="lbl" id="physRulesHead" style="color:var(--accent-light);">WORLD RULES</div>
@@ -220,7 +230,7 @@
         <button type="button" class="btn pixo-pop-tour-btn" id="pixoIdeaBtn" data-tip="Ask Pixo for a fun tip or trick">PIXO TIP</button>
       </div>
       <div class="pixo-pop-keys">
-        <strong>A/D/W</strong> MOVE &amp; JUMP | <strong>B</strong> PLAY / BUILD<br>
+        <strong>A/D/W</strong> MOVE &amp; JUMP | <strong>SHIFT</strong> RUN | <strong>B</strong> PLAY / BUILD<br>
         <strong>DBL-CLICK</strong> PICK BLOCK | <strong>Q</strong> PUT AWAY<br>
         <strong>R / X / RMB</strong> TURN | <strong>CTRL+CLICK</strong> ERASE<br>
         <strong>SPACE+DRAG</strong> PAN | <strong>+/-</strong> ZOOM | <strong>TAB</strong> HIDE UI<br>
@@ -1843,25 +1853,28 @@
           <div class="preview-stage">
             <canvas id="previewCanvas" width="19" height="19"></canvas>
           </div>
-          <!-- BODY Gameplay Action Cels (9 cels: Stand, Walk, Jump, Fall, Climb, Sit, Create, Blink, Talk) -->
+          <!-- BODY Gameplay Action Cels (10 cels: Stand, Walk, Run, Jump, Fall, Climb, Sit, Create, Blink, Talk) -->
           <div id="bodyStateTabsWrap" style="display:none;">
             <div class="state-pill-grid" id="bodyStateTabs">
               <button type="button" class="btn state-tab active" data-bstate="STAND" data-tip="Standing still pose">STAND</button>
               <button type="button" class="btn state-tab" data-bstate="WALK" data-tip="Walking and swimming pose">WALK</button>
+              <button type="button" class="btn state-tab" data-bstate="RUN" data-tip="Running pose when holding Shift while moving">RUN</button>
               <button type="button" class="btn state-tab" data-bstate="JUMP" data-tip="Jumping upward pose">JUMP</button>
               <button type="button" class="btn state-tab" data-bstate="FALL" data-tip="Falling downward pose">FALL</button>
               <button type="button" class="btn state-tab" data-bstate="CLIMB" data-tip="Climbing ladders and climbable walls">CLIMB</button>
               <button type="button" class="btn state-tab" data-bstate="SIT" data-tip="Sitting on chairs (also shown when bumped)">SIT</button>
               <button type="button" class="btn state-tab" data-bstate="CREATE" data-tip="Creating pose shown while you draw in Create (1 cel flips left and right like Climb)">CREATE</button>
-              <button type="button" class="btn state-tab" data-bstate="BLINK" data-tip="Closed eyes drawn on top of your Stand pose">BLINK</button>
-              <button type="button" class="btn state-tab" data-bstate="TALK" data-tip="Talking mouth drawn on top of your Stand pose while speaking">TALK</button>
+              <button type="button" class="btn state-tab state-tab-wide" data-bstate="BLINK" data-tip="Closed eyes drawn on top of your Stand pose">BLINK</button>
+              <button type="button" class="btn state-tab state-tab-wide" data-bstate="TALK" data-tip="Talking mouth drawn on top of your Stand pose while speaking">TALK</button>
             </div>
             <div class="body-cel-mode-panel" id="bodyCelModePanel">
               <div class="body-cel-mode-row">
                 <div class="seg body-cel-mode-seg" role="group" aria-label="Blink or Talk mode">
-                  <button type="button" class="btn active" id="bodyCelModeOverlayBtn" data-tip="Draw just the blinking eyes or talking mouth on top of Stand">OVERLAY</button>
+                  <button type="button" class="btn active" id="bodyCelModeOverlayBtn" data-tip="Draw just the blinking eyes or talking mouth over Stand (auto-follows animated Stand and plays all blink cels)">OVERLAY</button>
+                  <button type="button" class="btn" id="bodyCelModeSyncBtn" data-tip="1-to-1 per-frame overlay locked to each animated Stand frame (draw custom eyes/mouth for every idle frame)">SYNC</button>
                   <button type="button" class="btn" id="bodyCelModeReplaceBtn" data-tip="Draw an entirely separate full sprite instead of drawing over Stand">FULL</button>
                 </div>
+                <button type="button" class="btn body-copy-stand-btn" id="bodyMatchStandBtn" data-tip="Create matching cels for every animated Stand frame (pre-aligned automatically)">MATCH STAND</button>
                 <button type="button" class="btn body-copy-stand-btn" id="bodyCopyStandBtn" data-tip="Copy your Stand pose into this frame as a starting point">COPY STAND</button>
               </div>
               <div class="blink-guide-hint" id="blinkGuideHint">Draw only the blinking eyes over Stand.</div>
@@ -2726,6 +2739,10 @@
         <button type="button" class="btn ed-rights-btn is-locked" id="edRightsBtn" data-tip="Locked — others can pick up &amp; place it freely, never remix or export. Click to allow remixing.">
           <svg class="px-ico px-ico-12" id="edRightsIco" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="2"/><rect x="3" y="2" width="1" height="3"/><rect x="8" y="2" width="1" height="3"/><rect x="2" y="5" width="8" height="6"/></svg>
           <span id="edRightsLabel">LOCKED</span>
+        </button>
+        <button type="button" class="btn ed-live-btn is-live" id="edLiveViewBtn" data-tip="Live Create View ON — players nearby can watch your canvas update as you draw. Click to draw privately.">
+          <span class="ed-live-dot" aria-hidden="true"></span>
+          <span id="edLiveViewLabel">LIVE VIEW</span>
         </button>
         <span class="ed-creator-stamp" id="edCreatorStamp">BY YOU</span>
         <span class="ed-placed-badge" id="edPlacedBadge"></span>

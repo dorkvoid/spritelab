@@ -38,9 +38,13 @@ import {
   bodyCelModeOverlayBtn,
   bodyCelModePanel,
   bodyCelModeReplaceBtn,
+  bodyCelModeSyncBtn,
   bodyCopyStandBtn,
+  bodyMatchStandBtn,
   bodyStateTabs,
   edCreatorStamp,
+  edLiveViewBtn,
+  edLiveViewLabel,
   editorCanvas,
   editorMsg,
   edPlacedBadge,
@@ -340,6 +344,22 @@ export function updateEditorRightsUI() {
       edCreatorStamp.classList.toggle('is-foreign', !isOwner);
     }
   }
+  updateEditorLiveViewUI();
+}
+
+export function updateEditorLiveViewUI() {
+  const liveOn = state.shareLiveCreate !== false;
+  if (edLiveViewBtn) {
+    edLiveViewBtn.classList.toggle('is-live', liveOn);
+    edLiveViewBtn.classList.toggle('is-off', !liveOn);
+    edLiveViewBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
+    edLiveViewBtn.dataset.tip = liveOn
+      ? 'Live Create View ON — players nearby can watch your canvas update as you draw. Click to draw privately.'
+      : 'Live Create View OFF — drawing privately (players still see your CREATE pose, not your canvas). Click to share live.';
+  }
+  if (edLiveViewLabel) {
+    edLiveViewLabel.textContent = liveOn ? 'LIVE VIEW' : 'LIVE OFF';
+  }
 }
 
 export function defaultSizeForType(type, subType) {
@@ -420,9 +440,9 @@ export function updateBodyStateTabDots() {
   const isCreate = editor.bodyState === 'CREATE';
   const showMode = isBlink || isTalk;
   const showPanel = showMode || isCreate;
-  const curMode = showMode && editor.stateModes && editor.stateModes[editor.bodyState] === 'REPLACE'
-    ? 'REPLACE'
-    : 'OVERLAY';
+  const curMode = showMode ? getEditorBodyCelMode(editor.bodyState) : 'REPLACE';
+  const standLen = Array.isArray(editor.stateFrames.STAND) ? Math.max(1, editor.stateFrames.STAND.length) : 1;
+  const curLen = Array.isArray(editor.frames) ? Math.max(1, editor.frames.length) : 1;
 
   if (bodyCelModePanel) {
     bodyCelModePanel.classList.toggle('visible', showPanel);
@@ -430,7 +450,13 @@ export function updateBodyStateTabDots() {
     bodyCelModePanel.classList.toggle('is-create', isCreate);
   }
   if (bodyCelModeOverlayBtn) bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
+  if (bodyCelModeSyncBtn) bodyCelModeSyncBtn.classList.toggle('active', curMode === 'SYNC');
   if (bodyCelModeReplaceBtn) bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
+  if (bodyMatchStandBtn) {
+    const showMatch = showMode && curMode === 'SYNC' && standLen > 1 && curLen < standLen;
+    bodyMatchStandBtn.classList.toggle('visible', showMatch);
+    if (showMatch) bodyMatchStandBtn.textContent = `MATCH STAND (${standLen})`;
+  }
   if (bodyCopyStandBtn) bodyCopyStandBtn.classList.toggle('visible', (showMode && curMode === 'REPLACE') || isCreate);
 
   blinkGuideHint.classList.toggle('visible', showPanel);
@@ -439,26 +465,45 @@ export function updateBodyStateTabDots() {
   if (isCreate) {
     blinkGuideHint.textContent = 'Shown while creating. 1 cel flips left & right; add cels for custom animation.';
   } else if (isTalk) {
-    blinkGuideHint.textContent = curMode === 'REPLACE'
-      ? 'Full sprite — replaces Stand while talking.'
-      : 'Draw only the talking mouth over Stand.';
+    if (curMode === 'REPLACE') {
+      blinkGuideHint.textContent = 'Full sprite — replaces Stand while talking (plays all cels).';
+    } else if (curMode === 'SYNC') {
+      const matchIdx = (editor.frameIdx % standLen) + 1;
+      blinkGuideHint.textContent = standLen > 1
+        ? `1:1 Stand Sync — cel ${editor.frameIdx + 1} overlays Stand ${matchIdx}/${standLen}.`
+        : '1:1 Stand Sync — add frames to Stand to draw matching mouth overlays per frame.';
+    } else {
+      blinkGuideHint.textContent = standLen > 1
+        ? 'Auto-follows animated Stand! Add cels to animate talking mouth.'
+        : 'Draw only the talking mouth over Stand.';
+    }
   } else {
-    blinkGuideHint.textContent = curMode === 'REPLACE'
-      ? 'Full sprite — replaces Stand when blinking.'
-      : 'Draw only the blinking eyes over Stand.';
+    if (curMode === 'REPLACE') {
+      blinkGuideHint.textContent = 'Full sprite — replaces Stand when blinking (plays all cels).';
+    } else if (curMode === 'SYNC') {
+      const matchIdx = (editor.frameIdx % standLen) + 1;
+      blinkGuideHint.textContent = standLen > 1
+        ? `1:1 Stand Sync — cel ${editor.frameIdx + 1} overlays Stand ${matchIdx}/${standLen}.`
+        : '1:1 Stand Sync — add frames to Stand to draw matching blink overlays per frame.';
+    } else {
+      blinkGuideHint.textContent = standLen > 1
+        ? 'Auto-follows animated Stand! Add cels for multi-frame blink.'
+        : 'Draw blinking eyes over Stand. Add cels to animate the blink.';
+    }
   }
 }
 
 export function getEditorBodyCelMode(st = editor.bodyState) {
   if (st !== 'BLINK' && st !== 'TALK') return 'REPLACE';
-  return (editor.stateModes && editor.stateModes[st] === 'REPLACE') ? 'REPLACE' : 'OVERLAY';
+  const raw = editor.stateModes && editor.stateModes[st];
+  return raw === 'REPLACE' ? 'REPLACE' : (raw === 'SYNC' ? 'SYNC' : 'OVERLAY');
 }
 
 export function setEditorBodyCelMode(mode) {
   if (!isBodyRigMode()) return;
   const st = editor.bodyState;
   if (st !== 'BLINK' && st !== 'TALK') return;
-  const next = mode === 'REPLACE' ? 'REPLACE' : 'OVERLAY';
+  const next = mode === 'REPLACE' ? 'REPLACE' : (mode === 'SYNC' ? 'SYNC' : 'OVERLAY');
   if (!editor.stateModes || typeof editor.stateModes !== 'object') {
     editor.stateModes = defaultBodyStateModes();
   }

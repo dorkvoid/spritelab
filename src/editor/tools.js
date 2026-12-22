@@ -365,12 +365,13 @@ export function applyUndoSnapshot(snap) {
     updatePreviewHeaderUI();
   }
   if (snap.size === editor.size) {
-    editor.frameIdx = clamp(snap.frameIdx, 0, editor.frames.length - 1);
-    if (Array.isArray(snap.allFrames) && snap.allFrames.length === editor.frames.length) {
+    if (Array.isArray(snap.allFrames) && snap.allFrames.length > 0) {
       const restored = snap.allFrames.map(f => f.slice());
       editor.frames = restored;
       if (isBodyRigMode()) editor.stateFrames[editor.bodyState] = restored;
+      editor.frameIdx = clamp(snap.frameIdx, 0, editor.frames.length - 1);
     } else {
+      editor.frameIdx = clamp(snap.frameIdx, 0, editor.frames.length - 1);
       editor.frames[editor.frameIdx] = snap.pixels.slice();
     }
     editor.selection = (snap.selection && snap.selection.length === snap.size * snap.size)

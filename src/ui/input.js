@@ -1411,6 +1411,9 @@ export function initGlobalInputEvents() {
 
     // Movement & Interact controls (PLAY character / BUILD camera)
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === 'Shift' || e.shiftKey) {
+        if (state.mode === 'PLAY') keys.run = true;
+      }
       if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
         if (e.code === 'ArrowLeft') e.preventDefault();
         keys.left = true;
@@ -1460,6 +1463,7 @@ export function initGlobalInputEvents() {
   window.addEventListener('keyup', e => {
     pointer.shiftKey = Boolean(e.shiftKey);
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
+    if (e.key === 'Shift' || !e.shiftKey) keys.run = false;
     if (handleSceneryKeyup(e)) return;
     if (handleInstrumentStudioKeyup(e)) return;
     if (handleInstrumentDockKeyup(e)) return;
@@ -1515,7 +1519,7 @@ export function initGlobalInputEvents() {
   window.addEventListener('blur', () => {
     state.windowUnfocused = true;
     editor.clipboardPreferInternal = false;
-    keys.left = keys.right = keys.up = keys.down = keys.space = false;
+    keys.left = keys.right = keys.up = keys.down = keys.space = keys.run = false;
     pointer.shiftKey = false;
     pointer.ctrlKey = false;
     clearInstrumentStudioShift();

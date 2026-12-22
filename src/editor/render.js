@@ -248,6 +248,7 @@ import {
   defaultSizeForType,
   editor,
   getEditorActiveFps,
+  getEditorBodyCelMode,
   getEditorCelPolicy,
   getEditorLightColor,
   getLightGlowPreviewCanvas,
@@ -275,7 +276,35 @@ import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComp
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
 import { findPlaceLandmarks, getActiveWorld, getSpriteById, getWorldDisplayName, getWorldFamily, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
-import { clamp, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas } from '../utils.js';
+import { clamp, computeOverlayFollowOffsets, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas } from '../utils.js';
+
+let _edFollowCache = { key: '', offsets: null };
+function getEditorLiveFollowOffsets(stateName, standList, overlayList, activeComposite, size) {
+  if (!Array.isArray(standList) || standList.length <= 1) return [{ dx: 0, dy: 0 }];
+  // Build a lightweight reference/dirty cache key so live 60Hz preview never recomputes redundantly
+  const ovFrames = overlayList.map((fr, idx) => (idx === editor.frameIdx ? activeComposite : fr));
+  const sigParts = [stateName, size, standList.length, ovFrames.length, editor.frameIdx, editor.dirty ? 1 : 0];
+  let hash = 2166136261;
+  const hashFrame = fr => {
+    if (!Array.isArray(fr)) return;
+    for (let i = 0; i < fr.length; i += 7) {
+      const v = fr[i];
+      if (v) {
+        hash ^= (i * 31 + v.charCodeAt(1) + v.charCodeAt(v.length - 1));
+        hash = Math.imul(hash, 16777619);
+      }
+    }
+  };
+  for (let i = 0; i < standList.length; i++) hashFrame(standList[i]);
+  for (let i = 0; i < ovFrames.length; i++) hashFrame(ovFrames[i]);
+  const key = `${sigParts.join('|')}|${hash >>> 0}`;
+  if (_edFollowCache.key === key && Array.isArray(_edFollowCache.offsets)) {
+    return _edFollowCache.offsets;
+  }
+  const offsets = computeOverlayFollowOffsets(standList, ovFrames, size);
+  _edFollowCache = { key, offsets };
+  return offsets;
+}
 
 let _bodyGhostScratch = null;
 
@@ -1333,7 +1362,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
     editor.stateModes = defaultBodyStateModes();
     for (const st of BODY_STATES) {
       editor.stateFrames[st] = st === 'STAND' ? curList : [createEmptyPixels(editor.size)];
-      editor.stateFps[st] = editor.fps || 6;
+      editor.stateFps[st] = st === 'RUN' ? Math.max(9, editor.fps || 6) : (editor.fps || 6);
     }
     editor.bodyState = 'STAND';
     editor.frames = editor.stateFrames.STAND;
@@ -1492,13 +1521,22 @@ export function drawEditorCanvas() {
     }
   }
 
-  // BLINK & TALK in OVERLAY mode always show faint STAND underlay; in FULL (REPLACE) mode they obey Onion Skin like any full pose
-  const isOverlayFaceCel = isBodyRigMode() &&
-    (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK') &&
-    (!editor.stateModes || editor.stateModes[editor.bodyState] !== 'REPLACE');
-  if (isOverlayFaceCel) {
-    const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
-    if (standBase) drawEditorGhostPixels(standBase, 0.34);
+  // BLINK & TALK in OVERLAY/SYNC mode always show faint STAND underlay; in FULL (REPLACE) mode they obey Onion Skin like any full pose
+  const faceCelMode = isBodyRigMode() && (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK')
+    ? getEditorBodyCelMode(editor.bodyState)
+    : null;
+  if (faceCelMode === 'OVERLAY' || faceCelMode === 'SYNC') {
+    const standList = editor.stateFrames.STAND;
+    if (Array.isArray(standList) && standList.length > 0) {
+      const refIdx = faceCelMode === 'SYNC' ? (editor.frameIdx % standList.length) : 0;
+      const standBase = standList[refIdx] || standList[0];
+      if (standBase) drawEditorGhostPixels(standBase, faceCelMode === 'SYNC' ? 0.38 : 0.34);
+    }
+    // When Onion Skin is also enabled on a multi-cel OVERLAY blink/talk, ghost the previous blink/talk cel too
+    if (editor.onionSkin && faceCelMode === 'OVERLAY' && editor.frames.length > 1) {
+      const prevIdx = (editor.frameIdx - 1 + editor.frames.length) % editor.frames.length;
+      drawEditorGhostPixels(editor.frames[prevIdx], 0.22);
+    }
   } else if (editor.onionSkin && !isLightGlowMode() && editor.type !== 'DYNAMIC') {
     if (isBodyRigMode()) {
       if (editor.frames.length > 1) {
@@ -1509,9 +1547,12 @@ export function drawEditorCanvas() {
           if (nextIdx !== prevIdx) drawEditorGhostPixels(editor.frames[nextIdx], 0.16);
         }
       } else if (editor.bodyState !== 'CLIMB' && editor.bodyState !== 'STAND') {
-        const prevStateMap = { WALK: 'STAND', JUMP: 'WALK', FALL: 'JUMP', SIT: 'CLIMB', CREATE: 'STAND', BLINK: 'STAND', TALK: 'STAND' };
-        const prevSt = prevStateMap[editor.bodyState];
-        const prevList = prevSt && editor.stateFrames[prevSt];
+        const prevStateMap = { WALK: 'STAND', RUN: 'WALK', JUMP: 'RUN', FALL: 'JUMP', SIT: 'CLIMB', CREATE: 'STAND', BLINK: 'STAND', TALK: 'STAND' };
+        let prevSt = prevStateMap[editor.bodyState];
+        let prevList = prevSt && editor.stateFrames[prevSt];
+        if (prevSt === 'RUN' && (!Array.isArray(prevList) || !prevList.some(f => hasAnyPixel(f)))) {
+          prevList = editor.stateFrames.WALK;
+        }
         if (Array.isArray(prevList) && prevList.length > 0) {
           drawEditorGhostPixels(prevList[prevList.length - 1], 0.34);
         }
@@ -2576,45 +2617,105 @@ export function renderEditorPreview() {
   const activeComposite = getCompositeFramePixels();
   let basePixels = activeComposite;
   let overlayPixels = null;
+  let overlayOffX = 0;
+  let overlayOffY = 0;
   let flipX = false;
 
   if (isBodyRigMode()) {
     const list = editor.frames;
-    const standList = editor.stateFrames.STAND || [createEmptyPixels(s)];
+    const standList = (Array.isArray(editor.stateFrames.STAND) && editor.stateFrames.STAND.length)
+      ? editor.stateFrames.STAND
+      : [createEmptyPixels(s)];
+    const standFps = clamp(Math.round((editor.stateFps && editor.stateFps.STAND) || editor.fps || 6), 1, 24);
     const standPx = (editor.bodyState === 'STAND' && editor.frameIdx === 0) ? activeComposite : standList[0];
 
     if (editor.bodyState === 'BLINK') {
-      const bIdx = editor.playing ? (editor.previewIdx % list.length) : editor.frameIdx;
+      const celMode = getEditorBodyCelMode('BLINK');
+      const blinkFps = clamp(Math.round((editor.stateFps && editor.stateFps.BLINK) || editor.fps || 6), 1, 24);
+      const standIdx = editor.playing
+        ? (standList.length > 1 ? (Math.floor(state.uiTime * standFps) % standList.length) : 0)
+        : (celMode === 'SYNC' ? (editor.frameIdx % standList.length) : 0);
+      const curStandPx = standList[standIdx] || standList[0];
+
+      let showBlink = true;
+      let bIdx = editor.frameIdx;
+      if (editor.playing) {
+        if (celMode === 'SYNC') {
+          const openDur = 1.4;
+          const blinkDur = clamp(Math.max(0.18, 1 / blinkFps), 0.18, 0.55);
+          const tCycle = state.uiTime % (openDur + blinkDur);
+          showBlink = tCycle >= openDur;
+          bIdx = standIdx % list.length;
+        } else {
+          const openDur = 1.35;
+          const blinkDur = list.length > 1
+            ? clamp(list.length / blinkFps, 0.18, 2.5)
+            : clamp(Math.max(0.18, 1 / blinkFps), 0.18, 0.5);
+          const tCycle = state.uiTime % (openDur + blinkDur);
+          showBlink = tCycle >= openDur;
+          bIdx = showBlink ? clamp(Math.floor((tCycle - openDur) * blinkFps), 0, list.length - 1) : 0;
+        }
+      }
       const blinkPx = bIdx === editor.frameIdx ? activeComposite : list[bIdx];
-      const showBlink = !editor.playing || (editor.previewTick % 4 === 0);
-      const isReplace = Boolean(editor.stateModes && editor.stateModes.BLINK === 'REPLACE');
-      if (isReplace) {
-        basePixels = showBlink ? blinkPx : standPx;
+      if (celMode === 'REPLACE') {
+        basePixels = showBlink ? blinkPx : curStandPx;
         overlayPixels = null;
       } else {
-        basePixels = standPx;
+        basePixels = curStandPx;
         overlayPixels = showBlink ? blinkPx : null;
+        if (celMode === 'OVERLAY' && showBlink && standList.length > 1) {
+          const offs = getEditorLiveFollowOffsets('BLINK', standList, list, activeComposite, s);
+          const off = offs[standIdx];
+          if (off) {
+            overlayOffX = off.dx || 0;
+            overlayOffY = off.dy || 0;
+          }
+        }
       }
     } else if (editor.bodyState === 'TALK') {
-      const isReplace = Boolean(editor.stateModes && editor.stateModes.TALK === 'REPLACE');
+      const celMode = getEditorBodyCelMode('TALK');
+      const talkFps = clamp(Math.round((editor.stateFps && editor.stateFps.TALK) || editor.fps || 6), 1, 24);
+      const standIdx = editor.playing
+        ? (standList.length > 1 ? (Math.floor(state.uiTime * standFps) % standList.length) : 0)
+        : (celMode === 'SYNC' ? (editor.frameIdx % standList.length) : 0);
+      const curStandPx = standList[standIdx] || standList[0];
+
       let talkPx = null;
       if (!editor.playing) {
         talkPx = activeComposite;
-      } else if (list.length > 1) {
-        const tIdx = editor.previewIdx % list.length;
-        talkPx = tIdx === editor.frameIdx ? activeComposite : list[tIdx];
       } else {
-        talkPx = (editor.previewTick % 2 === 0) ? activeComposite : null;
+        const talkTick = Math.floor(state.uiTime * talkFps);
+        if (celMode === 'SYNC') {
+          const tIdx = standIdx % list.length;
+          talkPx = (talkTick % 2 === 0) ? (tIdx === editor.frameIdx ? activeComposite : list[tIdx]) : null;
+        } else if (list.length > 1) {
+          const tIdx = talkTick % list.length;
+          talkPx = tIdx === editor.frameIdx ? activeComposite : list[tIdx];
+        } else {
+          talkPx = (talkTick % 2 === 0) ? activeComposite : null;
+        }
       }
-      if (isReplace) {
-        basePixels = talkPx || standPx;
+      if (celMode === 'REPLACE') {
+        basePixels = talkPx || curStandPx;
         overlayPixels = null;
       } else {
-        basePixels = standPx;
+        basePixels = curStandPx;
         overlayPixels = talkPx;
+        if (celMode === 'OVERLAY' && talkPx && standList.length > 1) {
+          const offs = getEditorLiveFollowOffsets('TALK', standList, list, activeComposite, s);
+          const off = offs[standIdx];
+          if (off) {
+            overlayOffX = off.dx || 0;
+            overlayOffY = off.dy || 0;
+          }
+        }
       }
     } else if (editor.bodyState === 'WALK' && list.length === 1 && editor.playing) {
       basePixels = (editor.previewTick % 2 === 0) ? activeComposite : standPx;
+    } else if (editor.bodyState === 'RUN' && list.length === 1 && editor.playing) {
+      const walkList = editor.stateFrames.WALK;
+      const walkBase = (Array.isArray(walkList) && walkList[0] && hasAnyPixel(walkList[0])) ? walkList[0] : standPx;
+      basePixels = (editor.previewTick % 2 === 0) ? activeComposite : walkBase;
     } else if ((editor.bodyState === 'CLIMB' || editor.bodyState === 'CREATE') && list.length === 1 && editor.playing) {
       basePixels = activeComposite;
       flipX = (editor.previewTick % 2 === 1);
@@ -2916,7 +3017,14 @@ export function renderEditorPreview() {
     for (let tx = 0; tx < tileCount; tx++) {
       drawPixelsToPreview(basePixels, s, tx * s * scale, ty * s * scale, scale, flipX);
       if (overlayPixels) {
-        drawPixelsToPreview(overlayPixels, s, tx * s * scale, ty * s * scale, scale, flipX);
+        drawPixelsToPreview(
+          overlayPixels,
+          s,
+          tx * s * scale + overlayOffX * scale,
+          ty * s * scale + overlayOffY * scale,
+          scale,
+          flipX
+        );
       }
     }
   }
@@ -3176,13 +3284,17 @@ export function captureEditorLivePreview() {
   const activePx = getCompositeFramePixels();
   let composite = activePx;
 
-  // Composite BLINK / TALK overlay cels over STAND[0] so viewers see the whole character
+  // Composite BLINK / TALK overlay cels over STAND so viewers see the whole character
   if (
     isBodyRigMode() &&
     (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK') &&
-    !(editor.stateModes && editor.stateModes[editor.bodyState] === 'REPLACE')
+    getEditorBodyCelMode(editor.bodyState) !== 'REPLACE'
   ) {
-    const standBase = editor.stateFrames && editor.stateFrames.STAND && editor.stateFrames.STAND[0];
+    const standList = editor.stateFrames && editor.stateFrames.STAND;
+    const isSync = getEditorBodyCelMode(editor.bodyState) === 'SYNC';
+    const standBase = Array.isArray(standList) && standList.length > 0
+      ? (standList[isSync ? (editor.frameIdx % standList.length) : 0] || standList[0])
+      : null;
     if (Array.isArray(standBase) && standBase.length === rawSize * rawSize) {
       composite = standBase.slice();
       for (let i = 0; i < composite.length; i++) {

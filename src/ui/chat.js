@@ -318,7 +318,7 @@ export function openChatBar(initialText = '') {
   if (!chatBar || !chatInput) return false;
   if (state.mode !== 'PLAY' || isAnyModalOpen() || player.dead) return false;
   state.chatOpen = true;
-  keys.left = keys.right = keys.up = keys.down = keys.space = false;
+  keys.left = keys.right = keys.up = keys.down = keys.space = keys.run = false;
   // Lift any currently anchored speech bubble cleanly upward so the 3-dot box sits steadily right above the player
   bumpSpeakerBubbles('__player__', 38, 'speech', true);
   chatBar.classList.add('open');

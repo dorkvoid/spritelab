@@ -171,7 +171,7 @@ export function openInstrumentDock(sp, tx = 0, ty = 0) {
     tx,
     ty
   };
-  keys.left = keys.right = keys.up = keys.down = keys.space = false;
+  keys.left = keys.right = keys.up = keys.down = keys.space = keys.run = false;
   if (document.activeElement && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }

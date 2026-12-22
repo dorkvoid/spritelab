@@ -32,10 +32,12 @@ import {
   openHubBtn,
   openHubLabel,
   physGravGroup,
+  physLiveCreateToggleBtn,
   physMenuBtn,
   physPopover,
   physResetBtn,
   physRulesHead,
+  physShareCreateToggleBtn,
   physTimeGroup,
   physWiresToggleBtn,
   pixoMenuBtn,
@@ -67,6 +69,8 @@ import {
   getSpriteById,
   getWorldDisplayName,
   isVisitingWorld,
+  keys,
+  player,
   pointer,
   runtime,
   state,
@@ -179,6 +183,8 @@ export function setMode(nextMode, persist = true) {
   updateBlueprintUI();
 
   if (nextMode === 'BUILD') {
+    keys.run = false;
+    player.running = false;
     hideDialogue();
     closeChatBar(true);
     closeInstrumentDock(true);
@@ -586,6 +592,16 @@ export function updatePhysUI() {
     physWiresToggleBtn.classList.toggle('active', Boolean(state.showWiresInPlay));
     physWiresToggleBtn.textContent = state.showWiresInPlay ? 'ON' : 'OFF';
   }
+  if (physLiveCreateToggleBtn) {
+    const showLive = state.showLiveCreateView !== false;
+    physLiveCreateToggleBtn.classList.toggle('active', showLive);
+    physLiveCreateToggleBtn.textContent = showLive ? 'ON' : 'OFF';
+  }
+  if (physShareCreateToggleBtn) {
+    const shareLive = state.shareLiveCreate !== false;
+    physShareCreateToggleBtn.classList.toggle('active', shareLive);
+    physShareCreateToggleBtn.textContent = shareLive ? 'ON' : 'OFF';
+  }
   if (physMenuBtn && physPopover) {
     const modActive = Math.abs((state.timeScale || 1) - 1) > 0.02 || Math.abs(worldGrav - 1) > 0.02;
     physMenuBtn.classList.toggle('active', physPopover.classList.contains('open') || modActive);
@@ -766,6 +782,36 @@ export function initTopbarUI() {
       updatePhysUI();
     });
   }
+
+  if (physLiveCreateToggleBtn) {
+    physLiveCreateToggleBtn.addEventListener('click', () => {
+      state.showLiveCreateView = !(state.showLiveCreateView !== false);
+      savePrefsNow();
+      updatePhysUI();
+      emitWorldEvent('prefs:live-create-changed', {
+        source: 'topbar',
+        showChanged: true,
+        showLiveCreateView: Boolean(state.showLiveCreateView)
+      });
+    });
+  }
+
+  if (physShareCreateToggleBtn) {
+    physShareCreateToggleBtn.addEventListener('click', () => {
+      state.shareLiveCreate = !(state.shareLiveCreate !== false);
+      savePrefsNow();
+      updatePhysUI();
+      emitWorldEvent('prefs:live-create-changed', {
+        source: 'topbar',
+        shareChanged: true,
+        shareLiveCreate: Boolean(state.shareLiveCreate)
+      });
+    });
+  }
+
+  onWorldEvent('prefs:live-create-changed', () => {
+    updatePhysUI();
+  });
 
   if (physResetBtn) {
     physResetBtn.addEventListener('click', () => {
