@@ -5398,20 +5398,19 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       const c = resolveTileFrameCanvas(sp, 'bg', e.key);
       if (!c) continue;
       const orient = getTileOrient(world, 'bg', e.key);
-      receivers.push({ c, tx: e.tx, ty: e.ty, orient });
-      const wx = e.tx * TILE;
-      const wy = e.ty * TILE;
-      if (wx < minRx) minRx = wx;
-      if (wy < minRy) minRy = wy;
-      if (wx + TILE > maxRx) maxRx = wx + TILE;
-      if (wy + TILE > maxRy) maxRy = wy + TILE;
+      const br = getSpriteWorldDrawRect(sp, e.tx, e.ty);
+      receivers.push({ c, dx: br.dx, dy: br.dy, dw: br.dw, dh: br.dh, orient });
+      if (br.dx < minRx) minRx = br.dx;
+      if (br.dy < minRy) minRy = br.dy;
+      if (br.dx + br.dw > maxRx) maxRx = br.dx + br.dw;
+      if (br.dy + br.dh > maxRy) maxRy = br.dy + br.dh;
     } else if (!isBgEffectType(sp.type)) {
       bgPropsVisible.push({ key: e.key, tx: e.tx, ty: e.ty, sp });
       const sf = resolveSmartFillBack(world, e.tx, e.ty, e.key);
       if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
-        receivers.push({ c: sf.sp._canvases[0], tx: e.tx, ty: e.ty, orient: sf.orient });
         const wx = e.tx * TILE;
         const wy = e.ty * TILE;
+        receivers.push({ c: sf.sp._canvases[0], dx: wx, dy: wy, dw: TILE, dh: TILE, orient: sf.orient });
         if (wx < minRx) minRx = wx;
         if (wy < minRy) minRy = wy;
         if (wx + TILE > maxRx) maxRx = wx + TILE;
@@ -5428,9 +5427,9 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       _seenSmartBack.add(e.key);
       const sf = resolveSmartFillBack(world, e.tx, e.ty, e.key);
       if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
-        receivers.push({ c: sf.sp._canvases[0], tx: e.tx, ty: e.ty, orient: sf.orient });
         const wx = e.tx * TILE;
         const wy = e.ty * TILE;
+        receivers.push({ c: sf.sp._canvases[0], dx: wx, dy: wy, dw: TILE, dh: TILE, orient: sf.orient });
         if (wx < minRx) minRx = wx;
         if (wy < minRy) minRy = wy;
         if (wx + TILE > maxRx) maxRx = wx + TILE;
@@ -5489,7 +5488,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
 
   for (let i = 0; i < receivers.length; i++) {
     const r = receivers[i];
-    drawOrientedCanvas(objShadowMaskCtx, r.c, r.tx * TILE + TILE * 0.5, r.ty * TILE + TILE * 0.5, TILE, TILE, r.orient);
+    drawOrientedCanvas(objShadowMaskCtx, r.c, r.dx + r.dw * 0.5, r.dy + r.dh * 0.5, r.dw, r.dh, r.orient);
   }
   objShadowMaskCtx.restore();
 
