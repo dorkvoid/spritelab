@@ -366,9 +366,14 @@ export function renderWorldPreviewCanvas(world, canvas) {
   ctx.fillStyle = (world && world.backdropColor) || '#0d0e11';
   ctx.fillRect(0, 0, PREVIEW_W, PREVIEW_H);
   if (world && world.backdropStyle === 'terminal') {
-    ctx.fillStyle = 'rgba(138, 152, 174, 0.18)';
-    for (let gx = 16; gx < PREVIEW_W; gx += 16) ctx.fillRect(gx, 0, 1, PREVIEW_H);
-    for (let gy = 16; gy < PREVIEW_H; gy += 16) ctx.fillRect(0, gy, PREVIEW_W, 1);
+    for (let gx = 12; gx < PREVIEW_W; gx += 12) {
+      ctx.fillStyle = gx % 48 === 0 ? 'rgba(130, 144, 166, 0.24)' : 'rgba(154, 166, 184, 0.14)';
+      ctx.fillRect(gx, 0, 1, PREVIEW_H);
+    }
+    for (let gy = 12; gy < PREVIEW_H; gy += 12) {
+      ctx.fillStyle = gy % 48 === 0 ? 'rgba(130, 144, 166, 0.24)' : 'rgba(154, 166, 184, 0.14)';
+      ctx.fillRect(0, gy, PREVIEW_W, 1);
+    }
   }
 
   const bgEntries = parseWorldTileLayer(world, 'bg');
@@ -429,9 +434,9 @@ export function renderWorldPreviewCanvas(world, canvas) {
         }
       }
       if (isHubWorld(world)) {
-        tilePx = 8;
+        tilePx = 7;
         camTx = 0.5;
-        camTy = -2.4;
+        camTy = -2.8;
       } else if (nearCount >= 2) {
         tilePx = 10;
         const cx = sumX / nearCount;

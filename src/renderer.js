@@ -8678,21 +8678,93 @@ function drawWorldBackdrop(world) {
     wCtx.fillStyle = world.backdropColor;
     wCtx.fillRect(0, 0, vw, vh);
 
-    // Whisper-light subtle drafting-paper grid (no crosshairs, no sci-fi HUD feel)
-    const zoom = Math.max(0.75, camera.zoom || 2);
-    const cellPx = Math.max(24, Math.round(TILE * zoom));
-    const parallax = 0.2;
-    const offX = ((-camera.x * zoom * parallax) % cellPx + cellPx) % cellPx;
-    const offY = ((-camera.y * zoom * parallax) % cellPx + cellPx) % cellPx;
+    // Dual-plane drafting-paper grid anchored strictly at the camera viewport center (cx, cy).
+    // Coordinates project directly from zoom-invariant integer cell indices onto exact device
+    // pixels so scrolling/zooming expands & contracts smoothly from screen center with zero
+    // phase jumps, zero backwards drift, and razor-sharp 1px hairlines at every zoom level.
+    const dpr = viewport.dpr || 1;
+    const pw = Math.round(vw * dpr);
+    const ph = Math.round(vh * dpr);
+    const cx = vw * 0.5 - camera.offsetX;
+    const cy = vh * 0.5 + camera.offsetY;
+    const refZoom = 3.0;
+    const zoom = clamp(camera.zoom || refZoom, 0.5, 8);
+    const zoomRatio = zoom / refZoom;
+    const lineW = Math.max(1, Math.round(dpr));
 
     wCtx.save();
-    wCtx.fillStyle = 'rgba(176, 184, 196, 0.16)';
-    for (let x = Math.floor(offX); x < vw; x += cellPx) {
-      wCtx.fillRect(x, 0, 1, vh);
-    }
-    for (let y = Math.floor(offY); y < vh; y += cellPx) {
-      wCtx.fillRect(0, y, vw, 1);
-    }
+    wCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    const drawGridPlane = (par, baseCellPx, zoomExp, minorStyle, majorEvery, majorStyle, dotStyle) => {
+      const stepPx = baseCellPx * Math.pow(zoomRatio, zoomExp);
+      if (stepPx < 8) return;
+
+      // World size of one grid cell on this plane at refZoom so `par` is exact screen parallax ratio
+      const cellWorld = baseCellPx / refZoom;
+      const camCellX = (camera.x * par) / cellWorld;
+      const camCellY = (camera.y * par) / cellWorld;
+
+      const minK = Math.floor(camCellX - cx / stepPx) - 1;
+      const maxK = Math.ceil(camCellX + (vw - cx) / stepPx) + 1;
+      const minJ = Math.floor(camCellY - cy / stepPx) - 1;
+      const maxJ = Math.ceil(camCellY + (vh - cy) / stepPx) + 1;
+
+      const majorXs = majorEvery > 0 && dotStyle ? [] : null;
+      for (let k = minK; k <= maxK; k++) {
+        const isMajor = majorEvery > 0 && (((k % majorEvery) + majorEvery) % majorEvery === 0);
+        const sx = cx + (k - camCellX) * stepPx;
+        const px = Math.round(sx * dpr);
+        if (px < -lineW || px > pw + lineW) continue;
+        wCtx.fillStyle = isMajor ? majorStyle : minorStyle;
+        wCtx.fillRect(px, 0, lineW, ph);
+        if (isMajor && majorXs) majorXs.push(px);
+      }
+
+      const majorYs = majorEvery > 0 && dotStyle ? [] : null;
+      for (let j = minJ; j <= maxJ; j++) {
+        const isMajor = majorEvery > 0 && (((j % majorEvery) + majorEvery) % majorEvery === 0);
+        const sy = cy + (j - camCellY) * stepPx;
+        const py = Math.round(sy * dpr);
+        if (py < -lineW || py > ph + lineW) continue;
+        wCtx.fillStyle = isMajor ? majorStyle : minorStyle;
+        wCtx.fillRect(0, py, pw, lineW);
+        if (isMajor && majorYs) majorYs.push(py);
+      }
+
+      // Subtle darkened 1-unit node right where major lines intersect (clean graph-paper feel)
+      if (dotStyle && majorXs && majorYs && majorXs.length && majorYs.length) {
+        wCtx.fillStyle = dotStyle;
+        for (let xi = 0; xi < majorXs.length; xi++) {
+          const px = majorXs[xi];
+          for (let yi = 0; yi < majorYs.length; yi++) {
+            wCtx.fillRect(px, majorYs[yi], lineW, lineW);
+          }
+        }
+      }
+    };
+
+    // Far whisper-quiet depth grid (large open squares, gentle parallax & zoom depth)
+    drawGridPlane(
+      0.10,
+      128,
+      0.26,
+      'rgba(164, 175, 192, 0.11)',
+      0,
+      null,
+      null
+    );
+
+    // Primary crisp drafting-paper grid (minor + every-4th major line + crisp intersection node)
+    drawGridPlane(
+      0.24,
+      36,
+      0.58,
+      'rgba(154, 166, 184, 0.16)',
+      4,
+      'rgba(130, 144, 166, 0.25)',
+      'rgba(104, 118, 140, 0.38)'
+    );
+
     wCtx.restore();
     return;
   }
