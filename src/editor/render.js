@@ -1155,7 +1155,10 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
   if (isLightGlowMode() || isBodyRigMode()) return;
 
   if (policy.single) {
-    if (editor.frames.length > 1) editor.frames = [editor.frames[0]];
+    if (editor.frames.length > 1) {
+      emitWorldEvent('editor:fx-cancel-before-mutate');
+      editor.frames = [editor.frames[0]];
+    }
     if (editor.frames.length === 0) editor.frames = [createEmptyPixels(editor.size)];
     editor.frameIdx = 0;
     editor.previewIdx = 0;
@@ -1167,6 +1170,7 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
   }
 
   if (isBigBackFrontMode()) {
+    if (editor.frames.length !== 2) emitWorldEvent('editor:fx-cancel-before-mutate');
     while (editor.frames.length < 2) editor.frames.push(createEmptyPixels(editor.size));
     if (editor.frames.length > 2) editor.frames = editor.frames.slice(0, 2);
     editor.frameIdx = clamp(editor.frameIdx, 0, 1);
@@ -1174,6 +1178,7 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
   }
 
   if (editor.type === 'CHANGING') {
+    if (editor.frames.length !== 2) emitWorldEvent('editor:fx-cancel-before-mutate');
     if (editor.frames.length === 0) editor.frames.push(createEmptyPixels(editor.size));
     while (editor.frames.length < 2) {
       const seed = hasAnyPixel(editor.frames[0]) ? editor.frames[0].slice() : createEmptyPixels(editor.size);
@@ -1186,9 +1191,11 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
 
   if (policy.mode === 'capped') {
     if (editor.frames.length > policy.max) {
+      emitWorldEvent('editor:fx-cancel-before-mutate');
       editor.frames = editor.frames.slice(0, policy.max);
     }
     if (autoAddSecondForTransform && editor.frames.length < 2) {
+      emitWorldEvent('editor:fx-cancel-before-mutate');
       editor.frames.push(createEmptyPixels(editor.size));
     }
     editor.frameIdx = clamp(editor.frameIdx, 0, Math.max(0, editor.frames.length - 1));
@@ -1235,6 +1242,7 @@ export function setEditorSize(nextSize, refit = false) {
   const clamped = clamp(Math.round(Number(nextSize)) || TILE, 8, maxSz);
   const oldSize = editor.size;
   if (clamped !== oldSize) {
+    emitWorldEvent('editor:fx-cancel-before-mutate');
     clearEditorSelection(true);
     if (isBodyRigMode()) {
       for (const st of BODY_STATES) {
@@ -1270,6 +1278,7 @@ export function setEditorSize(nextSize, refit = false) {
 }
 
 export function setEditorType(typeId, subType = null, preserveSize = false) {
+  emitWorldEvent('editor:fx-cancel-before-mutate');
   clearEditorSelection(true);
   const prevType = editor.type;
   const prevSub = editor.subType;
@@ -3007,6 +3016,7 @@ export function renderCelsStrip() {
         editor.frameIdx = bc.idx;
         editor.previewIdx = bc.idx;
         updatePreviewHeaderUI();
+        emitWorldEvent('editor:fx-frame-switched');
         refreshEditorAll();
       });
       celsStrip.appendChild(item);
@@ -3055,6 +3065,7 @@ export function renderCelsStrip() {
         editor.frameIdx = cc.idx;
         editor.previewIdx = cc.idx;
         updatePreviewHeaderUI();
+        emitWorldEvent('editor:fx-frame-switched');
         refreshEditorAll();
       });
       celsStrip.appendChild(item);
@@ -3102,6 +3113,7 @@ export function renderCelsStrip() {
           editor.previewTick = 0;
           updateBodyStateTabDots();
           updatePreviewHeaderUI();
+          emitWorldEvent('editor:fx-frame-switched');
           refreshEditorAll();
         });
         celsStrip.appendChild(item);
@@ -3131,6 +3143,7 @@ export function renderCelsStrip() {
       clearEditorSelection(true);
       editor.frameIdx = i;
       editor.previewIdx = i;
+      emitWorldEvent('editor:fx-frame-switched');
       refreshEditorAll();
       emitWorldEvent('editor:canvas-changed', { stroke: false });
     });

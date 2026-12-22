@@ -54,7 +54,8 @@ import {
   ensureSupabaseClient,
   getHubOccupancy,
   getPublishedWorldOccupancy,
-  joinPublicHubRoom
+  joinPublicHubRoom,
+  loadFriendsList
 } from '../cloud.js';
 import {
   canTryOnCreation,
@@ -1400,9 +1401,10 @@ async function openPublishDrawer(kind = 'world') {
 async function loadDiscoverData() {
   if (activeTab === 'hangout') {
     if (isBrowserOnline()) {
-    ensureSupabaseClient();
-    connectOnlineLobby(0, !cloudState.user);
-  }
+      ensureSupabaseClient();
+      connectOnlineLobby(0, !cloudState.user);
+      if (cloudState.user) loadFriendsList(true);
+    }
     discoverState.loading = false;
     discoverState.error = '';
     renderCurrentBrowseGrid();
@@ -1727,6 +1729,13 @@ export function initDiscoverUI() {
   onWorldEvent('cloud:lobby', () => {
     if (!discoverModal.classList.contains('open') || publishMode) return;
     if (activeTab === 'hangout' || activeTab === 'worlds') {
+      renderCurrentBrowseGrid();
+    }
+  });
+
+  onWorldEvent('cloud:friends', () => {
+    if (!discoverModal.classList.contains('open') || publishMode) return;
+    if (activeTab === 'hangout') {
       renderCurrentBrowseGrid();
     }
   });

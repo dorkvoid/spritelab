@@ -206,7 +206,7 @@ import { initDynamicStudioUI, updateDynamicOptionsUI } from './dynamicUI.js';
 import { initInteractingStudioUI, updateInteractingOptionsUI } from './interactingUI.js';
 import { initSoundStudioUI, updateSoundOptionsUI } from './soundUI.js';
 import { initInstrumentAndMusicStudioUI, updateInstrumentOptionsUI, updateMusicOptionsUI } from './musicUI.js';
-import { cancelEditorFx, initEditorFxUI, isEditorFxOpen } from './fx.js';
+import { cancelEditorFx, initEditorFxUI, isEditorFxOpen, refreshEditorFxAfterFrameSwitch } from './fx.js';
 import {
   closeEditor,
   extractDataImageUrlFromText,
@@ -1295,6 +1295,7 @@ export function initEditorStaticUI() {
   }
 
   flipHBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     if (editorHasSelection()) {
       transformSelectedPixels('flipH');
       return;
@@ -1315,6 +1316,7 @@ export function initEditorStaticUI() {
   });
 
   flipVBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     if (editorHasSelection()) {
       transformSelectedPixels('flipV');
       return;
@@ -1335,6 +1337,7 @@ export function initEditorStaticUI() {
   });
 
   rotateBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     if (editorHasSelection()) {
       transformSelectedPixels('rotate');
       return;
@@ -1478,6 +1481,7 @@ export function initEditorStaticUI() {
   if (bodyCopyStandBtn) {
     bodyCopyStandBtn.addEventListener('click', () => {
       if (!isBodyRigMode()) return;
+      if (isEditorFxOpen()) cancelEditorFx(true);
       const st = editor.bodyState;
       if (st !== 'BLINK' && st !== 'TALK' && st !== 'CREATE') return;
       const standBase = editor.stateFrames.STAND && editor.stateFrames.STAND[0];
@@ -1517,6 +1521,7 @@ export function initEditorStaticUI() {
       }
       updateBodyStateTabDots();
       updatePreviewHeaderUI();
+      if (isEditorFxOpen()) refreshEditorFxAfterFrameSwitch();
       refreshEditorAll();
       return;
     }
@@ -1526,6 +1531,7 @@ export function initEditorStaticUI() {
       return;
     }
     editor.frameIdx = (editor.frameIdx - 1 + editor.frames.length) % editor.frames.length;
+    if (isEditorFxOpen()) refreshEditorFxAfterFrameSwitch();
     refreshEditorAll();
   });
 
@@ -1552,6 +1558,7 @@ export function initEditorStaticUI() {
       }
       updateBodyStateTabDots();
       updatePreviewHeaderUI();
+      if (isEditorFxOpen()) refreshEditorFxAfterFrameSwitch();
       refreshEditorAll();
       return;
     }
@@ -1561,10 +1568,12 @@ export function initEditorStaticUI() {
       return;
     }
     editor.frameIdx = (editor.frameIdx + 1) % editor.frames.length;
+    if (isEditorFxOpen()) refreshEditorFxAfterFrameSwitch();
     refreshEditorAll();
   });
 
   addFrameBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     clearEditorSelection(true);
     const policy = getEditorCelPolicy();
     if (policy.single || policy.mode === 'fixed' || editor.frames.length >= policy.max) {
@@ -1579,6 +1588,7 @@ export function initEditorStaticUI() {
   });
 
   dupFrameBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     clearEditorSelection(true);
     const policy = getEditorCelPolicy();
     if (policy.single || policy.mode === 'fixed' || editor.frames.length >= policy.max) {
@@ -1594,6 +1604,7 @@ export function initEditorStaticUI() {
   });
 
   delFrameBtn.addEventListener('click', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
     clearEditorSelection(true);
     if (isLightGlowMode()) {
       const cur = editor.frames[0];
@@ -1736,7 +1747,7 @@ export function initEditorStaticUI() {
   if (exportSheetBtn) {
     exportSheetBtn.addEventListener('click', () => {
       if (!guardEditorExport()) return;
-      const frames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));
+      const frames = editor.frames.map((fr, idx) => (idx === editor.frameIdx ? getCompositeFramePixels() : fr));
       const sz = editor.size;
       const sheet = document.createElement('canvas');
       sheet.width = sz * Math.max(1, frames.length);
@@ -1874,6 +1885,7 @@ export function initEditorStaticUI() {
   sliceStripBtn.addEventListener('click', () => {
     const img = editor.pendingStripImg;
     if (!img) return;
+    if (isEditorFxOpen()) cancelEditorFx(true);
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     const fw = clamp(parseInt(stripFrameWidthInput.value, 10) || h, 1, w);
@@ -1909,6 +1921,7 @@ export function initEditorStaticUI() {
   fitStripBtn.addEventListener('click', () => {
     const img = editor.pendingStripImg;
     if (!img) return;
+    if (isEditorFxOpen()) cancelEditorFx(true);
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked);

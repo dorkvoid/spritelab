@@ -38,7 +38,7 @@ import {
   isMusicStudioOpen
 } from '../editor/musicUI.js';
 import { applyEditorFx, cancelEditorFx, isEditorFxOpen, openEditorFx } from '../editor/fx.js';
-import { closeEditor, readSystemClipboardIntoEditor } from '../editor/io.js';
+import { closeEditor, readSystemClipboardIntoEditor, saveCurrentSprite } from '../editor/io.js';
 import { refreshEditorAll } from '../editor/render.js';
 import {
   cancelFloatingSelection,
@@ -948,6 +948,15 @@ export function initGlobalInputEvents() {
 
     // Handle Sprite Editor shortcuts
     if (editorModal.classList.contains('open')) {
+      // Allow Ctrl+S / Cmd+S anywhere inside Create Editor (even in name/text inputs) to save creation instead of browser Save Page
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyS') {
+        e.preventDefault();
+        if (isCustomSelectOpen()) closeOpenCustomSelect(true);
+        if (!e.repeat) {
+          saveCurrentSprite(Boolean(e.shiftKey && editor.editingId));
+        }
+        return;
+      }
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape') {
         e.preventDefault();

@@ -230,6 +230,12 @@ export const cloudState = {
   worldOnlineCounts: { hub: 0, byPublishedId: {} },
   incomingInvites: [], // [{ inviteId, fromUserId, fromPeerId, fromName, fromColor, worldKind, worldName, publishedId, instanceTopic, instanceMode, receivedAt, expiresAt }]
   sentInviteTargets: {}, // { [targetUserId]: expiresAtMs }
+  friendsLoaded: false,
+  friendsLoading: false,
+  friends: [], // [{ id, userId, name, createdAt, updatedAt }]
+  incomingFriendRequests: [], // [{ id, userId, name, createdAt, updatedAt }]
+  outgoingFriendRequests: [], // [{ id, userId, name, createdAt, updatedAt }]
+  incomingFriendPings: [], // [{ pingId, friendshipId, fromUserId, fromName, fromColor, receivedAt, expiresAt }]
   roomCode: '',
   instanceTopic: '', // '' | 'hub:main' | 'pub:<id>' | 'party:<token>' | 'user:<uid>:<wid>'
   instanceMode: 'private', // 'private' | 'party' | 'public'
@@ -862,6 +868,7 @@ export async function ensureSupabaseClient() {
               syncCloudNow({ silent: event === 'INITIAL_SESSION' });
             }
             connectOnlineLobby();
+            loadFriendsList(true);
             if (peekPendingJoinLink()) {
               schedulePendingJoinConsumption(220);
             }
@@ -869,6 +876,7 @@ export async function ensureSupabaseClient() {
         } else {
           cloudState.identities = [];
           cloudState.lastSyncedAt = 0;
+          clearFriendsState();
           disconnectOnlineLobby();
           setCloudStatus('local', 'SAVED LOCALLY');
         }
@@ -895,6 +903,7 @@ export async function ensureSupabaseClient() {
           await syncCloudNow({ silent: true });
         }
         connectOnlineLobby();
+        loadFriendsList(true);
         if (peekPendingJoinLink()) {
           schedulePendingJoinConsumption(220);
         } else if (isBrowserOnline() && isHubWorld(state.activeWorldId) && cloudState.roomStatus !== 'live' && cloudState.roomStatus !== 'joining') {
@@ -1372,6 +1381,7 @@ export async function cloudSignIn(email, password) {
     setIntegrityIdentity(data.user ? data.user.id : '', cloudState.displayName);
     await syncCloudNow({ silent: true });
     connectOnlineLobby();
+    loadFriendsList(true);
     return { ok: true, message: 'SIGNED IN' };
   } catch (err) {
     const c = classifyCloudError(err);
@@ -1410,6 +1420,7 @@ export async function cloudSignUp(email, password) {
       setIntegrityIdentity(data.user.id, cloudState.displayName);
       await syncCloudNow({ silent: true });
       connectOnlineLobby();
+      loadFriendsList(true);
       return { ok: true, confirmed: true, message: 'ACCOUNT READY & SYNCED!' };
     }
     if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
@@ -1476,6 +1487,7 @@ export async function cloudSignOut() {
   cloudState.user = null;
   cloudState.identities = [];
   cloudState.lastSyncedAt = 0;
+  clearFriendsState();
   setIntegrityIdentity('', cloudState.displayName);
   setCloudStatus('local', 'SAVED LOCALLY');
   showToast('SIGNED OUT — LOCAL SAVES KEPT');
@@ -2063,6 +2075,60 @@ export async function connectOnlineLobby(retryAttempt = 0, observerOnly = false,
       emitWorldEvent('cloud:invites', { invites: cloudState.incomingInvites.slice() });
     });
 
+    ch.on('broadcast', { event: 'friend_event' }, ({ payload }) => {
+      if (mySeq !== lobbyTransitionSeq || !cloudState.user || !payload) return;
+      if (payload.targetUserId !== cloudState.user.id) return;
+      if (!payload.fromUserId || payload.fromUserId === cloudState.user.id) return;
+      const kind = String(payload.kind || '');
+      const fromUserId = String(payload.fromUserId);
+      const fromName = String(payload.fromName || 'PLAYER').toUpperCase().slice(0, 20);
+      const fromColor = payload.fromColor || '#7be098';
+      const friendshipId = String(payload.friendshipId || '');
+
+      if (kind === 'request') {
+        const now = Date.now();
+        const pingId = String(payload.pingId || ('fr_' + (friendshipId || now)));
+        cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(p => p.fromUserId !== fromUserId);
+        cloudState.incomingFriendPings.unshift({
+          pingId,
+          friendshipId,
+          fromUserId,
+          fromName,
+          fromColor,
+          receivedAt: now,
+          expiresAt: now + INVITE_TTL_MS
+        });
+        if (cloudState.incomingFriendPings.length > 4) cloudState.incomingFriendPings.length = 4;
+        SFX.playPickup();
+        emitWorldEvent('cloud:invites', {
+          invites: cloudState.incomingInvites.slice(),
+          friendPings: cloudState.incomingFriendPings.slice()
+        });
+        loadFriendsList(true);
+      } else if (kind === 'accepted') {
+        cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(p => p.fromUserId !== fromUserId);
+        SFX.playPickup();
+        showToast(`${fromName} ACCEPTED YOUR FRIEND REQUEST!`, { tone: 'success' });
+        emitWorldEvent('cloud:invites', {
+          invites: cloudState.incomingInvites.slice(),
+          friendPings: cloudState.incomingFriendPings.slice()
+        });
+        loadFriendsList(true);
+      } else if (kind === 'removed') {
+        const prevLen = cloudState.incomingFriendPings.length;
+        cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(
+          p => p.fromUserId !== fromUserId && (!friendshipId || p.friendshipId !== friendshipId)
+        );
+        if (cloudState.incomingFriendPings.length !== prevLen) {
+          emitWorldEvent('cloud:invites', {
+            invites: cloudState.incomingInvites.slice(),
+            friendPings: cloudState.incomingFriendPings.slice()
+          });
+        }
+        loadFriendsList(true);
+      }
+    });
+
     lobbyChannel = ch;
     ch.subscribe(async status => {
       if (mySeq !== lobbyTransitionSeq) return;
@@ -2101,6 +2167,7 @@ export async function refreshOnlineLobbyConnection() {
   if (!cloudState.user) {
     return connectOnlineLobby(0, true, true);
   }
+  loadFriendsList(true);
   return connectOnlineLobby(0, false, true);
 }
 
@@ -2131,12 +2198,22 @@ function ensureRealtimeHealth(fromVisibilityWake = false) {
 
 export function pruneExpiredInvites() {
   const now = Date.now();
+  let pingsChanged = false;
   if (cloudState.incomingInvites.length > 0) {
     const before = cloudState.incomingInvites.length;
     cloudState.incomingInvites = cloudState.incomingInvites.filter(inv => inv && inv.expiresAt > now);
-    if (cloudState.incomingInvites.length !== before) {
-      emitWorldEvent('cloud:invites', { invites: cloudState.incomingInvites.slice() });
-    }
+    if (cloudState.incomingInvites.length !== before) pingsChanged = true;
+  }
+  if (cloudState.incomingFriendPings.length > 0) {
+    const before = cloudState.incomingFriendPings.length;
+    cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(p => p && p.expiresAt > now);
+    if (cloudState.incomingFriendPings.length !== before) pingsChanged = true;
+  }
+  if (pingsChanged) {
+    emitWorldEvent('cloud:invites', {
+      invites: cloudState.incomingInvites.slice(),
+      friendPings: cloudState.incomingFriendPings.slice()
+    });
   }
   let sentChanged = false;
   for (const uid in cloudState.sentInviteTargets) {
@@ -2149,6 +2226,372 @@ export function pruneExpiredInvites() {
     emitWorldEvent('cloud:lobby', {
       onlinePlayers: cloudState.onlinePlayers,
       worldOnlineCounts: cloudState.worldOnlineCounts
+    });
+  }
+}
+
+/* =========================================================================
+   FRIENDS SYSTEM (SUPABASE `public.friendships` + REALTIME LIVE PINGS)
+   ========================================================================= */
+function emitFriendsUpdated() {
+  emitWorldEvent('cloud:friends', {
+    friends: cloudState.friends.slice(),
+    incoming: cloudState.incomingFriendRequests.slice(),
+    outgoing: cloudState.outgoingFriendRequests.slice()
+  });
+}
+
+function clearFriendsState() {
+  const hadPings = cloudState.incomingFriendPings.length > 0;
+  cloudState.friendsLoaded = false;
+  cloudState.friendsLoading = false;
+  cloudState.friends = [];
+  cloudState.incomingFriendRequests = [];
+  cloudState.outgoingFriendRequests = [];
+  cloudState.incomingFriendPings = [];
+  emitFriendsUpdated();
+  if (hadPings) {
+    emitWorldEvent('cloud:invites', {
+      invites: cloudState.incomingInvites.slice(),
+      friendPings: []
+    });
+  }
+}
+
+export function getFriendRelation(userId) {
+  if (!userId) return { kind: 'none', id: null, item: null };
+  const uid = String(userId);
+  for (let i = 0; i < cloudState.friends.length; i++) {
+    if (cloudState.friends[i].userId === uid) {
+      return { kind: 'friend', id: cloudState.friends[i].id, item: cloudState.friends[i] };
+    }
+  }
+  for (let i = 0; i < cloudState.incomingFriendRequests.length; i++) {
+    if (cloudState.incomingFriendRequests[i].userId === uid) {
+      return { kind: 'incoming', id: cloudState.incomingFriendRequests[i].id, item: cloudState.incomingFriendRequests[i] };
+    }
+  }
+  for (let i = 0; i < cloudState.outgoingFriendRequests.length; i++) {
+    if (cloudState.outgoingFriendRequests[i].userId === uid) {
+      return { kind: 'outgoing', id: cloudState.outgoingFriendRequests[i].id, item: cloudState.outgoingFriendRequests[i] };
+    }
+  }
+  return { kind: 'none', id: null, item: null };
+}
+
+export function isFriendUserId(userId) {
+  return getFriendRelation(userId).kind === 'friend';
+}
+
+async function broadcastFriendEvent(payload) {
+  if (!isBrowserOnline() || !cloudState.user || !payload || !payload.targetUserId) return;
+  if (!lobbyChannel || cloudState.lobbyStatus !== 'live') {
+    await connectOnlineLobby();
+  }
+  if (!lobbyChannel) return;
+  try {
+    await lobbyChannel.send({
+      type: 'broadcast',
+      event: 'friend_event',
+      payload: {
+        ...payload,
+        fromUserId: cloudState.user.id,
+        fromName: String(cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20),
+        fromColor: clientColor
+      }
+    });
+  } catch (_) {}
+}
+
+let friendsLoadSeq = 0;
+
+export async function loadFriendsList(silent = true) {
+  if (!isBrowserOnline() || !cloudState.user) {
+    if (!cloudState.user) clearFriendsState();
+    return { ok: false, message: !cloudState.user ? 'SIGN IN TO VIEW FRIENDS' : 'NO INTERNET' };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb || !cloudState.user) return { ok: false, message: 'OFFLINE' };
+
+  const seq = ++friendsLoadSeq;
+  cloudState.friendsLoading = true;
+  if (!silent) emitFriendsUpdated();
+
+  try {
+    const { data, error } = await sb.rpc('get_my_friends');
+    if (seq !== friendsLoadSeq) return { ok: true, stale: true };
+    cloudState.friendsLoading = false;
+    if (error) {
+      return { ok: false, message: formatAuthError(error, 'COULD NOT LOAD FRIENDS') };
+    }
+    const accepted = [];
+    const incoming = [];
+    const outgoing = [];
+    const rows = Array.isArray(data) ? data : [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || !r.id || !r.friend_user_id) continue;
+      const entry = {
+        id: String(r.id),
+        userId: String(r.friend_user_id),
+        name: String(r.friend_name || 'PLAYER').toUpperCase().slice(0, 20),
+        createdAt: r.created_at || '',
+        updatedAt: r.updated_at || ''
+      };
+      if (r.status === 'accepted') accepted.push(entry);
+      else if (r.direction === 'incoming') incoming.push(entry);
+      else outgoing.push(entry);
+    }
+    cloudState.friends = accepted;
+    cloudState.incomingFriendRequests = incoming;
+    cloudState.outgoingFriendRequests = outgoing;
+    cloudState.friendsLoaded = true;
+    emitFriendsUpdated();
+    return { ok: true, friends: accepted, incoming, outgoing };
+  } catch (err) {
+    if (seq === friendsLoadSeq) cloudState.friendsLoading = false;
+    return { ok: false, message: formatAuthError(err, 'COULD NOT LOAD FRIENDS') };
+  }
+}
+
+export async function searchPlayersByName(rawQuery) {
+  if (!isBrowserOnline()) return { ok: false, results: [], message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, needsAuth: true, results: [], message: 'SIGN IN TO ADD FRIENDS' };
+  const clean = String(rawQuery || '').trim();
+  if (!clean) return { ok: true, results: [] };
+
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, results: [], message: 'OFFLINE' };
+
+  const map = new Map();
+  const qLower = clean.toLowerCase();
+
+  try {
+    const { data, error } = await sb.rpc('search_players_by_name', { p_query: clean });
+    if (!error && Array.isArray(data)) {
+      for (let i = 0; i < data.length; i++) {
+        const row = data[i];
+        if (!row || !row.user_id || row.user_id === cloudState.user.id) continue;
+        map.set(String(row.user_id), {
+          userId: String(row.user_id),
+          name: String(row.display_name || 'PLAYER').toUpperCase().slice(0, 20)
+        });
+      }
+    }
+  } catch (_) {}
+
+  // Also include matching live online players in case a brand-new account hasn't synced its profile yet
+  const online = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
+  for (let i = 0; i < online.length; i++) {
+    const p = online[i];
+    if (!p || p.isSelf || !p.userId || p.userId === cloudState.user.id) continue;
+    const nm = String(p.name || 'PLAYER').toUpperCase().slice(0, 20);
+    if (!nm.toLowerCase().includes(qLower)) continue;
+    if (!map.has(p.userId)) {
+      map.set(p.userId, { userId: p.userId, name: nm });
+    }
+  }
+
+  const results = Array.from(map.values()).slice(0, 12);
+  return { ok: true, results };
+}
+
+export async function sendFriendRequest(targetUserId, targetName = 'PLAYER') {
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, needsAuth: true, message: 'SIGN IN TO ADD FRIENDS' };
+  const uid = String(targetUserId || '').trim();
+  if (!uid || uid === cloudState.user.id) return { ok: false, message: 'INVALID PLAYER' };
+
+  const cleanName = String(targetName || 'PLAYER').toUpperCase().slice(0, 20);
+  const rel = getFriendRelation(uid);
+  if (rel.kind === 'friend') {
+    return { ok: true, already: true, message: `ALREADY FRIENDS WITH ${cleanName}` };
+  }
+  if (rel.kind === 'outgoing') {
+    return { ok: true, already: true, message: `REQUEST ALREADY SENT TO ${cleanName}` };
+  }
+  if (rel.kind === 'incoming' && rel.id) {
+    return acceptFriendRequest(rel.id, cleanName);
+  }
+
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE' };
+
+  try {
+    const { data, error } = await sb
+      .from('friendships')
+      .insert({
+        requester_id: cloudState.user.id,
+        addressee_id: uid,
+        status: 'pending'
+      })
+      .select('id, created_at')
+      .single();
+
+    if (error) {
+      // Unique pair conflict (race condition: they may have just sent us a request!)
+      if (String(error.code || '') === '23505') {
+        await loadFriendsList(true);
+        const refreshed = getFriendRelation(uid);
+        if (refreshed.kind === 'incoming' && refreshed.id) {
+          return acceptFriendRequest(refreshed.id, cleanName);
+        }
+        if (refreshed.kind === 'friend') {
+          return { ok: true, already: true, message: `ALREADY FRIENDS WITH ${cleanName}` };
+        }
+        return { ok: true, already: true, message: `REQUEST ALREADY SENT TO ${cleanName}` };
+      }
+      return { ok: false, message: formatAuthError(error, 'COULD NOT SEND REQUEST') };
+    }
+
+    const friendshipId = data && data.id ? String(data.id) : '';
+    const entry = {
+      id: friendshipId,
+      userId: uid,
+      name: cleanName,
+      createdAt: (data && data.created_at) || new Date().toISOString(),
+      updatedAt: (data && data.created_at) || new Date().toISOString()
+    };
+    cloudState.outgoingFriendRequests = [
+      entry,
+      ...cloudState.outgoingFriendRequests.filter(x => x.userId !== uid)
+    ];
+    SFX.playButton('primary');
+    showToast(`FRIEND REQUEST SENT TO ${cleanName}`);
+    emitFriendsUpdated();
+    broadcastFriendEvent({
+      kind: 'request',
+      friendshipId,
+      targetUserId: uid,
+      pingId: 'fr_' + (friendshipId || Date.now().toString(36))
+    });
+    return { ok: true, friendshipId, message: `FRIEND REQUEST SENT TO ${cleanName}` };
+  } catch (err) {
+    return { ok: false, message: formatAuthError(err, 'COULD NOT SEND REQUEST') };
+  }
+}
+
+export async function acceptFriendRequest(friendshipId, fallbackName = 'PLAYER') {
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, needsAuth: true, message: 'SIGN IN TO ACCEPT' };
+  let fid = String(friendshipId || '').trim();
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE' };
+
+  const reqEntry = cloudState.incomingFriendRequests.find(r => r.id === fid) || null;
+  const pingEntry = cloudState.incomingFriendPings.find(p => p.friendshipId === fid || p.pingId === fid) || null;
+  if (!fid && pingEntry && pingEntry.friendshipId) fid = pingEntry.friendshipId;
+  if (!fid) return { ok: false, message: 'REQUEST NOT FOUND' };
+
+  const friendName = String((reqEntry && reqEntry.name) || (pingEntry && pingEntry.fromName) || fallbackName || 'PLAYER').toUpperCase().slice(0, 20);
+  const friendUserId = (reqEntry && reqEntry.userId) || (pingEntry && pingEntry.fromUserId) || '';
+
+  try {
+    const { error } = await sb
+      .from('friendships')
+      .update({ status: 'accepted' })
+      .eq('id', fid)
+      .eq('addressee_id', cloudState.user.id);
+
+    if (error) {
+      return { ok: false, message: formatAuthError(error, 'COULD NOT ACCEPT REQUEST') };
+    }
+
+    cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(
+      p => p.friendshipId !== fid && (!friendUserId || p.fromUserId !== friendUserId)
+    );
+    emitWorldEvent('cloud:invites', {
+      invites: cloudState.incomingInvites.slice(),
+      friendPings: cloudState.incomingFriendPings.slice()
+    });
+    await loadFriendsList(true);
+    SFX.playPickup();
+    showToast(`FRIENDS WITH ${friendName}!`, { tone: 'success' });
+    if (friendUserId) {
+      broadcastFriendEvent({
+        kind: 'accepted',
+        friendshipId: fid,
+        targetUserId: friendUserId
+      });
+    }
+    return { ok: true, message: `FRIENDS WITH ${friendName}!` };
+  } catch (err) {
+    return { ok: false, message: formatAuthError(err, 'COULD NOT ACCEPT REQUEST') };
+  }
+}
+
+async function deleteFriendshipRow(friendshipId, toastText) {
+  if (!isBrowserOnline()) return { ok: false, message: 'NO INTERNET' };
+  if (!cloudState.user) return { ok: false, needsAuth: true, message: 'SIGN IN FIRST' };
+  const fid = String(friendshipId || '').trim();
+  if (!fid) return { ok: false, message: 'NOT FOUND' };
+
+  const sb = await ensureSupabaseClient();
+  if (!sb) return { ok: false, message: 'OFFLINE' };
+
+  const existing =
+    cloudState.friends.find(x => x.id === fid) ||
+    cloudState.incomingFriendRequests.find(x => x.id === fid) ||
+    cloudState.outgoingFriendRequests.find(x => x.id === fid) ||
+    null;
+  const pingMatch = cloudState.incomingFriendPings.find(p => p.friendshipId === fid) || null;
+  const targetUserId = (existing && existing.userId) || (pingMatch && pingMatch.fromUserId) || '';
+
+  try {
+    const { error } = await sb.from('friendships').delete().eq('id', fid);
+    if (error) {
+      return { ok: false, message: formatAuthError(error, 'COULD NOT UPDATE FRIENDS') };
+    }
+    cloudState.friends = cloudState.friends.filter(x => x.id !== fid);
+    cloudState.incomingFriendRequests = cloudState.incomingFriendRequests.filter(x => x.id !== fid);
+    cloudState.outgoingFriendRequests = cloudState.outgoingFriendRequests.filter(x => x.id !== fid);
+    const prevPings = cloudState.incomingFriendPings.length;
+    cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(
+      p => p.friendshipId !== fid && (!targetUserId || p.fromUserId !== targetUserId)
+    );
+    SFX.playButton('soft');
+    if (toastText) showToast(toastText);
+    emitFriendsUpdated();
+    if (cloudState.incomingFriendPings.length !== prevPings) {
+      emitWorldEvent('cloud:invites', {
+        invites: cloudState.incomingInvites.slice(),
+        friendPings: cloudState.incomingFriendPings.slice()
+      });
+    }
+    if (targetUserId) {
+      broadcastFriendEvent({
+        kind: 'removed',
+        friendshipId: fid,
+        targetUserId
+      });
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: formatAuthError(err, 'COULD NOT UPDATE FRIENDS') };
+  }
+}
+
+export function declineFriendRequest(friendshipId) {
+  return deleteFriendshipRow(friendshipId, 'FRIEND REQUEST DECLINED');
+}
+
+export function cancelFriendRequest(friendshipId) {
+  return deleteFriendshipRow(friendshipId, 'FRIEND REQUEST CANCELLED');
+}
+
+export function removeFriend(friendshipId, friendName = '') {
+  const label = friendName ? `REMOVED ${String(friendName).toUpperCase()}` : 'FRIEND REMOVED';
+  return deleteFriendshipRow(friendshipId, label);
+}
+
+export function dismissFriendPing(pingId) {
+  const before = cloudState.incomingFriendPings.length;
+  cloudState.incomingFriendPings = cloudState.incomingFriendPings.filter(p => p.pingId !== pingId);
+  if (cloudState.incomingFriendPings.length !== before) {
+    SFX.playButton('soft');
+    emitWorldEvent('cloud:invites', {
+      invites: cloudState.incomingInvites.slice(),
+      friendPings: cloudState.incomingFriendPings.slice()
     });
   }
 }
@@ -5876,6 +6319,7 @@ export function initCloudSync() {
     if (cloudState.user) {
       syncCloudNow({ silent: true });
       connectOnlineLobby();
+      loadFriendsList(true);
     } else {
       setCloudStatus('local', 'SAVED LOCALLY');
     }

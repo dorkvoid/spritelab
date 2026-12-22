@@ -585,8 +585,8 @@
       <!-- Embedded Online Presence, Instance Privacy & In-Game Invites Pane -->
       <div class="discover-online-pane" id="discoverHangoutPane" style="display:none;">
         <div class="discover-empty discover-online-gate" id="discoverHangoutAuthCallout">
-          <div class="discover-empty-title">SIGN IN TO SEE ONLINE PLAYERS</div>
-          <div>SEE WHO IS ONLINE, JOIN PUBLIC WORLDS IN ONE CLICK, OR SEND IN-GAME PARTY INVITES.</div>
+          <div class="discover-empty-title">SIGN IN TO ADD FRIENDS &amp; PLAY ONLINE</div>
+          <div>ADD FRIENDS, SEE WHO IS ONLINE, JOIN PUBLIC WORLDS IN ONE CLICK, OR SEND IN-GAME PARTY INVITES.</div>
           <button type="button" class="btn primary" id="discoverHangoutSignInBtn" style="height:30px;padding:0 16px;">SIGN IN</button>
         </div>
 
@@ -642,16 +642,51 @@
             </div>
           </div>
 
-          <!-- Right / Main Card: Live Online Players Roster -->
-          <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
-            <div class="discover-panel-head">
-              <span>PLAYERS ONLINE</span>
-              <div class="row-inline" style="gap:6px;">
-                <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 ONLINE</span>
-                <button type="button" class="btn" id="cloudRefreshOnlineBtn" style="height:22px;padding:0 7px;font-size:11px;" data-tip="Refresh online players list" aria-label="Refresh online players">↻</button>
+          <!-- Right / Main Column: Friends & Live Online Players Roster -->
+          <div class="discover-online-right">
+            <!-- Friends & Friend Requests Card -->
+            <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
+              <div class="discover-panel-head">
+                <div class="row-inline" style="gap:6px;">
+                  <span>FRIENDS</span>
+                  <span class="discover-badge is-published" id="cloudFriendsReqBadge" style="display:none;">0 REQ</span>
+                </div>
+                <span class="discover-badge" id="cloudFriendsCountBadge">0 FRIENDS</span>
+              </div>
+
+              <div class="friend-search-row">
+                <div class="friend-search-wrap">
+                  <input type="text" class="cloud-input friend-search-input" id="cloudFriendSearchInput" placeholder="ADD FRIEND BY NAME..." maxlength="24" autocomplete="off" spellcheck="false" aria-label="Search player name to add friend">
+                  <button type="button" class="discover-search-clear friend-search-clear" id="cloudFriendSearchClearBtn" title="Clear search" aria-label="Clear friend search" style="display:none;">×</button>
+                </div>
+                <button type="button" class="btn primary friend-search-btn" id="cloudFriendSearchBtn">FIND</button>
+              </div>
+              <div class="friend-search-results" id="cloudFriendSearchResults" style="display:none;"></div>
+
+              <div class="friend-sub-wrap" id="cloudFriendRequestsWrap" style="display:none;">
+                <div class="lbl" style="margin-bottom:4px;color:var(--accent-light);">FRIEND REQUESTS</div>
+                <div class="online-roster-list friend-list-compact" id="cloudFriendRequestsList"></div>
+              </div>
+
+              <div class="online-roster-list friend-list-compact" id="cloudFriendsList"></div>
+
+              <div class="friend-sub-wrap" id="cloudFriendSentWrap" style="display:none;">
+                <div class="lbl" style="margin-bottom:4px;">PENDING SENT</div>
+                <div class="online-roster-list friend-list-compact" id="cloudFriendSentList"></div>
               </div>
             </div>
-            <div class="online-roster-list" id="cloudOnlinePlayersList"></div>
+
+            <!-- Live Online Players Roster -->
+            <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
+              <div class="discover-panel-head">
+                <span>PLAYERS ONLINE</span>
+                <div class="row-inline" style="gap:6px;">
+                  <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 ONLINE</span>
+                  <button type="button" class="btn" id="cloudRefreshOnlineBtn" style="height:22px;padding:0 7px;font-size:11px;" data-tip="Refresh online players &amp; friends" aria-label="Refresh online players">↻</button>
+                </div>
+              </div>
+              <div class="online-roster-list" id="cloudOnlinePlayersList"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1594,9 +1629,13 @@
         <!-- Color FX Context Bar (Hue/Sat/Alpha | Outline | Replace Color) -->
         <div class="ed-fx-bar" id="edFxBar" role="region" aria-label="Color FX">
           <div class="fx-bar-head">
-            <div class="row-inline" style="gap:6px;">
+            <div class="row-inline" style="gap:6px;flex-wrap:wrap;">
               <span class="fx-bar-title" id="fxTitleEl">HUE / SAT / ALPHA</span>
-              <button type="button" class="btn fx-mini-btn" id="fxScopeBtn" data-tip="Apply this effect to just this frame, or every frame at once">FRAME</button>
+              <div class="seg-group" id="fxScopeGroup" role="group" aria-label="Apply scope">
+                <button type="button" class="btn fx-mini-btn active" id="fxScopeFrameBtn" data-tip="Apply only to the current frame">THIS FRAME</button>
+                <button type="button" class="btn fx-mini-btn" id="fxScopePoseBtn" style="display:none;" data-tip="Apply to every frame in this Body pose">THIS POSE</button>
+                <button type="button" class="btn fx-mini-btn" id="fxScopeAllBtn" data-tip="Apply to every animated frame at once">ALL FRAMES</button>
+              </div>
             </div>
             <div class="row-inline" style="gap:5px;">
               <button type="button" class="btn fx-mini-btn" id="fxCancelBtn">CANCEL</button>
@@ -2695,11 +2734,11 @@
       <div class="row-inline">
         <span class="ed-draft-status" id="edDraftStatus">DRAFT SAVED</span>
         <button type="button" class="btn" id="cancelSpriteBtn">CANCEL</button>
-        <button type="button" class="btn" id="saveCopySpriteBtn" style="display:none;" data-tip="Save as a separate new copy without changing the original">
+        <button type="button" class="btn" id="saveCopySpriteBtn" style="display:none;" data-tip="Save as a separate new copy without changing the original (Ctrl+Shift+S)">
           <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 12 12"><rect x="1" y="1" width="6" height="6"/><rect x="5" y="5" width="6" height="6"/></svg>
           <span>SAVE AS COPY</span>
         </button>
-        <button type="button" class="btn ed-save-btn" id="saveSpriteBtn">
+        <button type="button" class="btn ed-save-btn" id="saveSpriteBtn" data-tip="Save creation (Ctrl+S)">
           <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 12 12"><rect x="2" y="6" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/><rect x="6" y="6" width="2" height="2"/><rect x="8" y="4" width="2" height="2"/><rect x="9" y="2" width="2" height="2"/></svg>
           <span>SAVE</span>
         </button>

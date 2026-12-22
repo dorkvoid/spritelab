@@ -1,4 +1,5 @@
 import { SFX } from '../audio.js';
+import { BODY_STATES } from '../constants.js';
 import {
   brushShapeBtn,
   brushSizeBtn,
@@ -23,6 +24,7 @@ import { editorHasDraftableContent, markEditorDirty } from './draft.js';
 import { notifyPixoEvent } from '../ui/pixo.js';
 import { setDynamicPivotAt } from './dynamicUI.js';
 import {
+  cancelEditorFx,
   handleEditorFxCanvasPick,
   isEditorFxOpen,
   isEditorFxPicking,
@@ -275,15 +277,39 @@ export function nudgeSymmetryAxis(coord, delta) {
   drawEditorCanvas();
 }
 
-/* Editor Undo / Redo (body-state, light-glow cell & all-frames FX aware) */
-export function captureUndoSnapshot(allFrames = false) {
+/* Editor Undo / Redo (body-state, all-poses, light-glow cell & all-frames FX aware) */
+export function captureUndoSnapshot(scopeArg = false) {
+  let allFrames = null;
+  let allStateFrames = null;
+  let lightGlowBoth = null;
+
+  if (scopeArg === 'allBody' && isBodyRigMode()) {
+    allStateFrames = {};
+    for (const st of BODY_STATES) {
+      const list = editor.stateFrames[st];
+      if (Array.isArray(list) && list.length > 0) {
+        allStateFrames[st] = list.map(f => f.slice());
+      }
+    }
+  } else if (scopeArg === 'allLightGlow' && isLightGlowMode()) {
+    syncLightGlowBuffers(false);
+    lightGlowBoth = {
+      cell0: editor.baseLightPixels.slice(),
+      cell1: editor.glowPixels.slice()
+    };
+  } else if (scopeArg === true || scopeArg === 'pose') {
+    allFrames = editor.frames.map(f => f.slice());
+  }
+
   return {
     bodyState: isBodyRigMode() ? editor.bodyState : null,
     lightGlowCell: isLightGlowMode() ? editor.lightGlowCell : null,
     frameIdx: editor.frameIdx,
     size: editor.size,
     pixels: getCompositeFramePixels().slice(),
-    allFrames: allFrames ? editor.frames.map(f => f.slice()) : null,
+    allFrames,
+    allStateFrames,
+    lightGlowBoth,
     selection: editor.selection ? editor.selection.slice() : null
   };
 }
@@ -291,6 +317,45 @@ export function captureUndoSnapshot(allFrames = false) {
 export function applyUndoSnapshot(snap) {
   if (!snap) return;
   editor.floating = null;
+  if (snap.lightGlowBoth && isLightGlowMode()) {
+    editor.baseLightPixels = snap.lightGlowBoth.cell0.slice();
+    editor.glowPixels = snap.lightGlowBoth.cell1.slice();
+    editor.glowPreviewDirty = true;
+    if (snap.lightGlowCell !== null && snap.lightGlowCell !== editor.lightGlowCell) {
+      selectLightGlowCell(snap.lightGlowCell, true);
+    } else {
+      editor.frames = [editor.lightGlowCell === 1 ? editor.glowPixels : editor.baseLightPixels];
+    }
+    editor.selection = null;
+    syncLightGlowBuffers();
+    updateSelectionUI();
+    refreshEditorAll();
+    markEditorDirty();
+    return;
+  }
+
+  if (snap.allStateFrames && isBodyRigMode() && snap.size === editor.size) {
+    for (const st of BODY_STATES) {
+      if (Array.isArray(snap.allStateFrames[st]) && snap.allStateFrames[st].length > 0) {
+        editor.stateFrames[st] = snap.allStateFrames[st].map(f => f.slice());
+      }
+    }
+    if (snap.bodyState && BODY_STATES.includes(snap.bodyState)) {
+      editor.bodyState = snap.bodyState;
+    }
+    syncActiveFramesFromState();
+    editor.frameIdx = clamp(snap.frameIdx, 0, editor.frames.length - 1);
+    editor.selection = (snap.selection && snap.selection.length === snap.size * snap.size)
+      ? snap.selection.slice()
+      : null;
+    updateBodyStateTabDots();
+    updatePreviewHeaderUI();
+    updateSelectionUI();
+    refreshEditorAll();
+    markEditorDirty();
+    return;
+  }
+
   if (isLightGlowMode() && snap.lightGlowCell !== null && snap.lightGlowCell !== editor.lightGlowCell) {
     selectLightGlowCell(snap.lightGlowCell, true);
   } else if (isBodyRigMode() && snap.bodyState && snap.bodyState !== editor.bodyState) {
@@ -302,7 +367,9 @@ export function applyUndoSnapshot(snap) {
   if (snap.size === editor.size) {
     editor.frameIdx = clamp(snap.frameIdx, 0, editor.frames.length - 1);
     if (Array.isArray(snap.allFrames) && snap.allFrames.length === editor.frames.length) {
-      editor.frames = snap.allFrames.map(f => f.slice());
+      const restored = snap.allFrames.map(f => f.slice());
+      editor.frames = restored;
+      if (isBodyRigMode()) editor.stateFrames[editor.bodyState] = restored;
     } else {
       editor.frames[editor.frameIdx] = snap.pixels.slice();
     }
@@ -316,31 +383,40 @@ export function applyUndoSnapshot(snap) {
   }
 }
 
-export function pushUndo(allFrames = false) {
-  editor.undoStack.push(captureUndoSnapshot(allFrames));
+function getUndoSnapScope(snap) {
+  if (!snap) return false;
+  if (snap.allStateFrames) return 'allBody';
+  if (snap.lightGlowBoth) return 'allLightGlow';
+  return Boolean(snap.allFrames);
+}
+
+export function pushUndo(scopeArg = false) {
+  editor.undoStack.push(captureUndoSnapshot(scopeArg));
   if (editor.undoStack.length > 60) editor.undoStack.shift();
   editor.redoStack.length = 0;
 }
 
 export function doUndo() {
+  if (isEditorFxOpen()) cancelEditorFx(true);
   if (editor.undoStack.length === 0) {
     setEditorMsg('NOTHING TO UNDO');
     SFX.playError();
     return;
   }
   const prev = editor.undoStack.pop();
-  editor.redoStack.push(captureUndoSnapshot(Boolean(prev.allFrames)));
+  editor.redoStack.push(captureUndoSnapshot(getUndoSnapScope(prev)));
   applyUndoSnapshot(prev);
 }
 
 export function doRedo() {
+  if (isEditorFxOpen()) cancelEditorFx(true);
   if (editor.redoStack.length === 0) {
     setEditorMsg('NOTHING TO REDO');
     SFX.playError();
     return;
   }
   const next = editor.redoStack.pop();
-  editor.undoStack.push(captureUndoSnapshot(Boolean(next.allFrames)));
+  editor.undoStack.push(captureUndoSnapshot(getUndoSnapScope(next)));
   applyUndoSnapshot(next);
 }
 

@@ -5997,24 +5997,8 @@ function resolveWireframePoseState() {
   return { wfPose, wfStep };
 }
 
-/* Stage drop-shadow: masks player silhouette strictly onto behind-player tiles & props */
-export function drawPlayerBackdropShadow(world, alpha) {
-  if (!world || !world.layers) return;
-  const ct = worldFX.charTransition;
-  if (ct) {
-    const cp = (state.uiTime - ct.startUiTime) / Math.max(0.1, ct.duration || 0.5);
-    if (cp >= 1 && ct.holdHiddenAfter) return;
-    if (cp >= 0 && cp < 1) {
-      const cPose = evalCharTransitionPose(ct.kind, cp, TILE, player.facing);
-      if (cPose.hidden || cPose.alpha < 0.25) return;
-    }
-  }
-
-  const px = player.prevX + (player.x - player.prevX) * alpha;
-  const py = player.prevY + (player.y - player.prevY) * alpha;
-  const footCx = px + player.w * 0.5;
-  const footY = py + player.h;
-
+/* Shared Pass 1: Rasterize opaque alpha of behind-player surfaces in the local 80x80 neighborhood */
+function rasterizeCharShadowMask(world, footCx, footY) {
   const boxX = Math.floor(footCx - CHAR_SHADOW_BOX * 0.5);
   const boxY = Math.floor(footY - CHAR_SHADOW_BOX * 0.58);
   const boxR = boxX + CHAR_SHADOW_BOX;
@@ -6023,7 +6007,6 @@ export function drawPlayerBackdropShadow(world, alpha) {
   const ptx = Math.floor(footCx / TILE);
   const pty = Math.floor((footY - TILE * 0.5) / TILE);
 
-  // Pass 1: Rasterize opaque alpha of behind-player surfaces in the local 80x80 neighborhood
   charShadowMaskCtx.save();
   charShadowMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
   charShadowMaskCtx.imageSmoothingEnabled = false;
@@ -6119,7 +6102,52 @@ export function drawPlayerBackdropShadow(world, alpha) {
   }
 
   charShadowMaskCtx.restore();
-  if (!hasSurface) return;
+  return { boxX, boxY, hasSurface };
+}
+
+/* Shared Pass 3: Convert silhouette into cool ink stage shadow, mask to behind-player surfaces, and blit */
+function blitMaskedCharShadow(boxX, boxY, shadowAlpha = 1) {
+  charShadowCtx.setTransform(1, 0, 0, 1, 0, 0);
+  charShadowCtx.globalAlpha = 1;
+  charShadowCtx.globalCompositeOperation = 'source-in';
+  charShadowCtx.fillStyle = 'rgba(8, 10, 18, 0.38)';
+  charShadowCtx.fillRect(0, 0, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+
+  charShadowCtx.globalCompositeOperation = 'destination-in';
+  charShadowCtx.drawImage(charShadowMaskCanvas, 0, 0);
+  charShadowCtx.restore();
+
+  if (shadowAlpha < 0.999) {
+    wCtx.save();
+    wCtx.globalAlpha *= clamp(shadowAlpha, 0, 1);
+    wCtx.drawImage(charShadowCanvas, boxX, boxY, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+    wCtx.restore();
+  } else {
+    wCtx.drawImage(charShadowCanvas, boxX, boxY, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+  }
+}
+
+/* Stage drop-shadow: masks player silhouette strictly onto behind-player tiles & props */
+export function drawPlayerBackdropShadow(world, alpha) {
+  if (!world || !world.layers) return;
+  const ct = worldFX.charTransition;
+  if (ct) {
+    const cp = (state.uiTime - ct.startUiTime) / Math.max(0.1, ct.duration || 0.5);
+    if (cp >= 1 && ct.holdHiddenAfter) return;
+    if (cp >= 0 && cp < 1) {
+      const cPose = evalCharTransitionPose(ct.kind, cp, TILE, player.facing);
+      if (cPose.hidden || cPose.alpha < 0.25) return;
+    }
+  }
+
+  const px = player.prevX + (player.x - player.prevX) * alpha;
+  const py = player.prevY + (player.y - player.prevY) * alpha;
+  const footCx = px + player.w * 0.5;
+  const footY = py + player.h;
+
+  const mask = rasterizeCharShadowMask(world, footCx, footY);
+  if (!mask.hasSurface) return;
+  const { boxX, boxY } = mask;
 
   // Pass 2: Rasterize the exact player silhouette (+ mount, multi-slot wearables, holdable) at (+3, +2) shadow offset
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
@@ -6242,19 +6270,168 @@ export function drawPlayerBackdropShadow(world, alpha) {
     }
   }
 
-  // Convert silhouette into cool ink stage shadow and mask strictly to behind-player opaque surfaces
-  charShadowCtx.setTransform(1, 0, 0, 1, 0, 0);
-  charShadowCtx.globalAlpha = 1;
-  charShadowCtx.globalCompositeOperation = 'source-in';
-  charShadowCtx.fillStyle = 'rgba(8, 10, 18, 0.38)';
-  charShadowCtx.fillRect(0, 0, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+  blitMaskedCharShadow(boxX, boxY, 1);
+}
 
-  charShadowCtx.globalCompositeOperation = 'destination-in';
-  charShadowCtx.drawImage(charShadowMaskCanvas, 0, 0);
-  charShadowCtx.restore();
+/* Stage drop-shadows for live remote peers: mirrors drawPlayerBackdropShadow strictly onto behind-player surfaces */
+function drawRemotePeersBackdropShadows(world, topLeft, botRight) {
+  if (!world || !world.layers || !runtime.remotePeers || runtime.remotePeers.size === 0) return;
+  const myArea = getWorldCanonicalAreaKey(world);
 
-  // Blit crisp pixel-aligned backdrop shadow right behind the player
-  wCtx.drawImage(charShadowCanvas, boxX, boxY, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+  for (const peer of runtime.remotePeers.values()) {
+    if (!peer || peer.areaName !== myArea) continue;
+
+    const footCx = peer.x + TILE * 0.5;
+    const footY = peer.y + TILE;
+    if (topLeft && botRight && (
+      footCx + CHAR_SHADOW_BOX < topLeft.wx ||
+      footCx - CHAR_SHADOW_BOX > botRight.wx ||
+      footY + CHAR_SHADOW_BOX < topLeft.wy ||
+      footY - CHAR_SHADOW_BOX > botRight.wy
+    )) {
+      continue;
+    }
+
+    const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+    const resolved = (bodySp || peer.motionId) ? resolvePeerBodyPose(bodySp, peer) : null;
+    const drawDim = resolved ? (resolved.size || TILE) : TILE;
+    const pf = peer.facing < 0 ? -1 : 1;
+
+    let pArrPose = null;
+    if (peer.arriveAnim) {
+      const pArrProg = (state.uiTime - peer.arriveAnim.startUiTime) / Math.max(0.1, peer.arriveAnim.duration || 0.55);
+      if (pArrProg >= 0 && pArrProg < 1) {
+        pArrPose = evalCharTransitionPose(peer.arriveAnim.kind, pArrProg, drawDim, pf);
+        if (pArrPose.hidden || pArrPose.alpha < 0.25) continue;
+      }
+    }
+
+    const mask = rasterizeCharShadowMask(world, footCx, footY);
+    if (!mask.hasSurface) continue;
+    const { boxX, boxY } = mask;
+
+    const wearMap = peer.wear || {};
+    const wearBack = wearMap.BACK ? getSpriteById(wearMap.BACK) : null;
+    const wearBody = wearMap.BODY ? getSpriteById(wearMap.BODY) : null;
+    const wearFace = wearMap.FACE ? getSpriteById(wearMap.FACE) : null;
+    const wearHat = wearMap.HAT ? getSpriteById(wearMap.HAT) : null;
+    const holdSp = peer.holdId ? getSpriteById(peer.holdId) : null;
+    const mountSp = peer.mountId ? getSpriteById(peer.mountId) : null;
+
+    charShadowCtx.save();
+    charShadowCtx.setTransform(1, 0, 0, 1, 0, 0);
+    charShadowCtx.imageSmoothingEnabled = false;
+    charShadowCtx.clearRect(0, 0, CHAR_SHADOW_BOX, CHAR_SHADOW_BOX);
+    charShadowCtx.globalCompositeOperation = 'source-over';
+
+    const snapFootX = Math.round(footCx);
+    const snapFootY = Math.round(footY);
+    const rotatedLay = !peer.dead && peer.laying && !(resolved && resolved.customLayMotion);
+    const swimBobY = (!peer.dead && !rotatedLay && peer.swimming)
+      ? Math.round(Math.sin(state.uiTime * 8) * 0.9)
+      : 0;
+    charShadowCtx.translate(snapFootX - boxX + CHAR_SHADOW_OFF_X, snapFootY - boxY + CHAR_SHADOW_OFF_Y + swimBobY);
+
+    if (pArrPose) {
+      charShadowCtx.translate(Math.round(pArrPose.offX), Math.round(pArrPose.offY));
+      if (Math.abs(pArrPose.rot) > 0.002) {
+        charShadowCtx.translate(0, -Math.floor(drawDim * 0.5));
+        charShadowCtx.rotate(pArrPose.rot);
+        charShadowCtx.translate(0, Math.floor(drawDim * 0.5));
+      }
+      charShadowCtx.scale(pArrPose.scX, pArrPose.scY);
+    }
+
+    if (peer.dead) {
+      charShadowCtx.translate(0, -Math.floor(TILE * 0.5));
+      charShadowCtx.rotate(pf * 0.45);
+      charShadowCtx.translate(0, Math.floor(TILE * 0.5));
+    } else if (rotatedLay) {
+      const lay = getSpriteLayMetrics(resolved && resolved.canvas, drawDim);
+      const breath = 1 + Math.sin(state.uiTime * 2.2) * 0.018;
+      charShadowCtx.translate(0, -Math.round(lay.backDist * breath));
+      charShadowCtx.rotate(pf >= 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+      charShadowCtx.scale(breath, 1 / breath);
+      charShadowCtx.translate(0, Math.round(lay.centerOffY));
+    }
+
+    // 1. Ridden MOUNTABLE underneath remote peer
+    if (!peer.dead && mountSp && mountSp.type === 'MOUNTABLE' && mountSp._canvases && mountSp._canvases[0]) {
+      const mIdx = Math.floor(state.uiTime * (mountSp.fps || 6)) % mountSp._canvases.length;
+      const mSz = getSpriteWorldDrawSize(mountSp);
+      charShadowCtx.save();
+      if (pf < 0) charShadowCtx.scale(-1, 1);
+      charShadowCtx.drawImage(mountSp._canvases[mIdx], -Math.floor(mSz * 0.5), -mSz, mSz, mSz);
+      charShadowCtx.restore();
+      charShadowCtx.translate(0, -Math.round(mSz * 0.26));
+    }
+
+    // 2. BACK Wearable behind body
+    const peerHideGear = Boolean(resolved && resolved.hideGear);
+    if (!peer.dead && !peerHideGear && wearBack && wearBack.type === 'WEARABLE' && wearBack._canvases && wearBack._canvases[0]) {
+      drawAnimatedWearableSlot(charShadowCtx, 'BACK', wearBack, drawDim, pf, null, false);
+    }
+
+    // 3. Base BODY rig or crisp 1px hollow wireframe silhouette
+    if (!(resolved && resolved.hideBaseBody)) {
+      if (resolved && resolved.canvas) {
+        charShadowCtx.save();
+        const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
+        if (flipH < 0) charShadowCtx.scale(-1, 1);
+        charShadowCtx.drawImage(resolved.canvas, -Math.floor(drawDim * 0.5), -drawDim, drawDim, drawDim);
+        charShadowCtx.restore();
+      } else {
+        const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+        const wfPose = peer.dead
+          ? 'DEAD'
+          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (dxMove > 0.35 ? 'WALK' : 'STAND'))))));
+        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * 11) & 3);
+        const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
+        charShadowCtx.save();
+        charShadowCtx.translate(wfDx, -TILE);
+        drawWireframeShadowSilhouette(
+          charShadowCtx,
+          pf,
+          Boolean(peer.laying || peer.blinking),
+          Boolean(peer.sitting),
+          { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
+        );
+        charShadowCtx.restore();
+      }
+    }
+
+    // 4. OVERLAY Motion
+    if (!peer.dead && resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
+      const mOv = resolved.motionOverlay;
+      const mDim = mOv.size || drawDim;
+      charShadowCtx.save();
+      if (pf < 0) charShadowCtx.scale(-1, 1);
+      charShadowCtx.drawImage(mOv.canvas, -Math.floor(mDim * 0.5), -mDim, mDim, mDim);
+      charShadowCtx.restore();
+    }
+
+    // 5. Front Wearables (BODY -> FACE -> HAT) & HOLDABLE
+    if (!peer.dead && !peerHideGear) {
+      if (wearBody && wearBody.type === 'WEARABLE' && wearBody._canvases && wearBody._canvases[0]) {
+        drawAnimatedWearableSlot(charShadowCtx, 'BODY', wearBody, drawDim, pf, null, false);
+      }
+      if (wearFace && wearFace.type === 'WEARABLE' && wearFace._canvases && wearFace._canvases[0]) {
+        drawAnimatedWearableSlot(charShadowCtx, 'FACE', wearFace, drawDim, pf, null, false);
+      }
+      if (wearHat && wearHat.type === 'WEARABLE' && wearHat._canvases && wearHat._canvases[0]) {
+        drawAnimatedWearableSlot(charShadowCtx, 'HAT', wearHat, drawDim, pf, null, false);
+      }
+      if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
+        drawAnimatedHoldable(charShadowCtx, holdSp, drawDim, pf, null, false, {
+          isRemote: true,
+          swingTimer: peer.swingTimer || 0
+        });
+      }
+    }
+
+    const shadowAlpha = (peer.dead ? 0.62 : 1) * (pArrPose ? pArrPose.alpha : 1);
+    blitMaskedCharShadow(boxX, boxY, shadowAlpha);
+  }
 }
 
 export function drawPlayer(alpha) {
@@ -8556,13 +8733,6 @@ function drawRemotePeers(world) {
 
     wCtx.save();
 
-    // Subtle colored ground indicator beneath remote peer
-    if (!peer.dead) {
-      wCtx.globalAlpha = 0.36 * (pArrPose ? pArrPose.alpha : 1);
-      wCtx.fillStyle = peer.color || '#7be098';
-      wCtx.fillRect(Math.round(footCx - 6.5), Math.round(footY - 1), 13, 1.5);
-    }
-
     wCtx.globalAlpha = peer.dead ? 0.62 : 1;
     wCtx.translate(footCx, footY);
 
@@ -9008,6 +9178,7 @@ export function renderWorld(alpha) {
   drawThingParticles('bg');
   const hasMainFront1 = drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'nonSolid');
   const hasRtFront1 = drawRuntimeEntities(world, alpha, 'nonSolid');
+  drawRemotePeersBackdropShadows(world, topLeft, botRight);
   drawPlayerBackdropShadow(world, alpha);
   drawCompanionDynamic(world, alpha, true);
   drawRemotePeers(world);

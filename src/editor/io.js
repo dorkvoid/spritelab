@@ -276,6 +276,7 @@ export function extractPixelsFromImageRect(img, sx, sy, sw, sh, targetSize, fitS
 }
 
 export function pastePixelsAsFloatingSelection(extracted, successMsg) {
+  if (isEditorFxOpen()) cancelEditorFx(true);
   commitFloatingSelection(true);
   const s = editor.size;
   const total = s * s;

@@ -6,6 +6,17 @@ import {
   cloudCopyInviteLinkBtn,
   cloudDisplayNameInput,
   cloudEmailInput,
+  cloudFriendsCountBadge,
+  cloudFriendsList,
+  cloudFriendRequestsList,
+  cloudFriendRequestsWrap,
+  cloudFriendsReqBadge,
+  cloudFriendSearchBtn,
+  cloudFriendSearchClearBtn,
+  cloudFriendSearchInput,
+  cloudFriendSearchResults,
+  cloudFriendSentList,
+  cloudFriendSentWrap,
   cloudHangoutEditNameBtn,
   cloudHangoutNameVal,
   cloudHangoutPane,
@@ -54,6 +65,8 @@ import {
   showToast
 } from '../dom.js';
 import {
+  acceptFriendRequest,
+  cancelFriendRequest,
   canLocalGuestBuildInRoom,
   cloudLinkProvider,
   cloudResendConfirmation,
@@ -66,14 +79,19 @@ import {
   cloudUpdateDisplayName,
   copyTextToClipboard,
   createCurrentInviteLink,
+  declineFriendRequest,
   getActiveAreaOccupancy,
   getActiveWorldEditors,
   getCloudSummaryText,
+  getFriendRelation,
   joinOnlinePlayer,
   kickPeerFromRoom,
   leaveHangoutRoom,
   refreshOnlineLobbyConnection,
+  removeFriend,
   removeWorldEditor,
+  searchPlayersByName,
+  sendFriendRequest,
   sendPlayerInvite,
   setInstanceMode,
   setRoomBuildPolicy,
@@ -89,6 +107,468 @@ import { getActiveWorld, getRootWorld, getWorldDisplayName, isVisitingWorld } fr
    ONLINE INSTANCE PRIVACY, LIVE PLAYERS ROSTER & ACCOUNT UI (INSIDE DISCOVER)
    ========================================================================= */
 let authBusy = false;
+let friendSearchSeq = 0;
+let friendSearchTimer = null;
+let lastFriendSearchItems = null; // null = idle, [] = searched & empty
+
+function updateOnlineTabLabel() {
+  if (!discoverTabHangout) return;
+  const all = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
+  const othersCount = all.filter(p => p && !p.isSelf).length;
+  const reqCount = Array.isArray(cloudState.incomingFriendRequests) ? cloudState.incomingFriendRequests.length : 0;
+  if (reqCount > 0 && othersCount > 0) {
+    discoverTabHangout.textContent = `ONLINE (${othersCount}) · ${reqCount} REQ`;
+  } else if (reqCount > 0) {
+    discoverTabHangout.textContent = `ONLINE · ${reqCount} REQ`;
+  } else if (othersCount > 0) {
+    discoverTabHangout.textContent = `ONLINE (${othersCount})`;
+  } else {
+    discoverTabHangout.textContent = 'ONLINE';
+  }
+}
+
+function buildFriendActionButton(userId, displayName, opts = null) {
+  if (!userId || !cloudState.user || userId === cloudState.user.id) return null;
+  const compact = Boolean(opts && opts.compact);
+  const rel = getFriendRelation(userId);
+  if (rel.kind === 'friend') {
+    if (opts && opts.showFriendBadge) {
+      const b = document.createElement('span');
+      b.className = 'discover-badge is-friend';
+      b.textContent = 'FRIEND ✓';
+      return b;
+    }
+    return null;
+  }
+  if (rel.kind === 'incoming' && rel.id) {
+    const accBtn = document.createElement('button');
+    accBtn.type = 'button';
+    accBtn.className = compact ? 'btn primary cloud-peer-btn' : 'btn primary';
+    accBtn.textContent = 'ACCEPT';
+    accBtn.dataset.tip = `Accept friend request from ${displayName || 'PLAYER'}`;
+    accBtn.addEventListener('click', async () => {
+      accBtn.disabled = true;
+      accBtn.textContent = '...';
+      const res = await acceptFriendRequest(rel.id, displayName);
+      if (!res.ok) {
+        accBtn.disabled = false;
+        accBtn.textContent = 'ACCEPT';
+        SFX.playError();
+        showToast(res.message || 'COULD NOT ACCEPT');
+      }
+    });
+    return accBtn;
+  }
+  if (rel.kind === 'outgoing') {
+    const sentBtn = document.createElement('button');
+    sentBtn.type = 'button';
+    sentBtn.className = compact ? 'btn cloud-peer-btn' : 'btn';
+    sentBtn.textContent = compact ? 'SENT' : 'REQ SENT';
+    sentBtn.disabled = true;
+    sentBtn.dataset.tip = 'Friend request pending';
+    return sentBtn;
+  }
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = compact ? 'btn cloud-peer-btn' : 'btn';
+  addBtn.textContent = compact ? '+ ADD' : '+ FRIEND';
+  addBtn.dataset.tip = `Send friend request to ${displayName || 'PLAYER'}`;
+  addBtn.addEventListener('click', async () => {
+    addBtn.disabled = true;
+    addBtn.textContent = '...';
+    const res = await sendFriendRequest(userId, displayName);
+    if (!res.ok) {
+      addBtn.disabled = false;
+      addBtn.textContent = compact ? '+ ADD' : '+ FRIEND';
+      SFX.playError();
+      showToast(res.message || 'COULD NOT ADD FRIEND');
+    }
+  });
+  return addBtn;
+}
+
+function renderFriendSearchResults() {
+  if (!cloudFriendSearchResults) return;
+  const q = cloudFriendSearchInput ? cloudFriendSearchInput.value.trim() : '';
+  if (cloudFriendSearchClearBtn) {
+    cloudFriendSearchClearBtn.style.display = q ? 'inline-flex' : 'none';
+  }
+  if (!q || lastFriendSearchItems === null) {
+    cloudFriendSearchResults.style.display = 'none';
+    cloudFriendSearchResults.innerHTML = '';
+    return;
+  }
+
+  cloudFriendSearchResults.style.display = 'flex';
+  cloudFriendSearchResults.innerHTML = '';
+
+  if (lastFriendSearchItems === 'loading') {
+    const em = document.createElement('div');
+    em.className = 'cloud-peer-empty';
+    em.textContent = 'SEARCHING PLAYERS...';
+    cloudFriendSearchResults.appendChild(em);
+    return;
+  }
+
+  if (!Array.isArray(lastFriendSearchItems) || lastFriendSearchItems.length === 0) {
+    const em = document.createElement('div');
+    em.className = 'cloud-peer-empty';
+    em.textContent = `NO PLAYERS MATCHING "${q.toUpperCase()}"`;
+    cloudFriendSearchResults.appendChild(em);
+    return;
+  }
+
+  const onlineMap = new Map();
+  const allOnline = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
+  for (let i = 0; i < allOnline.length; i++) {
+    const op = allOnline[i];
+    if (op && op.userId) onlineMap.set(op.userId, op);
+  }
+
+  for (let i = 0; i < lastFriendSearchItems.length; i++) {
+    const item = lastFriendSearchItems[i];
+    if (!item || !item.userId) continue;
+    const onlineMatch = onlineMap.get(item.userId) || null;
+
+    const row = document.createElement('div');
+    row.className = 'online-player-row is-compact';
+
+    const info = document.createElement('div');
+    info.className = 'online-player-info';
+    const dot = document.createElement('span');
+    dot.className = 'cloud-peer-dot' + (onlineMatch ? '' : ' is-offline');
+    if (onlineMatch) dot.style.background = onlineMatch.color || '#7be098';
+
+    const textCol = document.createElement('div');
+    textCol.className = 'online-player-text';
+    const nm = document.createElement('span');
+    nm.className = 'online-player-name';
+    nm.textContent = item.name || 'PLAYER';
+    const loc = document.createElement('span');
+    loc.className = 'online-player-loc' + (onlineMatch ? ' is-public' : '');
+    loc.textContent = onlineMatch ? 'ONLINE NOW' : 'OFFLINE';
+    textCol.appendChild(nm);
+    textCol.appendChild(loc);
+    info.appendChild(dot);
+    info.appendChild(textCol);
+
+    const acts = document.createElement('div');
+    acts.className = 'online-player-acts';
+    const actEl = buildFriendActionButton(item.userId, item.name, { showFriendBadge: true });
+    if (actEl) acts.appendChild(actEl);
+
+    row.appendChild(info);
+    row.appendChild(acts);
+    cloudFriendSearchResults.appendChild(row);
+  }
+}
+
+function renderFriendsSection() {
+  updateOnlineTabLabel();
+  if (!discoverModal || !discoverModal.classList.contains('open')) return;
+
+  const friends = Array.isArray(cloudState.friends) ? cloudState.friends : [];
+  const incoming = Array.isArray(cloudState.incomingFriendRequests) ? cloudState.incomingFriendRequests : [];
+  const outgoing = Array.isArray(cloudState.outgoingFriendRequests) ? cloudState.outgoingFriendRequests : [];
+
+  if (cloudFriendsCountBadge) {
+    cloudFriendsCountBadge.textContent = `${friends.length} ${friends.length === 1 ? 'FRIEND' : 'FRIENDS'}`;
+  }
+  if (cloudFriendsReqBadge) {
+    cloudFriendsReqBadge.style.display = incoming.length > 0 ? 'inline-flex' : 'none';
+    cloudFriendsReqBadge.textContent = `${incoming.length} REQ`;
+  }
+
+  // Incoming friend requests
+  if (cloudFriendRequestsWrap && cloudFriendRequestsList) {
+    cloudFriendRequestsWrap.style.display = incoming.length > 0 ? 'block' : 'none';
+    cloudFriendRequestsList.innerHTML = '';
+    for (let i = 0; i < incoming.length; i++) {
+      const req = incoming[i];
+      const row = document.createElement('div');
+      row.className = 'online-player-row is-compact is-friend-req';
+
+      const info = document.createElement('div');
+      info.className = 'online-player-info';
+      const dot = document.createElement('span');
+      dot.className = 'cloud-peer-dot';
+      dot.style.background = '#f28c38';
+      const textCol = document.createElement('div');
+      textCol.className = 'online-player-text';
+      const nm = document.createElement('span');
+      nm.className = 'online-player-name';
+      nm.textContent = req.name || 'PLAYER';
+      const sub = document.createElement('span');
+      sub.className = 'online-player-loc';
+      sub.textContent = 'WANTS TO BE FRIENDS';
+      textCol.appendChild(nm);
+      textCol.appendChild(sub);
+      info.appendChild(dot);
+      info.appendChild(textCol);
+
+      const acts = document.createElement('div');
+      acts.className = 'online-player-acts';
+      const accBtn = document.createElement('button');
+      accBtn.type = 'button';
+      accBtn.className = 'btn primary';
+      accBtn.textContent = 'ACCEPT';
+      const decBtn = document.createElement('button');
+      decBtn.type = 'button';
+      decBtn.className = 'btn';
+      decBtn.textContent = 'DECLINE';
+
+      accBtn.addEventListener('click', async () => {
+        accBtn.disabled = true;
+        decBtn.disabled = true;
+        accBtn.textContent = '...';
+        const res = await acceptFriendRequest(req.id, req.name);
+        if (!res.ok) {
+          accBtn.disabled = false;
+          decBtn.disabled = false;
+          accBtn.textContent = 'ACCEPT';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT ACCEPT');
+        }
+      });
+      decBtn.addEventListener('click', async () => {
+        accBtn.disabled = true;
+        decBtn.disabled = true;
+        decBtn.textContent = '...';
+        const res = await declineFriendRequest(req.id);
+        if (!res.ok) {
+          accBtn.disabled = false;
+          decBtn.disabled = false;
+          decBtn.textContent = 'DECLINE';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT DECLINE');
+        }
+      });
+
+      acts.appendChild(accBtn);
+      acts.appendChild(decBtn);
+      row.appendChild(info);
+      row.appendChild(acts);
+      cloudFriendRequestsList.appendChild(row);
+    }
+  }
+
+  // Accepted friends list (online friends sorted to top!)
+  if (cloudFriendsList) {
+    cloudFriendsList.innerHTML = '';
+    if (cloudState.friendsLoading && !cloudState.friendsLoaded && friends.length === 0) {
+      const em = document.createElement('div');
+      em.className = 'cloud-peer-empty';
+      em.textContent = 'LOADING FRIENDS...';
+      cloudFriendsList.appendChild(em);
+    } else if (friends.length === 0) {
+      const em = document.createElement('div');
+      em.className = 'cloud-peer-empty';
+      em.textContent = 'NO FRIENDS YET — SEARCH BY NAME OR CLICK + FRIEND ON ANY PLAYER!';
+      cloudFriendsList.appendChild(em);
+    } else {
+      const onlineMap = new Map();
+      const allOnline = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers : [];
+      for (let i = 0; i < allOnline.length; i++) {
+        const op = allOnline[i];
+        if (op && op.userId) onlineMap.set(op.userId, op);
+      }
+
+      const sorted = friends.slice().sort((a, b) => {
+        const aOn = onlineMap.has(a.userId) ? 1 : 0;
+        const bOn = onlineMap.has(b.userId) ? 1 : 0;
+        if (aOn !== bOn) return bOn - aOn;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
+      const now = Date.now();
+      for (let i = 0; i < sorted.length; i++) {
+        const fr = sorted[i];
+        const op = onlineMap.get(fr.userId) || null;
+        const displayName = (op && op.name) || fr.name || 'PLAYER';
+
+        const row = document.createElement('div');
+        row.className = 'online-player-row is-compact' + (op ? '' : ' is-offline-row');
+
+        const info = document.createElement('div');
+        info.className = 'online-player-info';
+        const dot = document.createElement('span');
+        dot.className = 'cloud-peer-dot' + (op ? '' : ' is-offline');
+        if (op) dot.style.background = op.color || '#7be098';
+
+        const textCol = document.createElement('div');
+        textCol.className = 'online-player-text';
+        const nm = document.createElement('span');
+        nm.className = 'online-player-name';
+        nm.textContent = displayName;
+
+        const loc = document.createElement('span');
+        loc.className = 'online-player-loc';
+        const sameInstance = Boolean(op && cloudState.instanceTopic && op.instanceTopic && op.instanceTopic === cloudState.instanceTopic);
+        if (!op) {
+          loc.textContent = 'OFFLINE';
+        } else if (sameInstance) {
+          loc.textContent = `IN YOUR INSTANCE · ${op.worldName}`;
+          loc.classList.add(op.instanceMode === 'public' ? 'is-public' : 'is-party');
+        } else if (op.worldKind === 'hub') {
+          loc.textContent = 'SPRITELAB HUB · PUBLIC';
+          loc.classList.add('is-public');
+        } else if (op.instanceMode === 'public') {
+          loc.textContent = `${op.worldName} · PUBLIC`;
+          loc.classList.add('is-public');
+        } else if (op.instanceMode === 'party') {
+          loc.textContent = `${op.worldName} · PARTY`;
+          loc.classList.add('is-party');
+        } else {
+          loc.textContent = 'ONLINE · PRIVATE WORLD';
+        }
+
+        textCol.appendChild(nm);
+        textCol.appendChild(loc);
+        info.appendChild(dot);
+        info.appendChild(textCol);
+
+        const acts = document.createElement('div');
+        acts.className = 'online-player-acts';
+
+        if (op) {
+          if (sameInstance) {
+            const badge = document.createElement('span');
+            badge.className = 'discover-badge is-online';
+            badge.textContent = 'HERE';
+            acts.appendChild(badge);
+          } else {
+            if (op.canJoinDirectly) {
+              const joinBtn = document.createElement('button');
+              joinBtn.type = 'button';
+              joinBtn.className = 'btn primary';
+              joinBtn.textContent = 'JOIN';
+              joinBtn.addEventListener('click', async () => {
+                joinBtn.disabled = true;
+                joinBtn.textContent = '...';
+                const res = await joinOnlinePlayer(op);
+                if (res.ok) {
+                  emitWorldEvent('discover:close');
+                } else {
+                  joinBtn.disabled = false;
+                  joinBtn.textContent = 'JOIN';
+                  SFX.playError();
+                  showToast(res.message || 'COULD NOT JOIN');
+                }
+              });
+              acts.appendChild(joinBtn);
+            }
+            const sentUntil = (cloudState.sentInviteTargets && cloudState.sentInviteTargets[op.userId]) || 0;
+            const recentlyInvited = sentUntil > now;
+            const invBtn = document.createElement('button');
+            invBtn.type = 'button';
+            invBtn.className = 'btn';
+            invBtn.textContent = recentlyInvited ? 'INVITED ✓' : 'INVITE';
+            invBtn.disabled = recentlyInvited;
+            invBtn.dataset.tip = 'Send an in-game invite ping to join your world';
+            invBtn.addEventListener('click', async () => {
+              invBtn.disabled = true;
+              invBtn.textContent = '...';
+              const res = await sendPlayerInvite(op);
+              if (!res.ok) {
+                invBtn.disabled = false;
+                invBtn.textContent = 'INVITE';
+                SFX.playError();
+                showToast(res.message || 'COULD NOT SEND INVITE');
+              }
+            });
+            acts.appendChild(invBtn);
+          }
+        }
+
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn danger friend-rm-btn';
+        rmBtn.textContent = '×';
+        rmBtn.dataset.tip = `Remove ${displayName} from friends (click twice)`;
+        rmBtn.addEventListener('click', async () => {
+          if (rmBtn.dataset.armed !== '1') {
+            rmBtn.dataset.armed = '1';
+            rmBtn.textContent = 'SURE?';
+            setTimeout(() => {
+              if (rmBtn.isConnected && rmBtn.dataset.armed === '1') {
+                rmBtn.dataset.armed = '';
+                rmBtn.textContent = '×';
+              }
+            }, 2600);
+            return;
+          }
+          rmBtn.disabled = true;
+          rmBtn.textContent = '...';
+          const res = await removeFriend(fr.id, displayName);
+          if (!res.ok) {
+            rmBtn.disabled = false;
+            rmBtn.dataset.armed = '';
+            rmBtn.textContent = '×';
+            SFX.playError();
+            showToast(res.message || 'COULD NOT REMOVE FRIEND');
+          }
+        });
+        acts.appendChild(rmBtn);
+
+        row.appendChild(info);
+        row.appendChild(acts);
+        cloudFriendsList.appendChild(row);
+      }
+    }
+  }
+
+  // Outgoing pending friend requests
+  if (cloudFriendSentWrap && cloudFriendSentList) {
+    cloudFriendSentWrap.style.display = outgoing.length > 0 ? 'block' : 'none';
+    cloudFriendSentList.innerHTML = '';
+    for (let i = 0; i < outgoing.length; i++) {
+      const req = outgoing[i];
+      const row = document.createElement('div');
+      row.className = 'online-player-row is-compact';
+
+      const info = document.createElement('div');
+      info.className = 'online-player-info';
+      const dot = document.createElement('span');
+      dot.className = 'cloud-peer-dot is-offline';
+      const textCol = document.createElement('div');
+      textCol.className = 'online-player-text';
+      const nm = document.createElement('span');
+      nm.className = 'online-player-name';
+      nm.textContent = req.name || 'PLAYER';
+      const sub = document.createElement('span');
+      sub.className = 'online-player-loc';
+      sub.textContent = 'REQUEST SENT';
+      textCol.appendChild(nm);
+      textCol.appendChild(sub);
+      info.appendChild(dot);
+      info.appendChild(textCol);
+
+      const acts = document.createElement('div');
+      acts.className = 'online-player-acts';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn';
+      cancelBtn.textContent = 'CANCEL';
+      cancelBtn.addEventListener('click', async () => {
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = '...';
+        const res = await cancelFriendRequest(req.id);
+        if (!res.ok) {
+          cancelBtn.disabled = false;
+          cancelBtn.textContent = 'CANCEL';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT CANCEL');
+        }
+      });
+      acts.appendChild(cancelBtn);
+      row.appendChild(info);
+      row.appendChild(acts);
+      cloudFriendSentList.appendChild(row);
+    }
+  }
+
+  renderFriendSearchResults();
+}
 
 export function setCloudAuthMessage(text, isError = false) {
   if (!cloudAuthMsg) return;
@@ -106,9 +586,7 @@ function renderOnlinePlayersRoster() {
     const total = all.length;
     cloudOnlineCountBadge.textContent = `${total} ONLINE`;
   }
-  if (discoverTabHangout) {
-    discoverTabHangout.textContent = others.length > 0 ? `ONLINE (${others.length})` : 'ONLINE';
-  }
+  updateOnlineTabLabel();
   // Skip rebuilding hidden roster DOM while Discover modal is closed
   if (!discoverModal || !discoverModal.classList.contains('open')) return;
 
@@ -146,9 +624,20 @@ function renderOnlinePlayersRoster() {
     const textCol = document.createElement('div');
     textCol.className = 'online-player-text';
 
+    const nmRow = document.createElement('div');
+    nmRow.className = 'online-player-name-row';
     const nm = document.createElement('span');
     nm.className = 'online-player-name';
     nm.textContent = p.name || 'PLAYER';
+    nmRow.appendChild(nm);
+
+    const friendRel = getFriendRelation(p.userId);
+    if (friendRel.kind === 'friend') {
+      const frTag = document.createElement('span');
+      frTag.className = 'discover-badge is-friend';
+      frTag.textContent = 'FRIEND';
+      nmRow.appendChild(frTag);
+    }
 
     const loc = document.createElement('span');
     loc.className = 'online-player-loc';
@@ -169,13 +658,16 @@ function renderOnlinePlayersRoster() {
       loc.textContent = 'PRIVATE WORLD';
     }
 
-    textCol.appendChild(nm);
+    textCol.appendChild(nmRow);
     textCol.appendChild(loc);
     info.appendChild(dot);
     info.appendChild(textCol);
 
     const acts = document.createElement('div');
     acts.className = 'online-player-acts';
+
+    const friendBtn = buildFriendActionButton(p.userId, p.name, { showFriendBadge: false });
+    if (friendBtn) acts.appendChild(friendBtn);
 
     if (sameInstance) {
       const badge = document.createElement('span');
@@ -443,41 +935,48 @@ export function updateCloudUI() {
         nm.className = 'cloud-peer-name';
         nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
         const isPeerEditor = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
+        const peerFriendRel = (!p.isSelf && p.userId) ? getFriendRelation(p.userId) : { kind: 'none' };
         const role = document.createElement('span');
-        role.className = 'cloud-peer-area' + (p.isHost ? ' is-host' : (isPeerEditor ? ' is-editor' : ''));
-        role.textContent = p.isHost ? 'HOST' : (isPeerEditor ? 'EDITOR' : 'LIVE');
+        role.className = 'cloud-peer-area' + (p.isHost ? ' is-host' : (isPeerEditor ? ' is-editor' : (peerFriendRel.kind === 'friend' ? ' is-friend' : '')));
+        role.textContent = p.isHost ? 'HOST' : (isPeerEditor ? 'EDITOR' : (peerFriendRel.kind === 'friend' ? 'FRIEND' : 'LIVE'));
         row.appendChild(dot);
         row.appendChild(nm);
         row.appendChild(role);
 
-        if (canHostModerate && !p.isSelf) {
+        if (!p.isSelf) {
           const acts = document.createElement('div');
           acts.className = 'cloud-peer-acts';
-          if (canHostPromoteEditors && p.userId) {
-            const edBtn = document.createElement('button');
-            edBtn.type = 'button';
-            edBtn.className = 'btn cloud-peer-btn' + (isPeerEditor ? ' is-active' : '');
-            edBtn.textContent = isPeerEditor ? 'EDITOR ✓' : '+ EDIT';
-            edBtn.dataset.tip = isPeerEditor
-              ? 'Remove Editor build access for this player'
-              : 'Trust this player as a World Editor so they can build here';
-            edBtn.addEventListener('click', () => {
-              SFX.playButton('soft');
-              toggleWorldEditor(p.userId, p.name);
-            });
-            acts.appendChild(edBtn);
+          if (p.userId) {
+            const peerFriendBtn = buildFriendActionButton(p.userId, p.name, { compact: true, showFriendBadge: false });
+            if (peerFriendBtn) acts.appendChild(peerFriendBtn);
           }
-          const kickBtn = document.createElement('button');
-          kickBtn.type = 'button';
-          kickBtn.className = 'btn danger cloud-peer-btn';
-          kickBtn.textContent = 'KICK';
-          kickBtn.dataset.tip = 'Remove this player from your instance';
-          kickBtn.addEventListener('click', () => {
-            SFX.playButton('soft');
-            kickPeerFromRoom(p.id, p.userId, p.name);
-          });
-          acts.appendChild(kickBtn);
-          row.appendChild(acts);
+          if (canHostModerate) {
+            if (canHostPromoteEditors && p.userId) {
+              const edBtn = document.createElement('button');
+              edBtn.type = 'button';
+              edBtn.className = 'btn cloud-peer-btn' + (isPeerEditor ? ' is-active' : '');
+              edBtn.textContent = isPeerEditor ? 'EDITOR ✓' : '+ EDIT';
+              edBtn.dataset.tip = isPeerEditor
+                ? 'Remove Editor build access for this player'
+                : 'Trust this player as a World Editor so they can build here';
+              edBtn.addEventListener('click', () => {
+                SFX.playButton('soft');
+                toggleWorldEditor(p.userId, p.name);
+              });
+              acts.appendChild(edBtn);
+            }
+            const kickBtn = document.createElement('button');
+            kickBtn.type = 'button';
+            kickBtn.className = 'btn danger cloud-peer-btn';
+            kickBtn.textContent = 'KICK';
+            kickBtn.dataset.tip = 'Remove this player from your instance';
+            kickBtn.addEventListener('click', () => {
+              SFX.playButton('soft');
+              kickPeerFromRoom(p.id, p.userId, p.name);
+            });
+            acts.appendChild(kickBtn);
+          }
+          if (acts.childNodes.length > 0) row.appendChild(acts);
         }
 
         cloudRoomPeersList.appendChild(row);
@@ -486,6 +985,7 @@ export function updateCloudUI() {
   }
 
   renderLinkedAccounts();
+  renderFriendsSection();
   renderOnlinePlayersRoster();
 }
 
@@ -849,8 +1349,84 @@ export function initCloudUI() {
     });
   }
 
+  const runFriendSearch = async () => {
+    const q = cloudFriendSearchInput ? cloudFriendSearchInput.value.trim() : '';
+    if (!q) {
+      lastFriendSearchItems = null;
+      renderFriendSearchResults();
+      return;
+    }
+    const seq = ++friendSearchSeq;
+    lastFriendSearchItems = 'loading';
+    renderFriendSearchResults();
+    const res = await searchPlayersByName(q);
+    if (seq !== friendSearchSeq) return;
+    if (res.ok) {
+      lastFriendSearchItems = res.results || [];
+    } else {
+      lastFriendSearchItems = [];
+      if (res.message) showToast(res.message);
+    }
+    renderFriendSearchResults();
+  };
+
+  if (cloudFriendSearchInput) {
+    cloudFriendSearchInput.addEventListener('input', () => {
+      const q = cloudFriendSearchInput.value.trim();
+      if (cloudFriendSearchClearBtn) {
+        cloudFriendSearchClearBtn.style.display = q ? 'inline-flex' : 'none';
+      }
+      clearTimeout(friendSearchTimer);
+      if (!q) {
+        friendSearchSeq++;
+        lastFriendSearchItems = null;
+        renderFriendSearchResults();
+        return;
+      }
+      friendSearchTimer = setTimeout(() => runFriendSearch(), 260);
+    });
+    cloudFriendSearchInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(friendSearchTimer);
+        runFriendSearch();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cloudFriendSearchInput.value = '';
+        friendSearchSeq++;
+        lastFriendSearchItems = null;
+        renderFriendSearchResults();
+      }
+    });
+  }
+  if (cloudFriendSearchBtn) {
+    cloudFriendSearchBtn.addEventListener('click', () => {
+      clearTimeout(friendSearchTimer);
+      SFX.playButton('soft');
+      runFriendSearch();
+    });
+  }
+  if (cloudFriendSearchClearBtn) {
+    cloudFriendSearchClearBtn.addEventListener('click', () => {
+      if (cloudFriendSearchInput) {
+        cloudFriendSearchInput.value = '';
+        cloudFriendSearchInput.focus();
+      }
+      clearTimeout(friendSearchTimer);
+      friendSearchSeq++;
+      lastFriendSearchItems = null;
+      renderFriendSearchResults();
+    });
+  }
+
   onWorldEvent('cloud:status', () => updateCloudUI());
-  onWorldEvent('cloud:lobby', () => renderOnlinePlayersRoster());
+  onWorldEvent('cloud:lobby', () => {
+    renderFriendsSection();
+    renderOnlinePlayersRoster();
+  });
+  onWorldEvent('cloud:friends', () => {
+    updateCloudUI();
+  });
   onWorldEvent('world:changed', () => updateCloudUI());
   updateCloudUI();
 }

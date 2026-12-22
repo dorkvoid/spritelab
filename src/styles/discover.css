@@ -740,6 +740,115 @@
   align-items: start;
 }
 
+.discover-online-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.friend-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.friend-search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.cloud-input.friend-search-input {
+  width: 100%;
+  height: 26px;
+  padding: 0 24px 0 8px;
+  font-size: 13px;
+}
+
+.friend-search-clear {
+  right: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.friend-search-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.friend-search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  background: var(--bg-abyss);
+  border: 1px solid var(--border-strong);
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.friend-sub-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.friend-list-compact {
+  max-height: 220px;
+}
+
+.online-player-row.is-compact {
+  padding: 6px 8px;
+}
+
+.online-player-row.is-friend-req {
+  border-color: rgba(242, 140, 56, 0.55);
+  background: rgba(242, 140, 56, 0.06);
+}
+
+.online-player-row.is-offline-row {
+  opacity: 0.78;
+}
+
+.online-player-row.is-offline-row:hover {
+  opacity: 1;
+}
+
+.online-player-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cloud-peer-dot.is-offline {
+  background: #4f5766;
+}
+
+.discover-badge.is-friend {
+  border-color: rgba(111, 211, 255, 0.58);
+  color: #8ee5ff;
+  background: rgba(14, 34, 46, 0.92);
+}
+
+.cloud-peer-area.is-friend {
+  color: #8ee5ff;
+  border-color: rgba(111, 211, 255, 0.45);
+}
+
+.friend-rm-btn {
+  min-width: 24px;
+  padding: 0 6px !important;
+}
+
 .inst-location-bar {
   display: flex;
   align-items: center;
@@ -1000,6 +1109,18 @@
   flex: 1;
   height: 26px;
   font-size: 12px;
+}
+
+.invite-ping-card.is-friend-ping {
+  border-color: #6fd3ff;
+}
+
+.invite-ping-card.is-friend-ping .invite-ping-bar {
+  background: rgba(111, 211, 255, 0.22);
+}
+
+.invite-ping-card.is-friend-ping .invite-ping-bar-fill {
+  background: #6fd3ff;
 }
 
 .invite-ping-bar {

@@ -480,6 +480,7 @@ export function selectBodyState(st) {
   editor.previewTick = 0;
   updateBodyStateTabDots();
   updatePreviewHeaderUI();
+  emitWorldEvent('editor:fx-frame-switched');
   emitWorldEvent('editor:canvas-changed', { stroke: false });
   refreshEditorAll();
 }
@@ -649,6 +650,7 @@ export function selectLightGlowCell(cellIdx, refit = false) {
   sizeValInput.value = String(editor.size);
   sizeValInput2.value = String(editor.size);
   updatePreviewHeaderUI();
+  emitWorldEvent('editor:fx-frame-switched');
   if (refit) {
     fitEditorZoom();
   } else {

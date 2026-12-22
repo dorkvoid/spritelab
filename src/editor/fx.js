@@ -1,4 +1,5 @@
 import { SFX } from '../audio.js';
+import { BODY_STATES, LIGHT_GLOW_SIZE, TILE } from '../constants.js';
 import {
   edFxBar,
   editorCanvasFrame,
@@ -33,29 +34,46 @@ import {
   fxRepToTransBtn,
   fxSatSlider,
   fxSatVal,
-  fxScopeBtn,
+  fxScopeAllBtn,
+  fxScopeFrameBtn,
+  fxScopePoseBtn,
   fxTitleEl,
   fxValSlider,
   fxValVal
 } from '../dom.js';
+import { onWorldEvent } from '../events.js';
 import { markEditorDirty } from './draft.js';
 import { ensureColorInPalette, renderPaletteSwatches } from './palette.js';
-import { drawEditorCanvas, refreshEditorAll, renderEditorPreview } from './render.js';
+import { drawEditorCanvas, refreshEditorAll, renderCelsStrip, renderEditorPreview } from './render.js';
 import { commitFloatingSelection, editorHasSelection, hasAnySelectedCell, updateSelectionUI } from './selection.js';
-import { editor, setEditorMsg, syncLightGlowBuffers } from './state.js';
+import {
+  editor,
+  isBodyRigMode,
+  isLightGlowMode,
+  setEditorMsg,
+  syncLightGlowBuffers,
+  updateBodyStateTabDots
+} from './state.js';
 import { pushUndo, syncEditorModifierUI } from './tools.js';
-import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbaToHex, rgbToHsv } from '../utils.js';
+import { clamp, createEmptyPixels, hasAnyPixel, hexToRgb, hsvToRgb, normalizeHex, rgbaToHex, rgbToHsv } from '../utils.js';
 
 /* =========================================================================
    CREATE EDITOR PIXEL-ART FX TOOLS
    1. Hue / Saturation / Value / Alpha live adjustment (Ctrl+U)
    2. Add Outline (4-way / 8-way, Outside / Inside) (Shift+O)
    3. Replace Color with Eyedropper & Tolerance (Shift+R)
+   Supports single-frame, current-pose (BODY), and all-animated-frames scopes
+   with full per-frame original snapshots so switching frames/poses never
+   overwrites another frame.
    ========================================================================= */
 const fxState = {
   mode: null,                 // 'hsl' | 'outline' | 'replace' | null
-  scope: 'frame',             // 'frame' | 'all'
-  originals: null,            // Array<Array<string|null>> snapshot of editor.frames
+  kind: null,                 // 'frames' | 'body' | 'lightGlow' | null
+  scope: 'frame',             // 'frame' | 'pose' | 'all'
+  size: 19,                   // snapshotted canvas size for non-lightGlow modes
+  originals: null,            // Array<Array<string|null>> snapshot for 'frames'
+  bodyOriginals: null,        // Record<string, Array<Array<string|null>>> snapshot for 'body'
+  lightOriginals: null,       // { cell0: Array, cell1: Array } snapshot for 'lightGlow'
   selection: null,            // Uint8Array | null snapshot of active selection mask
   pickTarget: null,           // 'from' | 'to' | 'outline' | null
   // Hue / Saturation / Value / Alpha deltas
@@ -90,6 +108,114 @@ export function isEditorFxPicking() {
 function getActiveBrushHex() {
   if (editor.transparent || editor.alpha <= 0.002) return null;
   return normalizeHex(editor.color) || '#ffffff';
+}
+
+function clearFxBuffers() {
+  fxState.mode = null;
+  fxState.kind = null;
+  fxState.originals = null;
+  fxState.bodyOriginals = null;
+  fxState.lightOriginals = null;
+  fxState.selection = null;
+  fxState.pickTarget = null;
+}
+
+function getCurrentFxKind() {
+  if (isBodyRigMode()) return 'body';
+  if (isLightGlowMode()) return 'lightGlow';
+  return 'frames';
+}
+
+function isFxSnapshotCompatible() {
+  if (!fxState.mode || !fxState.kind) return false;
+  if (fxState.kind !== getCurrentFxKind()) return false;
+  if (fxState.kind === 'body') {
+    return Boolean(fxState.bodyOriginals && fxState.size === editor.size);
+  }
+  if (fxState.kind === 'lightGlow') {
+    return Boolean(fxState.lightOriginals && fxState.lightOriginals.cell0 && fxState.lightOriginals.cell1);
+  }
+  return Boolean(
+    Array.isArray(fxState.originals) &&
+    fxState.size === editor.size &&
+    fxState.originals.length === editor.frames.length
+  );
+}
+
+function getTotalFxFrameCount() {
+  if (fxState.kind === 'body' && fxState.bodyOriginals) {
+    let total = 0;
+    for (const st of BODY_STATES) {
+      const list = fxState.bodyOriginals[st];
+      total += Array.isArray(list) ? list.length : 0;
+    }
+    return total;
+  }
+  if (fxState.kind === 'lightGlow') return 2;
+  if (Array.isArray(fxState.originals)) return fxState.originals.length;
+  return Array.isArray(editor.frames) ? editor.frames.length : 1;
+}
+
+function getCurrentOriginalFrame() {
+  if (fxState.kind === 'body' && fxState.bodyOriginals) {
+    const list = fxState.bodyOriginals[editor.bodyState];
+    if (Array.isArray(list) && list[editor.frameIdx]) {
+      return { pixels: list[editor.frameIdx], size: fxState.size };
+    }
+    return null;
+  }
+  if (fxState.kind === 'lightGlow' && fxState.lightOriginals) {
+    const isGlow = editor.lightGlowCell === 1;
+    return {
+      pixels: isGlow ? fxState.lightOriginals.cell1 : fxState.lightOriginals.cell0,
+      size: isGlow ? LIGHT_GLOW_SIZE : TILE
+    };
+  }
+  if (Array.isArray(fxState.originals) && fxState.originals[editor.frameIdx]) {
+    return { pixels: fxState.originals[editor.frameIdx], size: fxState.size };
+  }
+  return null;
+}
+
+function restoreAllFromOriginals() {
+  if (fxState.kind === 'body' && fxState.bodyOriginals && isBodyRigMode()) {
+    for (const st of BODY_STATES) {
+      const origList = fxState.bodyOriginals[st];
+      const dstList = editor.stateFrames[st];
+      if (!Array.isArray(origList) || !Array.isArray(dstList)) continue;
+      const n = Math.min(origList.length, dstList.length);
+      for (let i = 0; i < n; i++) {
+        if (origList[i] && dstList[i] && origList[i].length === dstList[i].length) {
+          dstList[i] = origList[i].slice();
+        }
+      }
+    }
+    if (Array.isArray(editor.stateFrames[editor.bodyState])) {
+      editor.frames = editor.stateFrames[editor.bodyState];
+    }
+    return;
+  }
+
+  if (fxState.kind === 'lightGlow' && fxState.lightOriginals && isLightGlowMode()) {
+    if (fxState.lightOriginals.cell0.length === TILE * TILE) {
+      editor.baseLightPixels = fxState.lightOriginals.cell0.slice();
+    }
+    if (fxState.lightOriginals.cell1.length === LIGHT_GLOW_SIZE * LIGHT_GLOW_SIZE) {
+      editor.glowPixels = fxState.lightOriginals.cell1.slice();
+    }
+    editor.frames = [editor.lightGlowCell === 1 ? editor.glowPixels : editor.baseLightPixels];
+    editor.glowPreviewDirty = true;
+    return;
+  }
+
+  if (fxState.kind === 'frames' && Array.isArray(fxState.originals) && !isBodyRigMode() && !isLightGlowMode()) {
+    const n = Math.min(fxState.originals.length, editor.frames.length);
+    for (let i = 0; i < n; i++) {
+      if (fxState.originals[i] && editor.frames[i] && fxState.originals[i].length === editor.frames[i].length) {
+        editor.frames[i] = fxState.originals[i].slice();
+      }
+    }
+  }
 }
 
 function setChipVisual(el, hex, unset = false) {
@@ -236,17 +362,23 @@ function transformReplaceFrame(src, size, fromHex, toHex, tol, mask) {
   return { pixels: out, changed };
 }
 
-function computeFxForFrame(origPixels, useMask) {
-  const mask = (useMask && hasAnySelectedCell(fxState.selection)) ? fxState.selection : null;
+function computeFxForFrame(origPixels, frameSize, useMask, isActiveFrame) {
+  const mask = (useMask && hasAnySelectedCell(fxState.selection) && fxState.selection.length === frameSize * frameSize)
+    ? fxState.selection
+    : null;
   if (fxState.mode === 'hsl') {
-    return transformHslAlphaFrame(origPixels, editor.size, fxState.hue, fxState.sat, fxState.val, fxState.alpha, mask);
+    return transformHslAlphaFrame(origPixels, frameSize, fxState.hue, fxState.sat, fxState.val, fxState.alpha, mask);
   }
   if (fxState.mode === 'outline') {
-    return transformOutlineFrame(origPixels, editor.size, fxState.outlineColor, fxState.outline8Way, fxState.outlineInside, mask);
+    return transformOutlineFrame(origPixels, frameSize, fxState.outlineColor, fxState.outline8Way, fxState.outlineInside, mask);
   }
   if (fxState.mode === 'replace') {
     if (!fxState.replaceFromSet) return { pixels: origPixels.slice(), changed: 0 };
-    return transformReplaceFrame(origPixels, editor.size, fxState.replaceFrom, fxState.replaceTo, fxState.replaceTol, mask);
+    // Never turn unused blank poses/frames into solid blocks when replacing transparent across multiple frames
+    if (fxState.replaceFrom === null && !isActiveFrame && !hasAnyPixel(origPixels)) {
+      return { pixels: origPixels.slice(), changed: 0 };
+    }
+    return transformReplaceFrame(origPixels, frameSize, fxState.replaceFrom, fxState.replaceTo, fxState.replaceTol, mask);
   }
   return { pixels: origPixels.slice(), changed: 0 };
 }
@@ -270,14 +402,48 @@ function syncFxUI() {
   }
 
   const hasSel = hasAnySelectedCell(fxState.selection);
-  const multiFrame = editor.frames.length > 1;
-  if (fxScopeBtn) {
-    fxScopeBtn.disabled = !multiFrame;
-    if (!multiFrame) fxState.scope = 'frame';
-    fxScopeBtn.classList.toggle('active', fxState.scope === 'all');
-    fxScopeBtn.textContent = fxState.scope === 'all'
-      ? `ALL (${editor.frames.length})`
-      : (hasSel ? 'SELECTION' : 'FRAME');
+  const totalFrames = getTotalFxFrameCount();
+  const isBody = fxState.kind === 'body';
+  const isGlow = fxState.kind === 'lightGlow';
+  const poseFrameCount = (isBody && fxState.bodyOriginals && Array.isArray(fxState.bodyOriginals[editor.bodyState]))
+    ? fxState.bodyOriginals[editor.bodyState].length
+    : editor.frames.length;
+  const multiFrame = totalFrames > 1;
+  const showPoseBtn = isBody && poseFrameCount > 1;
+
+  if (!multiFrame) fxState.scope = 'frame';
+  else if (fxState.scope === 'pose' && !showPoseBtn) fxState.scope = 'frame';
+
+  if (fxScopeFrameBtn) {
+    fxScopeFrameBtn.classList.toggle('active', fxState.scope === 'frame');
+    fxScopeFrameBtn.textContent = hasSel
+      ? 'SELECTION'
+      : (isGlow ? 'THIS CELL' : 'THIS FRAME');
+    fxScopeFrameBtn.dataset.tip = hasSel
+      ? 'Apply only inside your current selection'
+      : (isGlow ? 'Apply only to this Light Glow cell' : 'Apply only to the current frame');
+  }
+  if (fxScopePoseBtn) {
+    fxScopePoseBtn.style.display = showPoseBtn ? '' : 'none';
+    fxScopePoseBtn.classList.toggle('active', fxState.scope === 'pose');
+    fxScopePoseBtn.textContent = `${editor.bodyState} (${poseFrameCount})`;
+    fxScopePoseBtn.dataset.tip = `Apply to all ${poseFrameCount} frames of ${editor.bodyState}`;
+  }
+  if (fxScopeAllBtn) {
+    fxScopeAllBtn.disabled = !multiFrame;
+    fxScopeAllBtn.classList.toggle('active', fxState.scope === 'all');
+    if (isGlow) {
+      fxScopeAllBtn.textContent = 'ALL CELLS (2)';
+      fxScopeAllBtn.dataset.tip = 'Apply to both the 19x19 lamp and 38x38 glow cells';
+    } else if (isBody) {
+      fxScopeAllBtn.textContent = `ALL FRAMES (${totalFrames})`;
+      fxScopeAllBtn.dataset.tip = `Apply across all ${totalFrames} animated frames & poses of this Body`;
+    } else {
+      fxScopeAllBtn.textContent = multiFrame ? `ALL FRAMES (${totalFrames})` : 'ALL FRAMES';
+      fxScopeAllBtn.dataset.tip = multiFrame
+        ? `Apply across all ${totalFrames} animated frames at once`
+        : 'Add more animation frames to apply across all frames';
+    }
   }
 
   // HSL / Alpha readouts
@@ -317,35 +483,143 @@ function syncFxUI() {
   }
 }
 
-export function previewEditorFx() {
-  if (!fxState.mode || !fxState.originals) return 0;
+function evaluateFxPlan() {
   let totalChanged = 0;
-  for (let i = 0; i < fxState.originals.length; i++) {
-    if (fxState.scope === 'all' || i === editor.frameIdx) {
-      const res = computeFxForFrame(fxState.originals[i], fxState.scope !== 'all');
-      editor.frames[i] = res.pixels;
-      totalChanged += res.changed;
+  let framesAffected = 0;
+  const useMask = fxState.scope === 'frame';
+
+  if (fxState.kind === 'body' && fxState.bodyOriginals) {
+    const outStates = {};
+    for (const st of BODY_STATES) {
+      const origList = fxState.bodyOriginals[st] || [];
+      const nextList = [];
+      for (let i = 0; i < origList.length; i++) {
+        const isActive = st === editor.bodyState && i === editor.frameIdx;
+        const inScope = fxState.scope === 'all'
+          || (fxState.scope === 'pose' && st === editor.bodyState)
+          || isActive;
+        if (inScope) {
+          const res = computeFxForFrame(origList[i], fxState.size, useMask, isActive);
+          nextList.push(res.pixels);
+          if (res.changed > 0) {
+            totalChanged += res.changed;
+            framesAffected++;
+          }
+        } else {
+          nextList.push(origList[i].slice());
+        }
+      }
+      outStates[st] = nextList;
+    }
+    return { kind: 'body', outStates, totalChanged, framesAffected };
+  }
+
+  if (fxState.kind === 'lightGlow' && fxState.lightOriginals) {
+    const apply0 = fxState.scope === 'all' || editor.lightGlowCell === 0;
+    const apply1 = fxState.scope === 'all' || editor.lightGlowCell === 1;
+    const r0 = apply0
+      ? computeFxForFrame(fxState.lightOriginals.cell0, TILE, useMask && editor.lightGlowCell === 0, editor.lightGlowCell === 0)
+      : { pixels: fxState.lightOriginals.cell0.slice(), changed: 0 };
+    const r1 = apply1
+      ? computeFxForFrame(fxState.lightOriginals.cell1, LIGHT_GLOW_SIZE, useMask && editor.lightGlowCell === 1, editor.lightGlowCell === 1)
+      : { pixels: fxState.lightOriginals.cell1.slice(), changed: 0 };
+    totalChanged = r0.changed + r1.changed;
+    framesAffected = (r0.changed > 0 ? 1 : 0) + (r1.changed > 0 ? 1 : 0);
+    return { kind: 'lightGlow', cell0: r0.pixels, cell1: r1.pixels, totalChanged, framesAffected };
+  }
+
+  const origs = fxState.originals || [];
+  const outFrames = [];
+  for (let i = 0; i < origs.length; i++) {
+    const isActive = i === editor.frameIdx;
+    const inScope = fxState.scope === 'all' || isActive;
+    if (inScope) {
+      const res = computeFxForFrame(origs[i], fxState.size, useMask, isActive);
+      outFrames.push(res.pixels);
+      if (res.changed > 0) {
+        totalChanged += res.changed;
+        framesAffected++;
+      }
     } else {
-      editor.frames[i] = fxState.originals[i].slice();
+      outFrames.push(origs[i].slice());
     }
   }
+  return { kind: 'frames', outFrames, totalChanged, framesAffected };
+}
+
+function writeFxPlanToEditor(plan) {
+  if (!plan) return;
+  if (plan.kind === 'body' && isBodyRigMode()) {
+    for (const st of BODY_STATES) {
+      const nextList = plan.outStates[st];
+      const dstList = editor.stateFrames[st];
+      if (!Array.isArray(nextList) || !Array.isArray(dstList)) continue;
+      const n = Math.min(nextList.length, dstList.length);
+      for (let i = 0; i < n; i++) {
+        if (nextList[i].length === dstList[i].length) {
+          dstList[i] = nextList[i];
+        }
+      }
+    }
+    if (Array.isArray(editor.stateFrames[editor.bodyState])) {
+      editor.frames = editor.stateFrames[editor.bodyState];
+    }
+    return;
+  }
+
+  if (plan.kind === 'lightGlow' && isLightGlowMode()) {
+    editor.baseLightPixels = plan.cell0;
+    editor.glowPixels = plan.cell1;
+    editor.frames = [editor.lightGlowCell === 1 ? editor.glowPixels : editor.baseLightPixels];
+    editor.glowPreviewDirty = true;
+    return;
+  }
+
+  if (plan.kind === 'frames' && !isBodyRigMode() && !isLightGlowMode()) {
+    const n = Math.min(plan.outFrames.length, editor.frames.length);
+    for (let i = 0; i < n; i++) {
+      if (plan.outFrames[i].length === editor.frames[i].length) {
+        editor.frames[i] = plan.outFrames[i];
+      }
+    }
+  }
+}
+
+export function previewEditorFx() {
+  if (!fxState.mode) return 0;
+  if (!isFxSnapshotCompatible()) {
+    cancelEditorFx(true);
+    return 0;
+  }
+  const plan = evaluateFxPlan();
+  writeFxPlanToEditor(plan);
   syncLightGlowBuffers();
+  if (isBodyRigMode()) updateBodyStateTabDots();
   drawEditorCanvas();
   renderEditorPreview();
-  return totalChanged;
+  renderCelsStrip();
+  return plan.totalChanged;
+}
+
+export function refreshEditorFxAfterFrameSwitch() {
+  if (!fxState.mode) return false;
+  if (!isFxSnapshotCompatible()) {
+    cancelEditorFx(true);
+    return false;
+  }
+  // Frame switches clear selections, so clear any stale selection snapshot too
+  if (!editorHasSelection()) fxState.selection = null;
+  syncFxUI();
+  previewEditorFx();
+  return true;
 }
 
 export function cancelEditorFx(silent = false) {
   if (!fxState.mode) return false;
-  if (fxState.originals) {
-    for (let i = 0; i < fxState.originals.length && i < editor.frames.length; i++) {
-      editor.frames[i] = fxState.originals[i].slice();
-    }
+  if (isFxSnapshotCompatible()) {
+    restoreAllFromOriginals();
   }
-  fxState.mode = null;
-  fxState.originals = null;
-  fxState.selection = null;
-  fxState.pickTarget = null;
+  clearFxBuffers();
   syncLightGlowBuffers();
   syncFxUI();
   refreshEditorAll();
@@ -354,59 +628,57 @@ export function cancelEditorFx(silent = false) {
 }
 
 export function applyEditorFx() {
-  if (!fxState.mode || !fxState.originals) return false;
+  if (!fxState.mode) return false;
+  if (!isFxSnapshotCompatible()) {
+    cancelEditorFx(true);
+    return false;
+  }
+
   const mode = fxState.mode;
-  const applyAll = fxState.scope === 'all' && editor.frames.length > 1;
-  const finalFrames = [];
-  let totalChanged = 0;
+  const scope = fxState.scope;
+  const kind = fxState.kind;
+  const plan = evaluateFxPlan();
   const newColors = new Set();
+  if (mode === 'outline' && fxState.outlineColor) newColors.add(fxState.outlineColor);
+  if (mode === 'replace' && fxState.replaceTo) newColors.add(fxState.replaceTo);
 
-  for (let i = 0; i < fxState.originals.length; i++) {
-    if (applyAll || i === editor.frameIdx) {
-      const res = computeFxForFrame(fxState.originals[i], !applyAll);
-      finalFrames.push(res.pixels);
-      totalChanged += res.changed;
-      if (mode === 'outline' && fxState.outlineColor) newColors.add(fxState.outlineColor);
-      if (mode === 'replace' && fxState.replaceTo) newColors.add(fxState.replaceTo);
-    } else {
-      finalFrames.push(fxState.originals[i].slice());
-    }
-  }
+  // Restore originals cleanly BEFORE capturing Undo snapshot so Ctrl+Z restores exact pre-FX state
+  restoreAllFromOriginals();
 
-  // Restore originals briefly so Undo snapshot captures exact pre-FX state cleanly
-  for (let i = 0; i < fxState.originals.length && i < editor.frames.length; i++) {
-    editor.frames[i] = fxState.originals[i].slice();
-  }
-  if (totalChanged > 0) {
-    pushUndo(applyAll);
-    for (let i = 0; i < finalFrames.length && i < editor.frames.length; i++) {
-      editor.frames[i] = finalFrames[i];
-    }
+  if (plan.totalChanged > 0) {
+    let undoScope = false;
+    if (kind === 'body' && scope === 'all') undoScope = 'allBody';
+    else if (kind === 'lightGlow' && scope === 'all') undoScope = 'allLightGlow';
+    else if ((kind === 'frames' && scope === 'all') || (kind === 'body' && scope === 'pose')) undoScope = true;
+
+    pushUndo(undoScope);
+    writeFxPlanToEditor(plan);
+
     for (const c of newColors) ensureColorInPalette(c);
     if (mode === 'hsl') {
       // Sample up to 6 newly shifted colors into palette without flooding
       let added = 0;
       const cur = editor.frames[editor.frameIdx];
-      for (let i = 0; i < cur.length && added < 6; i++) {
-        if (cur[i] && ensureColorInPalette(cur[i])) added++;
+      if (cur) {
+        for (let i = 0; i < cur.length && added < 6; i++) {
+          if (cur[i] && ensureColorInPalette(cur[i])) added++;
+        }
       }
     }
     markEditorDirty();
   }
 
-  fxState.mode = null;
-  fxState.originals = null;
-  fxState.selection = null;
-  fxState.pickTarget = null;
+  clearFxBuffers();
   syncLightGlowBuffers();
   syncFxUI();
   renderPaletteSwatches();
   refreshEditorAll();
 
-  if (totalChanged > 0) {
-    if (mode === 'hsl') setEditorMsg(`ADJUSTED ${totalChanged} PX`);
-    else if (mode === 'outline') setEditorMsg(`ADDED ${totalChanged} OUTLINE PX`);
-    else setEditorMsg(`REPLACED ${totalChanged} PX`);
+  if (plan.totalChanged > 0) {
+    const fSuffix = plan.framesAffected > 1 ? ` (${plan.framesAffected} FRAMES)` : '';
+    if (mode === 'hsl') setEditorMsg(`ADJUSTED ${plan.totalChanged} PX${fSuffix}`);
+    else if (mode === 'outline') setEditorMsg(`ADDED ${plan.totalChanged} OUTLINE PX${fSuffix}`);
+    else setEditorMsg(`REPLACED ${plan.totalChanged} PX${fSuffix}`);
   } else {
     setEditorMsg('NO PIXELS CHANGED');
     SFX.playError();
@@ -434,8 +706,39 @@ export function openEditorFx(mode, opts = null) {
   commitFloatingSelection(true);
 
   fxState.mode = mode;
+  fxState.kind = getCurrentFxKind();
   fxState.scope = 'frame';
-  fxState.originals = editor.frames.map(f => f.slice());
+  fxState.size = editor.size;
+  fxState.originals = null;
+  fxState.bodyOriginals = null;
+  fxState.lightOriginals = null;
+
+  if (fxState.kind === 'body') {
+    const snap = {};
+    for (const st of BODY_STATES) {
+      const list = editor.stateFrames[st];
+      if (Array.isArray(list) && list.length > 0) {
+        snap[st] = list.map(f => f.slice());
+      } else {
+        const blank = createEmptyPixels(editor.size);
+        editor.stateFrames[st] = [blank];
+        snap[st] = [blank.slice()];
+      }
+    }
+    fxState.bodyOriginals = snap;
+  } else if (fxState.kind === 'lightGlow') {
+    syncLightGlowBuffers(false);
+    const c0 = (editor.baseLightPixels && editor.baseLightPixels.length === TILE * TILE)
+      ? editor.baseLightPixels.slice()
+      : createEmptyPixels(TILE);
+    const c1 = (editor.glowPixels && editor.glowPixels.length === LIGHT_GLOW_SIZE * LIGHT_GLOW_SIZE)
+      ? editor.glowPixels.slice()
+      : createEmptyPixels(LIGHT_GLOW_SIZE);
+    fxState.lightOriginals = { cell0: c0, cell1: c1 };
+  } else {
+    fxState.originals = editor.frames.map(f => f.slice());
+  }
+
   fxState.selection = editorHasSelection() ? editor.selection.slice() : null;
   fxState.pickTarget = null;
 
@@ -458,7 +761,8 @@ export function openEditorFx(mode, opts = null) {
       fxState.replaceFromSet = true;
       fxState.pickTarget = 'from';
     } else {
-      const sample = findFirstOpaquePixel(fxState.originals[editor.frameIdx]);
+      const origCur = getCurrentOriginalFrame();
+      const sample = origCur ? findFirstOpaquePixel(origCur.pixels) : null;
       fxState.replaceFrom = sample;
       fxState.replaceFromSet = Boolean(sample);
       fxState.pickTarget = 'from';
@@ -471,10 +775,10 @@ export function openEditorFx(mode, opts = null) {
 }
 
 export function handleEditorFxCanvasPick(x, y) {
-  if (!fxState.mode || !fxState.originals) return false;
-  const orig = fxState.originals[editor.frameIdx];
-  if (!orig) return false;
-  const raw = orig[y * editor.size + x] || null;
+  if (!fxState.mode) return false;
+  const origCur = getCurrentOriginalFrame();
+  if (!origCur || !origCur.pixels) return false;
+  const raw = origCur.pixels[y * origCur.size + x] || null;
   const picked = raw ? normalizeHex(raw) : null;
 
   if (fxState.mode === 'replace') {
@@ -540,14 +844,31 @@ export function initEditorFxUI() {
   if (fxOutlineBtn) fxOutlineBtn.addEventListener('click', () => openEditorFx('outline'));
   if (fxReplaceBtn) fxReplaceBtn.addEventListener('click', () => openEditorFx('replace'));
 
-  if (fxScopeBtn) {
-    fxScopeBtn.addEventListener('click', () => {
-      if (editor.frames.length <= 1) {
-        setEditorMsg('ONLY 1 CEL');
+  if (fxScopeFrameBtn) {
+    fxScopeFrameBtn.addEventListener('click', () => {
+      if (fxState.scope === 'frame') return;
+      fxState.scope = 'frame';
+      syncFxUI();
+      previewEditorFx();
+    });
+  }
+  if (fxScopePoseBtn) {
+    fxScopePoseBtn.addEventListener('click', () => {
+      if (fxState.kind !== 'body' || fxState.scope === 'pose') return;
+      fxState.scope = 'pose';
+      syncFxUI();
+      previewEditorFx();
+    });
+  }
+  if (fxScopeAllBtn) {
+    fxScopeAllBtn.addEventListener('click', () => {
+      if (getTotalFxFrameCount() <= 1) {
+        setEditorMsg('ONLY 1 FRAME');
         SFX.playError();
         return;
       }
-      fxState.scope = fxState.scope === 'all' ? 'frame' : 'all';
+      if (fxState.scope === 'all') return;
+      fxState.scope = 'all';
       syncFxUI();
       previewEditorFx();
     });
@@ -716,5 +1037,13 @@ export function initEditorFxUI() {
         previewEditorFx();
       }
     }
+  });
+
+  // Keep FX preview strictly synchronized on frame/pose navigation and safely cancel before structural mutations
+  onWorldEvent('editor:fx-frame-switched', () => {
+    if (isEditorFxOpen()) refreshEditorFxAfterFrameSwitch();
+  });
+  onWorldEvent('editor:fx-cancel-before-mutate', () => {
+    if (isEditorFxOpen()) cancelEditorFx(true);
   });
 }

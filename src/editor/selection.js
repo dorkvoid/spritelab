@@ -10,6 +10,7 @@ import {
   selRotVal,
   selTransformBar
 } from '../dom.js';
+import { emitWorldEvent } from '../events.js';
 import { markEditorDirty } from './draft.js';
 import { drawEditorCanvas, refreshEditorAll, renderEditorPreview } from './render.js';
 import { normalizeAngleDeg, rotateSpriteBuffer } from './rotsprite.js';
@@ -840,6 +841,7 @@ export function pasteEditorClipboard() {
     SFX.playError();
     return false;
   }
+  emitWorldEvent('editor:fx-cancel-before-mutate');
   commitFloatingSelection(true);
   pushUndo();
 

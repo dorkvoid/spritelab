@@ -1,5 +1,6 @@
 import { SFX } from '../audio.js';
 import { defaultDynamicOpts, DYNAMIC_MAX_CELS, isDynamicCompanion, TILE } from '../constants.js';
+import { emitWorldEvent } from '../events.js';
 import {
   closeDynStudioBtn,
   closeDynStudioX,
@@ -275,6 +276,7 @@ function renderDynamicCelStrip() {
         dynActCelSelect.value = String(i + 1);
         syncCustomSelect(dynActCelSelect);
       }
+      emitWorldEvent('editor:fx-frame-switched');
       refreshEditorAll();
       renderDynamicStudioPreview();
     });
