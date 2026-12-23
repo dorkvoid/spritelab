@@ -48,9 +48,10 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
   - https://opengameart.org/content/wind-whoosh-loop
   - Files: `fx_fall_wind.ogg`
 
-## Ambient Music (Creative Commons Attribution 3.0 — CC BY 3.0)
+## Ambient Music (Creative Commons Attribution 4.0 — CC BY 4.0)
 
-- **"Airglow" (from *Light Years*, 2013)** — Stellardrone (Edgaras Žakevičius)
-  - Source: https://archive.org/details/Stellardrone-LightYears
-  - License: Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/)
-  - Files: `ambient_open_horizon.mp3` (unmodified)
+- **"Cylinder Five" (from *Cylinders*, 2014)** — Chris Zabriskie
+  - *Cylinder Five* by Chris Zabriskie is licensed under a Creative Commons Attribution 4.0 license (https://creativecommons.org/licenses/by/4.0/)
+  - Source: http://chriszabriskie.com/cylinders/ (archived at https://archive.org/details/Cylinders-15736)
+  - Artist: http://chriszabriskie.com/
+  - Files: `ambient_cylinder_five.mp3` (unmodified)

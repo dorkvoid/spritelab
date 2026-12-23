@@ -9,14 +9,14 @@ import { clamp } from './utils.js';
    IMMERSIVE SOUND ENGINE (TACTILE ACOUSTIC/FOLEY WEB AUDIO + AMBIENT MUSIC)
    Dual-bus stereo studio & hall reverbs, warm tape echo, wooden-marimba &
    felt-key synthesis, expressive foley SFX, and local MP3 ambient music
-   (defaulting to Stellardrone's "Airglow", CC BY 3.0, with synth fallback).
+   (defaulting to Chris Zabriskie's "Cylinder Five", CC BY 4.0, with synth fallback).
    ========================================================================= */
 export const AMBIENT_TRACKS = {
   synth: {
     id: 'synth',
-    src: 'assets/audio/ambient_open_horizon.mp3',
-    label: 'AIRGLOW',
-    artist: 'STELLARDRONE'
+    src: 'assets/audio/ambient_cylinder_five.mp3',
+    label: 'CYLINDER FIVE',
+    artist: 'CHRIS ZABRISKIE'
   },
   astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'STARLIGHT ORBIT' }
 };
