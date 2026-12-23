@@ -260,8 +260,11 @@ function syncDockLayout() {
     const k = dockState.media.kind;
     if (k === 'youtube' || k === 'video') {
       dockToggleBtn.style.display = '';
-      dockToggleBtn.textContent = dockState.compact ? 'VIDEO' : 'RADIO';
-      dockToggleBtn.title = dockState.compact ? 'Expand video player' : 'Collapse to compact Radio bar (keeps audio playing)';
+      dockToggleBtn.textContent = dockState.compact ? 'VIDEO' : 'MINI';
+      dockToggleBtn.title = dockState.compact ? 'Expand video player in sidebar' : 'Collapse to compact sidebar Radio bar';
+      if (dockStatusEl && k === 'youtube') {
+        dockStatusEl.textContent = dockState.compact ? 'RADIO · CLICK VIDEO' : 'PLAYING YOUTUBE';
+      }
     } else if (k === 'spotify') {
       const canTall = dockState.media.subKind === 'playlist' || dockState.media.subKind === 'album' || dockState.media.subKind === 'show';
       dockToggleBtn.style.display = canTall ? '' : 'none';
@@ -521,7 +524,7 @@ export function playMediaLink(mediaOrRaw, opts = null) {
       iframe.setAttribute('allowfullscreen', '');
       dockBodyEl.appendChild(iframe);
       if (dockStatusEl) {
-        dockStatusEl.textContent = dockState.compact ? 'RADIO AUDIO ACTIVE · CLICK VIDEO TO VIEW' : 'PLAYING YOUTUBE';
+        dockStatusEl.textContent = dockState.compact ? 'RADIO · CLICK VIDEO' : 'PLAYING YOUTUBE';
       }
     } else if (media.kind === 'spotify') {
       const iframe = document.createElement('iframe');

@@ -1392,39 +1392,31 @@
 }
 
 /* =========================================================================
-   FLOATING INTERACTING RADIO & MEDIA DOCK (YOUTUBE · SPOTIFY · AUDIO/VIDEO)
+   SIDEBAR-DOCKED RADIO & MEDIA PLAYER (YOUTUBE · SPOTIFY · AUDIO/VIDEO)
+   Lives cleanly in the right sidebar footer (zero overlap with #worldCanvas,
+   unoccluded & unclipped iframe so Windows DirectComposition never flickers!)
    ========================================================================= */
 .media-dock {
-  position: fixed;
-  top: 52px;
-  left: 12px;
-  width: 292px;
-  z-index: 320;
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
   display: none;
   flex-direction: column;
   background: #0f1117;
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+  border-top: 1px solid var(--border-strong);
   pointer-events: auto;
-  overflow: hidden;
 }
 
 .media-dock.open {
   display: flex;
 }
 
-.app.menus-hidden .media-dock {
-  top: 12px;
-}
-
 .media-dock-head {
-  position: relative;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 5px 7px;
+  padding: 5px 8px;
   background: #181b24;
   border-bottom: 1px solid var(--border);
 }
@@ -1522,14 +1514,19 @@
   color: #ff9a96;
 }
 
+.media-dock-stage {
+  display: flex;
+  flex-direction: column;
+  background: #0d0f14;
+}
+
 .media-dock-sub {
-  position: relative;
-  z-index: 2;
+  order: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 4px 7px;
+  padding: 4px 8px;
   font-size: 11px;
   line-height: 13px;
   background: #0d0f14;
@@ -1552,8 +1549,8 @@
 }
 
 .media-dock-body {
+  order: 2;
   position: relative;
-  z-index: 1;
   width: 100%;
   background: #0a0b0f;
 }
@@ -1566,7 +1563,7 @@
 }
 
 .media-iframe-yt {
-  height: 164px;
+  height: 152px;
 }
 
 .media-iframe-spotify {
@@ -1577,32 +1574,54 @@
   height: 232px;
 }
 
-/* Compact Radio Mode: collapses body to 0px and tucks the iframe to a 1x1px in-bounds slice behind the opaque header so YouTube streams lowest bitrate with zero off-screen compositor layer bloat or visual overhang */
+/* Compact Radio Mode: clean unoccluded 64x36 (16:9) live mini-screen beside track info in sidebar footer
+   (YouTube ABR automatically drops to 144p audio-priority stream; zero clipping/occlusion -> zero DirectComposition flicker) */
+.media-dock.is-compact .media-dock-stage {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
 .media-dock.is-compact .media-dock-body {
-  position: static;
-  height: 0;
-  max-height: 0;
-  min-height: 0;
-  flex: 0 0 0;
+  order: 1;
+  width: 64px;
+  height: 36px;
+  flex: 0 0 64px;
+  border: 1px solid var(--border);
+  background: #0a0b0f;
+}
+
+.media-dock.is-compact .media-dock-sub {
+  order: 2;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.media-dock.is-compact .media-dock-label,
+.media-dock.is-compact .media-dock-status {
+  max-width: 100%;
   overflow: hidden;
-  pointer-events: none;
+  text-overflow: ellipsis;
 }
 
 .media-dock.is-compact .media-iframe-yt,
 .media-dock.is-compact .media-native-video {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  z-index: 0;
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
 }
 
 .media-native-video {
   display: block;
   width: 100%;
-  max-height: 168px;
+  height: 152px;
   background: #000;
 }
 

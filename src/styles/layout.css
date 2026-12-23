@@ -29,8 +29,14 @@
 }
 
 #worldCanvas {
-  width: 100%;
+  display: block;
+  width: calc(100% - var(--sidebar-w));
   height: 100%;
+}
+
+.app.menus-hidden #worldCanvas,
+.app.canvas-full #worldCanvas {
+  width: 100%;
 }
 
 /* Top Bar (slides smoothly upward on TAB; never spawns horizontal scrollbar) */
@@ -464,12 +470,11 @@
   flex-direction: column;
   z-index: 25;
   transform: translateX(0);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app.menus-hidden .sidebar {
   transform: translateX(105%);
-  opacity: 0;
   pointer-events: none;
 }
 
@@ -939,6 +944,7 @@
 
 .sprite-list-wrap {
   flex: 1;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   padding: 10px;

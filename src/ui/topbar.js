@@ -335,13 +335,28 @@ export function closeTopbarPopovers() {
   return anyOpen;
 }
 
+let menusRestoreCanvasTimer = null;
+
 export function toggleMenusHidden() {
   state.menusHidden = !state.menusHidden;
-  appRoot.classList.toggle('menus-hidden', state.menusHidden);
+  clearTimeout(menusRestoreCanvasTimer);
+  menusRestoreCanvasTimer = null;
   if (state.menusHidden) {
+    appRoot.classList.remove('canvas-full');
+    appRoot.classList.add('menus-hidden');
     closeTopbarPopovers();
     closeChatBar(true);
     closeMotionBar(true);
+    emitWorldEvent('ui:menus-toggled', { hidden: true });
+  } else {
+    // Keep canvas full-width while sidebar slides smoothly back in (210ms), then trim canvas cleanly behind sidebar
+    appRoot.classList.add('canvas-full');
+    appRoot.classList.remove('menus-hidden');
+    menusRestoreCanvasTimer = setTimeout(() => {
+      menusRestoreCanvasTimer = null;
+      appRoot.classList.remove('canvas-full');
+      emitWorldEvent('ui:menus-toggled', { hidden: false });
+    }, 220);
   }
   SFX.playMenuSwipe(state.menusHidden);
   notifyPixoEvent('tab');

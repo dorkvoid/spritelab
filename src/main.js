@@ -21,6 +21,7 @@ import { editorHasSelection } from './editor/selection.js';
 import { editor, getEditorActiveFps, isBodyRigMode, isLightGlowMode } from './editor/state.js';
 import { initEditorStaticUI } from './editor/ui.js';
 import { envSys } from './environment.js';
+import { onWorldEvent } from './events.js';
 import { updateWorldFX } from './fx.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
@@ -78,7 +79,9 @@ function resizeWorldCanvas() {
   const th = parseFloat(rootStyle.getPropertyValue('--topbar-h'));
   viewport.sidebarW = Number.isFinite(sw) && sw > 0 ? Math.round(sw) : 312;
   viewport.topbarH = Number.isFinite(th) && th > 0 ? Math.round(th) : 42;
-  const nextW = Math.max(1, Math.floor(viewport.width * viewport.dpr));
+  const fullCanvas = state.menusHidden || appRoot.classList.contains('canvas-full');
+  const canvasCssW = fullCanvas ? viewport.width : Math.max(1, viewport.width - viewport.sidebarW);
+  const nextW = Math.max(1, Math.floor(canvasCssW * viewport.dpr));
   const nextH = Math.max(1, Math.floor(viewport.height * viewport.dpr));
   if (worldCanvas.width !== nextW || worldCanvas.height !== nextH) {
     worldCanvas.width = nextW;
@@ -404,6 +407,7 @@ async function init() {
       new ResizeObserver(resizeWorldCanvas).observe(worldStage);
     }
     window.addEventListener('resize', resizeWorldCanvas);
+    onWorldEvent('ui:menus-toggled', () => resizeWorldCanvas());
 
     // Initialize visual offsets immediately without initial jump
     camera.offsetX = state.menusHidden ? 0 : viewport.sidebarW * 0.5;

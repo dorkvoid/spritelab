@@ -373,6 +373,29 @@
       <div class="empty-state" id="emptyState">DRAW YOUR FIRST SPRITE!</div>
       <div class="sprite-grid" id="spriteGrid" style="display:none;"></div>
     </div>
+
+    <!-- SIDEBAR-DOCKED RADIO & MEDIA PLAYER (YOUTUBE, SPOTIFY, AUDIO/VIDEO — ZERO CANVAS OVERLAP) -->
+    <div class="media-dock" id="mediaDock" role="region" aria-label="Radio and Media Player">
+      <div class="media-dock-head">
+        <div class="media-dock-title-wrap">
+          <span class="media-eq-bars" id="mediaDockEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="media-dock-source" id="mediaDockSource">RADIO</span>
+          <span class="media-dock-provider" id="mediaDockProvider">YOUTUBE</span>
+        </div>
+        <div class="media-dock-acts">
+          <button type="button" class="btn media-dock-mini" id="mediaDockToggleBtn" title="Toggle Video / Radio view">VIDEO</button>
+          <a class="btn media-dock-mini media-dock-link" id="mediaDockOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
+          <button type="button" class="btn media-dock-mini media-dock-close" id="mediaDockCloseBtn" title="Stop &amp; close media">&times;</button>
+        </div>
+      </div>
+      <div class="media-dock-stage">
+        <div class="media-dock-body" id="mediaDockBody"></div>
+        <div class="media-dock-sub">
+          <span class="media-dock-label" id="mediaDockLabel">MEDIA STREAM</span>
+          <span class="media-dock-status" id="mediaDockStatus">TUNED IN</span>
+        </div>
+      </div>
+    </div>
   </aside>
 
   <!-- BLUEPRINT WIRE & LOGIC MODE HUD BAR (SHOWN ONLY WHILE WIRE TOOL IS ACTIVE) -->
@@ -426,27 +449,6 @@
       </div>
       <div class="speech-log-list" id="speechLogList"></div>
     </div>
-  </div>
-
-  <!-- INTERACTING FLOATING RADIO & MEDIA DOCK (YOUTUBE, SPOTIFY, AUDIO/VIDEO LINKS) -->
-  <div class="media-dock" id="mediaDock" role="region" aria-label="Radio and Media Player">
-    <div class="media-dock-head">
-      <div class="media-dock-title-wrap">
-        <span class="media-eq-bars" id="mediaDockEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <span class="media-dock-source" id="mediaDockSource">RADIO</span>
-        <span class="media-dock-provider" id="mediaDockProvider">YOUTUBE</span>
-      </div>
-      <div class="media-dock-acts">
-        <button type="button" class="btn media-dock-mini" id="mediaDockToggleBtn" title="Toggle Radio / Video view">RADIO</button>
-        <a class="btn media-dock-mini media-dock-link" id="mediaDockOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
-        <button type="button" class="btn media-dock-mini media-dock-close" id="mediaDockCloseBtn" title="Stop &amp; close media">&times;</button>
-      </div>
-    </div>
-    <div class="media-dock-sub">
-      <span class="media-dock-label" id="mediaDockLabel">MEDIA STREAM</span>
-      <span class="media-dock-status" id="mediaDockStatus">TUNED IN</span>
-    </div>
-    <div class="media-dock-body" id="mediaDockBody"></div>
   </div>
 
   <!-- PER-BODY MOTION BAR (DOWN / S WHILE IDLE ON GROUND) -->

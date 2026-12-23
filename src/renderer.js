@@ -534,10 +534,11 @@ export function drawSurroundLights(world) {
   const { r, g, b, strength, extraA: innerFrac, extraB: baseEdge } = res;
   const breath = 0.97 + 0.03 * Math.sin(state.uiTime * 1.4);
   const edgeA = clamp(baseEdge * strength * breath, 0, 0.9);
-  const cx = viewport.width * 0.5;
+  const playW = Math.max(1, viewport.width - (state.menusHidden ? 0 : viewport.sidebarW));
+  const cx = playW * 0.5;
   const cy = viewport.height * 0.5;
   const rx = Math.max(1, cx * 1.18);
-  const aspectY = viewport.height / Math.max(1, viewport.width);
+  const aspectY = viewport.height / playW;
 
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
