@@ -382,37 +382,59 @@ export function createSampleBank() {
       if (Number.isFinite(o.filterQ)) filt.Q.value = o.filterQ;
       chain.connect(filt);
       chain = filt;
+    } else if (o.airRollOff !== false) {
+      // Subtle cohesive studio air roll-off smooths out mismatched mic hiss floors across packs
+      const air = ctx.createBiquadFilter();
+      air.type = 'lowpass';
+      air.frequency.setValueAtTime(Number.isFinite(o.airRollOff) ? clamp(o.airRollOff, 2000, 16000) : 10200, st);
+      air.Q.value = 0.5;
+      chain.connect(air);
+      chain = air;
     }
 
     const vol = clamp((Number.isFinite(o.vol) ? o.vol : 0.45) * entry.normGain, 0.001, 1.35);
     const gain = ctx.createGain();
-    const fadeIn = Number.isFinite(o.fadeIn) ? o.fadeIn : 0.0018;
+    const fadeIn = Number.isFinite(o.fadeIn) ? o.fadeIn : 0.0022;
     const offset = clamp(entry.trimStart + (Number(o.offset) || 0), 0, Math.max(0, entry.buffer.duration - 0.01));
-    const availDur = Math.max(0.015, (entry.buffer.duration - offset) / rate);
-    const playDur = Number.isFinite(o.maxDur) ? Math.min(availDur, Math.max(0.02, o.maxDur)) : availDur;
+    const availDur = Math.max(0.018, (entry.buffer.duration - offset) / rate);
+    const isTrimmed = Number.isFinite(o.maxDur) && o.maxDur < availDur - 0.005;
+    const playDur = isTrimmed ? Math.max(0.03, o.maxDur) : availDur;
 
-    if (fadeIn > 0.0005) {
+    const fadeInClamped = Math.min(fadeIn, playDur * 0.25);
+    if (fadeInClamped > 0.0005) {
       gain.gain.setValueAtTime(0.0001, st);
-      gain.gain.linearRampToValueAtTime(vol, st + Math.min(fadeIn, playDur * 0.3));
+      gain.gain.linearRampToValueAtTime(vol, st + fadeInClamped);
     } else {
       gain.gain.setValueAtTime(vol, st);
     }
 
-    // Smooth fade-out tail whenever trimming a clip shorter than its full natural decay
-    if (Number.isFinite(o.maxDur) && o.maxDur < availDur) {
-      const fadeOut = clamp(Number.isFinite(o.fadeOut) ? o.fadeOut : Math.min(0.055, playDur * 0.35), 0.01, playDur * 0.7);
-      gain.gain.setValueAtTime(vol, st + Math.max(0.002, playDur - fadeOut));
-      gain.gain.exponentialRampToValueAtTime(0.0001, st + playDur);
-    }
+    // Always apply a smooth natural tail fade (even on untrimmed clips!) so raw room-tone
+    // floors never chop abruptly to digital silence; trimmed clips get a generous release tail.
+    const defaultFade = isTrimmed
+      ? Math.max(0.085, playDur * 0.50)
+      : Math.min(0.115, playDur * 0.32);
+    const maxFade = Math.max(0.014, playDur - fadeInClamped - 0.004);
+    const fadeOut = clamp(Number.isFinite(o.fadeOut) ? o.fadeOut : defaultFade, 0.014, Math.min(maxFade, playDur * 0.78));
+    const fadeStart = st + Math.max(fadeInClamped + 0.002, playDur - fadeOut);
+    const fadeEnd = st + playDur;
+    const effFade = Math.max(0.006, fadeEnd - fadeStart);
+    const fadeMid = fadeStart + effFade * 0.46;
+
+    gain.gain.setValueAtTime(vol, fadeStart);
+    gain.gain.linearRampToValueAtTime(Math.max(0.0005, vol * 0.36), fadeMid);
+    gain.gain.exponentialRampToValueAtTime(0.0001, fadeEnd);
+    gain.gain.linearRampToValueAtTime(0, fadeEnd + 0.006);
 
     chain.connect(gain);
-    sendOutFn(gain, Number.isFinite(o.wet) ? o.wet : 0.14, Number.isFinite(o.pan) ? o.pan : 0);
+    const wet = Number.isFinite(o.wet) ? o.wet : 0.28;
+    const pan = Number.isFinite(o.pan) ? o.pan : 0;
+    const echo = Number.isFinite(o.echo) ? o.echo : -1;
+    sendOutFn(gain, wet, pan, echo);
 
     try {
-      if (Number.isFinite(o.maxDur) && o.maxDur < availDur) {
-        src.start(st, offset, playDur + 0.02);
-      } else {
-        src.start(st, offset);
+      src.start(st, offset);
+      if (isTrimmed) {
+        src.stop(fadeEnd + 0.02);
       }
       return true;
     } catch (_) {
