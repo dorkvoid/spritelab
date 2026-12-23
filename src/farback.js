@@ -430,20 +430,6 @@ function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
   }
 }
 
-function computeCloudBandDepth(groups, slotIdx) {
-  const count = groups.length;
-  if (count <= 0) return 0.22;
-  if (slotIdx === 0) {
-    const d0 = groups[0].depth;
-    return clamp(d0 * 0.52, 0.03, Math.max(0.03, d0 - 0.03));
-  }
-  if (slotIdx < count) {
-    return (groups[slotIdx - 1].depth + groups[slotIdx].depth) * 0.5;
-  }
-  const dLast = groups[count - 1].depth;
-  return clamp(dLast + 0.14, Math.min(0.72, dLast + 0.04), 0.72);
-}
-
 /* Shared multi-depth parallax composite pass (used by live world, Studio preview & Worlds thumbnails) */
 export function renderSceneryComposite(ctx, vpW, vpH, layers, opts = {}) {
   if (!Array.isArray(layers) || layers.length === 0) return false;
@@ -499,13 +485,20 @@ export function renderSceneryComposite(ctx, vpW, vpH, layers, opts = {}) {
     return false;
   }
 
-  const totalCloudSlots = sorted.length + 1;
-  for (let i = 0; i <= sorted.length; i++) {
-    const bandDepth = computeCloudBandDepth(sorted, i);
-    envSys.drawCloudBand(ctx, i, totalCloudSlots, bandDepth, cloudOpts);
-    if (i < sorted.length) {
-      drawSceneryLayer(ctx, vpW, vpH, sorted[i].layer, sorted[i].renderData, drawParams);
+  // Merge-interleave canonical fixed cloud bands with Farback layers by depth so cloud positions never jump
+  const bandDepths = envSys.cloudBandDepths || [0.06, 0.19, 0.35, 0.56];
+  let nextBand = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const it = sorted[i];
+    while (nextBand < bandDepths.length && bandDepths[nextBand] <= it.depth) {
+      envSys.drawCloudBand(ctx, nextBand, bandDepths.length, bandDepths[nextBand], cloudOpts);
+      nextBand++;
     }
+    drawSceneryLayer(ctx, vpW, vpH, it.layer, it.renderData, drawParams);
+  }
+  while (nextBand < bandDepths.length) {
+    envSys.drawCloudBand(ctx, nextBand, bandDepths.length, bandDepths[nextBand], cloudOpts);
+    nextBand++;
   }
 
   ctx.restore();
@@ -715,43 +708,32 @@ export function renderWorldScenery(world) {
     return false;
   }
 
-  // Group cross-fading layers from different farbacks at matching depths while keeping each farback's own layers distinct
-  const groups = [];
+  // Merge-interleave the exact same canonical fixed cloud bands by depth so clouds stay 100% locked
+  // in place as Farback zones fade in/out or get placed/erased (zero cloud cuts or position pops!)
+  const bandDepths = envSys.cloudBandDepths || [0.06, 0.19, 0.35, 0.56];
+  const cloudOpts = { vpW, vpH, camX: camera.x, camY: camera.y, cx, cy, zoom: camera.zoom };
+  let nextBand = 0;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const last = groups.length > 0 ? groups[groups.length - 1] : null;
-    if (last && Math.abs(it.depth - last.depth) < 0.01 && !last.fbSet.has(it.fbIdx)) {
-      last.items.push(it);
-      last.fbSet.add(it.fbIdx);
-    } else {
-      const fbSet = new Set();
-      fbSet.add(it.fbIdx);
-      groups.push({ depth: it.depth, items: [it], fbSet });
+    while (nextBand < bandDepths.length && bandDepths[nextBand] <= it.depth) {
+      envSys.drawCloudBand(wCtx, nextBand, bandDepths.length, bandDepths[nextBand], cloudOpts);
+      nextBand++;
     }
+    drawSceneryLayer(wCtx, vpW, vpH, it.layer, it.renderData, {
+      camX: camera.x,
+      camY: camera.y,
+      cx,
+      cy,
+      timeSec: tNow,
+      masterAlpha: it.masterAlpha,
+      hasExplicitUnit: false,
+      refUnit,
+      zoomRatio
+    });
   }
-
-  const totalCloudSlots = groups.length + 1;
-  const cloudOpts = { vpW, vpH, camX: camera.x, camY: camera.y, cx, cy, zoom: camera.zoom };
-  for (let g = 0; g <= groups.length; g++) {
-    const bandDepth = computeCloudBandDepth(groups, g);
-    envSys.drawCloudBand(wCtx, g, totalCloudSlots, bandDepth, cloudOpts);
-    if (g < groups.length) {
-      const grpItems = groups[g].items;
-      for (let k = 0; k < grpItems.length; k++) {
-        const it = grpItems[k];
-        drawSceneryLayer(wCtx, vpW, vpH, it.layer, it.renderData, {
-          camX: camera.x,
-          camY: camera.y,
-          cx,
-          cy,
-          timeSec: tNow,
-          masterAlpha: it.masterAlpha,
-          hasExplicitUnit: false,
-          refUnit,
-          zoomRatio
-        });
-      }
-    }
+  while (nextBand < bandDepths.length) {
+    envSys.drawCloudBand(wCtx, nextBand, bandDepths.length, bandDepths[nextBand], cloudOpts);
+    nextBand++;
   }
 
   wCtx.restore();
