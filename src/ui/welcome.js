@@ -23,7 +23,7 @@ import { clamp, normalizeWheelDelta } from '../utils.js';
      double-click barrel roll, wheel flick, subtle hover lean.
    - Switch-2-inspired boot-out choreography & full-screen PLAY button expansion
      flood fading smoothly into the live viewport + building out UI chrome.
-   - Zero music on Start Screen; quiet TOYBOX DRIFT starts only on PLAY.
+   - Zero music on Start Screen; quiet OPEN HORIZON starts only on PLAY.
    ========================================================================= */
 
 // Exact spritelab_favicon.png 5-color translucent orange palette (RGB)
@@ -838,7 +838,7 @@ function launchGame() {
     welcomeOverlay.classList.remove('open', 'boot-cube', 'boot-logo', 'boot-play');
     stopCubeLoop();
 
-    // Start quiet TOYBOX DRIFT background music ONLY once the player starts!
+    // Start quiet OPEN HORIZON background music ONLY once the player starts!
     SFX.startGameMusic();
     updateAudioUI();
 

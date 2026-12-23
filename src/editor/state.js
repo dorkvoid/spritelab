@@ -319,10 +319,8 @@ export function updateEditorRightsUI() {
     edRightsBtn.classList.toggle('is-cloneable', remixable);
     edRightsBtn.classList.toggle('is-foreign', !isOwner);
     edRightsBtn.dataset.tip = !isOwner
-      ? 'Original creation — drag to +CREATE to save your own remix'
-      : (remixable
-        ? 'Remixable — others can pick up, place, and drag to +CREATE to remix with your credit. Click to lock.'
-        : 'Locked — others can pick up & place it freely, never remix or export. Click to allow remixing.');
+      ? 'Drag to +CREATE to remix'
+      : (remixable ? 'Remixable (click to lock)' : 'Locked (click to allow remix)');
   }
   if (edRightsIco) {
     edRightsIco.innerHTML = remixable ? UNLOCKED_SVG : LOCKED_SVG;
@@ -337,11 +335,18 @@ export function updateEditorRightsUI() {
       edCreatorStamp.textContent = origName ? `REMIX OF ${origName} · BY ${origCreator}` : `REMIX · BY ${origCreator}`;
       edCreatorStamp.title = edCreatorStamp.textContent;
       edCreatorStamp.classList.add('is-foreign');
-    } else {
-      const label = (editor.creatorName || getCurrentCreatorName() || 'CREATOR').toUpperCase().slice(0, 14);
+      edCreatorStamp.style.display = '';
+    } else if (!isOwner) {
+      const label = (editor.creatorName || 'CREATOR').toUpperCase().slice(0, 14);
       edCreatorStamp.textContent = `BY ${label}`;
       edCreatorStamp.title = edCreatorStamp.textContent;
-      edCreatorStamp.classList.toggle('is-foreign', !isOwner);
+      edCreatorStamp.classList.add('is-foreign');
+      edCreatorStamp.style.display = '';
+    } else {
+      edCreatorStamp.textContent = '';
+      edCreatorStamp.title = '';
+      edCreatorStamp.classList.remove('is-foreign');
+      edCreatorStamp.style.display = 'none';
     }
   }
   updateEditorLiveViewUI();
@@ -353,9 +358,7 @@ export function updateEditorLiveViewUI() {
     edLiveViewBtn.classList.toggle('is-live', liveOn);
     edLiveViewBtn.classList.toggle('is-off', !liveOn);
     edLiveViewBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
-    edLiveViewBtn.dataset.tip = liveOn
-      ? 'Live Create View ON — shows and shares live canvas previews while creating. Click to turn off.'
-      : 'Live Create View OFF — live canvas previews hidden and not shared. Click to turn on.';
+    edLiveViewBtn.dataset.tip = liveOn ? 'Live Create View: ON' : 'Live Create View: OFF';
   }
   if (edLiveViewLabel) {
     edLiveViewLabel.textContent = liveOn ? 'LIVE VIEW' : 'LIVE OFF';
@@ -507,53 +510,22 @@ export function updateBodyStateTabDots() {
     }
   }
 
-  blinkGuideHint.classList.toggle('visible', showPanel);
+  let hintText = '';
+  if (isRun) {
+    if (!hasRunArt) {
+      hintText = 'OPTIONAL · SHIFT TO RUN';
+    }
+  } else if (isCreate) {
+    hintText = 'SHOWN WHILE CREATING';
+  } else if ((isTalk || isBlink) && curMode === 'SYNC' && standLen > 1) {
+    const matchIdx = (editor.frameIdx % standLen) + 1;
+    hintText = `CEL ${editor.frameIdx + 1} → STAND ${matchIdx}/${standLen}`;
+  }
+  blinkGuideHint.textContent = hintText;
+  blinkGuideHint.classList.toggle('visible', Boolean(showPanel && hintText));
   blinkGuideHint.classList.toggle('is-talk', isTalk);
   blinkGuideHint.classList.toggle('is-create', isCreate);
   blinkGuideHint.classList.toggle('is-run', isRun);
-  if (isRun) {
-    if (!hasRunArt) {
-      blinkGuideHint.textContent = 'Optional — hold Shift to run. Leave blank to auto-speed Walk with a forward lean.';
-    } else if (curLen > 1) {
-      blinkGuideHint.textContent = `Playing custom ${curLen}-cel run cycle when holding Shift.`;
-    } else if (curMode === 'HOLD') {
-      blinkGuideHint.textContent = '1-cel Run holds steadily while sprinting (add cels for a custom loop).';
-    } else if (curMode === 'STAND') {
-      blinkGuideHint.textContent = '1-cel Run alternates with Stand 1 while sprinting (add cels for a custom loop).';
-    } else {
-      blinkGuideHint.textContent = hasWalkArt
-        ? '1-cel Run alternates with Walk 1 while sprinting (add cels for a custom loop).'
-        : '1-cel Run alternates with Stand 1 until Walk is drawn (add cels for a custom loop).';
-    }
-  } else if (isCreate) {
-    blinkGuideHint.textContent = 'Shown while creating. 1 cel flips left & right; add cels for custom animation.';
-  } else if (isTalk) {
-    if (curMode === 'REPLACE') {
-      blinkGuideHint.textContent = 'Full sprite — replaces Stand while talking (plays all cels).';
-    } else if (curMode === 'SYNC') {
-      const matchIdx = (editor.frameIdx % standLen) + 1;
-      blinkGuideHint.textContent = standLen > 1
-        ? `1:1 Stand Sync — cel ${editor.frameIdx + 1} overlays Stand ${matchIdx}/${standLen}.`
-        : '1:1 Stand Sync — add frames to Stand to draw matching mouth overlays per frame.';
-    } else {
-      blinkGuideHint.textContent = standLen > 1
-        ? 'Auto-follows animated Stand! Add cels to animate talking mouth.'
-        : 'Draw only the talking mouth over Stand.';
-    }
-  } else {
-    if (curMode === 'REPLACE') {
-      blinkGuideHint.textContent = 'Full sprite — replaces Stand when blinking (plays all cels).';
-    } else if (curMode === 'SYNC') {
-      const matchIdx = (editor.frameIdx % standLen) + 1;
-      blinkGuideHint.textContent = standLen > 1
-        ? `1:1 Stand Sync — cel ${editor.frameIdx + 1} overlays Stand ${matchIdx}/${standLen}.`
-        : '1:1 Stand Sync — add frames to Stand to draw matching blink overlays per frame.';
-    } else {
-      blinkGuideHint.textContent = standLen > 1
-        ? 'Auto-follows animated Stand! Add cels for multi-frame blink.'
-        : 'Draw blinking eyes over Stand. Add cels to animate the blink.';
-    }
-  }
 }
 
 export function getEditorBodyCelMode(st = editor.bodyState) {

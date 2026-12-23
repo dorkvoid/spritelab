@@ -420,7 +420,7 @@ export function updateHolderOptionsUI() {
   if (holderAllowTakeCheck) holderAllowTakeCheck.checked = opts.allowTake !== false;
   if (holderShowFloatCheck) holderShowFloatCheck.checked = opts.showFloat !== false;
   if (holderAttrNote) {
-    holderAttrNote.textContent = `${opts.items.length}/${HOLDER_MAX_ITEMS} ITEMS STORED — PRESS SPACE IN PLAY OR USE /SHOWS!`;
+    holderAttrNote.textContent = `${opts.items.length} / ${HOLDER_MAX_ITEMS} ITEMS`;
   }
 
   if (holderAddItemSelect) {
@@ -429,7 +429,7 @@ export function updateHolderOptionsUI() {
     holderAddItemSelect.innerHTML = '';
     const ph = document.createElement('option');
     ph.value = '';
-    ph.textContent = available.length > 0 ? 'PICK CREATION TO ADD...' : 'ALL CREATIONS ADDED';
+    ph.textContent = available.length > 0 ? 'ADD ITEM...' : 'ALL ADDED';
     holderAddItemSelect.appendChild(ph);
     for (let i = 0; i < available.length; i++) {
       const sp = available[i];
@@ -448,7 +448,7 @@ export function updateHolderOptionsUI() {
     if (opts.items.length === 0) {
       const em = document.createElement('div');
       em.className = 'holder-ed-empty';
-      em.textContent = 'NO ITEMS YET — PICK ANY HAT, TOOL, ART, OR SONG ABOVE!';
+      em.textContent = 'EMPTY';
       holderSlotsList.appendChild(em);
     } else {
       for (let i = 0; i < opts.items.length; i++) {

@@ -711,8 +711,8 @@ export function updateSoundOptionsUI() {
   if (sndClearClipBtn) sndClearClipBtn.style.display = o.clip ? 'inline-flex' : 'none';
   if (sndClipStatusNote && !rec.active) {
     sndClipStatusNote.textContent = o.clip
-      ? `LOADED "${o.clip.name}" — tweak Pitch, Robot, Radio, Reverse, or Trim below!`
-      : 'Record your voice or silly noises, or drop any .wav / .mp3 / .ogg clip here!';
+      ? `LOADED: "${o.clip.name}"`
+      : 'DROP AUDIO OR RECORD MIC';
   }
   if (sndClipRevCheck) sndClipRevCheck.checked = Boolean(o.clipReverse);
   if (sndClipRateSlider) sndClipRateSlider.value = String(o.clipRate);

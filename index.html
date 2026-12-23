@@ -93,13 +93,13 @@
     </div>
     <div class="audio-pop-body">
       <div class="audio-row">
-        <button type="button" class="btn audio-mute-btn" id="sfxMuteBtn" data-tip="Turn sound effects &amp; weather audio on or off">SFX</button>
+        <button type="button" class="btn audio-mute-btn" id="sfxMuteBtn" data-tip="Mute SFX">SFX</button>
         <input type="range" class="audio-slider" id="sfxVolSlider" min="0" max="100" value="85" aria-label="SFX Volume">
         <span class="lbl audio-vol-val" id="sfxVolVal">85%</span>
       </div>
 
       <div class="audio-row">
-        <button type="button" class="btn audio-mute-btn" id="musicMuteBtn" data-tip="Turn background music on or off">BGM</button>
+        <button type="button" class="btn audio-mute-btn" id="musicMuteBtn" data-tip="Mute Music">BGM</button>
         <input type="range" class="audio-slider" id="musicVolSlider" min="0" max="100" value="16" aria-label="Music Volume">
         <span class="lbl audio-vol-val" id="musicVolVal">16%</span>
       </div>
@@ -107,7 +107,7 @@
       <div class="lbl" style="margin-top:2px;">AMBIENT</div>
       <div class="audio-track-list" id="audioTrackList">
         <button type="button" class="btn audio-track-btn active" data-track="synth">
-          <span class="audio-track-name">TOYBOX DRIFT</span>
+          <span class="audio-track-name">OPEN HORIZON</span>
         </button>
         <button type="button" class="btn audio-track-btn" data-track="astroneer">
           <span class="audio-track-name">STARLIGHT ORBIT</span>
@@ -115,7 +115,7 @@
       </div>
 
       <div class="lbl" style="margin-top:2px;">AREA MUSIC</div>
-      <select class="light-opt-select" id="audioAreaBgmSelect" data-tip="Assign one of your custom MUSIC songs as this world or subarea's soundtrack">
+      <select class="light-opt-select" id="audioAreaBgmSelect">
         <option value="">DEFAULT AMBIENT</option>
       </select>
 
@@ -147,21 +147,21 @@
     </div>
     <div class="audio-pop-body">
       <div class="menu-quick-row">
-        <button type="button" class="btn" id="hideUiBtn" data-tip="Hide all menus for a clean fullscreen view (Tab)">HIDE UI</button>
+        <button type="button" class="btn" id="hideUiBtn" data-tip="Hide UI (Tab)">HIDE UI</button>
       </div>
 
       <div class="audio-row">
         <span class="lbl">ZOOM</span>
         <div class="seg-group menu-zoom-seg">
-          <button type="button" class="btn btn-icon" id="zoomOutTopBtn" data-tip="Zoom the camera out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
-          <button type="button" class="btn zoom-btn" id="zoomReadoutBtn" data-tip="Click to reset camera zoom">3.0X</button>
-          <button type="button" class="btn btn-icon" id="zoomInTopBtn" data-tip="Zoom the camera in" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+          <button type="button" class="btn btn-icon" id="zoomOutTopBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
+          <button type="button" class="btn zoom-btn" id="zoomReadoutBtn" data-tip="Reset Zoom">3.0X</button>
+          <button type="button" class="btn btn-icon" id="zoomInTopBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
         </div>
       </div>
 
       <div class="audio-row">
         <span class="lbl">LIVE CREATE VIEW</span>
-        <button type="button" class="btn active" id="physLiveCreateToggleBtn" data-tip="Show and share live canvas previews above players while creating" style="height:24px;padding:0 10px;">ON</button>
+        <button type="button" class="btn active" id="physLiveCreateToggleBtn" data-tip="Show &amp; share live canvas while creating" style="height:24px;padding:0 10px;">ON</button>
       </div>
 
       <div class="menu-div"></div>
@@ -189,32 +189,32 @@
 
       <div class="audio-row">
         <span class="lbl">SHOW WIRES</span>
-        <button type="button" class="btn" id="physWiresToggleBtn" data-tip="Show switch-to-door wires even while playing" style="height:24px;padding:0 10px;">OFF</button>
+        <button type="button" class="btn" id="physWiresToggleBtn" data-tip="Show wires in Play mode" style="height:24px;padding:0 10px;">OFF</button>
       </div>
 
-      <button type="button" class="btn primary phys-reset-btn" id="physResetBtn" data-tip="Reset all objects, switches, doors, collectibles, and world rules (1X / 1G) back to default">RESET WORLD</button>
+      <button type="button" class="btn primary phys-reset-btn" id="physResetBtn" data-tip="Reset switches, objects &amp; rules">RESET WORLD</button>
     </div>
   </div>
 
   <!-- EXTRA BUILD TOOLS POPOVER (SPAWN, WIRES, LINKS, CENTER) -->
   <div class="build-more-popover" id="buildMorePopover" role="menu" aria-label="More Build Tools">
-    <button type="button" class="btn build-more-item" id="toolSpawnBtn" data-btool="SPAWN" data-tip="Set where your character starts in this world (5)">
+    <button type="button" class="btn build-more-item" id="toolSpawnBtn" data-btool="SPAWN">
       <svg class="tool-ico" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="10"/><rect x="1" y="5" width="10" height="2"/></svg>
       <span>SET SPAWN</span>
       <span class="build-more-key">5</span>
     </button>
-    <button type="button" class="btn build-more-item" id="toolWireBtn" data-btool="WIRE" data-tip="Connect switches to doors, lights &amp; pistons (6)">
+    <button type="button" class="btn build-more-item" id="toolWireBtn" data-btool="WIRE">
       <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="2" width="3" height="3"/><rect x="8" y="7" width="3" height="3"/><rect x="4" y="3" width="3" height="1"/><rect x="6" y="4" width="1" height="4"/><rect x="6" y="8" width="2" height="1"/></svg>
       <span>WIRES</span>
       <span class="build-more-key">6</span>
     </button>
-    <button type="button" class="btn build-more-item" id="toolLinkBtn" data-btool="LINK" data-tip="Tie physics toys together with ropes &amp; springs (7)">
+    <button type="button" class="btn build-more-item" id="toolLinkBtn" data-btool="LINK">
       <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="4" width="4" height="4"/><rect x="7" y="4" width="4" height="4"/><rect x="2" y="5" width="2" height="2" fill="#16181d"/><rect x="8" y="5" width="2" height="2" fill="#16181d"/><rect x="4" y="5" width="4" height="2"/></svg>
       <span>ROPES &amp; LINKS</span>
       <span class="build-more-key">7</span>
     </button>
     <div class="menu-div"></div>
-    <button type="button" class="btn build-more-item" id="centerCamBtn" data-tip="Snap the camera back onto your character">
+    <button type="button" class="btn build-more-item" id="centerCamBtn">
       <svg class="tool-ico" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="1" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/></svg>
       <span>CENTER VIEW</span>
     </button>
@@ -236,14 +236,12 @@
       </div>
       <div class="pixo-pop-actions">
         <button type="button" class="btn primary pixo-pop-tour-btn" id="pixoReplayBtn">GUIDED TOUR</button>
-        <button type="button" class="btn pixo-pop-tour-btn" id="pixoIdeaBtn" data-tip="Ask Pixo for a fun tip or trick">PIXO TIP</button>
+        <button type="button" class="btn pixo-pop-tour-btn" id="pixoIdeaBtn">PIXO TIP</button>
       </div>
       <div class="pixo-pop-keys">
-        <strong>A/D/W</strong> MOVE &amp; JUMP | <strong>SHIFT</strong> RUN | <strong>B</strong> PLAY / BUILD<br>
-        <strong>DBL-CLICK</strong> PICK BLOCK | <strong>Q</strong> PUT AWAY<br>
-        <strong>R / X / RMB</strong> TURN | <strong>CTRL+CLICK</strong> ERASE<br>
-        <strong>SPACE+DRAG</strong> PAN | <strong>+/-</strong> ZOOM | <strong>TAB</strong> HIDE UI<br>
-        <strong>ENTER</strong> CHAT | <strong>S</strong> POSES | <strong>M</strong> WORLD MAP
+        <strong>WASD / SHIFT</strong> MOVE · <strong>B</strong> PLAY / BUILD<br>
+        <strong>R / RMB</strong> TURN · <strong>DBL-CLICK</strong> PICK · <strong>Q</strong> DROP<br>
+        <strong>ENTER</strong> CHAT · <strong>S</strong> POSES · <strong>M</strong> MAP · <strong>TAB</strong> UI
       </div>
     </div>
   </div>
@@ -276,25 +274,25 @@
         <div class="sep"></div>
 
         <div class="seg-group" aria-label="Build Tools">
-          <button class="btn active" id="toolStampBtn" data-btool="STAMP" data-tip="Stamp - click or drag to place blocks (1)">
+          <button class="btn active" id="toolStampBtn" data-btool="STAMP" data-tip="Stamp (1)">
             <svg class="tool-ico" viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="4"/><rect x="5" y="5" width="2" height="2"/><rect x="2" y="7" width="8" height="2"/><rect x="1" y="9" width="10" height="2"/></svg>
             <span>STAMP</span>
           </button>
-          <button class="btn" id="toolRectBtn" data-btool="RECT" data-tip="Box - drag to fill a rectangle of blocks (2)">
+          <button class="btn" id="toolRectBtn" data-btool="RECT" data-tip="Box (2)">
             <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="2" width="10" height="8"/></svg>
             <span>BOX</span>
           </button>
-          <button class="btn" id="toolLineBtn" data-btool="LINE" data-tip="Line - drag to draw a straight row of blocks (3)">
+          <button class="btn" id="toolLineBtn" data-btool="LINE" data-tip="Line (3)">
             <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="9" width="2" height="2"/><rect x="3" y="7" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="7" y="3" width="2" height="2"/><rect x="9" y="1" width="2" height="2"/></svg>
             <span>LINE</span>
           </button>
-          <button class="btn" id="toolEraseBtn" data-btool="ERASE" data-tip="Eraser - click or drag to remove blocks (4)">
+          <button class="btn" id="toolEraseBtn" data-btool="ERASE" data-tip="Erase (4)">
             <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="1" width="3" height="1"/><rect x="5" y="1" width="2" height="1"/><rect x="8" y="1" width="3" height="1"/><rect x="1" y="10" width="3" height="1"/><rect x="5" y="10" width="2" height="1"/><rect x="8" y="10" width="3" height="1"/><rect x="1" y="2" width="1" height="3"/><rect x="1" y="7" width="1" height="3"/><rect x="10" y="2" width="1" height="3"/><rect x="10" y="7" width="1" height="3"/><rect x="4" y="4" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="5" y="5" width="2" height="2"/><rect x="4" y="7" width="1" height="1"/><rect x="7" y="7" width="1" height="1"/></svg>
             <span>ERASE</span>
           </button>
         </div>
 
-        <button type="button" class="btn build-more-btn" id="buildMoreBtn" data-tip="More tools - spawn point, wires &amp; ropes">
+        <button type="button" class="btn build-more-btn" id="buildMoreBtn" data-tip="More Tools">
           <span id="buildMoreLabel">MORE</span>
           <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
         </button>
@@ -341,17 +339,17 @@
   <!-- RIGHT DOCK: SAVED SPRITES (STARTS COMPLETELY EMPTY) -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <button class="btn primary create-btn" id="openCreateBtn" data-tip="Draw a new block, prop, character, or backdrop — or drag any item here to remix it"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span id="openCreateBtnLabel">CREATE</span></button>
+      <button class="btn primary create-btn" id="openCreateBtn" data-tip="Create new or drop item to remix"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span id="openCreateBtnLabel">CREATE</span></button>
 
       <!-- Picked-Up Foreign Item Bar (Place freely, drag to menu to collect, or drag to +CREATE to remix if cloneable) -->
-      <div class="held-pickup-bar" id="heldPickupBar" data-tip="Picked up! Click in the world to place freely, drag into the menu to collect, or drag onto +CREATE to remix if cloneable.">
+      <div class="held-pickup-bar" id="heldPickupBar">
         <div class="held-pickup-thumb"><canvas id="heldPickupThumb" width="19" height="19"></canvas></div>
         <div class="held-pickup-info">
           <span class="held-pickup-name" id="heldPickupName">ITEM</span>
           <span class="held-pickup-meta" id="heldPickupMeta">DRAG TO COLLECT</span>
         </div>
         <button type="button" class="btn held-pickup-collect" id="heldPickupCollectBtn" title="Save to Collection">COLLECT</button>
-        <button type="button" class="btn btn-icon held-pickup-drop" id="heldPickupDropBtn" title="Put down held item (Q)" aria-label="Put down held item"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
+        <button type="button" class="btn btn-icon held-pickup-drop" id="heldPickupDropBtn" title="Drop (Q)" aria-label="Put down held item"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
       </div>
 
       <!-- Auto-Saved Creation Draft Recovery Bar -->
@@ -362,7 +360,7 @@
           <span class="draft-name" id="draftNameEl">SPRITE 1</span>
         </div>
         <div class="draft-acts">
-          <button type="button" class="btn active" id="resumeDraftBtn" title="Resume unsaved creation draft">RESUME</button>
+          <button type="button" class="btn active" id="resumeDraftBtn">RESUME</button>
           <button type="button" class="btn" id="discardDraftBtn" title="Discard draft" aria-label="Discard draft"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
         </div>
       </div>
@@ -371,7 +369,7 @@
         <button type="button" class="btn active" id="tabCreationsBtn" data-lib="CREATIONS" role="tab" aria-selected="true">
           <span>CREATIONS</span>
         </button>
-        <button type="button" class="btn" id="tabCollectionBtn" data-lib="COLLECTION" role="tab" aria-selected="false" data-tip="Creations collected from other players — drag their blocks into this menu to save them">
+        <button type="button" class="btn" id="tabCollectionBtn" data-lib="COLLECTION" role="tab" aria-selected="false" data-tip="Collected items">
           <span>COLLECTION</span>
           <span class="lib-tab-count" id="collectionCountBadge">0</span>
         </button>
@@ -391,7 +389,7 @@
 
       <div class="sidebar-sub">
         <span><span id="sidebarCountLabel">CREATIONS</span> (<span id="spriteCount">0</span>)</span>
-        <button class="btn wireframe-btn" id="wireframeResetBtn" data-tip="Take off your character skin, hat &amp; held item">RESET GEAR</button>
+        <button class="btn wireframe-btn" id="wireframeResetBtn" data-tip="Unequip all gear">RESET GEAR</button>
       </div>
     </div>
 
@@ -415,19 +413,18 @@
     </div>
     <span class="bp-stats" id="bpStatsEl">0 WIRES | 0 NODES</span>
     <div class="seg-group bp-pol-seg" aria-label="Wire Polarity">
-      <button type="button" class="btn active" id="bpNormBtn" data-tip="Normal wire - turns ON when the switch is ON">NORM</button>
-      <button type="button" class="btn" id="bpInvBtn" data-tip="Flipped wire - turns OFF when the switch is ON">INVERT !</button>
+      <button type="button" class="btn active" id="bpNormBtn" data-tip="Normal wire">NORM</button>
+      <button type="button" class="btn" id="bpInvBtn" data-tip="Inverted wire">INVERT !</button>
     </div>
-    <span class="bp-hint">DRAG TO WIRE | CLICK WIRE TO FLIP | RMB TO CUT</span>
-    <button type="button" class="btn bp-clear-btn" id="bpClearAllBtn" data-tip="Delete every wire in this world">CLEAR</button>
-    <button type="button" class="btn bp-exit-btn" id="bpExitBtn" data-tip="Finish wiring and go back to building (Esc)">DONE</button>
+    <button type="button" class="btn bp-clear-btn" id="bpClearAllBtn" data-tip="Clear all wires">CLEAR</button>
+    <button type="button" class="btn bp-exit-btn" id="bpExitBtn" data-tip="Done (Esc)">DONE</button>
   </div>
 
   <!-- TEXTUAL DIALOGUE BOX -->
   <div class="dialogue-box" id="dialogueBox">
     <div class="dialogue-title" id="dialogueTitle">SIGN</div>
     <div class="dialogue-text" id="dialogueText"></div>
-    <div class="dialogue-hint">SPACE / ESC TO CLOSE</div>
+    <div class="dialogue-hint">ESC</div>
   </div>
 
   <!-- IN-WORLD SPEECH BAR (ENTER / T IN PLAY MODE) -->
@@ -471,8 +468,8 @@
         <span class="motion-bar-title">MOTIONS</span>
         <span class="motion-bar-body" id="motionBarBodyName">WIREFRAME</span>
       </div>
-      <span class="motion-bar-hint" id="motionBarHint">A/D PICK | SPACE USE | S/ESC CLOSE</span>
-      <button type="button" class="btn btn-icon motion-bar-close" id="motionBarCloseBtn" title="Close Motion Bar (W / Esc)" aria-label="Close Motion Bar"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
+      <span class="motion-bar-hint" id="motionBarHint">A/D · SPACE · ESC</span>
+      <button type="button" class="btn btn-icon motion-bar-close" id="motionBarCloseBtn" title="Close (Esc)" aria-label="Close Motion Bar"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
     </div>
     <div class="motion-bar-slots" id="motionBarSlots"></div>
   </div>
@@ -506,8 +503,7 @@
       </div>
       <div class="dialogue-text" id="viewableCaption" style="text-align:center;"></div>
     </div>
-    <div class="modal-footer">
-      <span class="lbl">SPACE / ESC TO CLOSE</span>
+    <div class="modal-footer" style="justify-content:flex-end;">
       <button class="btn" id="closeViewableBtn">CLOSE</button>
     </div>
   </div>
@@ -631,8 +627,7 @@
       <!-- Embedded Online Presence, Instance Privacy & In-Game Invites Pane -->
       <div class="discover-online-pane" id="discoverHangoutPane" style="display:none;">
         <div class="discover-empty discover-online-gate" id="discoverHangoutAuthCallout">
-          <div class="discover-empty-title">SIGN IN TO ADD FRIENDS &amp; PLAY ONLINE</div>
-          <div>ADD FRIENDS, SEE WHO IS ONLINE, JOIN PUBLIC WORLDS IN ONE CLICK, OR SEND IN-GAME PARTY INVITES.</div>
+          <div class="discover-empty-title">SIGN IN TO PLAY ONLINE &amp; ADD FRIENDS</div>
           <button type="button" class="btn primary" id="discoverHangoutSignInBtn" style="height:30px;padding:0 16px;">SIGN IN</button>
         </div>
 
@@ -870,10 +865,8 @@
           <option value="OLDEST">OLDEST</option>
         </select>
         <div class="row-inline worlds-io-group">
-          <button class="btn" id="importWorldBtn" data-tip="Import a single world file and add it to your saved worlds">IMPORT WORLD</button>
-          <button class="btn" id="exportDataBtn" data-tip="Save a full backup file of all your worlds and drawings">EXPORT ALL</button>
-          <button class="btn" id="importDataBtn" data-tip="Restore a full SpriteLab backup (or import a single world file)">IMPORT ALL</button>
-          <input type="file" id="importWorldFileInput" accept=".json,application/json" style="display:none;">
+          <button class="btn" id="exportDataBtn" data-tip="Export backup JSON">EXPORT</button>
+          <button class="btn" id="importDataBtn" data-tip="Import world or backup JSON">IMPORT</button>
           <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
         </div>
       </div>
@@ -900,13 +893,12 @@
       </div>
       <div class="row-inline" style="gap:5px;">
         <div class="seg-group" aria-label="Map Zoom">
-          <button type="button" class="btn btn-icon" id="mapZoomOutBtn" data-tip="Zoom map out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
-          <button type="button" class="btn map-zoom-readout" id="mapZoomLabel" data-tip="Fit entire area in view">FIT</button>
-          <button type="button" class="btn btn-icon" id="mapZoomInBtn" data-tip="Zoom map in" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+          <button type="button" class="btn btn-icon" id="mapZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
+          <button type="button" class="btn map-zoom-readout" id="mapZoomLabel" data-tip="Fit View">FIT</button>
+          <button type="button" class="btn btn-icon" id="mapZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
         </div>
-        <button type="button" class="btn" id="mapFitBtn" data-tip="Frame the entire world on the map" style="height:26px;padding:0 8px;">FIT</button>
-        <button type="button" class="btn" id="mapCenterPlayerBtn" data-tip="Center map on your character" style="height:26px;padding:0 8px;">ME</button>
-        <button type="button" class="btn active" id="mapTogglePinsBtn" data-tip="Show or hide Places &amp; Portal pins on the map" style="height:26px;padding:0 8px;">PINS</button>
+        <button type="button" class="btn" id="mapCenterPlayerBtn" data-tip="Center on Player" style="height:26px;padding:0 8px;">ME</button>
+        <button type="button" class="btn active" id="mapTogglePinsBtn" data-tip="Toggle Pins" style="height:26px;padding:0 8px;">PINS</button>
         <button type="button" class="btn btn-icon" id="closeWorldMapX" title="Close (M / Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
         </button>
@@ -953,13 +945,12 @@
         <div class="map-hover-hud" id="mapHoverHud">
           <span class="map-hover-coord" id="mapHoverCoord">X:0 Y:0</span>
           <span class="map-hover-sep">·</span>
-          <span class="map-hover-desc" id="mapHoverDesc">CLICK ANY SPOT TO TELEPORT</span>
+          <span class="map-hover-desc" id="mapHoverDesc">CLICK TO TELEPORT</span>
         </div>
       </div>
     </div>
 
-    <div class="modal-footer">
-      <span class="lbl" id="mapFootStatus">CLICK TO TELEPORT</span>
+    <div class="modal-footer" style="justify-content:flex-end;">
       <button type="button" class="btn" id="closeWorldMapBtn">CLOSE</button>
     </div>
   </div>
@@ -1252,11 +1243,11 @@
               <span class="ed-coord-box" id="scCoordEl">0, 0</span>
               <span class="ed-tool-status" id="scToolStatus">BRUSH 4PX CIR</span>
             </div>
-            <span class="sc-ctx-hint" id="scCtxHint">Ctrl+Scroll: Size | Alt: Fill | Shift: Pick | Ctrl: Move | RMB: Erase</span>
+            <span class="sc-ctx-hint" id="scCtxHint"></span>
           </div>
 
           <div class="sc-ctx-poly" id="scCtxPoly" style="display:none;">
-            <span class="sc-ctx-hint" id="scPolyHint">CLICK VERTICES | DBL-CLICK OR ENTER TO FILL | RMB UNDO</span>
+            <span class="sc-ctx-hint" id="scPolyHint">CLICK POINTS · ENTER TO FILL</span>
             <div class="row-inline" style="gap:4px;">
               <button type="button" class="btn primary sc-mini-btn" id="scPolyFinishBtn">FILL SHAPE</button>
               <button type="button" class="btn sc-mini-btn" id="scPolyCancelBtn">CANCEL</button>
@@ -1324,7 +1315,7 @@
     </div>
 
     <div class="sc-footer">
-      <span class="editor-msg" id="scStatusMsg">Scroll to zoom canvas, Middle/Space+drag to pan | Alt: Fill | Shift: Pick | Ctrl: Move</span>
+      <span class="editor-msg" id="scStatusMsg"></span>
       <button type="button" class="btn ed-save-btn" id="closeSceneryBtn">DONE</button>
     </div>
   </div>
@@ -1338,24 +1329,24 @@
     <!-- Top Bar: Name, Type, Linked Dimensions, File & Clipboard Actions -->
     <div class="ed-topbar">
       <div class="ed-top-left">
-        <input type="text" class="ed-name-input" id="spriteNameInput" maxlength="20" placeholder="SPRITE 1" data-tip="Give your creation a name">
+        <input type="text" class="ed-name-input" id="spriteNameInput" maxlength="20" placeholder="SPRITE 1">
 
-        <button type="button" class="ed-type-btn" id="editorTypeBtn" data-tip="Choose what this does in your world (wall, water, light, etc.)">
+        <button type="button" class="ed-type-btn" id="editorTypeBtn" data-tip="Creation Type">
           <span id="editorTypeBtnIcon"></span>
           <span id="editorTypeBtnLabel">SOLID</span>
           <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
         </button>
 
-        <select class="ed-subtype-select" id="editorSubTypeSelect" data-tip="Pick a style or behavior for this type"></select>
+        <select class="ed-subtype-select" id="editorSubTypeSelect"></select>
 
         <div class="row-inline ed-size-group" id="edSizeGroup" style="gap:5px;">
-          <div class="ed-stepper" data-tip="Canvas width in pixels">
+          <div class="ed-stepper">
             <button type="button" class="ed-step-btn" id="sizeDecBtn" aria-label="Decrease width"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
             <input type="number" class="ed-step-val" id="sizeValInput" min="8" max="57" value="19">
             <button type="button" class="ed-step-btn" id="sizeIncBtn" aria-label="Increase width"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
           </div>
           <span class="lbl">x</span>
-          <div class="ed-stepper" data-tip="Canvas height in pixels">
+          <div class="ed-stepper">
             <button type="button" class="ed-step-btn" id="sizeDecBtn2" aria-label="Decrease height"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
             <input type="number" class="ed-step-val" id="sizeValInput2" min="8" max="57" value="19">
             <button type="button" class="ed-step-btn" id="sizeIncBtn2" aria-label="Increase height"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
@@ -1364,26 +1355,26 @@
       </div>
 
       <div class="ed-top-right">
-        <button type="button" class="btn btn-icon" id="openPngBtn" data-tip="Import an image or sprite sheet from your computer">
+        <button type="button" class="btn btn-icon" id="openPngBtn" data-tip="Import Image">
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="7" y="2" width="2" height="7"/><rect x="5" y="4" width="6" height="1"/><rect x="6" y="3" width="4" height="1"/><rect x="2" y="10" width="2" height="4"/><rect x="12" y="10" width="2" height="4"/><rect x="2" y="13" width="12" height="2"/></svg>
         </button>
         <input type="file" id="pngFileInput" accept="image/png,image/gif,image/webp,image/bmp,image/jpeg,image/svg+xml,image/*" style="display:none;">
 
-        <button type="button" class="btn btn-icon" id="pasteBtn" data-tip="Paste an image from your clipboard (Ctrl+V)">
+        <button type="button" class="btn btn-icon" id="pasteBtn" data-tip="Paste (Ctrl+V)">
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="2"/><rect x="4" y="2" width="1" height="2"/><rect x="11" y="2" width="1" height="2"/><rect x="2" y="3" width="2" height="11"/><rect x="12" y="3" width="2" height="11"/><rect x="2" y="13" width="12" height="2"/><rect x="5" y="6" width="6" height="1"/><rect x="5" y="8" width="6" height="1"/><rect x="5" y="10" width="4" height="1"/></svg>
         </button>
 
-        <button type="button" class="btn btn-icon" id="exportPngBtn" data-tip="Save current frame as a PNG picture">
+        <button type="button" class="btn btn-icon" id="exportPngBtn" data-tip="Export PNG">
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="7" y="2" width="2" height="7"/><rect x="5" y="7" width="6" height="1"/><rect x="6" y="8" width="4" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="2" y="10" width="2" height="4"/><rect x="12" y="10" width="2" height="4"/><rect x="2" y="13" width="12" height="2"/></svg>
         </button>
 
-        <button type="button" class="btn" id="exportSheetBtn" data-tip="Export all animation frames as a horizontal spritesheet PNG" style="height:28px;padding:0 7px;">SHEET</button>
+        <button type="button" class="btn" id="exportSheetBtn" data-tip="Export Spritesheet" style="height:28px;padding:0 7px;">SHEET</button>
 
-        <button type="button" class="btn" id="exportGifBtn" data-tip="Export this sprite as a crisp pixel-art animated GIF" style="height:28px;padding:0 7px;">GIF</button>
+        <button type="button" class="btn" id="exportGifBtn" data-tip="Export GIF" style="height:28px;padding:0 7px;">GIF</button>
 
         <div class="sep"></div>
 
-        <button type="button" class="btn btn-icon" id="closeEditorX" data-tip="Close the drawing editor (Esc)">
+        <button type="button" class="btn btn-icon" id="closeEditorX" data-tip="Close (Esc)">
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="3" y="3" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="3" y="11" width="2" height="2"/></svg>
         </button>
       </div>
@@ -1395,7 +1386,7 @@
       <div class="ed-toolrail">
         <div class="ed-tool-sec">SEL</div>
         <div class="tool-grid">
-          <button type="button" class="btn tool-btn" data-tool="marquee" data-tip="Box Select - drag a box around pixels to move or copy (S)">
+          <button type="button" class="btn tool-btn" data-tool="marquee" data-tip="Box Select (S)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="2" y="2" width="3" height="2"/><rect x="7" y="2" width="2" height="2"/><rect x="11" y="2" width="3" height="2"/>
               <rect x="2" y="12" width="3" height="2"/><rect x="7" y="12" width="2" height="2"/><rect x="11" y="12" width="3" height="2"/>
@@ -1403,7 +1394,7 @@
               <rect x="12" y="4" width="2" height="1"/><rect x="12" y="7" width="2" height="2"/><rect x="12" y="11" width="2" height="1"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" data-tool="lasso" data-tip="Lasso Select - draw a loop around pixels to move or copy (Q)">
+          <button type="button" class="btn tool-btn" data-tool="lasso" data-tip="Lasso (Q)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="5" y="2" width="6" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="11" y="3" width="2" height="1"/>
               <rect x="2" y="4" width="1" height="4"/><rect x="13" y="4" width="1" height="4"/>
@@ -1412,7 +1403,7 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" data-tool="wand" data-tip="Magic Wand - click a color to select that whole area (W)">
+          <button type="button" class="btn tool-btn" data-tool="wand" data-tip="Magic Wand (W)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="11" y="1" width="1" height="7"/><rect x="8" y="4" width="7" height="1"/><rect x="10" y="3" width="3" height="3"/>
               <rect x="6" y="2" width="1" height="1" opacity="0.65"/><rect x="14" y="8" width="1" height="1" opacity="0.65"/>
@@ -1420,7 +1411,7 @@
               <rect x="5" y="10" width="2" height="2"/><rect x="4" y="11" width="2" height="2"/><rect x="3" y="12" width="2" height="2"/><rect x="2" y="13" width="2" height="2"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn disabled-soft" id="deselectBtn" data-tip="Clear your selection (Esc)">
+          <button type="button" class="btn tool-btn disabled-soft" id="deselectBtn" data-tip="Deselect (Esc)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <g opacity="0.45">
                 <rect x="1" y="1" width="4" height="1"/><rect x="1" y="1" width="1" height="4"/>
@@ -1440,7 +1431,7 @@
         <div class="ed-tool-sec">DRAW</div>
 
         <div class="tool-grid">
-          <button type="button" class="btn tool-btn" data-tool="move" data-tip="Move - drag your drawing or selection around (V)">
+          <button type="button" class="btn tool-btn" data-tool="move" data-tip="Move (V)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/>
               <rect x="7" y="1" width="2" height="1"/><rect x="6" y="2" width="4" height="1"/><rect x="5" y="3" width="6" height="1"/>
@@ -1449,7 +1440,7 @@
               <rect x="14" y="7" width="1" height="2"/><rect x="13" y="6" width="1" height="4"/><rect x="12" y="5" width="1" height="6"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn active" data-tool="pencil" data-tip="Pencil - paint pixels one by one (B)">
+          <button type="button" class="btn tool-btn active" data-tool="pencil" data-tip="Pencil (B)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="11" y="1" width="2" height="1"/><rect x="10" y="2" width="4" height="1"/><rect x="11" y="3" width="4" height="1"/><rect x="12" y="4" width="2" height="1"/>
               <rect x="9" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/>
@@ -1460,7 +1451,7 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" data-tool="eraser" data-tip="Eraser - wipe pixels clear (E)">
+          <button type="button" class="btn tool-btn" data-tool="eraser" data-tip="Eraser (E)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="8" y="2" width="2" height="1"/><rect x="7" y="3" width="4" height="1"/><rect x="6" y="4" width="6" height="1"/>
               <rect x="5" y="5" width="8" height="1"/><rect x="6" y="6" width="8" height="1"/><rect x="7" y="7" width="6" height="1"/><rect x="8" y="8" width="4" height="1"/><rect x="9" y="9" width="2" height="1"/>
@@ -1468,7 +1459,7 @@
               <rect x="1" y="14" width="14" height="1" opacity="0.55"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" data-tool="eyedropper" data-tip="Color Picker - grab a color from your drawing (I)">
+          <button type="button" class="btn tool-btn" data-tool="eyedropper" data-tip="Eyedropper (I)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="11" y="1" width="3" height="1"/><rect x="10" y="2" width="5" height="2"/><rect x="11" y="4" width="3" height="1"/>
               <rect x="8" y="2" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="10" y="4" width="2" height="1"/><rect x="11" y="5" width="2" height="1"/><rect x="12" y="6" width="2" height="1"/><rect x="13" y="7" width="1" height="1"/>
@@ -1478,7 +1469,7 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" data-tool="line" data-tip="Line - drag to draw a crisp straight line (L)">
+          <button type="button" class="btn tool-btn" data-tool="line" data-tip="Line (L)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/>
               <rect x="10" y="5" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/>
@@ -1486,7 +1477,7 @@
               <rect x="9" y="5" width="1" height="1" opacity="0.45"/><rect x="8" y="6" width="1" height="1" opacity="0.45"/><rect x="7" y="7" width="1" height="1" opacity="0.45"/><rect x="6" y="8" width="1" height="1" opacity="0.45"/><rect x="5" y="9" width="1" height="1" opacity="0.45"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" data-tool="fill" data-tip="Paint Bucket - fill an area with one click (G)">
+          <button type="button" class="btn tool-btn" data-tool="fill" data-tip="Fill (G)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="1" height="2"/><rect x="8" y="2" width="1" height="1"/>
               <rect x="6" y="3" width="2" height="1"/><rect x="5" y="4" width="4" height="1"/><rect x="4" y="5" width="6" height="1"/>
@@ -1496,13 +1487,13 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" data-tool="rect" data-tip="Rectangle - drag to draw a square or box (R)">
+          <button type="button" class="btn tool-btn" data-tool="rect" data-tip="Rectangle (R)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="2" y="3" width="12" height="2"/><rect x="2" y="11" width="12" height="2"/>
               <rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" data-tool="circle" data-tip="Circle - drag to draw a circle or oval (O)">
+          <button type="button" class="btn tool-btn" data-tool="circle" data-tip="Circle (O)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="5" y="2" width="6" height="2"/><rect x="5" y="12" width="6" height="2"/>
               <rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/>
@@ -1511,11 +1502,11 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" id="brushSizeBtn" data-tip="Change how big your brush draws">1px</button>
-          <button type="button" class="btn tool-btn" id="brushShapeBtn" data-tip="Switch between a square brush and a round brush">
+          <button type="button" class="btn tool-btn" id="brushSizeBtn" data-tip="Brush Size">1px</button>
+          <button type="button" class="btn tool-btn" id="brushShapeBtn" data-tip="Brush Shape">
             <svg class="px-ico" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg>
           </button>
-          <button type="button" class="btn tool-btn span-2" id="shapeFillBtn" data-tip="Switch boxes &amp; circles between outline or solid fill">
+          <button type="button" class="btn tool-btn span-2" id="shapeFillBtn" data-tip="Shape Fill / Outline">
             <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="2"/><rect x="2" y="12" width="12" height="2"/><rect x="2" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="8"/></svg>
             <span>OUT</span>
           </button>
@@ -1525,14 +1516,14 @@
         <div class="ed-tool-sec">EDIT</div>
 
         <div class="tool-grid">
-          <button type="button" class="btn tool-btn" id="mirrorXBtn" data-tip="Mirror drawing - paint both sides at once (M)">
+          <button type="button" class="btn tool-btn" id="mirrorXBtn" data-tip="Mirror (M)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="7" y="1" width="2" height="2"/><rect x="7" y="5" width="2" height="2"/><rect x="7" y="9" width="2" height="2"/><rect x="7" y="13" width="2" height="2"/>
               <rect x="5" y="4" width="1" height="8"/><rect x="4" y="5" width="1" height="6"/><rect x="3" y="6" width="1" height="4"/><rect x="2" y="7" width="1" height="2"/>
               <g opacity="0.5"><rect x="10" y="4" width="1" height="8"/><rect x="11" y="5" width="1" height="6"/><rect x="12" y="6" width="1" height="4"/><rect x="13" y="7" width="1" height="2"/></g>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" id="onionBtn" data-tip="Onion Skin - faintly see the previous frame while animating">
+          <button type="button" class="btn tool-btn" id="onionBtn" data-tip="Onion Skin">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="1" y="6" width="7" height="7" opacity="0.28"/>
               <rect x="4" y="4" width="7" height="7" opacity="0.55"/>
@@ -1540,14 +1531,14 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" id="flipHBtn" data-tip="Flip your drawing left to right">
+          <button type="button" class="btn tool-btn" id="flipHBtn" data-tip="Flip Horizontal">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="7" y="1" width="2" height="3" opacity="0.5"/><rect x="7" y="6" width="2" height="4" opacity="0.5"/><rect x="7" y="12" width="2" height="3" opacity="0.5"/>
               <rect x="5" y="3" width="1" height="10"/><rect x="4" y="4" width="1" height="8"/><rect x="3" y="5" width="1" height="6"/><rect x="2" y="6" width="1" height="4"/><rect x="1" y="7" width="1" height="2"/>
               <rect x="10" y="3" width="1" height="10"/><rect x="11" y="4" width="1" height="1"/><rect x="12" y="5" width="1" height="1"/><rect x="13" y="6" width="1" height="1"/><rect x="14" y="7" width="1" height="2"/><rect x="13" y="9" width="1" height="1"/><rect x="12" y="10" width="1" height="1"/><rect x="11" y="11" width="1" height="1"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" id="flipVBtn" data-tip="Flip your drawing upside down">
+          <button type="button" class="btn tool-btn" id="flipVBtn" data-tip="Flip Vertical">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="1" y="7" width="3" height="2" opacity="0.5"/><rect x="6" y="7" width="4" height="2" opacity="0.5"/><rect x="12" y="7" width="3" height="2" opacity="0.5"/>
               <rect x="3" y="5" width="10" height="1"/><rect x="4" y="4" width="8" height="1"/><rect x="5" y="3" width="6" height="1"/><rect x="6" y="2" width="4" height="1"/><rect x="7" y="1" width="2" height="1"/>
@@ -1555,26 +1546,26 @@
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" id="undoBtn" data-tip="Undo your last stroke (Ctrl+Z)">
+          <button type="button" class="btn tool-btn" id="undoBtn" data-tip="Undo (Ctrl+Z)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/>
               <rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" id="redoBtn" data-tip="Redo what you undid (Ctrl+Y)">
+          <button type="button" class="btn tool-btn" id="redoBtn" data-tip="Redo (Ctrl+Y)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/>
               <rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/>
             </svg>
           </button>
 
-          <button type="button" class="btn tool-btn" id="rotateBtn" data-tip="Turn your drawing 90 degrees clockwise">
+          <button type="button" class="btn tool-btn" id="rotateBtn" data-tip="Rotate 90°">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="5" y="2" width="6" height="2"/><rect x="3" y="3" width="2" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="3" y="11" width="2" height="2"/><rect x="5" y="12" width="6" height="2"/><rect x="11" y="11" width="2" height="1"/>
               <rect x="11" y="3" width="2" height="4"/><rect x="9" y="6" width="6" height="1"/><rect x="10" y="7" width="4" height="1"/><rect x="11" y="8" width="2" height="1"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" id="clearFrameBtn" data-tip="Erase everything on this frame (Del)">
+          <button type="button" class="btn tool-btn" id="clearFrameBtn" data-tip="Clear Frame (Del)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="2" y="3" width="12" height="2"/>
               <rect x="3" y="5" width="2" height="9"/><rect x="11" y="5" width="2" height="9"/><rect x="3" y="13" width="10" height="2"/>
@@ -1587,7 +1578,7 @@
         <div class="ed-tool-sec">FX</div>
 
         <div class="tool-grid">
-          <button type="button" class="btn tool-btn" id="fxHslBtn" data-tip="Recolor - tweak color, brightness, or transparency (Ctrl+U)">
+          <button type="button" class="btn tool-btn" id="fxHslBtn" data-tip="Recolor (Ctrl+U)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="2" y="3" width="12" height="2" opacity="0.5"/>
               <rect x="5" y="2" width="3" height="4"/>
@@ -1597,14 +1588,14 @@
               <rect x="4" y="10" width="3" height="4"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn" id="fxOutlineBtn" data-tip="Outline - wrap a clean border around your drawing (Shift+O)">
+          <button type="button" class="btn tool-btn" id="fxOutlineBtn" data-tip="Outline (Shift+O)">
             <svg class="px-ico" viewBox="0 0 16 16">
               <rect x="4" y="2" width="8" height="2"/><rect x="4" y="12" width="8" height="2"/>
               <rect x="2" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="8"/>
               <rect x="6" y="6" width="4" height="4" opacity="0.45"/>
             </svg>
           </button>
-          <button type="button" class="btn tool-btn span-2" id="fxReplaceBtn" data-tip="Swap Color - turn one color into another everywhere (Shift+R)">
+          <button type="button" class="btn tool-btn span-2" id="fxReplaceBtn" data-tip="Replace Color (Shift+R)">
             <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 16 16">
               <rect x="1" y="2" width="5" height="5"/><rect x="10" y="9" width="5" height="5" opacity="0.55"/>
               <rect x="7" y="4" width="5" height="2"/><rect x="10" y="2" width="2" height="2"/><rect x="10" y="6" width="2" height="2"/>
@@ -1799,26 +1790,26 @@
         <div class="ed-stage-bar">
           <div class="row-inline" style="gap:6px;">
             <span class="ed-coord-box" id="edCursorCoord">0, 0</span>
-            <span class="ed-tool-status" id="edToolStatus" data-tip="Current drawing tool and brush size">PENCIL 1PX SQ</span>
+            <span class="ed-tool-status" id="edToolStatus">PENCIL 1PX SQ</span>
           </div>
 
           <div class="ed-zoom-group">
-            <button type="button" class="btn btn-icon" id="edZoomOutBtn" data-tip="Zoom out on the drawing canvas" aria-label="Zoom out"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="2"/></svg></button>
-            <span class="ed-coord-box" id="edZoomLabel" style="min-width:44px;" data-tip="Scroll wheel to zoom, middle-drag to move around">16x</span>
-            <button type="button" class="btn btn-icon" id="edZoomInBtn" data-tip="Zoom in closer to paint tiny details" aria-label="Zoom in"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/></svg></button>
-            <button type="button" class="btn btn-icon" id="edZoomFitBtn" data-tip="Center the canvas so the whole drawing fits">
+            <button type="button" class="btn btn-icon" id="edZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="2"/></svg></button>
+            <span class="ed-coord-box" id="edZoomLabel" style="min-width:44px;">16x</span>
+            <button type="button" class="btn btn-icon" id="edZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/></svg></button>
+            <button type="button" class="btn btn-icon" id="edZoomFitBtn" data-tip="Fit View">
               <svg class="px-ico" viewBox="0 0 16 16"><rect x="2" y="2" width="4" height="2"/><rect x="2" y="2" width="2" height="4"/><rect x="10" y="2" width="4" height="2"/><rect x="12" y="2" width="2" height="4"/><rect x="2" y="12" width="4" height="2"/><rect x="2" y="10" width="2" height="4"/><rect x="10" y="12" width="4" height="2"/><rect x="12" y="10" width="2" height="4"/><rect x="6" y="6" width="4" height="4" opacity="0.5"/></svg>
             </button>
-            <button type="button" class="btn btn-icon active" id="edGridBtn" data-tip="Show or hide the pixel grid lines">
+            <button type="button" class="btn btn-icon active" id="edGridBtn" data-tip="Toggle Grid">
               <svg class="px-ico" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="1"/><rect x="2" y="6" width="12" height="1"/><rect x="2" y="10" width="12" height="1"/><rect x="2" y="13" width="12" height="1"/><rect x="2" y="2" width="1" height="12"/><rect x="6" y="2" width="1" height="12"/><rect x="10" y="2" width="1" height="12"/><rect x="13" y="2" width="1" height="12"/></svg>
             </button>
-            <button type="button" class="btn active" id="bodyGhostBtn" style="display:none;height:26px;padding:0 7px;gap:4px;" data-tip="Show your character faintly underneath so hats, glasses, capes &amp; held items align pixel-perfectly">
+            <button type="button" class="btn active" id="bodyGhostBtn" style="display:none;height:26px;padding:0 7px;gap:4px;" data-tip="Body Guide">
               <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1" width="6" height="5" opacity="0.7"/><rect x="2" y="6" width="8" height="4" opacity="0.5"/><rect x="3" y="10" width="2" height="2" opacity="0.5"/><rect x="7" y="10" width="2" height="2" opacity="0.5"/></svg>
               <span>BODY</span>
             </button>
           </div>
 
-          <label class="ed-fit-paste" data-tip="Shrink pasted pictures to fit the canvas (uncheck to keep original size)">
+          <label class="ed-fit-paste" data-tip="Resize pasted images to fit">
             <input type="checkbox" id="fitPasteCheck" checked>
             <span>Fit Paste</span>
           </label>
@@ -1831,46 +1822,46 @@
         <div class="ed-insp-section">
           <div class="ed-insp-head">
             <div class="row-inline" style="gap:4px;">
-              <button type="button" class="btn btn-icon" id="addSwatchBtn" style="width:22px;height:22px;" data-tip="Save your current color to the palette" aria-label="Add swatch"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+              <button type="button" class="btn btn-icon" id="addSwatchBtn" style="width:22px;height:22px;" data-tip="Add Swatch" aria-label="Add swatch"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
               <span class="lbl">PALETTE</span>
             </div>
-            <button type="button" class="btn btn-icon" id="resetPaletteBtn" style="width:22px;height:22px;" data-tip="Bring back the starter color palette">
+            <button type="button" class="btn btn-icon" id="resetPaletteBtn" style="width:22px;height:22px;" data-tip="Reset Palette">
               <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="2"/><rect x="2" y="4" width="2" height="6"/><rect x="4" y="8" width="6" height="2"/><rect x="8" y="5" width="2" height="3"/></svg>
             </button>
           </div>
 
           <div class="palette-grid" id="paletteGrid"></div>
 
-          <div class="sv-picker-wrap" id="svPickerWrap" data-tip="Drag to make your color brighter, darker, or richer">
+          <div class="sv-picker-wrap" id="svPickerWrap">
             <canvas id="svCanvas" width="240" height="112"></canvas>
           </div>
 
-          <div class="hue-bar-wrap" id="hueBarWrap" data-tip="Drag to pick a rainbow color">
+          <div class="hue-bar-wrap" id="hueBarWrap">
             <canvas id="hueCanvas" width="240" height="13"></canvas>
           </div>
 
           <div class="alpha-row">
-            <div class="alpha-bar-wrap" id="alphaBarWrap" data-tip="Drag to make your color see-through or solid">
+            <div class="alpha-bar-wrap" id="alphaBarWrap">
               <canvas id="alphaCanvas" width="200" height="13"></canvas>
             </div>
-            <span class="alpha-val-badge" id="alphaValEl" data-tip="How solid or see-through your color is">100%</span>
+            <span class="alpha-val-badge" id="alphaValEl">100%</span>
           </div>
 
           <div class="color-row">
-            <div class="color-swatch-box" id="colorPreviewSwatch" data-tip="Color you are painting with right now"></div>
-            <input type="text" class="hex-input" id="hexInput" maxlength="9" value="#FFFFFF" aria-label="Hex Color" data-tip="Type or paste a color code like #FF8800">
+            <div class="color-swatch-box" id="colorPreviewSwatch"></div>
+            <input type="text" class="hex-input" id="hexInput" maxlength="9" value="#FFFFFF" aria-label="Hex Color">
           </div>
         </div>
 
         <!-- Live Preview & States / Playback -->
         <div class="ed-insp-section">
           <div class="ed-insp-head">
-            <button type="button" class="btn btn-icon" id="playAnimBtn" style="width:22px;height:22px;" data-tip="Play or pause the live animation preview">
+            <button type="button" class="btn btn-icon" id="playAnimBtn" style="width:22px;height:22px;" data-tip="Play / Pause">
               <svg class="px-ico" id="playAnimIco" style="width:12px;height:12px" viewBox="0 0 12 12"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
             </button>
             <div class="row-inline" style="gap:6px;">
               <span class="preview-state-lbl" id="previewStateLabel">LOOP</span>
-              <div class="ed-stepper compact" id="fpsStepper" data-tip="How fast the animation plays (frames per second)">
+              <div class="ed-stepper compact" id="fpsStepper" data-tip="FPS">
                 <button type="button" class="ed-step-btn" id="fpsDecBtn" aria-label="Decrease FPS"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
                 <span class="ed-step-readout" id="fpsValEl">6</span>
                 <button type="button" class="ed-step-btn" id="fpsIncBtn" aria-label="Increase FPS"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
@@ -1880,8 +1871,8 @@
 
           <div class="preview-subbar">
             <div class="preview-tile-seg" aria-label="Preview Tile View">
-              <button type="button" class="btn active" id="previewTile1Btn" data-tip="Preview a single copy of your sprite">1x1</button>
-              <button type="button" class="btn" id="previewTile3Btn" data-tip="Preview a 3x3 grid to check how tiles connect">3x3</button>
+              <button type="button" class="btn active" id="previewTile1Btn">1x1</button>
+              <button type="button" class="btn" id="previewTile3Btn">3x3</button>
             </div>
             <span class="preview-type-badge" id="previewTypeBadge">SOLID</span>
           </div>
@@ -1965,10 +1956,10 @@
             </div>
 
             <div id="lightGlowOptsWrap" style="display:none;flex-direction:column;gap:5px;">
-              <div class="light-opt-note">FRAME 1: 19x19 LAMP | FRAME 2: 38x38 GLOW</div>
+              <div class="light-opt-note note-keep">F1: 19x19 · F2: 38x38 GLOW</div>
               <div class="light-opt-row">
                 <span class="lbl">GLOW</span>
-                <select class="light-opt-select" id="lightGlowBehaviorSelect" data-tip="How the glow moves: still, pulsing, flickering, or spinning">
+                <select class="light-opt-select" id="lightGlowBehaviorSelect">
                   <option value="STATIC">STATIC</option>
                   <option value="PULSATING">PULSATING</option>
                   <option value="FLICKERING">FLICKERING</option>
@@ -1977,9 +1968,9 @@
               </div>
               <div class="light-opt-row">
                 <span class="lbl">STYLE</span>
-                <select class="light-opt-select" id="lightGlowStyleSelect" data-tip="How the glow blends: soft tint, bright beam, or misty haze">
+                <select class="light-opt-select" id="lightGlowStyleSelect">
                   <option value="TRANSLUCENT">TRANSLUCENT</option>
-                  <option value="ADDITIVE GLOW">ADDITIVE GLOW</option>
+                  <option value="ADDITIVE GLOW">ADDITIVE</option>
                   <option value="SOFT HAZE">SOFT HAZE</option>
                 </select>
               </div>
@@ -1990,17 +1981,17 @@
           <div id="editorCustomTextWrap" style="display:none;margin-top:4px;">
             <div class="light-opt-row" style="margin-bottom:4px;">
               <div class="lbl" id="editorCustomTextLbl">SIGN TEXT</div>
-              <button type="button" class="btn" id="openTextStudioBtn" style="height:24px;padding:0 8px;" data-tip="Open the bigger sign writer with a live preview">POP OUT</button>
+              <button type="button" class="btn" id="openTextStudioBtn" style="height:24px;padding:0 8px;">POP OUT</button>
             </div>
-            <input type="text" class="ed-text-input" id="editorCustomTextInput" maxlength="240" placeholder="ENTER TEXT..." data-tip="What players read when they inspect or walk past this">
+            <input type="text" class="ed-text-input" id="editorCustomTextInput" maxlength="240" placeholder="ENTER TEXT...">
             <div id="portalDestQuickWrap" style="display:none;margin-top:5px;">
               <div class="light-opt-row" style="margin-bottom:3px;">
-                <span class="lbl">QUICK PICK</span>
-                <select class="light-opt-select" id="portalDestQuickSelect" data-tip="Pick a Subarea, World, or Place landmark to link this portal to">
-                  <option value="">SAME-WORLD PORTALS</option>
+                <span class="lbl">DEST</span>
+                <select class="light-opt-select" id="portalDestQuickSelect">
+                  <option value="">PAIRED PORTALS</option>
                 </select>
               </div>
-              <div class="light-opt-note" style="font-size:16px;">LEAVE BLANK FOR PAIRED PORTALS, OR TYPE SUBAREA / @PLACE. WIRE TO LOCK.</div>
+              <div class="light-opt-note">SUBAREA / @PLACE</div>
             </div>
           </div>
 
@@ -2050,15 +2041,15 @@
             </div>
             <div class="light-opt-row">
               <span class="lbl">HAZARD</span>
-              <select class="light-opt-select" id="liquidHazardSelect" data-tip="Make this safe water, stinging acid, or burning lava">
-                <option value="NONE">SAFE (HARMLESS)</option>
-                <option value="HARMFUL">HARMFUL (ACID)</option>
-                <option value="EXTRA HARMFUL">EXTRA HARMFUL (LAVA)</option>
+              <select class="light-opt-select" id="liquidHazardSelect">
+                <option value="NONE">SAFE</option>
+                <option value="HARMFUL">HARMFUL</option>
+                <option value="EXTRA HARMFUL">EXTRA HARMFUL</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">OPACITY</span>
-              <input type="range" class="fx-slider" id="liquidOpacitySlider" min="0" max="100" step="1" value="100" style="flex:1;min-width:0;" aria-label="Liquid Opacity" data-tip="Adjust how translucent or solid this liquid renders (0% invisible to 100% solid)">
+              <input type="range" class="fx-slider" id="liquidOpacitySlider" min="0" max="100" step="1" value="100" style="flex:1;min-width:0;" aria-label="Liquid Opacity">
               <span class="lbl" id="liquidOpacityVal" style="min-width:34px;text-align:right;color:var(--text);">100%</span>
             </div>
           </div>
@@ -2068,10 +2059,10 @@
             <div class="light-opt-note" id="harmAttrNote">HURTS ON TOUCH - HEARTS HEAL BACK WHEN YOU STEP AWAY</div>
             <div class="light-opt-row" id="harmStrengthRow">
               <span class="lbl">STRENGTH</span>
-              <select class="light-opt-select" id="harmStrengthSelect" data-tip="How much health this takes away when touched">
-                <option value="LOW">LOW (10 HP)</option>
-                <option value="NORMAL">NORMAL (20 HP)</option>
-                <option value="HIGH">HIGH (35 HP)</option>
+              <select class="light-opt-select" id="harmStrengthSelect">
+                <option value="LOW">LOW</option>
+                <option value="NORMAL">NORMAL</option>
+                <option value="HIGH">HIGH</option>
               </select>
             </div>
             <div class="light-opt-row" id="harmEmergeDirRow" style="display:none;">
@@ -2118,9 +2109,9 @@
           <div class="light-opts-panel" id="editorBackOptsWrap">
             <div class="light-opt-note" id="backAttrNote">Background wall that fills gaps behind nearby blocks.</div>
             <div class="light-opt-row" id="backSmartFillRow" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Automatically fills blank wall gaps behind nearby blocks">
+              <label class="light-opt-check" data-tip="Fill wall gaps behind nearby blocks">
                 <input type="checkbox" id="backSmartFillCheck" checked>
-                <span>SMART FILL BEHIND OBJECTS</span>
+                <span>SMART FILL</span>
               </label>
             </div>
           </div>
@@ -2130,16 +2121,16 @@
             <div class="light-opt-note" id="thingAttrNote">Reacts when you move on or around it!</div>
             <div class="light-opt-row" id="thingFurryLayoutRow" style="display:none;">
               <span class="lbl">LAYOUT</span>
-              <select class="light-opt-select" id="thingFurryLayoutSelect" data-tip="Single tile, 5-tuft horizontal cluster, 3-tuft sparse, or round cluster">
+              <select class="light-opt-select" id="thingFurryLayoutSelect">
                 <option value="SINGLE">SINGLE</option>
-                <option value="CLUSTER">CLUSTER (5)</option>
-                <option value="SPARSE">SPARSE (3)</option>
+                <option value="CLUSTER">CLUSTER</option>
+                <option value="SPARSE">SPARSE</option>
                 <option value="ROUND">ROUND</option>
               </select>
             </div>
             <div class="light-opt-row" id="thingFurryStyleRow" style="display:none;">
               <span class="lbl">MOTION</span>
-              <select class="light-opt-select" id="thingFurryStyleSelect" data-tip="How Furry tufts react when walked on or moved past">
+              <select class="light-opt-select" id="thingFurryStyleSelect">
                 <option value="NORMAL">NORMAL</option>
                 <option value="EXTRA SKEW">EXTRA SKEW</option>
                 <option value="WEEDY">WEEDY</option>
@@ -2148,7 +2139,7 @@
             </div>
             <div class="light-opt-row" id="thingFurryRipRow" style="display:none;">
               <span class="lbl">ON LAND</span>
-              <select class="light-opt-select" id="thingFurryRipSelect" data-tip="When you land on Furry, shed a sprite particle that falls or floats away">
+              <select class="light-opt-select" id="thingFurryRipSelect">
                 <option value="FALL">RIP FALL</option>
                 <option value="FLOAT">RIP FLOAT</option>
                 <option value="NONE">UNRIPPABLE</option>
@@ -2156,27 +2147,27 @@
             </div>
             <div class="light-opt-row" id="thingClothyLayoutRow" style="display:none;">
               <span class="lbl">LAYOUT</span>
-              <select class="light-opt-select" id="thingClothyLayoutSelect" data-tip="Single hanging fabric strip or 5-panel square cluster">
+              <select class="light-opt-select" id="thingClothyLayoutSelect">
                 <option value="SINGLE">SINGLE</option>
-                <option value="CLUSTER">CLUSTER (5)</option>
+                <option value="CLUSTER">CLUSTER</option>
               </select>
             </div>
             <div class="light-opt-row" id="thingDriftyParticlesRow" style="display:none;justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Emit rising, fading copies of this sprite that players can push around">
+              <label class="light-opt-check">
                 <input type="checkbox" id="thingDriftyParticlesCheck" checked>
                 <span>RISING PARTICLES</span>
               </label>
             </div>
             <div class="light-opt-row" id="thingLightweightRow" style="display:none;justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Extra light and airy - reacts even more strongly to movement & wind">
+              <label class="light-opt-check">
                 <input type="checkbox" id="thingLightweightCheck">
                 <span id="thingLightweightLabel">LIGHTWEIGHT</span>
               </label>
             </div>
             <div class="light-opt-row" id="thingInFrontRow" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Draw this in front of your character (great for tall grass, mist, or curtains!)">
+              <label class="light-opt-check">
                 <input type="checkbox" id="thingInFrontCheck">
-                <span>IN FRONT OF PLAYER</span>
+                <span>IN FRONT</span>
               </label>
             </div>
           </div>
@@ -2229,12 +2220,12 @@
               <canvas id="farbackMiniPreview" width="180" height="90"></canvas>
             </div>
             <div class="dyn-inspector-summary" id="farbackSummaryNote">NO LAYERS YET - CLICK BELOW TO PAINT</div>
-            <button type="button" class="btn primary dyn-launch-btn" id="openFarbackStudioBtn" data-tip="Open Farback Studio to paint wide layered backgrounds with zoom">
+            <button type="button" class="btn primary dyn-launch-btn" id="openFarbackStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="9" width="10" height="2"/><rect x="2" y="7" width="4" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="6" y="6" width="5" height="3"/><rect x="7" y="4" width="3" height="2"/><rect x="8" y="3" width="1" height="1"/></svg>
-              <span>OPEN FARBACK STUDIO</span>
+              <span>FARBACK STUDIO</span>
             </button>
             <div class="light-opt-row" id="farbackLayerOverRow" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Draw this backdrop on top of your main sky instead of replacing it">
+              <label class="light-opt-check">
                 <input type="checkbox" id="farbackLayerOverCheck">
                 <span>STACK OVER WORLD</span>
               </label>
@@ -2245,15 +2236,15 @@
           <div class="light-opts-panel" id="editorBigOptsWrap">
             <div class="light-opt-note" id="bigAttrNote">Large 2x2 prop. Right-click to flip.</div>
             <div class="light-opt-row" id="bigPlacementRow">
-              <span class="lbl">PLACE</span>
-              <select class="light-opt-select" id="bigPlacementSelect" data-tip="Draw this big prop behind your character or in front of them">
-                <option value="BEHIND">BEHIND PLAYER</option>
-                <option value="IN FRONT">IN FRONT OF PLAYER</option>
+              <span class="lbl">LAYER</span>
+              <select class="light-opt-select" id="bigPlacementSelect">
+                <option value="BEHIND">BEHIND</option>
+                <option value="IN FRONT">IN FRONT</option>
               </select>
             </div>
             <div class="light-opt-row" id="bigFxRow">
               <span class="lbl">FX</span>
-              <select class="light-opt-select" id="bigFxSelect" data-tip="Add a gentle sway, fade, glow, or sparkle effect">
+              <select class="light-opt-select" id="bigFxSelect">
                 <option value="NONE">NONE</option>
                 <option value="FADE">FADE</option>
                 <option value="SPARKLE">SPARKLE</option>
@@ -2262,7 +2253,7 @@
               </select>
             </div>
             <div class="light-opt-row" id="bigClimbRow" style="display:none;justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Let your character climb up and down this prop with W / S">
+              <label class="light-opt-check">
                 <input type="checkbox" id="bigClimbableCheck">
                 <span>CLIMBABLE</span>
               </label>
@@ -2271,8 +2262,8 @@
               <div class="light-opt-row">
                 <span class="lbl">EVERY</span>
                 <div class="row-inline" style="gap:4px;flex:1;justify-content:flex-end;">
-                  <input type="number" class="ed-text-input" id="bigIntervalInput" min="1" max="30758400" value="3" style="width:66px;height:22px;padding:0 5px;text-align:right;" data-tip="How long to wait before switching to the next frame">
-                  <select class="light-opt-select" id="bigIntervalUnitSelect" style="width:68px;flex:none;" data-tip="Wait time unit: seconds, minutes, or hours">
+                  <input type="number" class="ed-text-input" id="bigIntervalInput" min="1" max="30758400" value="3" style="width:66px;height:22px;padding:0 5px;text-align:right;">
+                  <select class="light-opt-select" id="bigIntervalUnitSelect" style="width:68px;flex:none;">
                     <option value="SEC">SEC</option>
                     <option value="MIN">MIN</option>
                     <option value="HR">HR</option>
@@ -2281,21 +2272,21 @@
               </div>
               <div class="light-opt-row">
                 <span class="lbl">START</span>
-                <select class="light-opt-select" id="bigStartPointSelect" data-tip="Which frame to show first when placed">
+                <select class="light-opt-select" id="bigStartPointSelect">
                   <option value="CELL 1">CELL 1</option>
-                  <option value="RANDOM">RANDOM CELL</option>
-                  <option value="SYNCED">SYNCED CLOCK</option>
+                  <option value="RANDOM">RANDOM</option>
+                  <option value="SYNCED">SYNCED</option>
                 </select>
               </div>
               <div class="light-opt-row" style="justify-content:flex-start;">
-                <label class="light-opt-check" data-tip="Loop back to Frame 1 when done (uncheck to stop on the last frame)">
+                <label class="light-opt-check">
                   <input type="checkbox" id="bigRepeatCheck" checked>
-                  <span>REPEAT CYCLE</span>
+                  <span>REPEAT</span>
                 </label>
               </div>
               <div class="light-opt-row">
                 <span class="lbl">GIVES</span>
-                <select class="light-opt-select" id="bigGiveItemSelect" data-tip="Optional hat or held item handed to you when this changes">
+                <select class="light-opt-select" id="bigGiveItemSelect">
                   <option value="">NONE</option>
                 </select>
               </div>
@@ -2373,9 +2364,9 @@
 
             <div class="dyn-inspector-summary" id="dynInspectorSummary">STILL - OPEN STUDIO TO ANIMATE</div>
 
-            <button type="button" class="btn primary dyn-launch-btn" id="openDynStudioBtn" data-tip="Open Dynamic Studio to animate layers with 1-click recipes or code">
+            <button type="button" class="btn primary dyn-launch-btn" id="openDynStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="2"/><rect x="2" y="2" width="2" height="12"/><rect x="2" y="12" width="12" height="2"/><rect x="12" y="2" width="2" height="12"/><rect x="6" y="5" width="2" height="6"/><rect x="8" y="6" width="2" height="4"/><rect x="10" y="7" width="1" height="2"/></svg>
-              <span>OPEN DYNAMIC STUDIO</span>
+              <span>DYNAMIC STUDIO</span>
             </button>
 
             <div class="light-opt-row" id="dynInspectorFlagsRow" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
@@ -2399,9 +2390,9 @@
           <div class="light-opts-panel dyn-studio-panel" id="editorInteractOptsWrap">
             <div class="light-opt-note" id="interactAttrNote">Speaks, listens, trades items, tracks states &amp; triggers Dynamics!</div>
             <div class="dyn-inspector-summary" id="interactInspectorSummary">DEFAULT TOGGLE - OPEN STUDIO TO SCRIPT</div>
-            <button type="button" class="btn primary dyn-launch-btn" id="openInteractStudioBtn" data-tip="Open Interacting Studio to build dialogue, rules, references &amp; test live">
+            <button type="button" class="btn primary dyn-launch-btn" id="openInteractStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="2"/><rect x="1" y="4" width="2" height="6"/><rect x="13" y="4" width="2" height="6"/><rect x="2" y="10" width="3" height="2"/><rect x="8" y="10" width="6" height="2"/><rect x="4" y="12" width="2" height="2"/><rect x="6" y="11" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="9" y="6" width="2" height="2"/></svg>
-              <span>OPEN INTERACTING STUDIO</span>
+              <span>INTERACTING STUDIO</span>
             </button>
             <div class="light-opt-row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
               <label class="light-opt-check" data-tip="Block the player like a solid wall (can open when a REPLACES Dynamic plays)">
@@ -2424,9 +2415,9 @@
                 <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
               </button>
             </div>
-            <button type="button" class="btn primary dyn-launch-btn" id="openSoundStudioBtn" data-tip="Open Sound Studio to pick 1-click presets or sculpt your custom sound">
+            <button type="button" class="btn primary dyn-launch-btn" id="openSoundStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="6" width="3" height="4"/><rect x="5" y="4" width="2" height="8"/><rect x="7" y="2" width="2" height="12"/><rect x="10" y="5" width="1" height="6"/><rect x="12" y="3" width="1" height="10"/></svg>
-              <span>OPEN SOUND STUDIO</span>
+              <span>SOUND STUDIO</span>
             </button>
             <div class="light-opt-row" id="soundInspectorRepeatRow" style="display:none;">
               <span class="lbl">EVERY</span>
@@ -2455,9 +2446,9 @@
                 <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
               </button>
             </div>
-            <button type="button" class="btn primary dyn-launch-btn" id="openInstStudioBtn" data-tip="Open Instrument Studio to pick voices &amp; jam on the keyboard">
+            <button type="button" class="btn primary dyn-launch-btn" id="openInstStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="3" width="14" height="10"/><rect x="3" y="4" width="2" height="5" fill="#14171d"/><rect x="7" y="4" width="2" height="5" fill="#14171d"/><rect x="10" y="4" width="2" height="5" fill="#14171d"/></svg>
-              <span>OPEN INSTRUMENT STUDIO</span>
+              <span>INSTRUMENT STUDIO</span>
             </button>
           </div>
 
@@ -2470,21 +2461,21 @@
                 <svg class="px-ico" style="width:12px;height:12px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
               </button>
             </div>
-            <button type="button" class="btn primary dyn-launch-btn" id="openMusicStudioBtn" data-tip="Open Music Studio step-sequencer to compose your song">
+            <button type="button" class="btn primary dyn-launch-btn" id="openMusicStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="8" height="2"/><rect x="6" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="7"/><rect x="3" y="10" width="5" height="4"/><rect x="9" y="9" width="5" height="4"/></svg>
-              <span>OPEN MUSIC STUDIO</span>
+              <span>MUSIC STUDIO</span>
             </button>
             <div class="light-opt-row" id="musicInspectorRangeRow" style="display:none;">
               <span class="lbl">RANGE</span>
-              <select class="light-opt-select" id="musicInspectorRangeSelect" data-tip="How close the player must be for AUTO LOOP music to start">
-                <option value="6">6 TILES (ROOM)</option>
-                <option value="10">10 TILES (MEDIUM)</option>
-                <option value="15">15 TILES (WIDE)</option>
-                <option value="20">20 TILES (AREA)</option>
+              <select class="light-opt-select" id="musicInspectorRangeSelect">
+                <option value="6">6 TILES</option>
+                <option value="10">10 TILES</option>
+                <option value="15">15 TILES</option>
+                <option value="20">20 TILES</option>
               </select>
             </div>
             <div class="light-opt-row" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Hide this music tile while playing (great for invisible room music)">
+              <label class="light-opt-check">
                 <input type="checkbox" id="musicInspectorHideCheck">
                 <span>HIDE IN PLAY</span>
               </label>
@@ -2493,24 +2484,24 @@
 
           <!-- Holder Showcase / Shelf / Chest / Book Contents Inspector -->
           <div class="light-opts-panel" id="editorHolderOptsWrap">
-            <div class="light-opt-note" id="holderAttrNote">Store up to 24 creations (8 per page). Press Space in PLAY or use /shows!</div>
+            <div class="light-opt-note note-keep" id="holderAttrNote">0 / 24 ITEMS</div>
             <div class="light-opt-row" style="gap:5px;">
-              <select class="light-opt-select" id="holderAddItemSelect" style="flex:1;min-width:0;" data-tip="Pick a saved creation to place inside this Holder">
-                <option value="">PICK ITEM TO ADD...</option>
+              <select class="light-opt-select" id="holderAddItemSelect" style="flex:1;min-width:0;">
+                <option value="">ADD ITEM...</option>
               </select>
               <button type="button" class="btn primary" id="holderAddItemBtn" style="height:26px;padding:0 9px;flex-shrink:0;">+ ADD</button>
             </div>
             <div class="holder-ed-slots" id="holderSlotsList"></div>
             <div class="light-opt-row" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Allow players to equip or take items into their Pocket when inspecting this Holder">
+              <label class="light-opt-check">
                 <input type="checkbox" id="holderAllowTakeCheck" checked>
-                <span>PLAYERS CAN EQUIP / TAKE</span>
+                <span>ALLOW TAKE</span>
               </label>
             </div>
             <div class="light-opt-row" style="justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Float the 1st item gently above this pedestal in the world">
+              <label class="light-opt-check">
                 <input type="checkbox" id="holderShowFloatCheck" checked>
-                <span>FLOAT 1ST ITEM ABOVE</span>
+                <span>FLOAT PREVIEW</span>
               </label>
             </div>
           </div>
@@ -2520,15 +2511,15 @@
             <div class="light-opt-note" id="actAttrNote">Click or press Space to toggle wires.</div>
             <div class="light-opt-row" id="actSwitchModeRow" style="display:none;">
               <span class="lbl">MODE</span>
-              <select class="light-opt-select" id="actSwitchModeSelect" data-tip="TOGGLE stays on until clicked again, TIMED turns itself off, PULSE flashes once">
-                <option value="TOGGLE">TOGGLE (STAY ON)</option>
-                <option value="TIMED">TIMED (AUTO OFF)</option>
-                <option value="PULSE">PULSE (BRIEF)</option>
+              <select class="light-opt-select" id="actSwitchModeSelect">
+                <option value="TOGGLE">TOGGLE</option>
+                <option value="TIMED">TIMED</option>
+                <option value="PULSE">PULSE</option>
               </select>
             </div>
             <div class="light-opt-row" id="actDurationRow" style="display:none;">
               <span class="lbl">STAY ON</span>
-              <select class="light-opt-select" id="actDurationSelect" data-tip="How many seconds a TIMED switch stays ON">
+              <select class="light-opt-select" id="actDurationSelect">
                 <option value="1">1 SEC</option>
                 <option value="2">2 SEC</option>
                 <option value="3">3 SEC</option>
@@ -2538,28 +2529,28 @@
             </div>
             <div class="light-opt-row" id="actIntervalRow" style="display:none;">
               <span class="lbl">CYCLE</span>
-              <select class="light-opt-select" id="actIntervalSelect" data-tip="How often this timer ticks ON and OFF by itself">
-                <option value="0.5">0.5 SEC (FAST)</option>
+              <select class="light-opt-select" id="actIntervalSelect">
+                <option value="0.5">0.5 SEC</option>
                 <option value="1">1 SEC</option>
                 <option value="1.5">1.5 SEC</option>
                 <option value="2">2 SEC</option>
                 <option value="3">3 SEC</option>
-                <option value="5">5 SEC (SLOW)</option>
+                <option value="5">5 SEC</option>
               </select>
             </div>
             <div class="light-opt-row" id="actRangeRow" style="display:none;">
               <span class="lbl">RANGE</span>
-              <select class="light-opt-select" id="actRangeSelect" data-tip="How close you or a crate must be to trigger this sensor">
-                <option value="2">2 TILES (CLOSE)</option>
-                <option value="4">4 TILES (MEDIUM)</option>
-                <option value="6">6 TILES (WIDE)</option>
-                <option value="8">8 TILES (FAR)</option>
+              <select class="light-opt-select" id="actRangeSelect">
+                <option value="2">2 TILES</option>
+                <option value="4">4 TILES</option>
+                <option value="6">6 TILES</option>
+                <option value="8">8 TILES</option>
               </select>
             </div>
             <div class="light-opt-row" id="actDelayRow" style="display:none;">
               <span class="lbl">DELAY</span>
-              <select class="light-opt-select" id="actDelaySelect" data-tip="Wait a moment before sending the wire signal onward">
-                <option value="0">INSTANT (0 SEC)</option>
+              <select class="light-opt-select" id="actDelaySelect">
+                <option value="0">INSTANT</option>
                 <option value="0.5">0.5 SEC</option>
                 <option value="1">1 SEC</option>
                 <option value="2">2 SEC</option>
@@ -2568,7 +2559,7 @@
             </div>
             <div class="light-opt-row" id="actChangeSolidRow" style="display:none;">
               <span class="lbl">COLLIDE</span>
-              <select class="light-opt-select" id="actChangeSolidSelect" data-tip="Solid when ON or OFF">
+              <select class="light-opt-select" id="actChangeSolidSelect">
                 <option value="PASSABLE">PASSABLE</option>
                 <option value="SOLID WHEN ON">SOLID (ON)</option>
                 <option value="SOLID WHEN OFF">SOLID (OFF)</option>
@@ -2576,7 +2567,7 @@
             </div>
             <div class="light-opt-row" id="actCounterRow" style="display:none;">
               <span class="lbl">TARGET</span>
-              <select class="light-opt-select" id="actTargetCountSelect" data-tip="How many wire pulses before this Counter turns ON">
+              <select class="light-opt-select" id="actTargetCountSelect">
                 <option value="1">1 PULSE</option>
                 <option value="2">2 PULSES</option>
                 <option value="3">3 PULSES</option>
@@ -2589,34 +2580,34 @@
               </select>
             </div>
             <div class="light-opt-row" id="actAutoResetRow" style="display:none;justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Automatically reset count back to 0 on the pulse after reaching target">
+              <label class="light-opt-check">
                 <input type="checkbox" id="actAutoResetCheck">
-                <span>AUTO-RESET ON NEXT PULSE</span>
+                <span>AUTO-RESET</span>
               </label>
             </div>
             <div class="light-opt-row" id="actChanceRow" style="display:none;">
               <span class="lbl">CHANCE</span>
-              <select class="light-opt-select" id="actChanceSelect" data-tip="Chance to turn ON each time an incoming wire triggers">
-                <option value="25">25% (RARE)</option>
-                <option value="50">50% (COIN FLIP)</option>
-                <option value="75">75% (LIKELY)</option>
-                <option value="90">90% (ALMOST ALWAYS)</option>
+              <select class="light-opt-select" id="actChanceSelect">
+                <option value="25">25%</option>
+                <option value="50">50%</option>
+                <option value="75">75%</option>
+                <option value="90">90%</option>
               </select>
             </div>
             <div class="light-opt-row" id="actSpawnerItemRow" style="display:none;">
               <span class="lbl">SPAWN</span>
-              <select class="light-opt-select" id="actSpawnSpriteSelect" data-tip="Which crate, ball, bomb, or critter this Spawner emits when powered">
+              <select class="light-opt-select" id="actSpawnSpriteSelect">
                 <option value="">PICK SPRITE...</option>
               </select>
             </div>
             <div class="light-opt-row" id="actMaxSpawnRow" style="display:none;">
               <span class="lbl">MAX LIVE</span>
-              <select class="light-opt-select" id="actMaxSpawnSelect" data-tip="Maximum live spawned copies before recycling the oldest one">
-                <option value="1">1 LIVE</option>
-                <option value="2">2 LIVE</option>
-                <option value="3">3 LIVE</option>
-                <option value="5">5 LIVE</option>
-                <option value="8">8 LIVE</option>
+              <select class="light-opt-select" id="actMaxSpawnSelect">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="5">5</option>
+                <option value="8">8</option>
               </select>
             </div>
           </div>
@@ -2626,70 +2617,70 @@
             <div class="light-opt-note" id="camAttrNote">Locks camera when player enters range (or wire a Switch/Sensor in Blueprint mode!).</div>
             <div class="light-opt-row">
               <span class="lbl">ZOOM</span>
-              <select class="light-opt-select" id="camZoomSelect" data-tip="How close or wide this camera frames the scene">
-                <option value="1.4">1.4X (VISTA)</option>
-                <option value="1.8">1.8X (WIDE)</option>
-                <option value="2.2">2.2X (FRAMED)</option>
-                <option value="2.6">2.6X (MEDIUM)</option>
-                <option value="3">3.0X (NORMAL)</option>
-                <option value="3.8">3.8X (CLOSE-UP)</option>
-                <option value="4.6">4.6X (DRAMATIC)</option>
+              <select class="light-opt-select" id="camZoomSelect">
+                <option value="1.4">1.4X</option>
+                <option value="1.8">1.8X</option>
+                <option value="2.2">2.2X</option>
+                <option value="2.6">2.6X</option>
+                <option value="3">3.0X</option>
+                <option value="3.8">3.8X</option>
+                <option value="4.6">4.6X</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">RANGE</span>
-              <select class="light-opt-select" id="camRangeSelect" data-tip="Proximity trigger zone size in tiles (ignored when controlled by a Blueprint wire)">
-                <option value="3">3 TILES (TIGHT)</option>
-                <option value="5">5 TILES (NEAR)</option>
-                <option value="8">8 TILES (MEDIUM)</option>
-                <option value="12">12 TILES (ROOM)</option>
-                <option value="16">16 TILES (WIDE)</option>
-                <option value="22">22 TILES (ARENA)</option>
+              <select class="light-opt-select" id="camRangeSelect">
+                <option value="3">3 TILES</option>
+                <option value="5">5 TILES</option>
+                <option value="8">8 TILES</option>
+                <option value="12">12 TILES</option>
+                <option value="16">16 TILES</option>
+                <option value="22">22 TILES</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">ZONE</span>
-              <select class="light-opt-select" id="camZoneSelect" data-tip="Circular proximity radius or square room trigger box">
-                <option value="CIRCLE">CIRCLE RADIUS</option>
-                <option value="BOX">SQUARE ROOM</option>
+              <select class="light-opt-select" id="camZoneSelect">
+                <option value="CIRCLE">CIRCLE</option>
+                <option value="BOX">BOX</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">AIM X/Y</span>
               <div class="row-inline" style="gap:4px;flex:1;justify-content:flex-end;">
-                <input type="number" class="ed-text-input" id="camOffXInput" min="-16" max="16" step="1" value="0" style="width:54px;height:26px;padding:0 5px;text-align:right;" data-tip="Shift camera focus left (-) or right (+) in tiles">
-                <input type="number" class="ed-text-input" id="camOffYInput" min="-12" max="12" step="1" value="0" style="width:54px;height:26px;padding:0 5px;text-align:right;" data-tip="Shift camera focus up (-) or down (+) in tiles">
+                <input type="number" class="ed-text-input" id="camOffXInput" min="-16" max="16" step="1" value="0" style="width:54px;height:26px;padding:0 5px;text-align:right;">
+                <input type="number" class="ed-text-input" id="camOffYInput" min="-12" max="12" step="1" value="0" style="width:54px;height:26px;padding:0 5px;text-align:right;">
               </div>
             </div>
             <div class="light-opt-row">
               <span class="lbl">EASE IN</span>
-              <select class="light-opt-select" id="camTransInSelect" data-tip="How fast the camera glides into this shot (Instant = hard cut)">
-                <option value="INSTANT">INSTANT (CUT)</option>
+              <select class="light-opt-select" id="camTransInSelect">
+                <option value="INSTANT">INSTANT</option>
                 <option value="FAST">FAST</option>
                 <option value="SMOOTH">SMOOTH</option>
-                <option value="SLOW">CINEMATIC SLOW</option>
+                <option value="SLOW">SLOW</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">EASE OUT</span>
-              <select class="light-opt-select" id="camTransOutSelect" data-tip="How fast the camera glides back to you when leaving">
-                <option value="INSTANT">INSTANT (CUT)</option>
+              <select class="light-opt-select" id="camTransOutSelect">
+                <option value="INSTANT">INSTANT</option>
                 <option value="FAST">FAST</option>
                 <option value="SMOOTH">SMOOTH</option>
-                <option value="SLOW">CINEMATIC SLOW</option>
+                <option value="SLOW">SLOW</option>
               </select>
             </div>
             <div class="light-opt-row">
               <span class="lbl">TRACK</span>
-              <select class="light-opt-select" id="camTrackSelect" data-tip="Locked tripod focus or subtle player drift">
-                <option value="LOCKED">LOCKED (TRIPOD)</option>
-                <option value="SOFT">SOFT DRIFT</option>
-                <option value="FOLLOW">LOOSE FOLLOW</option>
+              <select class="light-opt-select" id="camTrackSelect">
+                <option value="LOCKED">LOCKED</option>
+                <option value="SOFT">SOFT</option>
+                <option value="FOLLOW">FOLLOW</option>
               </select>
             </div>
             <div class="light-opt-row" id="camHoldRow" style="display:none;">
               <span class="lbl">HOLD</span>
-              <select class="light-opt-select" id="camHoldSelect" data-tip="How long a Movie Camera holds the shot after triggering">
+              <select class="light-opt-select" id="camHoldSelect">
                 <option value="0">WHILE ACTIVE</option>
                 <option value="2">2 SEC</option>
                 <option value="3">3 SEC</option>
@@ -2699,11 +2690,11 @@
               </select>
             </div>
             <div class="light-opt-row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
-              <label class="light-opt-check" data-tip="Slide in widescreen cinematic black bars while this camera is active">
+              <label class="light-opt-check">
                 <input type="checkbox" id="camLetterboxCheck">
                 <span>CINEMA BARS</span>
               </label>
-              <label class="light-opt-check" data-tip="Hide this camera gadget in PLAY mode">
+              <label class="light-opt-check">
                 <input type="checkbox" id="camHidePlayCheck" checked>
                 <span>HIDE IN PLAY</span>
               </label>
@@ -2714,7 +2705,7 @@
           <div class="light-opts-panel" id="editorPropOptsWrap">
             <div class="light-opt-row" id="surfaceSoundRow" style="display:none;">
               <span class="lbl">SOUND</span>
-              <select class="light-opt-select" id="surfaceSoundSelect" data-tip="Pick what walking and jumping on this block sounds like">
+              <select class="light-opt-select" id="surfaceSoundSelect">
                 <option value="DEFAULT">DEFAULT</option>
                 <option value="STONE">STONE</option>
                 <option value="WOOD">WOOD</option>
@@ -2729,20 +2720,20 @@
                 <option value="CARPET">CARPET</option>
                 <option value="SLIME">SLIME</option>
               </select>
-              <button type="button" class="btn btn-icon" id="testSurfaceSoundBtn" style="width:22px;height:22px;flex-shrink:0;" data-tip="Listen to a sample of this footstep sound">
+              <button type="button" class="btn btn-icon" id="testSurfaceSoundBtn" style="width:22px;height:22px;flex-shrink:0;" data-tip="Preview Sound">
                 <svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/></svg>
               </button>
             </div>
             <div class="light-opt-row" id="poseActionRow" style="display:none;">
               <span class="lbl">SEAT</span>
-              <select class="light-opt-select" id="poseActionSelect" data-tip="Turn this block into a chair you can sit on or a bed you can sleep in">
+              <select class="light-opt-select" id="poseActionSelect">
                 <option value="NONE">NONE</option>
-                <option value="SIT">SITTABLE (CHAIR)</option>
-                <option value="LAY">LAYABLE (BED / SLEEP)</option>
+                <option value="SIT">SIT</option>
+                <option value="LAY">LAY</option>
               </select>
             </div>
             <div class="light-opt-row" id="behindPlayerRow" style="display:none;justify-content:flex-start;">
-              <label class="light-opt-check" data-tip="Draw this solid behind your character instead of in front of them">
+              <label class="light-opt-check">
                 <input type="checkbox" id="behindPlayerCheck">
                 <span>BEHIND PLAYER</span>
               </label>
@@ -2757,15 +2748,15 @@
       <div class="cels-strip" id="celsStrip"></div>
 
       <div class="ed-timeline-acts">
-        <span class="ed-frame-counter" id="edFrameCounter" data-tip="Current frame number">F 1/1</span>
-        <button type="button" class="btn btn-icon" id="prevFrameBtn" data-tip="Previous frame" aria-label="Previous frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="3" y="4" width="1" height="4"/><rect x="4" y="3" width="1" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="6" y="5" width="5" height="2"/></svg></button>
-        <button type="button" class="btn btn-icon" id="nextFrameBtn" data-tip="Next frame" aria-label="Next frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="5" height="2"/><rect x="6" y="2" width="1" height="8"/><rect x="7" y="3" width="1" height="6"/><rect x="8" y="4" width="1" height="4"/><rect x="9" y="5" width="2" height="2"/></svg></button>
+        <span class="ed-frame-counter" id="edFrameCounter">F 1/1</span>
+        <button type="button" class="btn btn-icon" id="prevFrameBtn" data-tip="Previous Frame" aria-label="Previous frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="3" y="4" width="1" height="4"/><rect x="4" y="3" width="1" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="6" y="5" width="5" height="2"/></svg></button>
+        <button type="button" class="btn btn-icon" id="nextFrameBtn" data-tip="Next Frame" aria-label="Next frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="5" height="2"/><rect x="6" y="2" width="1" height="8"/><rect x="7" y="3" width="1" height="6"/><rect x="8" y="4" width="1" height="4"/><rect x="9" y="5" width="2" height="2"/></svg></button>
         <div class="sep"></div>
-        <button type="button" class="btn btn-icon" id="addFrameBtn" data-tip="Add a new blank frame" aria-label="Add blank frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
-        <button type="button" class="btn btn-icon" id="dupFrameBtn" data-tip="Copy this frame into a new one" aria-label="Duplicate frame">
+        <button type="button" class="btn btn-icon" id="addFrameBtn" data-tip="Add Frame" aria-label="Add blank frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+        <button type="button" class="btn btn-icon" id="dupFrameBtn" data-tip="Duplicate Frame" aria-label="Duplicate frame">
           <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="6" height="6"/><rect x="5" y="5" width="6" height="6"/></svg>
         </button>
-        <button type="button" class="btn btn-icon" id="delFrameBtn" data-tip="Delete this frame" aria-label="Delete frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
+        <button type="button" class="btn btn-icon" id="delFrameBtn" data-tip="Delete Frame" aria-label="Delete frame"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
       </div>
     </div>
 
@@ -2780,7 +2771,7 @@
           <span class="ed-live-dot" aria-hidden="true"></span>
           <span id="edLiveViewLabel">LIVE VIEW</span>
         </button>
-        <span class="ed-creator-stamp" id="edCreatorStamp">BY YOU</span>
+        <span class="ed-creator-stamp" id="edCreatorStamp" style="display:none;"></span>
         <span class="ed-placed-badge" id="edPlacedBadge"></span>
         <span class="editor-msg" id="editorMsg"></span>
       </div>
@@ -2968,8 +2959,7 @@
         <div class="dyn-tab-pane active" id="dynVisualPane">
           <div class="dyn-subcard">
             <div class="light-opt-row" style="margin-bottom:6px;">
-              <span class="lbl">STARTER RECIPES (1 CLICK)</span>
-              <span class="lbl" style="color:var(--text-dim);">INSTANT IDEAS</span>
+              <span class="lbl">RECIPES</span>
             </div>
             <div class="dyn-recipe-grid" id="dynRecipeGrid"></div>
           </div>
@@ -3059,8 +3049,7 @@
       </div>
     </div>
 
-    <div class="modal-footer studio-pop-foot">
-      <span class="lbl">CHANGES SYNC LIVE TO YOUR SPRITE</span>
+    <div class="modal-footer studio-pop-foot" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeDynStudioBtn">DONE</button>
     </div>
   </div>
@@ -3145,15 +3134,15 @@
           </div>
           <div class="light-opt-row" style="margin-top:4px;">
             <span class="lbl">FONT</span>
-            <select class="light-opt-select" id="intFontSelect" data-tip="Default speech bubble style (can also be changed live with /font)">
-              <option value="BLACKWHITE">BLACKWHITE (DEFAULT)</option>
-              <option value="ACTION">ACTION (BOLD ACCENT)</option>
-              <option value="WHITE">WHITE (CLEAN)</option>
-              <option value="BLACK">BLACK (PAPER)</option>
-              <option value="CUTE">CUTE (PASTEL)</option>
-              <option value="WILD">WILD (FIERY)</option>
-              <option value="FAINT">FAINT (WHISPER)</option>
-              <option value="INVERTED">INVERTED (HIGH CONTRAST)</option>
+            <select class="light-opt-select" id="intFontSelect">
+              <option value="BLACKWHITE">BLACKWHITE</option>
+              <option value="ACTION">ACTION</option>
+              <option value="WHITE">WHITE</option>
+              <option value="BLACK">BLACK</option>
+              <option value="CUTE">CUTE</option>
+              <option value="WILD">WILD</option>
+              <option value="FAINT">FAINT</option>
+              <option value="INVERTED">INVERTED</option>
               <option value="WIDE">WIDE</option>
               <option value="HIGH">HIGH</option>
               <option value="LOW">LOW</option>
@@ -3167,13 +3156,13 @@
           </div>
           <div class="light-opt-row">
             <span class="lbl">RANGE</span>
-            <select class="light-opt-select" id="intRangeSelect" data-tip="How close the player must be for Hears &amp; Nears triggers">
-              <option value="2">2 TILES (CLOSE)</option>
+            <select class="light-opt-select" id="intRangeSelect">
+              <option value="2">2 TILES</option>
               <option value="3">3 TILES</option>
-              <option value="4">4 TILES (DEFAULT)</option>
-              <option value="6">6 TILES (ROOM)</option>
-              <option value="8">8 TILES (WIDE)</option>
-              <option value="10">10 TILES (ARENA)</option>
+              <option value="4">4 TILES</option>
+              <option value="6">6 TILES</option>
+              <option value="8">8 TILES</option>
+              <option value="10">10 TILES</option>
             </select>
           </div>
         </div>
@@ -3185,20 +3174,19 @@
         <div class="dyn-tab-pane active" id="intBuilderPane">
           <div class="dyn-subcard">
             <div class="light-opt-row" style="margin-bottom:5px;">
-              <span class="lbl">STARTER RECIPES (1 CLICK)</span>
-              <span class="lbl" style="color:var(--text-dim);">STARTER TEMPLATES</span>
+              <span class="lbl">RECIPES</span>
             </div>
             <div class="dyn-recipe-grid int-recipe-grid" id="intRecipeGrid"></div>
           </div>
 
           <div class="dyn-subcard">
-            <div class="lbl" style="margin-bottom:4px;">ADD INTERACTION RULE</div>
+            <div class="lbl" style="margin-bottom:4px;">ADD RULE</div>
             <div class="int-composer-grid">
               <label class="dyn-field" style="flex:1.15;min-width:128px;">
-                <span class="lbl">WHEN (TRIGGER)</span>
+                <span class="lbl">WHEN</span>
                 <select class="light-opt-select" id="intRuleTrigSelect">
                   <option value="default">SPACE / DEFAULT</option>
-                  <option value="someone_arrives">WHEN SOMEONE ARRIVES (AREA)</option>
+                  <option value="someone_arrives">WHEN SOMEONE ARRIVES</option>
                   <option value="hears">HEARS WORD</option>
                   <option value="hears_notes">HEARS NOTES</option>
                   <option value="gets">GETS ITEM</option>
@@ -3218,15 +3206,15 @@
                 <input type="text" class="ed-text-input" id="intRuleTrigVal" placeholder="hello" style="height:26px;padding:0 6px;">
               </label>
               <label class="dyn-field" style="flex:1.6;min-width:150px;">
-                <span class="lbl">SPEAKS (DOUBLE SPACE = SEQUENCE)</span>
+                <span class="lbl">SPEAKS</span>
                 <input type="text" class="ed-text-input" id="intRuleSpeech" placeholder="Hello [name]!" style="height:26px;padding:0 6px;">
               </label>
             </div>
             <div class="int-composer-grid" style="margin-top:5px;">
               <label class="dyn-field" style="flex:1.15;min-width:128px;">
-                <span class="lbl">ACTION (OPTIONAL)</span>
+                <span class="lbl">ACTION</span>
                 <select class="light-opt-select" id="intRuleActSelect">
-                  <option value="none">NONE (SPEECH ONLY)</option>
+                  <option value="none">NONE</option>
                   <option value="gives">/GIVES ITEM</option>
                   <option value="plays">/PLAYS SOUND / MUSIC</option>
                   <option value="play_media">/PLAYS LINK (YT / SPOTIFY)</option>
@@ -3250,17 +3238,17 @@
                 <input type="text" class="ed-text-input" id="intRuleActVal" placeholder="chime" style="height:26px;padding:0 6px;">
               </label>
               <div class="dyn-field" id="intRuleSoundField" style="flex:1.45;min-width:155px;display:none;">
-                <span class="lbl">PICK SOUND (CUSTOM + BUILT-IN)</span>
+                <span class="lbl">SOUND</span>
                 <div class="int-pick-row">
-                  <select class="light-opt-select" id="intRuleSoundSelect" data-tip="Pick any of your custom Sound sprites or built-in SFX"></select>
-                  <button type="button" class="btn btn-icon int-audition-btn" id="intRuleSoundPlayBtn" data-tip="Listen to selected sound" aria-label="Preview sound">
+                  <select class="light-opt-select" id="intRuleSoundSelect"></select>
+                  <button type="button" class="btn btn-icon int-audition-btn" id="intRuleSoundPlayBtn" data-tip="Preview Sound" aria-label="Preview sound">
                     <svg class="px-ico" style="width:11px;height:11px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
                   </button>
                 </div>
               </div>
               <div class="dyn-field" id="intRuleRefField" style="flex:1.45;min-width:155px;display:none;">
-                <span class="lbl" id="intRuleRefLbl">PICK SPRITE (AUTO-LINKS TO REFS)</span>
-                <select class="light-opt-select" id="intRuleRefSelect" data-tip="Pick a saved sprite (automatically linked to References!)"></select>
+                <span class="lbl" id="intRuleRefLbl">SPRITE</span>
+                <select class="light-opt-select" id="intRuleRefSelect"></select>
               </div>
               <button type="button" class="btn primary dyn-add-big-btn" id="intAddRuleBtn">
                 <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg>
@@ -3314,8 +3302,7 @@
         <div class="dyn-tab-pane int-refs-pane" id="intRefsPane">
           <div class="dyn-subcard int-linked-card">
             <div class="light-opt-row" style="margin-bottom:4px;">
-              <span class="lbl">LINKED REFERENCES (UP TO 16)</span>
-              <span class="lbl" style="color:var(--text-dim);">USED BY /GIVES, GETS, /PLACES &amp; /DYNAMIC</span>
+              <span class="lbl">LINKED REFERENCES</span>
             </div>
             <div class="int-linked-list" id="intLinkedRefsList"></div>
           </div>
@@ -3381,8 +3368,7 @@
       </div>
     </div>
 
-    <div class="modal-footer studio-pop-foot">
-      <span class="lbl">CHANGES SYNC LIVE TO YOUR SPRITE</span>
+    <div class="modal-footer studio-pop-foot" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeIntStudioBtn">DONE</button>
     </div>
   </div>
@@ -3441,16 +3427,15 @@
         </div>
 
         <div class="dyn-subcard">
-          <div class="lbl" style="margin-bottom:3px;">IN-WORLD &amp; INTERACTINGS</div>
-          <div class="light-opt-note" id="sndModeNote" style="margin-bottom:5px;">Save this sound to place it, wire it up, or pick it directly in Interacting Studio!</div>
+          <div class="lbl" style="margin-bottom:4px;">WORLD OPTIONS</div>
           <div class="light-opt-row" style="justify-content:flex-start;">
-            <label class="light-opt-check" data-tip="Hide this sound icon while playing">
+            <label class="light-opt-check">
               <input type="checkbox" id="sndHidePlayCheck">
               <span>HIDE IN PLAY</span>
             </label>
           </div>
           <div class="light-opt-row" id="sndRepeatRow" style="display:none;margin-top:4px;">
-            <span class="lbl">AMBIENT EVERY</span>
+            <span class="lbl">REPEAT</span>
             <select class="light-opt-select" id="sndRepeatSelect">
               <option value="1.5">1.5 SEC</option>
               <option value="3">3 SEC</option>
@@ -3468,7 +3453,7 @@
         <div class="dyn-tab-pane active" id="sndDynPane">
           <div class="dyn-subcard snd-presets-card">
             <div class="snd-cat-head">
-              <span class="lbl">DYNAMIC SOUNDS (CLICK TO HEAR)</span>
+              <span class="lbl">PRESETS</span>
               <div class="seg-group snd-cat-bar" id="sndCatBar">
                 <button type="button" class="btn active" data-sndcat="ALL">ALL</button>
                 <button type="button" class="btn" data-sndcat="CARTOON">CARTOON</button>
@@ -3481,7 +3466,7 @@
           </div>
 
           <div class="dyn-subcard snd-dyn-sliders-card">
-            <div class="lbl" style="margin-bottom:5px;">SCULPT DYNAMIC SOUND</div>
+            <div class="lbl" style="margin-bottom:5px;">SHAPING</div>
             <div class="snd-slider-grid">
               <label class="snd-slider-row">
                 <div class="snd-slider-head"><span class="lbl">PITCH</span><span class="snd-val" id="sndDynPitchVal">0 ST</span></div>
@@ -3515,8 +3500,7 @@
         <div class="dyn-tab-pane" id="sndRetroPane">
           <div class="dyn-subcard">
             <div class="light-opt-row" style="margin-bottom:5px;">
-              <span class="lbl">CLASSIC 8-BIT PRESETS</span>
-              <span class="lbl" style="color:var(--text-dim);">OPTIONAL CHIPTUNE MODE</span>
+              <span class="lbl">8-BIT PRESETS</span>
             </div>
             <div class="snd-preset-grid" id="sndRetroPresetGrid"></div>
             <div class="snd-wave-grid" id="sndWaveBtns" style="margin-top:6px;grid-template-columns:repeat(6,minmax(0,1fr));">
@@ -3551,10 +3535,10 @@
               <label class="snd-slider-row">
                 <div class="snd-slider-head"><span class="lbl">2-NOTE JUMP</span><span class="snd-val" id="sndArpVal">+4TH</span></div>
                 <select class="light-opt-select" id="sndArpSelect">
-                  <option value="1">OFF (SINGLE NOTE)</option>
-                  <option value="1.25">UP MAJOR 3RD</option>
-                  <option value="1.335">UP 4TH (COIN)</option>
-                  <option value="1.5">UP 5TH (CHIME)</option>
+                  <option value="1">OFF</option>
+                  <option value="1.25">UP 3RD</option>
+                  <option value="1.335">UP 4TH</option>
+                  <option value="1.5">UP 5TH</option>
                   <option value="2">UP OCTAVE</option>
                   <option value="0.75">STEP DOWN</option>
                   <option value="0.5">DROP OCTAVE</option>
@@ -3580,26 +3564,26 @@
         <div class="dyn-tab-pane" id="sndClipPane">
           <div class="dyn-subcard snd-clip-drop" id="sndClipDropZone">
             <div class="light-opt-row" style="margin-bottom:5px;">
-              <span class="lbl">RECORD MIC OR IMPORT AUDIO (MAX 3.5S)</span>
+              <span class="lbl">AUDIO CLIP (MAX 3.5S)</span>
               <span class="sc-pill muted" id="sndClipInfoPill">NO CLIP</span>
             </div>
             <div class="snd-clip-actions">
-              <button type="button" class="btn primary snd-rec-btn" id="sndRecBtn" data-tip="Record up to 3.5 seconds from your microphone">
+              <button type="button" class="btn primary snd-rec-btn" id="sndRecBtn" data-tip="Record from mic (max 3.5s)">
                 <span class="snd-rec-dot" aria-hidden="true"></span>
                 <span id="sndRecBtnLbl">RECORD MIC</span>
               </button>
-              <button type="button" class="btn" id="sndImportBtn" data-tip="Pick a .wav, .mp3, or .ogg audio clip (or drag &amp; drop here)">IMPORT FILE</button>
-              <button type="button" class="btn" id="sndClearClipBtn" data-tip="Remove recorded/imported clip" style="display:none;">CLEAR</button>
+              <button type="button" class="btn" id="sndImportBtn" data-tip="Import .wav / .mp3 / .ogg">IMPORT FILE</button>
+              <button type="button" class="btn" id="sndClearClipBtn" data-tip="Clear clip" style="display:none;">CLEAR</button>
               <input type="file" id="sndFileInput" accept="audio/*" style="display:none;">
             </div>
             <div class="snd-rec-meter-wrap" id="sndRecMeterWrap" style="display:none;">
               <div class="snd-rec-meter-fill" id="sndRecMeterFill"></div>
             </div>
-            <div class="light-opt-note" id="sndClipStatusNote">Record your voice or silly noises, or drop any .wav / .mp3 / .ogg clip here!</div>
+            <div class="light-opt-note" id="sndClipStatusNote">DROP AUDIO OR RECORD MIC</div>
           </div>
 
           <div class="dyn-subcard">
-            <div class="lbl" style="margin-bottom:5px;">1-CLICK VOICE &amp; CLIP FX</div>
+            <div class="lbl" style="margin-bottom:5px;">CLIP FX</div>
             <div class="snd-preset-grid" id="sndClipFxGrid"></div>
           </div>
 
@@ -3642,8 +3626,7 @@
       </div>
     </div>
 
-    <div class="modal-footer studio-pop-foot">
-      <span class="lbl">REAL MULTI-LAYER ACOUSTIC ENGINES + AUDIO CLIPS</span>
+    <div class="modal-footer studio-pop-foot" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeSndStudioBtn">DONE</button>
     </div>
   </div>
@@ -3678,8 +3661,8 @@
     <div class="inst-studio-body">
       <div class="dyn-subcard">
         <div class="light-opt-row" style="margin-bottom:5px;">
-          <span class="lbl">PICK INSTRUMENT VOICE (CLICK TO AUDITION)</span>
-          <span class="lbl" id="instVoiceDescEl" style="color:var(--accent-light);">WARM ACOUSTIC FELT-HAMMER PIANO</span>
+          <span class="lbl">VOICE</span>
+          <span class="lbl" id="instVoiceDescEl" style="color:var(--accent-light);">FELT PIANO</span>
         </div>
         <div class="inst-voice-grid" id="instVoiceGrid"></div>
       </div>
@@ -3713,8 +3696,8 @@
 
       <div class="dyn-subcard inst-piano-card">
         <div class="light-opt-row" style="margin-bottom:5px;">
-          <span class="lbl">TEST KEYBOARD — A–' PLAY · L-SHIFT / R-SHIFT (OR Z/X) OCTAVE</span>
-          <label class="light-opt-check" data-tip="Show note labels (C4, D#4...) on keys for HEARS-NOTES puzzles">
+          <span class="lbl">KEYBOARD (A–' · Z/X OCTAVE)</span>
+          <label class="light-opt-check">
             <input type="checkbox" id="instShowLabelsCheck" checked>
             <span>NOTE LABELS</span>
           </label>
@@ -3723,8 +3706,7 @@
       </div>
     </div>
 
-    <div class="modal-footer studio-pop-foot">
-      <span class="lbl">PLACE IN WORLD &amp; PRESS SPACE TO PLAY LIVE (WORKS WITH HEARS-NOTES!)</span>
+    <div class="modal-footer studio-pop-foot" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeInstStudioBtn">DONE</button>
     </div>
   </div>
@@ -3789,13 +3771,13 @@
               <option value="59">B</option>
             </select>
           </div>
-          <div class="mus-ctrl-group" data-tip="Scale notes (all keys stay in tune)">
+          <div class="mus-ctrl-group">
             <span class="lbl">SCALE</span>
-            <select class="light-opt-select" id="musScaleSelect" style="width:142px;">
-              <option value="PENTATONIC">EASY (PENTATONIC)</option>
-              <option value="MAJOR">HAPPY (MAJOR)</option>
-              <option value="MINOR">MOODY (MINOR)</option>
-              <option value="CHROMATIC">ALL NOTES</option>
+            <select class="light-opt-select" id="musScaleSelect" style="width:120px;">
+              <option value="PENTATONIC">PENTATONIC</option>
+              <option value="MAJOR">MAJOR</option>
+              <option value="MINOR">MINOR</option>
+              <option value="CHROMATIC">CHROMATIC</option>
             </select>
           </div>
           <div class="mus-ctrl-group" data-tip="Bouncy off-beat rhythm">
@@ -3862,7 +3844,7 @@
       <div class="mus-grid-wrap">
         <div class="mus-beat-ruler" id="musBeatRuler"></div>
         <div class="mus-roll-grid" id="musRollGrid"></div>
-        <div class="mus-drum-divider"><span>DRUMS</span><span class="mus-drum-hint">CLICK NAME TO PLAY · R-CLICK ERASE</span></div>
+        <div class="mus-drum-divider"><span>DRUMS</span></div>
         <div class="mus-drum-grid" id="musDrumGrid"></div>
       </div>
 
@@ -3931,8 +3913,7 @@
         </div>
       </div>
     </div>
-    <div class="modal-footer studio-pop-foot">
-      <span class="lbl">SYNCED LIVE WITH YOUR SPRITE</span>
+    <div class="modal-footer studio-pop-foot" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeTextStudioBtn">DONE</button>
     </div>
   </div>

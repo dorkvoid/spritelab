@@ -1867,35 +1867,19 @@ function updateContextBarUI() {
 
   if (showPoly && scPolyHint) {
     scPolyHint.textContent = sc.polyPoints.length >= 3
-      ? `${sc.polyPoints.length} POINTS - CLICK START, DBL-CLICK, OR PRESS ENTER TO FILL`
-      : `${sc.polyPoints.length} POINTS - CLICK CORNERS | RMB UNDO POINT`;
+      ? `${sc.polyPoints.length} PTS · ENTER TO FILL`
+      : `${sc.polyPoints.length} PTS · CLICK CORNERS`;
   }
   if (showStamp) {
     renderStampPickerStrip();
   }
   if (!showPoly && !showStamp && scCtxHint) {
     if (sc.preview) {
-      scCtxHint.textContent = 'Drag canvas to preview scrolling parallax.';
+      scCtxHint.textContent = 'DRAG TO PREVIEW';
     } else if (sc.floating) {
-      scCtxHint.textContent = 'Drag or press Arrows to move | Enter: Lock | Esc: Clear';
-    } else if (sc.tool === 'move') {
-      scCtxHint.textContent = scHasSelection()
-        ? 'Drag to move selection | Ctrl+Arrows to nudge 1px.'
-        : 'Drag to move layer | Select with S/Q/W to move pieces.';
-    } else if (isScSelectionTool(sc.tool)) {
-      scCtxHint.textContent = 'Shift: Add | Alt: Subtract | V/Ctrl: Move | Ctrl+C/X/V | RMB: Clear';
-    } else if (sc.tool === 'lassoFill') {
-      scCtxHint.textContent = 'Sketch any hill or cloud outline, release to fill.';
-    } else if (sc.tool === 'fill') {
-      scCtxHint.textContent = 'Click or drag to fill matching spaces | RMB erases.';
-    } else if (sc.tool === 'line') {
-      scCtxHint.textContent = 'Drag to draw a crisp straight line | RMB erases.';
-    } else if (sc.tool === 'rect' || sc.tool === 'circle') {
-      scCtxHint.textContent = 'Drag to draw shape | Toggle FILL/OUT | RMB erases.';
-    } else if (sc.tool === 'pick') {
-      scCtxHint.textContent = 'Click or drag on canvas to sample color.';
+      scCtxHint.textContent = 'ENTER LOCK · ESC CLEAR';
     } else {
-      scCtxHint.textContent = 'Ctrl+Scroll: Size | Alt: Fill | Shift: Pick | Ctrl: Move | RMB: Erase';
+      scCtxHint.textContent = '';
     }
   }
   syncScModifierUI();

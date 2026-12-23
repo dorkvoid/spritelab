@@ -607,14 +607,13 @@ function updateHoverHud() {
   const world = getPreviewWorld();
   if (!hoverTile || !cachedSnap) {
     mapHoverCoord.textContent = world ? world.name : 'MAP';
-    mapHoverDesc.textContent = 'CLICK ANY SPOT TO TELEPORT';
+    mapHoverDesc.textContent = 'CLICK TO TELEPORT';
     return;
   }
   mapHoverCoord.textContent = `X:${hoverTile.tx} Y:${hoverTile.ty}`;
   const info = cachedSnap.lookup.get(`${hoverTile.tx},${hoverTile.ty}`);
   const isDiffArea = world && world.id !== state.activeWorldId;
-  const actionHint = isDiffArea ? `CLICK TO WARP TO ${world.name}` : 'CLICK TO TELEPORT HERE';
-  mapHoverDesc.textContent = info ? `${info} · ${actionHint}` : actionHint;
+  mapHoverDesc.textContent = info || (isDiffArea ? `WARP TO ${world.name}` : 'CLICK TO TELEPORT');
 }
 
 function renderMapRail() {
@@ -785,7 +784,7 @@ function renderMapRail() {
     if (items.length === 1 && root) {
       const tip = document.createElement('div');
       tip.className = 'map-wp-empty';
-      tip.textContent = 'PLACE "PLACES" SIGNS OR "TRANSPORTING" PORTALS TO PIN LANDMARKS HERE.';
+      tip.textContent = 'NO LANDMARKS YET';
       mapWaypointList.appendChild(tip);
     }
   }

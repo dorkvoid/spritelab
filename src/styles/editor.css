@@ -1862,12 +1862,12 @@
 
 .blink-guide-hint {
   display: none;
-  padding: 5px 7px;
-  background: rgba(194, 77, 122, 0.14);
-  border: 1px solid #c24d7a;
-  color: #f3b8ce;
+  padding: 2px 2px 0;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
   font-size: 16px;
-  line-height: 19px;
+  line-height: 18px;
   word-break: break-word;
 }
 
@@ -1876,22 +1876,10 @@
   display: none;
 }
 
-.blink-guide-hint.is-talk {
-  background: rgba(47, 143, 157, 0.16);
-  border-color: #2f8f9d;
-  color: #a9e6ee;
-}
-
-.blink-guide-hint.is-create {
-  background: rgba(217, 138, 43, 0.16);
-  border-color: #d98a2b;
-  color: #ffd8a8;
-}
-
+.blink-guide-hint.is-talk,
+.blink-guide-hint.is-create,
 .blink-guide-hint.is-run {
-  background: rgba(47, 168, 122, 0.16);
-  border-color: #2fa87a;
-  color: #a8f0d4;
+  color: var(--text-muted);
 }
 
 .blink-guide-hint.visible {
@@ -1971,6 +1959,11 @@
   font-size: 16px;
   color: var(--text-muted);
   line-height: 19px;
+}
+
+/* Keep the inspector clean and uncluttered: hide generic explanatory paragraphs */
+.ed-inspector .light-opt-note:not(.note-keep) {
+  display: none !important;
 }
 
 .cel-art {

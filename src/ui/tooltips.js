@@ -105,7 +105,7 @@ export function initTooltipSystem() {
     activeTarget = el;
     clearTimeout(pendingShowTimer);
     // Calm hover delay so normal mouse movement never flashes popups; only appears if you pause on an icon
-    const delayMs = alreadyOpen ? 180 : 650;
+    const delayMs = alreadyOpen ? 260 : 750;
     pendingShowTimer = setTimeout(() => {
       pendingShowTimer = null;
       if (activeTarget === el) {
