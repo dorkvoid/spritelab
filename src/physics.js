@@ -70,6 +70,7 @@ import {
   getTileOrient,
   getWalkableBackInfoAt,
   hideDialogue,
+  isClimbableAt,
   isClimbableBigThingAt,
   isFullSolidAt,
   isOneWayCeilingAt,
@@ -4182,7 +4183,48 @@ export function stepPhysics(dt) {
     }
   } else {
     if (wasClimbing) {
-      player.coyoteTimer = Math.max(player.coyoteTimer, PHYS.coyoteMax * 0.85);
+      let exitedClimbTop = false;
+      if (
+        !overlapClimb &&
+        keys.up &&
+        !player.grounded &&
+        !player.onWalkableBack &&
+        !player.inLiquid &&
+        !runtime.mount &&
+        !runtime.swingLine &&
+        pushCount === 0 &&
+        player.climbCooldown <= 0
+      ) {
+        const footBelowTy = Math.floor((player.y + player.h + 2) / TILE);
+        for (let tx = pLeft; tx <= pRight; tx++) {
+          if (isClimbableAt(world, tx, footBelowTy)) {
+            exitedClimbTop = true;
+            break;
+          }
+        }
+        if (!exitedClimbTop && isClimbableBigThingAt(world, player.x, player.y + 4, player.w, player.h)) {
+          exitedClimbTop = true;
+        }
+      }
+
+      if (exitedClimbTop) {
+        const gScale = sanitizeWorldGravity(world && world.gravityScale);
+        if (gScale > 0.01) {
+          player.vy = PHYS.climbTopHop * Math.sqrt(gScale);
+          player.airFromJump = true;
+          player.jumpCutDone = true;
+          player.jumpBufTimer = 0;
+          player.coyoteTimer = 0;
+          player.climbCooldown = 0.14;
+          player.jumpTimer = 0.16;
+          player.scaleX = 0.88;
+          player.scaleY = 1.14;
+          spawnRunDust(player.x + player.w * 0.5, player.y + player.h, player.facing, 'WOOD', true);
+          SFX.playJump(false, 'WOOD');
+        }
+      } else {
+        player.coyoteTimer = Math.max(player.coyoteTimer, PHYS.coyoteMax * 0.85);
+      }
     }
     player.climbing = false;
   }

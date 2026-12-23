@@ -1070,6 +1070,7 @@ export const PHYS = {
   apexVyThreshold: 38,        // Jump peak velocity band for subtle hang-time control
   apexGravityMult: 0.84,      // Slight gravity ease at jump apex while holding jump
   climbSpeed: 72,
+  climbTopHop: -188,          // Forgiving ~1.7-tile grace hop when climbing out the top of a ladder/climbable (clears ONE-WAY ledges above)
   liquidGravity: 132,
   liquidBuoyancy: 95,         // Gentle upward float acceleration toward surface
   liquidFloatSpeed: -26,      // Calm, slow upward rising speed when floating to top
