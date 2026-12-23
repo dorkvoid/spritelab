@@ -601,8 +601,9 @@
   justify-content: center;
   padding: 20px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
 }
 
 .session-lock-overlay::before {
@@ -616,7 +617,9 @@
 
 .session-lock-overlay.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.2s ease, visibility 0s linear 0s;
 }
 
 .session-lock-stage {
@@ -688,15 +691,15 @@
   -webkit-user-drag: none;
 }
 
-.session-lock-pixo.idle .session-lock-pixo-img {
+.session-lock-overlay.open .session-lock-pixo.idle .session-lock-pixo-img {
   animation: pixoIdleBob 2.4s ease-in-out infinite;
 }
 
-.session-lock-pixo.idle .session-lock-pixo-shadow {
+.session-lock-overlay.open .session-lock-pixo.idle .session-lock-pixo-shadow {
   animation: pixoShadowBob 2.4s ease-in-out infinite;
 }
 
-.session-lock-pixo.talking .session-lock-pixo-img {
+.session-lock-overlay.open .session-lock-pixo.talking .session-lock-pixo-img {
   animation: pixoTalkBounce 0.22s ease-in-out infinite;
 }
 
@@ -1404,9 +1407,6 @@
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   overflow: hidden;
-  isolation: isolate;
-  transform: translateZ(0);
-  contain: layout style paint;
 }
 
 .media-dock.open {
@@ -1418,6 +1418,8 @@
 }
 
 .media-dock-head {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1441,7 +1443,6 @@
   gap: 1px;
   height: 11px;
   flex-shrink: 0;
-  contain: layout style paint;
 }
 
 .media-eq-bars i {
@@ -1451,12 +1452,12 @@
   background: var(--accent);
   transform-origin: bottom center;
   transform: scaleY(0.36);
-  animation: mediaEqBounce 1.15s steps(3, end) infinite alternate;
+  animation: mediaEqBounce 0.9s ease-in-out infinite alternate;
 }
 
-.media-eq-bars i:nth-child(2) { animation-delay: -0.28s; }
-.media-eq-bars i:nth-child(3) { animation-delay: -0.56s; }
-.media-eq-bars i:nth-child(4) { animation-delay: -0.84s; }
+.media-eq-bars i:nth-child(2) { animation-delay: -0.22s; }
+.media-eq-bars i:nth-child(3) { animation-delay: -0.45s; }
+.media-eq-bars i:nth-child(4) { animation-delay: -0.68s; }
 
 .media-eq-bars.paused i {
   animation: none;
@@ -1522,6 +1523,8 @@
 }
 
 .media-dock-sub {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1550,9 +1553,9 @@
 
 .media-dock-body {
   position: relative;
+  z-index: 1;
   width: 100%;
   background: #0a0b0f;
-  contain: layout style paint;
 }
 
 .media-iframe {
@@ -1574,8 +1577,9 @@
   height: 232px;
 }
 
-/* Compact Radio Mode: collapses body to 0px and moves the 160x90 (144p ABR) iframe off-screen so zero video pixels overlap or repaint over the 60fps canvas while audio keeps playing */
+/* Compact Radio Mode: collapses body to 0px and tucks the iframe to a 1x1px in-bounds slice behind the opaque header so YouTube streams lowest bitrate with zero off-screen compositor layer bloat or visual overhang */
 .media-dock.is-compact .media-dock-body {
+  position: static;
   height: 0;
   max-height: 0;
   min-height: 0;
@@ -1587,10 +1591,11 @@
 .media-dock.is-compact .media-iframe-yt,
 .media-dock.is-compact .media-native-video {
   position: absolute;
-  left: -9999px;
+  left: 0;
   top: 0;
-  width: 160px;
-  height: 90px;
+  width: 1px;
+  height: 1px;
+  z-index: 0;
   pointer-events: none;
 }
 

@@ -348,6 +348,9 @@ export function toggleMenusHidden() {
   savePrefsNow();
 }
 
+let lastAudioMutedIcon = null;
+let lastAreaBgmSig = '';
+
 export function updateAudioUI() {
   const c = SFX.cfg;
   const sfxPct = Math.round(c.sfxVol * 100);
@@ -372,9 +375,12 @@ export function updateAudioUI() {
 
   const allMuted = (c.sfxMuted || c.sfxVol <= 0) && (!c.musicEnabled || c.musicMuted || c.musicVol <= 0);
   audioMenuBtn.classList.toggle('active', audioPopover.classList.contains('open'));
-  audioMenuIco.innerHTML = allMuted
-    ? '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="2"/><rect x="8" y="7" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/>'
-    : '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/>';
+  if (lastAudioMutedIcon !== allMuted) {
+    lastAudioMutedIcon = allMuted;
+    audioMenuIco.innerHTML = allMuted
+      ? '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="9" y="5" width="1" height="2"/><rect x="8" y="7" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/>'
+      : '<rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/>';
+  }
   syncAudioAreaBgmSelect();
 }
 
@@ -385,6 +391,12 @@ export function syncAudioAreaBgmSelect() {
   const activeBgmSp = (world && world.bgmSpriteId) ? getSpriteById(world.bgmSpriteId) : null;
   const isBuiltinBgm = Boolean(activeBgmSp && activeBgmSp.type === 'MUSIC' && !musicSprites.some(m => m.id === activeBgmSp.id));
   const desiredVal = (activeBgmSp && activeBgmSp.type === 'MUSIC') ? activeBgmSp.id : '';
+  let sig = `${desiredVal}|${isBuiltinBgm ? (activeBgmSp.id + ':' + activeBgmSp.name) : ''}|`;
+  for (let i = 0; i < musicSprites.length; i++) {
+    sig += `${musicSprites[i].id}:${musicSprites[i].name};`;
+  }
+  if (sig === lastAreaBgmSig) return;
+  lastAreaBgmSig = sig;
   audioAreaBgmSelect.innerHTML = '';
   const defOpt = document.createElement('option');
   defOpt.value = '';

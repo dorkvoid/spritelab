@@ -78,8 +78,8 @@ export function initTooltipSystem() {
     if (!uiTooltip || !el || !el.isConnected || !el.dataset.tip || !state.pixoTooltips) return;
     if (tipTextEl) tipTextEl.textContent = el.dataset.tip;
     else uiTooltip.textContent = el.dataset.tip;
-    uiTooltip.classList.add('show');
     positionTooltip(el);
+    uiTooltip.classList.add('show');
   }
 
   document.addEventListener('pointerover', e => {

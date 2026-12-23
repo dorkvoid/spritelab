@@ -59,6 +59,7 @@ let lastFrameTime = performance.now();
 let accumulator = 0;
 let worldBackdropDirty = true;
 let wasStudioModalOpen = false;
+let mainLoopStarted = false;
 
 /* =========================================================================
    CANVAS RESIZE & MAIN 60 HZ FIXED-TIMESTEP LOOP
@@ -77,12 +78,22 @@ function resizeWorldCanvas() {
   const th = parseFloat(rootStyle.getPropertyValue('--topbar-h'));
   viewport.sidebarW = Number.isFinite(sw) && sw > 0 ? Math.round(sw) : 312;
   viewport.topbarH = Number.isFinite(th) && th > 0 ? Math.round(th) : 42;
-  worldCanvas.width = Math.floor(viewport.width * viewport.dpr);
-  worldCanvas.height = Math.floor(viewport.height * viewport.dpr);
-  worldBackdropDirty = true;
+  const nextW = Math.max(1, Math.floor(viewport.width * viewport.dpr));
+  const nextH = Math.max(1, Math.floor(viewport.height * viewport.dpr));
+  if (worldCanvas.width !== nextW || worldCanvas.height !== nextH) {
+    worldCanvas.width = nextW;
+    worldCanvas.height = nextH;
+    worldBackdropDirty = true;
+    // Immediately repaint after a real backing-store resize so ResizeObserver never flashes a blank frame
+    if (mainLoopStarted) {
+      renderWorld(state.mode === 'PLAY' ? clamp(accumulator / FIXED_DT, 0, 1) : 1);
+      worldBackdropDirty = false;
+    }
+  }
 }
 
 function mainLoop(now) {
+  mainLoopStarted = true;
   const rawDt = (now - lastFrameTime) / 1000;
   lastFrameTime = now;
   // Skip rendering & simulation work while the browser tab is hidden to save CPU/GPU/battery

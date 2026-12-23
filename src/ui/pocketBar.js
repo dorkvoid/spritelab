@@ -22,6 +22,7 @@ const MAX_POCKET_SLOTS = 9;
 const SLOT_SHORT = { BACK: 'BCK', BODY: 'BDY', FACE: 'FAC', HAT: 'HAT' };
 
 let renderedSlots = [];
+let lastPocketSig = '';
 
 function resolveSpriteByName(name) {
   const low = String(name || '').trim().toLowerCase();
@@ -190,9 +191,25 @@ export function renderPocketBar() {
   }
 
   if (hiddenByOverlay || (renderedSlots.length === 0 && wornList.length === 0)) {
+    lastPocketSig = 'hidden';
     pocketBar.classList.remove('open');
     return;
   }
+
+  let sig = 'open|';
+  for (let i = 0; i < renderedSlots.length; i++) {
+    const it = renderedSlots[i];
+    sig += `${it.kind}:${it.key}:${it.name}:${it.count}:${it.active ? 1 : 0}:${it.sp ? (it.sp.updatedAt || it.sp.createdAt || 0) : 0};`;
+  }
+  sig += '|w:';
+  for (let i = 0; i < wornList.length; i++) {
+    const w = wornList[i];
+    sig += `${w.slot}:${w.sp.id}:${w.sp.name}:${w.sp.updatedAt || w.sp.createdAt || 0};`;
+  }
+  if (sig === lastPocketSig && pocketBar.classList.contains('open')) {
+    return;
+  }
+  lastPocketSig = sig;
 
   pocketBar.classList.add('open');
   pocketBarSlots.innerHTML = '';

@@ -214,8 +214,12 @@ function resizeMapCanvas() {
   view.width = Math.max(120, Math.floor(rect.width));
   view.height = Math.max(120, Math.floor(rect.height));
   view.dpr = Math.min(window.devicePixelRatio || 1, 2);
-  worldMapCanvas.width = Math.floor(view.width * view.dpr);
-  worldMapCanvas.height = Math.floor(view.height * view.dpr);
+  const nextW = Math.floor(view.width * view.dpr);
+  const nextH = Math.floor(view.height * view.dpr);
+  if (worldMapCanvas.width !== nextW || worldMapCanvas.height !== nextH) {
+    worldMapCanvas.width = nextW;
+    worldMapCanvas.height = nextH;
+  }
 }
 
 function updateZoomLabel() {

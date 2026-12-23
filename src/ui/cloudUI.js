@@ -724,6 +724,9 @@ function renderOnlinePlayersRoster() {
   }
 }
 
+let lastWorldEditorsSig = '';
+let lastRoomPeersSig = '';
+
 export function updateCloudUI() {
   const isOnline = isBrowserOnline();
   const signedIn = Boolean(cloudState.user);
@@ -884,27 +887,37 @@ export function updateCloudUI() {
   if (cloudWorldEditorsWrap && cloudWorldEditorsList) {
     const showSavedEditors = isOwnedPersonal && activeRootEditors.length > 0;
     cloudWorldEditorsWrap.style.display = showSavedEditors ? 'block' : 'none';
-    cloudWorldEditorsList.innerHTML = '';
+    let edSig = showSavedEditors ? '1|' : '0|';
     if (showSavedEditors) {
       for (let i = 0; i < activeRootEditors.length; i++) {
         const ed = activeRootEditors[i];
-        if (!ed || !ed.userId) continue;
-        const chip = document.createElement('span');
-        chip.className = 'cloud-editor-chip';
-        const nm = document.createElement('span');
-        nm.textContent = ed.name || 'EDITOR';
-        const rm = document.createElement('button');
-        rm.type = 'button';
-        rm.className = 'cloud-editor-chip-x';
-        rm.textContent = '×';
-        rm.title = `Remove ${ed.name || 'editor'} from World Editors`;
-        rm.addEventListener('click', () => {
-          SFX.playButton('soft');
-          removeWorldEditor(ed.userId);
-        });
-        chip.appendChild(nm);
-        chip.appendChild(rm);
-        cloudWorldEditorsList.appendChild(chip);
+        if (ed && ed.userId) edSig += `${ed.userId}:${ed.name || ''};`;
+      }
+    }
+    if (edSig !== lastWorldEditorsSig) {
+      lastWorldEditorsSig = edSig;
+      cloudWorldEditorsList.innerHTML = '';
+      if (showSavedEditors) {
+        for (let i = 0; i < activeRootEditors.length; i++) {
+          const ed = activeRootEditors[i];
+          if (!ed || !ed.userId) continue;
+          const chip = document.createElement('span');
+          chip.className = 'cloud-editor-chip';
+          const nm = document.createElement('span');
+          nm.textContent = ed.name || 'EDITOR';
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'cloud-editor-chip-x';
+          rm.textContent = '×';
+          rm.title = `Remove ${ed.name || 'editor'} from World Editors`;
+          rm.addEventListener('click', () => {
+            SFX.playButton('soft');
+            removeWorldEditor(ed.userId);
+          });
+          chip.appendChild(nm);
+          chip.appendChild(rm);
+          cloudWorldEditorsList.appendChild(chip);
+        }
       }
     }
   }
@@ -914,72 +927,82 @@ export function updateCloudUI() {
   }
 
   if (cloudRoomPeersList) {
-    cloudRoomPeersList.innerHTML = '';
     const peers = Array.isArray(cloudState.roomPeers) ? cloudState.roomPeers : [];
     const canHostModerate = Boolean(cloudState.isRoomHost && inRoom && !inHub);
     const canHostPromoteEditors = Boolean(canHostModerate && isOwnedPersonal);
-    if (peers.length === 0) {
-      const em = document.createElement('div');
-      em.className = 'cloud-peer-empty';
-      em.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING...' : 'INVITE ONLINE PLAYERS OR COPY LINK!';
-      cloudRoomPeersList.appendChild(em);
-    } else {
-      for (let i = 0; i < peers.length; i++) {
-        const p = peers[i];
-        const row = document.createElement('div');
-        row.className = 'cloud-peer-row';
-        const dot = document.createElement('span');
-        dot.className = 'cloud-peer-dot';
-        dot.style.background = p.color || '#7be098';
-        const nm = document.createElement('span');
-        nm.className = 'cloud-peer-name';
-        nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
-        const isPeerEditor = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
-        const peerFriendRel = (!p.isSelf && p.userId) ? getFriendRelation(p.userId) : { kind: 'none' };
-        const role = document.createElement('span');
-        role.className = 'cloud-peer-area' + (p.isHost ? ' is-host' : (isPeerEditor ? ' is-editor' : (peerFriendRel.kind === 'friend' ? ' is-friend' : '')));
-        role.textContent = p.isHost ? 'HOST' : (isPeerEditor ? 'EDITOR' : (peerFriendRel.kind === 'friend' ? 'FRIEND' : 'LIVE'));
-        row.appendChild(dot);
-        row.appendChild(nm);
-        row.appendChild(role);
+    let peersSig = `${cloudState.roomStatus}|${canHostModerate ? 1 : 0}|${canHostPromoteEditors ? 1 : 0}|`;
+    for (let i = 0; i < peers.length; i++) {
+      const p = peers[i];
+      const isEd = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
+      const fRel = (!p.isSelf && p.userId) ? getFriendRelation(p.userId).kind : '';
+      peersSig += `${p.id}:${p.userId || ''}:${p.name}:${p.color || ''}:${p.isSelf ? 1 : 0}:${p.isHost ? 1 : 0}:${isEd ? 1 : 0}:${fRel};`;
+    }
+    if (peersSig !== lastRoomPeersSig) {
+      lastRoomPeersSig = peersSig;
+      cloudRoomPeersList.innerHTML = '';
+      if (peers.length === 0) {
+        const em = document.createElement('div');
+        em.className = 'cloud-peer-empty';
+        em.textContent = cloudState.roomStatus === 'joining' ? 'CONNECTING...' : 'INVITE ONLINE PLAYERS OR COPY LINK!';
+        cloudRoomPeersList.appendChild(em);
+      } else {
+        for (let i = 0; i < peers.length; i++) {
+          const p = peers[i];
+          const row = document.createElement('div');
+          row.className = 'cloud-peer-row';
+          const dot = document.createElement('span');
+          dot.className = 'cloud-peer-dot';
+          dot.style.background = p.color || '#7be098';
+          const nm = document.createElement('span');
+          nm.className = 'cloud-peer-name';
+          nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
+          const isPeerEditor = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
+          const peerFriendRel = (!p.isSelf && p.userId) ? getFriendRelation(p.userId) : { kind: 'none' };
+          const role = document.createElement('span');
+          role.className = 'cloud-peer-area' + (p.isHost ? ' is-host' : (isPeerEditor ? ' is-editor' : (peerFriendRel.kind === 'friend' ? ' is-friend' : '')));
+          role.textContent = p.isHost ? 'HOST' : (isPeerEditor ? 'EDITOR' : (peerFriendRel.kind === 'friend' ? 'FRIEND' : 'LIVE'));
+          row.appendChild(dot);
+          row.appendChild(nm);
+          row.appendChild(role);
 
-        if (!p.isSelf) {
-          const acts = document.createElement('div');
-          acts.className = 'cloud-peer-acts';
-          if (p.userId) {
-            const peerFriendBtn = buildFriendActionButton(p.userId, p.name, { compact: true, showFriendBadge: false });
-            if (peerFriendBtn) acts.appendChild(peerFriendBtn);
-          }
-          if (canHostModerate) {
-            if (canHostPromoteEditors && p.userId) {
-              const edBtn = document.createElement('button');
-              edBtn.type = 'button';
-              edBtn.className = 'btn cloud-peer-btn' + (isPeerEditor ? ' is-active' : '');
-              edBtn.textContent = isPeerEditor ? 'EDITOR ✓' : '+ EDIT';
-              edBtn.dataset.tip = isPeerEditor
-                ? 'Remove Editor build access for this player'
-                : 'Trust this player as a World Editor so they can build here';
-              edBtn.addEventListener('click', () => {
-                SFX.playButton('soft');
-                toggleWorldEditor(p.userId, p.name);
-              });
-              acts.appendChild(edBtn);
+          if (!p.isSelf) {
+            const acts = document.createElement('div');
+            acts.className = 'cloud-peer-acts';
+            if (p.userId) {
+              const peerFriendBtn = buildFriendActionButton(p.userId, p.name, { compact: true, showFriendBadge: false });
+              if (peerFriendBtn) acts.appendChild(peerFriendBtn);
             }
-            const kickBtn = document.createElement('button');
-            kickBtn.type = 'button';
-            kickBtn.className = 'btn danger cloud-peer-btn';
-            kickBtn.textContent = 'KICK';
-            kickBtn.dataset.tip = 'Remove this player from your instance';
-            kickBtn.addEventListener('click', () => {
-              SFX.playButton('soft');
-              kickPeerFromRoom(p.id, p.userId, p.name);
-            });
-            acts.appendChild(kickBtn);
+            if (canHostModerate) {
+              if (canHostPromoteEditors && p.userId) {
+                const edBtn = document.createElement('button');
+                edBtn.type = 'button';
+                edBtn.className = 'btn cloud-peer-btn' + (isPeerEditor ? ' is-active' : '');
+                edBtn.textContent = isPeerEditor ? 'EDITOR ✓' : '+ EDIT';
+                edBtn.dataset.tip = isPeerEditor
+                  ? 'Remove Editor build access for this player'
+                  : 'Trust this player as a World Editor so they can build here';
+                edBtn.addEventListener('click', () => {
+                  SFX.playButton('soft');
+                  toggleWorldEditor(p.userId, p.name);
+                });
+                acts.appendChild(edBtn);
+              }
+              const kickBtn = document.createElement('button');
+              kickBtn.type = 'button';
+              kickBtn.className = 'btn danger cloud-peer-btn';
+              kickBtn.textContent = 'KICK';
+              kickBtn.dataset.tip = 'Remove this player from your instance';
+              kickBtn.addEventListener('click', () => {
+                SFX.playButton('soft');
+                kickPeerFromRoom(p.id, p.userId, p.name);
+              });
+              acts.appendChild(kickBtn);
+            }
+            if (acts.childNodes.length > 0) row.appendChild(acts);
           }
-          if (acts.childNodes.length > 0) row.appendChild(acts);
-        }
 
-        cloudRoomPeersList.appendChild(row);
+          cloudRoomPeersList.appendChild(row);
+        }
       }
     }
   }

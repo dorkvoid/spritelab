@@ -100,6 +100,10 @@
   opacity: 0;
 }
 
+.build-pause-corner:not(.visible) .build-pause-ico {
+  animation: none;
+}
+
 .build-pause-ico {
   width: 34px;
   height: 34px;
@@ -679,11 +683,11 @@
   pointer-events: none;
   max-width: 220px;
   overflow: hidden;
-  will-change: transform;
 }
 
 .drag-remix-ghost.visible {
   display: flex;
+  will-change: transform;
 }
 
 .drag-remix-ghost.is-remixable {

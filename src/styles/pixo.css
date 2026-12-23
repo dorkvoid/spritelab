@@ -171,7 +171,6 @@
   visibility: hidden;
   transform: translate3d(var(--pixo-x, 14px), var(--pixo-y, 500px), 0);
   transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.18s;
-  will-change: transform;
 }
 
 .pixo-buddy.no-fly {
@@ -180,6 +179,7 @@
 
 .pixo-buddy.open {
   visibility: visible;
+  will-change: transform;
   transition: transform 0.56s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
 }
 
@@ -265,16 +265,16 @@
 }
 
 /* Gentle idle floating bob */
-.pixo-avatar-stage.idle .pixo-sprite {
+.pixo-buddy.open .pixo-avatar-stage.idle .pixo-sprite {
   animation: pixoIdleBob 2.4s ease-in-out infinite;
 }
 
-.pixo-avatar-stage.idle .pixo-shadow {
+.pixo-buddy.open .pixo-avatar-stage.idle .pixo-shadow {
   animation: pixoShadowBob 2.4s ease-in-out infinite;
 }
 
 /* Lively tiny bounce while talking */
-.pixo-avatar-stage.talking .pixo-sprite {
+.pixo-buddy.open .pixo-avatar-stage.talking .pixo-sprite {
   animation: pixoTalkBounce 0.22s ease-in-out infinite;
 }
 
