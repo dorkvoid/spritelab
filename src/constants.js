@@ -218,7 +218,7 @@ export const TYPE_DEFS = [
   {
     id: 'BACK', label: 'BACK', layer: 'bg',
     subTypes: ['BACK', 'WALKABLE'],
-    desc: 'Background walls and climbable background walls.',
+    desc: 'Background walls and walkable background floors.',
     icon: '<path fill-rule="evenodd" opacity="0.5" d="M2 2h12v12H2zM3 3h10v10H3z"/><rect x="4" y="4" width="2" height="2"/><rect x="8" y="4" width="2" height="2"/><rect x="6" y="6" width="2" height="2"/><rect x="10" y="6" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/><rect x="6" y="10" width="2" height="2"/><rect x="10" y="10" width="2" height="2"/>'
   },
   {
@@ -684,7 +684,8 @@ export const SURFACE_PARTICLE_COLORS = {
 
 export const POSE_ACTIONS = ['NONE', 'SIT', 'LAY'];
 
-export function supportsSurfaceSound(typeId) {
+export function supportsSurfaceSound(typeId, subType = '') {
+  if (typeId === 'BACK') return subType === 'WALKABLE';
   return (
     typeId === 'SOLID' ||
     typeId === 'SLOPE' ||

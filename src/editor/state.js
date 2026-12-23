@@ -348,14 +348,14 @@ export function updateEditorRightsUI() {
 }
 
 export function updateEditorLiveViewUI() {
-  const liveOn = state.shareLiveCreate !== false;
+  const liveOn = state.showLiveCreateView !== false && state.shareLiveCreate !== false;
   if (edLiveViewBtn) {
     edLiveViewBtn.classList.toggle('is-live', liveOn);
     edLiveViewBtn.classList.toggle('is-off', !liveOn);
     edLiveViewBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
     edLiveViewBtn.dataset.tip = liveOn
-      ? 'Live Create View ON — players nearby can watch your canvas update as you draw. Click to draw privately.'
-      : 'Live Create View OFF — drawing privately (players still see your CREATE pose, not your canvas). Click to share live.';
+      ? 'Live Create View ON — shows and shares live canvas previews while creating. Click to turn off.'
+      : 'Live Create View OFF — live canvas previews hidden and not shared. Click to turn on.';
   }
   if (edLiveViewLabel) {
     edLiveViewLabel.textContent = liveOn ? 'LIVE VIEW' : 'LIVE OFF';

@@ -1377,11 +1377,10 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (typeof p.showWiresInPlay === 'boolean') {
           state.showWiresInPlay = p.showWiresInPlay;
         }
-        if (typeof p.showLiveCreateView === 'boolean') {
-          state.showLiveCreateView = p.showLiveCreateView;
-        }
-        if (typeof p.shareLiveCreate === 'boolean') {
-          state.shareLiveCreate = p.shareLiveCreate;
+        if (typeof p.showLiveCreateView === 'boolean' || typeof p.shareLiveCreate === 'boolean') {
+          const liveOn = p.showLiveCreateView !== false && p.shareLiveCreate !== false;
+          state.showLiveCreateView = liveOn;
+          state.shareLiveCreate = liveOn;
         }
         SFX.applySavedPrefs(p);
       }

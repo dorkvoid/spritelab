@@ -117,7 +117,12 @@ export function parseMediaLink(rawInput, opts = null) {
         rel: '0',
         modestbranding: '1',
         playsinline: '1',
-        loop: '1'
+        loop: '1',
+        iv_load_policy: '3',
+        cc_load_policy: '0',
+        disablekb: '1',
+        fs: '0',
+        vq: 'small'
       });
       if (startSec > 0) q.set('start', String(startSec));
       if (listId) q.set('list', listId);
@@ -140,7 +145,13 @@ export function parseMediaLink(rawInput, opts = null) {
         list: listId,
         autoplay: '1',
         rel: '0',
-        modestbranding: '1'
+        modestbranding: '1',
+        playsinline: '1',
+        iv_load_policy: '3',
+        cc_load_policy: '0',
+        disablekb: '1',
+        fs: '0',
+        vq: 'small'
       });
       return {
         kind: 'youtube',
@@ -490,8 +501,8 @@ export function playMediaLink(mediaOrRaw, opts = null) {
   dockState.sourceName = String((opts && opts.sourceName) || 'RADIO').trim().toUpperCase().slice(0, 20) || 'RADIO';
   dockState.sourceKey = (opts && opts.key) || null;
   dockState.expanded = false;
-  // For YouTube/Video: `/radio` starts in compact 1-line Radio bar; `/watch` or `/plays` shows compact mini-video
-  dockState.compact = (media.kind === 'youtube' || media.kind === 'video') && mode === 'radio';
+  // Default YouTube links to lightweight Compact Radio bar (lowest video decode / GPU cost, 1-click VIDEO expand) unless explicit /watch video mode
+  dockState.compact = (media.kind === 'youtube' && mode !== 'video') || (media.kind === 'video' && mode === 'radio');
 
   if (dockSourceEl) dockSourceEl.textContent = dockState.sourceName;
   if (dockProviderEl) dockProviderEl.textContent = media.provider;
@@ -558,14 +569,14 @@ export function playMediaLink(mediaOrRaw, opts = null) {
     }
   };
 
-  // Defer heavy cross-origin iframe DOM creation briefly on area arrival so world transitions stay 60fps
+  // Defer heavy cross-origin iframe DOM creation briefly on area arrival so world transitions finish at 60fps first
   const shouldDefer = Boolean(opts && opts.deferMount) && (media.kind === 'youtube' || media.kind === 'spotify');
   if (shouldDefer) {
     if (dockStatusEl) dockStatusEl.textContent = 'TUNING AREA AUDIO...';
     dockState.mountTimer = setTimeout(() => {
       dockState.mountTimer = null;
       mountBody();
-    }, 220);
+    }, 450);
   } else {
     mountBody();
   }

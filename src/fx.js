@@ -244,6 +244,7 @@ export function engageSeat(seat) {
   player.facing = seatFacing;
   player.grounded = true;
   player.climbing = false;
+  player.onWalkableBack = false;
   player.sitting = seat.mode === 'SIT';
   player.laying = seat.mode === 'LAY';
   player.sleepZTimer = 0.6;

@@ -37,7 +37,6 @@ import {
   physPopover,
   physResetBtn,
   physRulesHead,
-  physShareCreateToggleBtn,
   physTimeGroup,
   physWiresToggleBtn,
   pixoMenuBtn,
@@ -598,14 +597,9 @@ export function updatePhysUI() {
     physWiresToggleBtn.textContent = state.showWiresInPlay ? 'ON' : 'OFF';
   }
   if (physLiveCreateToggleBtn) {
-    const showLive = state.showLiveCreateView !== false;
-    physLiveCreateToggleBtn.classList.toggle('active', showLive);
-    physLiveCreateToggleBtn.textContent = showLive ? 'ON' : 'OFF';
-  }
-  if (physShareCreateToggleBtn) {
-    const shareLive = state.shareLiveCreate !== false;
-    physShareCreateToggleBtn.classList.toggle('active', shareLive);
-    physShareCreateToggleBtn.textContent = shareLive ? 'ON' : 'OFF';
+    const liveOn = state.showLiveCreateView !== false && state.shareLiveCreate !== false;
+    physLiveCreateToggleBtn.classList.toggle('active', liveOn);
+    physLiveCreateToggleBtn.textContent = liveOn ? 'ON' : 'OFF';
   }
   if (physMenuBtn && physPopover) {
     const modActive = Math.abs((state.timeScale || 1) - 1) > 0.02 || Math.abs(worldGrav - 1) > 0.02;
@@ -790,26 +784,17 @@ export function initTopbarUI() {
 
   if (physLiveCreateToggleBtn) {
     physLiveCreateToggleBtn.addEventListener('click', () => {
-      state.showLiveCreateView = !(state.showLiveCreateView !== false);
+      const next = !(state.showLiveCreateView !== false && state.shareLiveCreate !== false);
+      state.showLiveCreateView = next;
+      state.shareLiveCreate = next;
       savePrefsNow();
       updatePhysUI();
       emitWorldEvent('prefs:live-create-changed', {
         source: 'topbar',
         showChanged: true,
-        showLiveCreateView: Boolean(state.showLiveCreateView)
-      });
-    });
-  }
-
-  if (physShareCreateToggleBtn) {
-    physShareCreateToggleBtn.addEventListener('click', () => {
-      state.shareLiveCreate = !(state.shareLiveCreate !== false);
-      savePrefsNow();
-      updatePhysUI();
-      emitWorldEvent('prefs:live-create-changed', {
-        source: 'topbar',
         shareChanged: true,
-        shareLiveCreate: Boolean(state.shareLiveCreate)
+        showLiveCreateView: next,
+        shareLiveCreate: next
       });
     });
   }

@@ -1399,12 +1399,14 @@
   z-index: 320;
   display: none;
   flex-direction: column;
-  background: rgba(15, 17, 23, 0.95);
+  background: #0f1117;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
   pointer-events: auto;
   overflow: hidden;
-  contain: layout style;
+  isolation: isolate;
+  transform: translateZ(0);
+  contain: layout style paint;
 }
 
 .media-dock.open {
@@ -1421,7 +1423,7 @@
   justify-content: space-between;
   gap: 6px;
   padding: 5px 7px;
-  background: rgba(24, 27, 36, 0.96);
+  background: #181b24;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1449,18 +1451,16 @@
   background: var(--accent);
   transform-origin: bottom center;
   transform: scaleY(0.36);
-  will-change: transform;
-  animation: mediaEqBounce 0.72s ease-in-out infinite alternate;
+  animation: mediaEqBounce 1.15s steps(3, end) infinite alternate;
 }
 
-.media-eq-bars i:nth-child(2) { animation-delay: -0.18s; }
-.media-eq-bars i:nth-child(3) { animation-delay: -0.36s; }
-.media-eq-bars i:nth-child(4) { animation-delay: -0.54s; }
+.media-eq-bars i:nth-child(2) { animation-delay: -0.28s; }
+.media-eq-bars i:nth-child(3) { animation-delay: -0.56s; }
+.media-eq-bars i:nth-child(4) { animation-delay: -0.84s; }
 
 .media-eq-bars.paused i {
   animation: none;
   transform: scaleY(0.27);
-  will-change: auto;
   background: var(--text-dim);
 }
 
@@ -1529,7 +1529,7 @@
   padding: 4px 7px;
   font-size: 11px;
   line-height: 13px;
-  background: rgba(13, 15, 20, 0.92);
+  background: #0d0f14;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
@@ -1552,7 +1552,7 @@
   position: relative;
   width: 100%;
   background: #0a0b0f;
-  contain: layout style;
+  contain: layout style paint;
 }
 
 .media-iframe {
@@ -1574,11 +1574,23 @@
   height: 232px;
 }
 
-/* Compact Radio Mode: collapses video visually to 1px opaque slice while keeping YouTube audio streaming reliably with zero alpha-blend compositor cost */
+/* Compact Radio Mode: collapses body to 0px and moves the 160x90 (144p ABR) iframe off-screen so zero video pixels overlap or repaint over the 60fps canvas while audio keeps playing */
 .media-dock.is-compact .media-dock-body {
-  height: 1px;
-  opacity: 1;
+  height: 0;
+  max-height: 0;
+  min-height: 0;
+  flex: 0 0 0;
   overflow: hidden;
+  pointer-events: none;
+}
+
+.media-dock.is-compact .media-iframe-yt,
+.media-dock.is-compact .media-native-video {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  width: 160px;
+  height: 90px;
   pointer-events: none;
 }
 

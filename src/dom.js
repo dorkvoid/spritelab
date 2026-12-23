@@ -148,7 +148,6 @@ export const physTimeGroup = document.getElementById('physTimeGroup');
 export const physGravGroup = document.getElementById('physGravGroup');
 export const physWiresToggleBtn = document.getElementById('physWiresToggleBtn');
 export const physLiveCreateToggleBtn = document.getElementById('physLiveCreateToggleBtn');
-export const physShareCreateToggleBtn = document.getElementById('physShareCreateToggleBtn');
 export const physResetBtn = document.getElementById('physResetBtn');
 export const audioMenuBtn = document.getElementById('audioMenuBtn');
 export const audioMenuIco = document.getElementById('audioMenuIco');

@@ -1431,7 +1431,7 @@ export function initGlobalInputEvents() {
         // Press Down/S on solid ground in PLAY mode to open the per-Body Motion Bar
         // (unless diving, climbing, flying, swinging, dropping through a one-way ledge, or sitting on furniture)
         if (state.mode === 'PLAY' && !e.repeat && !keys.down && !player.dead && player.grounded) {
-          if (!player.inLiquid && !player.climbing && !(runtime.mount && runtime.mount.subType === 'FLYING') && !runtime.swingLine && !runtime.seated) {
+          if (!player.inLiquid && !player.climbing && !player.onWalkableBack && !(runtime.mount && runtime.mount.subType === 'FLYING') && !runtime.swingLine && !runtime.seated) {
             const world = getActiveWorld();
             const pLeft = Math.floor((player.x + 2) / TILE);
             const pRight = Math.floor((player.x + player.w - 3) / TILE);

@@ -648,7 +648,7 @@ export function updateBackOptionsUI() {
 
   if (backAttrNote) {
     backAttrNote.textContent = isWalk
-      ? 'Climbable background wall (W / S).'
+      ? 'Walkable floor you can walk & run on (W / A / S / D + Shift).'
       : 'Background wall that smart-fills behind objects.';
   }
 }
@@ -1019,7 +1019,7 @@ export function updateMotionOptionsUI() {
 }
 
 export function updatePropOptionsUI() {
-  const showSound = supportsSurfaceSound(editor.type);
+  const showSound = supportsSurfaceSound(editor.type, editor.subType);
   const showPose = supportsPoseAction(editor.type);
   const showBehind = supportsBehindPlayer(editor.type);
   const anyVisible = showSound || showPose || showBehind;

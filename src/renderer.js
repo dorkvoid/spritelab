@@ -3480,9 +3480,9 @@ export function resolveBodyPose(sp) {
     pose = player.swimming ? 'WALK' : 'STAND';
   } else if (player.sitting) {
     pose = 'SIT';
-  } else if (!player.grounded) {
+  } else if (!(player.grounded || player.onWalkableBack)) {
     pose = player.vy < 0 ? 'JUMP' : 'FALL';
-  } else if (Math.abs(player.vx) > 8) {
+  } else if ((player.onWalkableBack ? Math.hypot(player.vx, player.vy) : Math.abs(player.vx)) > 8) {
     pose = player.running ? 'RUN' : 'WALK';
   }
 
@@ -6083,9 +6083,9 @@ function resolveWireframePoseState() {
     wfStep = Math.floor(player.swimCycle * 1.4) & 1;
   } else if (player.sitting) {
     wfPose = 'SIT';
-  } else if (!player.grounded && !player.inLiquid) {
+  } else if (!(player.grounded || player.onWalkableBack) && !player.inLiquid) {
     wfPose = player.vy < 0 ? 'JUMP' : 'FALL';
-  } else if (Math.abs(player.vx) > 8 && !player.laying) {
+  } else if ((player.onWalkableBack ? Math.hypot(player.vx, player.vy) : Math.abs(player.vx)) > 8 && !player.laying) {
     wfPose = player.running ? 'RUN' : 'WALK';
     wfStep = Math.floor(state.simTime * (player.running ? 16 : 11)) & 3;
   }

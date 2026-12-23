@@ -68,6 +68,7 @@ import {
   getMainTileInfo,
   getMainTileType,
   getTileOrient,
+  getWalkableBackInfoAt,
   hideDialogue,
   isClimbableBigThingAt,
   isFullSolidAt,
@@ -501,6 +502,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     player.grounded = false;
     player.climbing = false;
     player.climbCooldown = 0.16;
+    player.onWalkableBack = false;
+    player.walkableJumpCd = 0.16;
     player.airFromJump = true;
     player.jumpCutDone = true;
     player.jumpBufTimer = 0;
@@ -533,6 +536,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     player.grounded = false;
     player.climbing = false;
     player.climbCooldown = 0.16;
+    player.onWalkableBack = false;
+    player.walkableJumpCd = 0.16;
     player.jumpCutDone = true;
     player.bounceBoostTimer = 0;
     player.bounceBoostVecY = 0;
@@ -555,6 +560,8 @@ function triggerBouncyContact(info, tx, ty, hitFace) {
     player.grounded = false;
     player.climbing = false;
     player.climbCooldown = 0.16;
+    player.onWalkableBack = false;
+    player.walkableJumpCd = 0.16;
     player.airFromJump = true;
     player.jumpCutDone = true;
     player.jumpBufTimer = 0;
@@ -629,6 +636,8 @@ export function loadWorldPlayerPos(world) {
   player.surfaceColor = null;
   player.climbing = false;
   player.climbCooldown = 0;
+  player.onWalkableBack = false;
+  player.walkableJumpCd = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -724,6 +733,8 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   player.surfaceColor = null;
   player.climbing = false;
   player.climbCooldown = 0;
+  player.onWalkableBack = false;
+  player.walkableJumpCd = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -896,6 +907,8 @@ export function triggerPlayerDeath(cause, isRagdoll = false, knockDir = 0) {
   player.damageFlashKind = cause === 'drown' ? 'drown' : 'hurt';
   player.healthHudAlpha = 1;
   player.climbing = false;
+  player.onWalkableBack = false;
+  player.walkableJumpCd = 0;
   player.sitting = false;
   player.laying = false;
   player.running = false;
@@ -971,6 +984,8 @@ export function revivePlayerNearDeath() {
   player.surfaceSound = 'DEFAULT';
   player.climbing = false;
   player.climbCooldown = 0;
+  player.onWalkableBack = false;
+  player.walkableJumpCd = 0;
   player.bounceBoostTimer = 0;
   player.bounceBoostVecY = 0;
   player.inLiquid = false;
@@ -1418,6 +1433,8 @@ export function detonateExplosive(world, dyn, fromRemote = false) {
       player.vy = Math.min(player.vy, ny * imp - 125 * falloff);
       player.grounded = false;
       player.climbing = false;
+      player.onWalkableBack = false;
+      player.walkableJumpCd = 0.16;
       player.hurtAngVel = nx * 9 * falloff;
       player.scaleX = 0.84;
       player.scaleY = 1.18;
@@ -3571,9 +3588,9 @@ function stepDynamicObjects(world, dt) {
     else if (player.inLiquid && prog.markers.SWIM) desiredMarker = 'SWIM';
     else if (player.laying && prog.markers.LIE) desiredMarker = 'LIE';
     else if (player.sitting && prog.markers.SIT) desiredMarker = 'SIT';
-    else if (!player.grounded && player.vy < -15 && prog.markers.RISE) desiredMarker = 'RISE';
-    else if (!player.grounded && player.vy > 15 && prog.markers.FALL) desiredMarker = 'FALL';
-    else if (Math.abs(player.vx) > 10 && prog.markers.MOVE) desiredMarker = 'MOVE';
+    else if (!(player.grounded || player.onWalkableBack) && player.vy < -15 && prog.markers.RISE) desiredMarker = 'RISE';
+    else if (!(player.grounded || player.onWalkableBack) && player.vy > 15 && prog.markers.FALL) desiredMarker = 'FALL';
+    else if ((player.onWalkableBack ? Math.hypot(player.vx, player.vy) : Math.abs(player.vx)) > 10 && prog.markers.MOVE) desiredMarker = 'MOVE';
     else desiredMarker = 'DEFAULT';
   }
 
@@ -3647,6 +3664,7 @@ export function stepPhysics(dt) {
   if (player.coyoteTimer > 0) player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
   if (player.jumpBufTimer > 0) player.jumpBufTimer = Math.max(0, player.jumpBufTimer - dt);
   if (player.climbCooldown > 0) player.climbCooldown = Math.max(0, player.climbCooldown - dt);
+  if (player.walkableJumpCd > 0) player.walkableJumpCd = Math.max(0, player.walkableJumpCd - dt);
   if (player.landTimer > 0) player.landTimer = Math.max(0, player.landTimer - dt);
   if (player.jumpTimer > 0) player.jumpTimer = Math.max(0, player.jumpTimer - dt);
   if (player.actTimer > 0) player.actTimer = Math.max(0, player.actTimer - dt);
@@ -3792,6 +3810,8 @@ export function stepPhysics(dt) {
   let liquidBotTy = -Infinity;
   let liquidColTx = centerTx;
   let overlapClimb = false;
+  let overlapWalkableBack = false;
+  let walkableBackInfo = null;
   let overlapHarmful = false;
   let pushSumX = 0;
   let pushSumY = 0;
@@ -3906,8 +3926,17 @@ export function stepPhysics(dt) {
           }
         }
       }
-      if (isWalkableBackAt(world, tx, ty)) {
-        overlapClimb = true;
+    }
+  }
+
+  // BACK (WALKABLE) floor detection at the player's feet (separate from CLIMBABLE — walk/run on top of it!)
+  const footWalkTy = Math.floor((player.y + player.h - 2) / TILE);
+  for (let tx = pLeft; tx <= pRight; tx++) {
+    const wbInfo = getWalkableBackInfoAt(world, tx, footWalkTy);
+    if (wbInfo) {
+      overlapWalkableBack = true;
+      if (!walkableBackInfo || tx === centerTx) {
+        walkableBackInfo = wbInfo;
       }
     }
   }
@@ -4068,11 +4097,65 @@ export function stepPhysics(dt) {
     player.liquidHazardTickTimer = 0;
   }
 
-  // Climbing entry / exit: always auto-latch onto climbables (ladders, vines, walkable backs, climbable big things)
-  // so you never walk or fall straight through them; stepping off sideways/top grants brief coyote jump!
+  // BACK (WALKABLE) floor entry / exit: stand, walk, and Shift-run on top of walkable background floors (NOT climbing!)
+  let hasWalkableAboveFoot = false;
+  if (overlapWalkableBack) {
+    for (let tx = pLeft; tx <= pRight; tx++) {
+      if (isWalkableBackAt(world, tx, footWalkTy - 1)) {
+        hasWalkableAboveFoot = true;
+        break;
+      }
+    }
+  }
+  const climbingOutOfWalkable = Boolean(overlapClimb && keys.up && !hasWalkableAboveFoot);
+  const wasWalkableBack = player.onWalkableBack;
+  const canWalkBack = Boolean(
+    overlapWalkableBack &&
+    !climbingOutOfWalkable &&
+    !player.inLiquid &&
+    !player.climbing &&
+    !(runtime.mount && runtime.mount.subType === 'FLYING') &&
+    !runtime.swingLine &&
+    pushCount === 0 &&
+    player.walkableJumpCd <= 0
+  );
+  if (canWalkBack) {
+    player.onWalkableBack = true;
+    player.climbing = false;
+    player.sitting = false;
+    player.laying = false;
+    player.sleepZTimer = 0;
+    player.fallTimer = 0;
+    player.airFromJump = false;
+    player.surfaceSound = resolveSurfaceSound(walkableBackInfo);
+    player.surfaceColor = getTileFxColors(walkableBackInfo, '#8a94a8').main;
+    if (!wasWalkableBack) {
+      if (!player.grounded && player.vy > 65) {
+        const imp = clamp((player.vy - 55) / 210, 0.2, 1.0);
+        player.landTimer = 0.12;
+        player.scaleX = 1 + imp * 0.18;
+        player.scaleY = 1 - imp * 0.16;
+        spawnLandingDust(player.x + player.w * 0.5, player.y + player.h, imp, player.surfaceSound, player.surfaceColor);
+        emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, imp, 'land');
+        SFX.playLand(imp, player.surfaceSound);
+      }
+      player.vy = 0;
+    }
+  } else {
+    if (wasWalkableBack && player.walkableJumpCd <= 0) {
+      player.coyoteTimer = Math.max(player.coyoteTimer, PHYS.coyoteMax * 0.85);
+    }
+    player.onWalkableBack = false;
+  }
+
+  // Climbing entry / exit: auto-latch onto climbables (ladders, vines, climbable big things) when airborne,
+  // or when pressing Up from ground; walking horizontally on ground or on a WALKABLE floor passes cleanly through.
   const wasClimbing = player.climbing;
+  const wantsClimb = !(player.grounded || player.onWalkableBack) || keys.up;
   if (
     overlapClimb &&
+    wantsClimb &&
+    !player.onWalkableBack &&
     !player.inLiquid &&
     !runtime.mount &&
     !runtime.swingLine &&
@@ -4296,6 +4379,95 @@ export function stepPhysics(dt) {
         }
       }
     }
+  } else if (player.onWalkableBack) {
+    player.swimming = false;
+    player.swimTilt += (0 - player.swimTilt) * (1 - Math.exp(-12 * dt));
+    player.coyoteTimer = PHYS.coyoteMax;
+    player.jumpCutDone = false;
+
+    let hasWalkableAbove = false;
+    let hasWalkableBelow = false;
+    for (let tx = pLeft; tx <= pRight; tx++) {
+      if (isWalkableBackAt(world, tx, footWalkTy - 1)) hasWalkableAbove = true;
+      if (isWalkableBackAt(world, tx, footWalkTy + 1)) hasWalkableBelow = true;
+    }
+    const distFromTileTop = (player.y + player.h - 2) - footWalkTy * TILE;
+    const atTopRim = !hasWalkableAbove && distFromTileTop <= 3.0;
+    const isSingleRowBridge = !hasWalkableAbove && !hasWalkableBelow;
+
+    const wantRun = Boolean(keys.run && !player.sitting && !player.laying);
+    const maxSpd = (runtime.mount && runtime.mount.subType === 'GROUND')
+      ? (wantRun ? PHYS.runMax * 1.18 : PHYS.walkMax * 1.48)
+      : (wantRun ? PHYS.runMax : PHYS.walkMax);
+
+    // Allow a crisp normal jump when tapping W on a single-row walkable bridge or right at the northern rim
+    if (player.jumpBufTimer > 0 && !player.sitting && (isSingleRowBridge || (!hasWalkableAbove && distFromTileTop <= 4.5))) {
+      const isRunJump = Boolean(wantRun && Math.hypot(player.vx, player.vy) > PHYS.walkMax * 0.95);
+      player.vy = isRunJump ? (PHYS.jumpVel * PHYS.runJumpBoost) : PHYS.jumpVel;
+      player.onWalkableBack = false;
+      player.walkableJumpCd = 0.14;
+      player.grounded = false;
+      player.airFromJump = true;
+      player.coyoteTimer = 0;
+      player.jumpBufTimer = 0;
+      player.jumpCutDone = false;
+      player.jumpTimer = 0.16;
+      player.scaleX = 0.86;
+      player.scaleY = 1.16;
+      if (!canMotionContinueOnMove()) stopActiveMotion(true);
+      spawnRunDust(player.x + player.w * 0.5, player.y + player.h, player.facing, player.surfaceSound, true, player.surfaceColor);
+      emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, 0.78, 'jump');
+      SFX.playJump(false, player.surfaceSound);
+      notifyPixoEvent('jump');
+      emitWorldEvent('player:jump', {
+        x: player.x,
+        y: player.y,
+        facing: player.facing,
+        surfaceSound: player.surfaceSound,
+        color: player.surfaceColor,
+        coyote: false
+      });
+    } else {
+      player.jumpBufTimer = 0;
+      let vDir = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+      if (vDir < 0 && atTopRim) vDir = 0;
+
+      const invDiag = (moveDir !== 0 && vDir !== 0) ? Math.SQRT1_2 : 1;
+      const accel = wantRun ? PHYS.runAccel : PHYS.groundAccel;
+      const decel = PHYS.groundDecel;
+
+      if (moveDir !== 0 && !player.sitting) {
+        notifyPixoEvent('walk');
+        const targetVx = moveDir * maxSpd * invDiag;
+        const step = accel * dt;
+        if (player.vx < targetVx) player.vx = Math.min(targetVx, player.vx + step);
+        else player.vx = Math.max(targetVx, player.vx - step);
+      } else {
+        const step = decel * dt;
+        if (Math.abs(player.vx) <= step) player.vx = 0;
+        else player.vx -= Math.sign(player.vx) * step;
+      }
+
+      if (vDir !== 0 && !player.sitting) {
+        notifyPixoEvent('walk');
+        const targetVy = vDir * maxSpd * invDiag;
+        const step = accel * dt;
+        if (player.vy < targetVy) player.vy = Math.min(targetVy, player.vy + step);
+        else player.vy = Math.max(targetVy, player.vy - step);
+      } else {
+        const step = decel * dt;
+        if (Math.abs(player.vy) <= step) player.vy = 0;
+        else player.vy -= Math.sign(player.vy) * step;
+      }
+
+      const walkSpd = Math.hypot(player.vx, player.vy);
+      player.running = Boolean(
+        !player.dead &&
+        !player.sitting &&
+        !player.laying &&
+        ((wantRun && (moveDir !== 0 || vDir !== 0) && walkSpd > 42) || walkSpd > PHYS.walkMax + 16)
+      );
+    }
   } else if (player.climbing) {
     player.swimming = false;
     player.running = false;
@@ -4483,6 +4655,7 @@ export function stepPhysics(dt) {
     player.sitting = false;
     player.laying = false;
     player.climbing = false;
+    player.onWalkableBack = false;
 
     if (Math.abs(wx) > 0.15) {
       const dirX = Math.sign(wx);
@@ -4750,7 +4923,7 @@ export function stepPhysics(dt) {
       );
       const solid = isFullSolidAt(world, tx, footTy) || solidSlopeTop;
       const oneWayTol = player.airFromJump ? 3.5 : 0.25;
-      const oneWay = runtime.dropThruTimer <= 0 && !player.climbing && isOneWaySupportAt(world, tx, footTy) && prevBottom <= footTy * TILE + oneWayTol;
+      const oneWay = runtime.dropThruTimer <= 0 && !player.climbing && !(player.onWalkableBack && keys.down) && isOneWaySupportAt(world, tx, footTy) && prevBottom <= footTy * TILE + oneWayTol;
       if (solid || oneWay) {
         if (!player.grounded) {
           player.y = footTy * TILE - player.h;
@@ -5062,6 +5235,7 @@ export function stepPhysics(dt) {
             }
           } else if (player.climbing && player.vy > 0) {
             player.vy = 0;
+            player.grounded = true;
           }
         }
       }
@@ -5134,15 +5308,18 @@ export function stepPhysics(dt) {
     SFX.playLand(imp, player.surfaceSound);
   }
 
-  // Running dust & material-aware footsteps (brisker cadence when sprinting!)
-  if (player.grounded && !player.inLiquid && !player.climbing && Math.abs(player.vx) > 22) {
-    const isSprinting = Boolean(player.running && Math.abs(player.vx) > PHYS.walkMax * 0.85);
+  // Running dust & material-aware footsteps (brisker cadence when sprinting; works on WALKABLE floors in all 4 directions!)
+  const onWalkSurface = player.grounded || player.onWalkableBack;
+  const surfaceMoveSpd = player.onWalkableBack ? Math.hypot(player.vx, player.vy) : Math.abs(player.vx);
+  if (onWalkSurface && !player.inLiquid && !player.climbing && surfaceMoveSpd > 22) {
+    const isSprinting = Boolean(player.running && surfaceMoveSpd > PHYS.walkMax * 0.85);
     player.runDustTimer -= dt;
     if (player.runDustTimer <= 0) {
       player.runDustTimer = isSprinting
         ? (player.onSlip ? 0.08 : 0.10)
         : (player.onSlip ? 0.12 : 0.18);
-      spawnRunDust(player.x + player.w * 0.5, player.y + player.h, Math.sign(player.vx), player.surfaceSound, false, player.surfaceColor);
+      const dustDir = Math.abs(player.vx) > 6 ? Math.sign(player.vx) : player.facing;
+      spawnRunDust(player.x + player.w * 0.5, player.y + player.h, dustDir, player.surfaceSound, false, player.surfaceColor);
     }
     player.stepTimer -= dt;
     if (player.stepTimer <= 0) {
@@ -5161,18 +5338,23 @@ export function stepPhysics(dt) {
   player.scaleY += (1 - player.scaleY) * scK;
 
   // Track last safe dry standing position as a fallback anchor
-  if (player.grounded && !player.inLiquid && !player.onSlip && runtime.hurtCd <= 0) {
-    const standFloorTy = Math.floor((player.y + player.h + 1) / TILE);
-    const standFloorTx = Math.floor((player.x + player.w * 0.5) / TILE);
-    const fInfo = getMainTileInfo(world, standFloorTx, standFloorTy);
-    if (fInfo && (fInfo.type === 'SOLID' || fInfo.type === 'SLOPE')) {
+  if ((player.grounded || player.onWalkableBack) && !player.inLiquid && !player.onSlip && runtime.hurtCd <= 0) {
+    if (player.onWalkableBack) {
       player.lastSafePos = { x: player.x, y: player.y, valid: true };
+    } else {
+      const standFloorTy = Math.floor((player.y + player.h + 1) / TILE);
+      const standFloorTx = Math.floor((player.x + player.w * 0.5) / TILE);
+      const fInfo = getMainTileInfo(world, standFloorTx, standFloorTy);
+      if (fInfo && (fInfo.type === 'SOLID' || fInfo.type === 'SLOPE')) {
+        player.lastSafePos = { x: player.x, y: player.y, valid: true };
+      }
     }
   }
 
   // Track continuous airborne fall duration (> 4 seconds triggers ragdoll fall death)
   const isFallingInAir = (
     !player.grounded &&
+    !player.onWalkableBack &&
     !player.climbing &&
     !player.inLiquid &&
     !(runtime.mount && runtime.mount.subType === 'FLYING') &&

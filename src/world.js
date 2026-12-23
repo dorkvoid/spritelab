@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { compileInteractingProgram } from './interactingEngine.js';
+import { compileInteractingProgram, createInteractingMemory } from './interactingEngine.js';
 import {
   clearDismissedMedia,
   extractMediaUrlToken,
@@ -772,11 +772,18 @@ export function isClimbableAt(world, tx, ty) {
   return Boolean(info && info.type === 'CLIMBABLE');
 }
 
-export function isWalkableBackAt(world, tx, ty) {
-  const bgId = world.layers.bg[tileKey(tx, ty)];
-  if (!bgId || bgId === STARTER_TILE_ID) return false;
+export function getWalkableBackInfoAt(world, tx, ty) {
+  if (!world || !world.layers || !world.layers.bg) return null;
+  const key = tileKey(tx, ty);
+  const bgId = world.layers.bg[key];
+  if (!bgId || bgId === STARTER_TILE_ID) return null;
   const bgSp = getSpriteById(bgId);
-  return Boolean(bgSp && bgSp.type === 'BACK' && bgSp.subType === 'WALKABLE');
+  if (!bgSp || bgSp.type !== 'BACK' || bgSp.subType !== 'WALKABLE') return null;
+  return { id: bgId, type: 'BACK', subType: 'WALKABLE', key, sp: bgSp };
+}
+
+export function isWalkableBackAt(world, tx, ty) {
+  return Boolean(getWalkableBackInfoAt(world, tx, ty));
 }
 
 /* Check if player AABB overlaps any climbable BACK + FRONT Big Thing (38x38 2x2 footprint) */
@@ -1096,9 +1103,12 @@ export function resetRuntimeWorld(world, opts = null) {
   runtime.soundTiles.length = 0;
   runtime.soundState.clear();
   runtime.musicTiles.length = 0;
-  runtime.activeWorldMusicKey = null;
+  const keepCustomMusic = sameWorld && keepMediaOpt;
+  if (!keepCustomMusic) {
+    runtime.activeWorldMusicKey = null;
+    SFX.stopCustomMusic();
+  }
   runtime.recentNotes.length = 0;
-  SFX.stopCustomMusic();
   if (!sameWorld && !keepMediaOpt) {
     clearDismissedMedia();
   }
@@ -1108,7 +1118,25 @@ export function resetRuntimeWorld(world, opts = null) {
     const nextHasArrivalMedia = nextArrivalKeys.some(mk => !isMediaKeyDismissed(mk));
     stopMediaPlayer({ suppressResume: nextHasArrivalMedia });
   }
+  let preservedArrivedKeys = null;
+  if (keepCustomMusic && runtime.interactMem.size > 0) {
+    for (const [k, mem] of runtime.interactMem.entries()) {
+      if (mem && mem.wasArrived) {
+        if (!preservedArrivedKeys) preservedArrivedKeys = [];
+        preservedArrivedKeys.push(k);
+      }
+    }
+  }
   runtime.interactMem.clear();
+  if (preservedArrivedKeys && world && world.layers && world.layers.main) {
+    for (let i = 0; i < preservedArrivedKeys.length; i++) {
+      const k = preservedArrivedKeys[i];
+      if (!world.layers.main[k]) continue;
+      const mem = createInteractingMemory();
+      mem.wasArrived = true;
+      runtime.interactMem.set(k, mem);
+    }
+  }
   runtime.interactWireActive.clear();
   runtime.playerStates.clear();
   runtime.playerNumbers = Object.create(null);

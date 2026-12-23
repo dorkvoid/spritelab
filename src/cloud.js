@@ -5827,8 +5827,8 @@ function computeMyPoseCode() {
   if (player.climbing) return 'CLIMB';
   if (player.inLiquid) return player.swimming ? 'SWIM' : 'STAND';
   if (player.sitting) return 'SIT';
-  if (!player.grounded) return player.vy < 0 ? 'JUMP' : 'FALL';
-  if (Math.abs(player.vx) > 8) return player.running ? 'RUN' : 'WALK';
+  if (!(player.grounded || player.onWalkableBack)) return player.vy < 0 ? 'JUMP' : 'FALL';
+  if ((player.onWalkableBack ? Math.hypot(player.vx, player.vy) : Math.abs(player.vx)) > 8) return player.running ? 'RUN' : 'WALK';
   return 'STAND';
 }
 
@@ -5883,7 +5883,7 @@ function broadcastMyPosition(force = false) {
     vy,
     facing: player.facing,
     pose,
-    grounded: Boolean(player.grounded),
+    grounded: Boolean(player.grounded || player.onWalkableBack),
     climbing: Boolean(player.climbing),
     sitting: Boolean(player.sitting),
     laying: Boolean(player.laying),

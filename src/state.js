@@ -200,6 +200,8 @@ export const player = {
   surfaceColor: null,
   climbing: false,
   climbCooldown: 0,
+  onWalkableBack: false,
+  walkableJumpCd: 0,
   inLiquid: false,
   inThickLiquid: false,
   swimming: false,

@@ -532,7 +532,7 @@ export function initEditorStaticUI() {
   spriteNameInput.addEventListener('input', () => {
     // Smart auto-suggestions while typing a new sprite name (never overrides explicit user picks)
     const raw = spriteNameInput.value;
-    if (!editor.soundTouched && supportsSurfaceSound(editor.type)) {
+    if (!editor.soundTouched && supportsSurfaceSound(editor.type, editor.subType)) {
       const inferredSnd = inferSurfaceSoundFromName(raw);
       const nextSnd = inferredSnd || 'DEFAULT';
       if (editor.surfaceSound !== nextSnd) {
@@ -628,6 +628,7 @@ export function initEditorStaticUI() {
       updateCamOptionsUI();
     } else if (editor.type === 'BACK') {
       updateBackOptionsUI();
+      updatePropOptionsUI();
     } else if (editor.type === 'THING') {
       updateThingOptionsUI();
     } else if (editor.type === 'FARBACK') {
@@ -1767,16 +1768,20 @@ export function initEditorStaticUI() {
 
   if (edLiveViewBtn) {
     edLiveViewBtn.addEventListener('click', () => {
-      state.shareLiveCreate = !(state.shareLiveCreate !== false);
+      const next = !(state.showLiveCreateView !== false && state.shareLiveCreate !== false);
+      state.showLiveCreateView = next;
+      state.shareLiveCreate = next;
       savePrefsNow();
       updateEditorLiveViewUI();
       SFX.playButton('soft');
       emitWorldEvent('prefs:live-create-changed', {
         source: 'editor',
+        showChanged: true,
         shareChanged: true,
-        shareLiveCreate: Boolean(state.shareLiveCreate)
+        showLiveCreateView: next,
+        shareLiveCreate: next
       });
-      setEditorMsg(state.shareLiveCreate ? 'LIVE CREATE VIEW ON' : 'LIVE CREATE VIEW OFF (PRIVATE)');
+      setEditorMsg(next ? 'LIVE CREATE VIEW ON' : 'LIVE CREATE VIEW OFF');
     });
   }
   onWorldEvent('prefs:live-create-changed', () => {

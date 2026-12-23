@@ -1029,7 +1029,7 @@ export function saveCurrentSprite(asCopy = false) {
       target.instrumentOpts = editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined;
       target.musicOpts = editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined;
       target.holderOpts = editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined;
-      const savedSnd = supportsSurfaceSound(editor.type) ? sanitizeSurfaceSound(editor.surfaceSound) : 'DEFAULT';
+      const savedSnd = supportsSurfaceSound(editor.type, editor.subType) ? sanitizeSurfaceSound(editor.surfaceSound) : 'DEFAULT';
       target.surfaceSound = savedSnd !== 'DEFAULT' ? savedSnd : undefined;
       const savedPose = supportsPoseAction(editor.type) ? sanitizePoseAction(editor.poseAction) : 'NONE';
       target.poseAction = savedPose !== 'NONE' ? savedPose : undefined;
@@ -1145,7 +1145,7 @@ export function saveCurrentSprite(asCopy = false) {
       instrumentOpts: editor.type === 'INSTRUMENT' ? sanitizeInstrumentOpts(editor.instrumentOpts) : undefined,
       musicOpts: editor.type === 'MUSIC' ? sanitizeMusicOpts(editor.musicOpts) : undefined,
       holderOpts: editor.type === 'HOLDER' ? sanitizeHolderOpts(editor.holderOpts) : undefined,
-      surfaceSound: (supportsSurfaceSound(editor.type) && sanitizeSurfaceSound(editor.surfaceSound) !== 'DEFAULT')
+      surfaceSound: (supportsSurfaceSound(editor.type, editor.subType) && sanitizeSurfaceSound(editor.surfaceSound) !== 'DEFAULT')
         ? sanitizeSurfaceSound(editor.surfaceSound)
         : undefined,
       poseAction: (supportsPoseAction(editor.type) && sanitizePoseAction(editor.poseAction) !== 'NONE')
