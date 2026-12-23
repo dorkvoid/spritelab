@@ -47,3 +47,10 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
 - **Wind Whoosh Loop** — SketchMan3 (OpenGameArt)
   - https://opengameart.org/content/wind-whoosh-loop
   - Files: `fx_fall_wind.ogg`
+
+## Ambient Music (Creative Commons Attribution 3.0 — CC BY 3.0)
+
+- **"Airglow" (from *Light Years*, 2013)** — Stellardrone (Edgaras Žakevičius)
+  - Source: https://archive.org/details/Stellardrone-LightYears
+  - License: Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/)
+  - Files: `ambient_open_horizon.mp3` (unmodified)

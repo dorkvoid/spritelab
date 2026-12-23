@@ -9,10 +9,15 @@ import { clamp } from './utils.js';
    IMMERSIVE SOUND ENGINE (TACTILE ACOUSTIC/FOLEY WEB AUDIO + AMBIENT MUSIC)
    Dual-bus stereo studio & hall reverbs, warm tape echo, wooden-marimba &
    felt-key synthesis, expressive foley SFX, and local MP3 ambient music
-   alongside the built-in "OPEN HORIZON" modern ambient sandbox soundtrack.
+   (defaulting to Stellardrone's "Airglow", CC BY 3.0, with synth fallback).
    ========================================================================= */
 export const AMBIENT_TRACKS = {
-  synth: { id: 'synth', src: null, label: 'OPEN HORIZON' },
+  synth: {
+    id: 'synth',
+    src: 'assets/audio/ambient_open_horizon.mp3',
+    label: 'AIRGLOW',
+    artist: 'STELLARDRONE'
+  },
   astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'STARLIGHT ORBIT' }
 };
 
@@ -1802,6 +1807,11 @@ export const SFX = (() => {
   /* ---------------------------------------------------------------------
      LOCAL MP3 AMBIENT MUSIC PLAYER (WITH AUTOMATIC SYNTH FALLBACK)
      --------------------------------------------------------------------- */
+  function hasTrackFile(trackId = cfg.trackId) {
+    const tr = AMBIENT_TRACKS[trackId];
+    return Boolean(tr && tr.src);
+  }
+
   function ensureFileAudio() {
     if (fileState.audio) return fileState.audio;
     const audio = new Audio();
@@ -1810,21 +1820,21 @@ export const SFX = (() => {
     audio.volume = 0;
 
     audio.addEventListener('loadstart', () => {
-      if (cfg.musicEnabled && cfg.trackId !== 'synth' && !fileState.playing) {
+      if (cfg.musicEnabled && hasTrackFile() && !fileState.playing) {
         fileState.loading = true;
         notifyUI();
       }
     });
 
     audio.addEventListener('waiting', () => {
-      if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+      if (cfg.musicEnabled && hasTrackFile()) {
         fileState.loading = true;
         notifyUI();
       }
     });
 
     audio.addEventListener('playing', () => {
-      if (!cfg.musicEnabled || cfg.trackId === 'synth') {
+      if (!cfg.musicEnabled || !hasTrackFile()) {
         try { audio.pause(); } catch (_) {}
         return;
       }
@@ -1844,12 +1854,12 @@ export const SFX = (() => {
     });
 
     audio.addEventListener('error', () => {
-      if (!fileState.currentSrc || cfg.trackId === 'synth') return;
+      if (!fileState.currentSrc || !hasTrackFile()) return;
       fileState.playing = false;
       fileState.loading = false;
       fileState.failed = true;
       fileState.pendingGesture = false;
-      if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+      if (cfg.musicEnabled && hasTrackFile()) {
         startAmbientSynth();
       }
       notifyUI();
@@ -1908,7 +1918,7 @@ export const SFX = (() => {
           }
           if (err && err.name === 'AbortError') return;
           fileState.failed = true;
-          if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+          if (cfg.musicEnabled && hasTrackFile()) {
             startAmbientSynth();
           }
           notifyUI();
@@ -1918,13 +1928,13 @@ export const SFX = (() => {
       fileState.playing = false;
       fileState.loading = false;
       fileState.failed = true;
-      if (cfg.musicEnabled && cfg.trackId !== 'synth') startAmbientSynth();
+      if (cfg.musicEnabled && hasTrackFile()) startAmbientSynth();
       notifyUI();
     }
   }
 
   function preloadAmbientTrack() {
-    if (cfg.musicEnabled && cfg.trackId !== 'synth') {
+    if (cfg.musicEnabled && hasTrackFile()) {
       const track = AMBIENT_TRACKS[cfg.trackId];
       if (!track || !track.src) return;
       const audio = ensureFileAudio();
@@ -1955,12 +1965,12 @@ export const SFX = (() => {
     }
     ensureContext();
     musicBooted = true;
-    if (cfg.trackId === 'synth') {
-      stopFileMusic();
-      startAmbientSynth();
-    } else {
+    if (hasTrackFile()) {
       stopAmbientSynth();
       playCurrentFileTrack();
+    } else {
+      stopFileMusic();
+      startAmbientSynth();
     }
     notifyUI();
   }
@@ -2037,7 +2047,7 @@ export const SFX = (() => {
       if (allowAutoStart && musicAllowed && cfg.musicEnabled) {
         if (!musicBooted) {
           startMusic();
-        } else if (cfg.trackId !== 'synth' && fileState.pendingGesture && !fileState.playing) {
+        } else if (hasTrackFile() && fileState.pendingGesture && !fileState.playing) {
           playCurrentFileTrack();
         }
       }
@@ -2050,7 +2060,7 @@ export const SFX = (() => {
     if (allowAutoStart && musicAllowed && cfg.musicEnabled) {
       if (!musicBooted) {
         startMusic();
-      } else if (cfg.trackId !== 'synth' && (!fileState.playing || fileState.pendingGesture)) {
+      } else if (hasTrackFile() && (!fileState.playing || fileState.pendingGesture)) {
         playCurrentFileTrack();
       }
     }
@@ -4630,16 +4640,17 @@ export const SFX = (() => {
         }
       }
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
-      if (cfg.trackId === 'synth') {
+      const trackTitle = tr.artist ? `${tr.label} · ${tr.artist}` : tr.label;
+      if (!hasTrackFile()) {
         if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
-        const mov = synthState.sectionName ? `HORIZON: ${synthState.sectionName}` : 'PLAYING: OPEN HORIZON';
-        return { playing: synthState.active, text: synthState.active ? mov : 'PLAYING: OPEN HORIZON' };
+        const mov = synthState.sectionName ? `HORIZON: ${synthState.sectionName}` : 'PLAYING: ' + trackTitle;
+        return { playing: synthState.active, text: synthState.active ? mov : 'PLAYING: ' + trackTitle };
       }
-      if (fileState.playing) return { playing: true, text: 'MP3: ' + tr.label };
+      if (fileState.playing) return { playing: true, text: trackTitle };
       if (fileState.pendingGesture || !active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
-      if (fileState.failed && synthState.active) return { playing: true, text: 'SYNTH FALLBACK ACTIVE' };
-      if (fileState.loading) return { playing: false, text: 'LOADING MP3...' };
-      return { playing: false, text: 'MP3: ' + tr.label };
+      if (fileState.failed && synthState.active) return { playing: true, text: 'FALLBACK SYNTH' };
+      if (fileState.loading) return { playing: false, text: 'LOADING AUDIO...' };
+      return { playing: false, text: trackTitle };
     },
     setSfxVol(v) {
       cfg.sfxVol = clamp(v, 0, 1);
@@ -4694,12 +4705,12 @@ export const SFX = (() => {
       cfg.musicMuted = false;
       musicBooted = true;
       unlock(false);
-      if (resolved === 'synth') {
-        stopFileMusic();
-        startAmbientSynth();
-      } else {
+      if (hasTrackFile(resolved)) {
         stopAmbientSynth();
         playCurrentFileTrack();
+      } else {
+        stopFileMusic();
+        startAmbientSynth();
       }
       syncGains();
       notifyUI();
