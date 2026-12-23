@@ -495,6 +495,7 @@ export function deleteSprite(spriteId) {
   if (removedAny) invalidateBgEffectIndex();
   saveSpritesNow();
   saveWorldsNow(false);
+  SFX.playDelete();
   emitWorldEvent('storage:sprite-deleted', { spriteId });
   syncRuntimeEntities(activeWorld, true);
   updateTopUI();

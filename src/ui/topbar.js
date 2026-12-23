@@ -199,7 +199,10 @@ export function setMode(nextMode, persist = true) {
     notifyPixoEvent('play');
   }
 
-  if (persist) savePrefsNow();
+  if (persist) {
+    if (prevMode !== nextMode) SFX.playModeSwitch(nextMode);
+    savePrefsNow();
+  }
   emitWorldEvent('pocket:sync');
 }
 
@@ -443,6 +446,8 @@ export function initAudioUI() {
     if (
       target.id === 'saveSpriteBtn' ||
       target.id === 'saveCopySpriteBtn' ||
+      target.id === 'modePlayBtn' ||
+      target.id === 'modeBuildBtn' ||
       target.id === 'hideUiBtn' ||
       target.id === 'tabRestoreChip' ||
       target.id === 'pixoAvatarBtn' ||

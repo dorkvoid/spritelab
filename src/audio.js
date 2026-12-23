@@ -1,4 +1,5 @@
 import { sessionGuard } from './storage.js';
+import { createSampleBank } from './audioSamples.js';
 import { createMusicSequencer, synthPlayDrumHit, synthPlayInstrumentNote } from './musicSynth.js';
 import { SOUND_PRESETS, synthPlayCustomSound } from './soundSynth.js';
 import { updateAudioUI } from './ui/topbar.js';
@@ -26,6 +27,9 @@ function resolveTrackId(trackId) {
 }
 
 export const SFX = (() => {
+  const samples = createSampleBank();
+  samples.startPrefetch();
+
   let ctx = null;
   let masterComp = null;
   let masterTone = null;
@@ -364,7 +368,12 @@ export const SFX = (() => {
     for (let i = 0; i < clickWin; i++) {
       wd[i] = clamp(wd[i] * normScale, -1, 1);
     }
+    samples.warmDecode(ctx);
     return ctx;
+  }
+
+  function playSfxSample(keyOrArr, opts) {
+    return samples.play(ctx, sendOut, safeStartTime, keyOrArr, opts);
   }
 
   function rand(lo, hi) {
@@ -2034,6 +2043,53 @@ export const SFX = (() => {
     const p = pitchMult * rand(0.96, 1.04);
     const mat = normalizeMaterial(material);
 
+    // Real recorded CC0 material foley (falls back seamlessly to synth only before decode completes)
+    const volScale = isLand ? (0.34 * imp) : (0.24 * imp);
+    if (mat === 'ICE') {
+      if (playSfxSample(['fx_gem', 'step_glass_1'], { vol: volScale * 0.95, rate: (isLand ? 1.06 : 1.24) * p, rateJitter: 0.05, pan, wet: 0.24, delay: startOffset, maxDur: isLand ? 0.22 : 0.13 })) return;
+    } else if (mat === 'GRASS') {
+      if (playSfxSample(['step_grass_1', 'step_grass_2'], { vol: volScale * 1.05, rate: (isLand ? 0.92 : 1.06) * p, rateJitter: 0.06, pan, wet: 0.12, delay: startOffset, maxDur: isLand ? 0.24 : 0.15 })) {
+        if (isLand && imp > 0.55) playSfxSample('fx_hurt_2', { vol: 0.12 * imp, rate: 0.72, filterType: 'lowpass', filterFreq: 320, pan, wet: 0.08, delay: startOffset, maxDur: 0.11 });
+        return;
+      }
+    } else if (mat === 'METAL') {
+      if (isLand) {
+        if (playSfxSample('step_metal_land', { vol: volScale * 0.90, rate: 0.96 * p, rateJitter: 0.04, filterType: 'lowpass', filterFreq: 4200, pan, wet: 0.24, delay: startOffset, maxDur: 0.24 })) {
+          if (imp > 0.72) playSfxSample(['step_metal_1', 'step_metal_2'], { vol: 0.14 * imp, rate: 0.86 * p, pan, wet: 0.20, delay: startOffset + 0.012, maxDur: 0.16 });
+          return;
+        }
+      } else if (playSfxSample(['step_metal_1', 'step_metal_2', 'step_metal_3', 'step_metal_4'], { vol: volScale * 0.84, rate: 1.02 * p, rateJitter: 0.05, pan, wet: 0.20, delay: startOffset, maxDur: 0.15 })) {
+        return;
+      }
+    } else if (mat === 'GLASS') {
+      if (playSfxSample(['step_glass_1', 'step_glass_2'], { vol: volScale * 0.95, rate: (isLand ? 0.94 : 1.18) * p, rateJitter: 0.05, pan, wet: 0.28, delay: startOffset, maxDur: isLand ? 0.24 : 0.13 })) return;
+    } else if (mat === 'MUD') {
+      if (playSfxSample(['step_mud', 'step_wet'], { vol: volScale * 1.05, rate: (isLand ? 0.88 : 1.04) * p, rateJitter: 0.06, pan, wet: 0.18, delay: startOffset, maxDur: isLand ? 0.26 : 0.17 })) return;
+    } else if (mat === 'SNOW') {
+      if (playSfxSample('step_gravel', { vol: volScale * 0.96, rate: (isLand ? 1.18 : 1.34) * p, rateJitter: 0.06, filterType: 'highpass', filterFreq: 920, pan, wet: 0.14, delay: startOffset, maxDur: isLand ? 0.20 : 0.13 })) return;
+    } else if (mat === 'SAND') {
+      if (playSfxSample(['step_sand_1', 'step_sand_2'], { vol: volScale * 1.0, rate: (isLand ? 0.90 : 1.02) * p, rateJitter: 0.05, pan, wet: 0.12, delay: startOffset, maxDur: isLand ? 0.26 : 0.18 })) return;
+    } else if (mat === 'WOOD') {
+      const woodPool = isLand ? ['step_wood_3', 'step_wood_4'] : ['step_wood_1', 'step_wood_2'];
+      if (playSfxSample(woodPool, { vol: volScale * 1.02, rate: (isLand ? 0.92 : 1.05) * p, rateJitter: 0.05, pan, wet: 0.18, delay: startOffset, maxDur: isLand ? 0.20 : 0.13 })) return;
+    } else if (mat === 'STONE') {
+      if (playSfxSample('step_stone', { vol: volScale * 1.04, rate: (isLand ? 0.88 : 1.05) * p, rateJitter: 0.06, pan, wet: 0.20, delay: startOffset, maxDur: isLand ? 0.22 : 0.14 })) {
+        if (isLand && imp > 0.52) playSfxSample('build_stones', { vol: 0.14 * imp, rate: 0.95 * p, pan, wet: 0.16, delay: startOffset + 0.012, maxDur: 0.14 });
+        return;
+      }
+    } else if (mat === 'DIRT') {
+      if (playSfxSample('step_gravel', { vol: volScale * 1.02, rate: (isLand ? 0.86 : 0.96) * p, rateJitter: 0.06, filterType: 'lowpass', filterFreq: 2100, pan, wet: 0.12, delay: startOffset, maxDur: isLand ? 0.22 : 0.14 })) return;
+    } else if (mat === 'CARPET') {
+      if (playSfxSample(['step_carpet_1', 'step_carpet_2'], { vol: volScale * 1.0, rate: (isLand ? 0.88 : 1.02) * p, rateJitter: 0.05, pan, wet: 0.06, delay: startOffset, maxDur: isLand ? 0.20 : 0.14 })) return;
+    } else if (mat === 'SLIME') {
+      if (playSfxSample(['step_slime_1', 'step_slime_2'], { vol: volScale * 1.0, rate: (isLand ? 0.92 : 1.12) * p, rateJitter: 0.06, pan, wet: 0.22, delay: startOffset, maxDur: isLand ? 0.26 : 0.16 })) return;
+    } else {
+      if (playSfxSample(['step_default_1', 'step_default_2', 'step_default_3', 'step_default_4'], { vol: volScale * 1.04, rate: (isLand ? 0.86 : 1.02) * p, rateJitter: 0.05, filterType: isLand ? 'lowpass' : undefined, filterFreq: isLand ? 2400 : undefined, pan, wet: isLand ? 0.14 : 0.09, delay: startOffset, maxDur: isLand ? 0.24 : 0.16 })) {
+        if (isLand && imp > 0.58) playSfxSample('fx_hurt_2', { vol: 0.14 * imp, rate: 0.78, filterType: 'lowpass', filterFreq: 400, pan, wet: 0.10, delay: startOffset, maxDur: 0.12 });
+        return;
+      }
+    }
+
     if (mat === 'ICE') {
       playFilteredNoise(true, t, isLand ? (0.095 + imp * 0.05) : 0.088, 2800 * p, 4200 * p, 3.0, (isLand ? 0.135 : 0.098) * imp, 0.22, 'bandpass', pan, 0.01);
       playCrystalBell(1860 * p, t, (isLand ? 0.072 : 0.052) * imp, isLand ? 0.11 : 0.065, 0.24, pan);
@@ -2272,18 +2328,27 @@ export const SFX = (() => {
     stepFootToggle = 1 - stepFootToggle;
     const base = stepFootToggle ? 330 : 392;
     const pan = stepFootToggle ? -0.15 : 0.15;
+    if (playSfxSample(['step_wood_3', 'step_wood_4'], { vol: 0.26, rate: stepFootToggle ? 1.10 : 1.22, rateJitter: 0.04, pan, wet: 0.16, maxDur: 0.11 })) return;
     playWoodBar(base * rand(0.97, 1.03), t, 0.11, 0.075, 0.16, pan, 0.88);
     playFilteredNoise(true, t, 0.025, 1400, 900, 1.8, 0.042, 0.06, 'bandpass', pan, 0.003);
   }
 
-  // 2. Jumping Sound (tactile organic spring-pop + material takeoff accent)
+  // 2. Jumping Sound (tactile organic jump air whoosh + pop + material takeoff accent)
   function playJump(isWallJump = false, material = 'DEFAULT') {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
     const p = rand(0.97, 1.03) * (isWallJump ? 1.14 : 1.0);
     const mat = normalizeMaterial(material);
 
-    // Warm resonant upward wooden-pop lift
+    if (playSfxSample('fx_jump_whoosh', { vol: 0.24, rate: (isWallJump ? 1.24 : 1.10) * rand(0.96, 1.04), wet: 0.18, maxDur: 0.16 })) {
+      playSfxSample(['build_pop_1', 'build_pop_2'], { vol: 0.17, rate: (isWallJump ? 1.28 : 1.12) * rand(0.96, 1.04), filterType: 'lowpass', filterFreq: 2200, wet: 0.16, maxDur: 0.09 });
+      if (mat !== 'DEFAULT') {
+        playSurfaceFoley(mat, 0.55, false, 0, 1.12, 0);
+      }
+      return;
+    }
+
+    // Warm resonant upward wooden-pop lift (fallback)
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(148 * p, t);
@@ -2309,11 +2374,16 @@ export const SFX = (() => {
     playFilteredNoise(true, t, 0.115, 480, 1750, 1.35, 0.075, 0.18, 'bandpass', 0, 0.014);
   }
 
-  // 2b. Bouncy Spring Block launch (juicy elastic rubber-drum boing + harmonic chime)
+  // 2b. Bouncy Spring Block launch (real recorded physical spring twang)
   function playBounce(boosted = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
     const pitch = boosted ? 1.16 : 1.0;
+
+    if (playSfxSample(boosted ? 'fx_bounce_2' : 'fx_bounce_1', { vol: boosted ? 0.36 : 0.32, rate: (boosted ? 1.14 : 1.02), rateJitter: 0.04, wet: 0.28, maxDur: 0.36 })) {
+      if (boosted) playSfxSample('fx_bell_1', { vol: 0.16, rate: 1.24, delay: 0.02, wet: 0.28, maxDur: 0.22 });
+      return;
+    }
 
     const osc = ctx.createOscillator();
     const lfo = ctx.createOscillator();
@@ -2349,6 +2419,10 @@ export const SFX = (() => {
   function playBounceLift() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('fx_jump_whoosh', { vol: 0.22, rate: 1.38, wet: 0.18, maxDur: 0.13 })) {
+      playSfxSample('fx_gem', { vol: 0.20, rate: 1.24, wet: 0.26, maxDur: 0.18 });
+      return;
+    }
     playWoodBar(783.99, t, 0.105, 0.14, 0.24, 0, 1.06);
     playFilteredNoise(true, t, 0.09, 680, 2100, 1.4, 0.068, 0.15, 'bandpass', 0, 0.01);
   }
@@ -2373,16 +2447,24 @@ export const SFX = (() => {
   function playSit(isLay = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('fx_cloth', { vol: 0.28, rate: isLay ? 0.88 : 1.04, filterType: 'lowpass', filterFreq: 1650, wet: 0.12, maxDur: isLay ? 0.19 : 0.13 })) {
+      playSfxSample('build_place_2', { vol: 0.14, rate: isLay ? 0.78 : 0.90, filterType: 'lowpass', filterFreq: 1100, wet: 0.10, maxDur: 0.08 });
+      return;
+    }
     playFilteredNoise(true, t, isLay ? 0.14 : 0.095, isLay ? 620 : 820, 220, 0.9, 0.105, 0.14, 'lowpass', 0, 0.012);
     playWoodBar(isLay ? 220 : 285, t, 0.105, 0.07, 0.14, 0, 0.85);
   }
 
-  // 4. Death Sound (expressive wooden-marionette collapse or deep underwater drown)
+  // 4. Death Sound (real wooden toy tumble or deep underwater drown)
   function playDeath(reason = 'deadly') {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
 
     if (reason === 'drown') {
+      if (playSfxSample('water_bubbles', { vol: 0.34, rate: 0.84, filterType: 'lowpass', filterFreq: 1150, wet: 0.36, maxDur: 0.52 })) {
+        playSfxSample('water_splash_heavy', { vol: 0.28, rate: 0.72, filterType: 'lowpass', filterFreq: 800, wet: 0.32, maxDur: 0.42 });
+        return;
+      }
       const sub = ctx.createOscillator();
       sub.type = 'sine';
       sub.frequency.setValueAtTime(185, t);
@@ -2404,7 +2486,13 @@ export const SFX = (() => {
       return;
     }
 
-    // Warm hollow descending wood-flute / toy tumble (no harsh buzzy sawtooth)
+    // Real recorded wooden marionette collapse + impact thud
+    if (playSfxSample('fx_death_tumble', { vol: 0.34, rate: reason === 'abyss' ? 0.86 : 0.98, delay: 0.025, wet: 0.26 })) {
+      playSfxSample('fx_hurt_1', { vol: 0.32, rate: 0.82, wet: 0.22, maxDur: 0.22 });
+      return;
+    }
+
+    // Warm hollow descending wood-flute / toy tumble (fallback)
     const osc1 = ctx.createOscillator();
     osc1.type = 'triangle';
     const startF = reason === 'abyss' ? 293.66 : 349.23;
@@ -2445,7 +2533,11 @@ export const SFX = (() => {
   function playHurt() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
-    // Punchy muted wooden knock + warm low impact thump
+    if (playSfxSample(['fx_hurt_1', 'fx_hurt_2'], { vol: 0.38, rate: 0.96, rateJitter: 0.06, wet: 0.18, maxDur: 0.22 })) {
+      playSfxSample('fx_wood_knock', { vol: 0.18, rate: 0.88, rateJitter: 0.06, wet: 0.12, maxDur: 0.09 });
+      return;
+    }
+    // Punchy muted wooden knock + warm low impact thump (fallback)
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(215, t);
@@ -2471,7 +2563,11 @@ export const SFX = (() => {
   function playRespawn() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
-    // Warm comforting D-major ascending revival bloom
+    if (playSfxSample('fx_bell_2', { vol: 0.28, rate: 1.06, wet: 0.38, maxDur: 0.55 })) {
+      playSfxSample('ui_swipe', { vol: 0.14, rate: 1.24, wet: 0.24, maxDur: 0.18 });
+      return;
+    }
+    // Warm comforting D-major ascending revival bloom (fallback)
     const notes = [293.66, 440.00, 587.33, 739.99];
     notes.forEach((f, i) => {
       const pan = -0.24 + i * 0.16;
@@ -2524,7 +2620,11 @@ export const SFX = (() => {
     const pMult = thick ? 0.62 : 1.0;
 
     if (exiting) {
-      // Smooth upward surface-tension glug
+      if (playSfxSample('water_splash_out', { vol: 0.34 * imp, rate: (thick ? 0.68 : 1.02) * rand(0.95, 1.05), filterType: thick ? 'lowpass' : undefined, filterFreq: thick ? 1200 : undefined, wet: 0.28, maxDur: 0.36 })) {
+        playSfxSample('water_bubble', { vol: 0.14 * imp, rate: thick ? 0.72 : 1.12, delay: 0.045, pan: rand(-0.22, 0.22), wet: 0.32, maxDur: 0.16 });
+        return;
+      }
+      // Smooth upward surface-tension glug (fallback)
       const breakOsc = ctx.createOscillator();
       breakOsc.type = 'sine';
       breakOsc.frequency.setValueAtTime(165 * pMult, t);
@@ -2547,7 +2647,13 @@ export const SFX = (() => {
       return;
     }
 
-    // Entry Splash: 1. Warm water-cavity plunge bloop
+    // Entry Splash: real recorded water splash + bubble pop
+    if (playSfxSample(imp > 0.75 ? 'water_splash_heavy' : 'water_splash_in', { vol: 0.38 * imp, rate: (thick ? 0.66 : 0.98) * rand(0.95, 1.05), filterType: thick ? 'lowpass' : undefined, filterFreq: thick ? 1150 : undefined, wet: 0.30, maxDur: 0.48 })) {
+      playSfxSample('water_bubble', { vol: 0.18 * imp, rate: thick ? 0.70 : 1.04, delay: 0.055, pan: rand(-0.26, 0.26), wet: 0.34, maxDur: 0.18 });
+      return;
+    }
+
+    // Entry Splash: 1. Warm water-cavity plunge bloop (fallback)
     const gulp = ctx.createOscillator();
     gulp.type = 'sine';
     gulp.frequency.setValueAtTime((178 + imp * 48) * pMult, t);
@@ -2584,6 +2690,10 @@ export const SFX = (() => {
   function playLiquidJump() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('water_splash_out', { vol: 0.32, rate: 1.14, rateJitter: 0.05, wet: 0.30, maxDur: 0.30 })) {
+      playSfxSample('water_bubble', { vol: 0.18, rate: 1.20, delay: 0.022, pan: 0.16, wet: 0.34, maxDur: 0.16 });
+      return;
+    }
     const o = ctx.createOscillator();
     o.type = 'sine';
     o.frequency.setValueAtTime(195, t);
@@ -2610,7 +2720,11 @@ export const SFX = (() => {
 
     const t = safeStartTime(ctx.currentTime);
     const pan = rand(-0.22, 0.22);
-    // Soft cupped-hand underwater displacement pulse
+    if (playSfxSample('water_swim', { vol: 0.24, rate: upward ? 1.12 : 0.92, rateJitter: 0.06, filterType: 'lowpass', filterFreq: 1650, pan, wet: 0.28, maxDur: 0.24 })) {
+      playSfxSample('water_bubble', { vol: 0.12, rate: upward ? 1.16 : 0.95, delay: 0.04, pan: -pan, wet: 0.32, maxDur: 0.14 });
+      return;
+    }
+    // Soft cupped-hand underwater displacement pulse (fallback)
     const push = ctx.createOscillator();
     push.type = 'sine';
     push.frequency.setValueAtTime(upward ? 108 : 90, t);
@@ -2633,6 +2747,7 @@ export const SFX = (() => {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
     const urgent = remaining <= 2;
+    if (playSfxSample('water_bubble', { vol: urgent ? 0.30 : 0.24, rate: urgent ? 1.28 : 1.02, rateJitter: 0.06, pan: rand(-0.15, 0.15), wet: 0.30, maxDur: 0.15 })) return;
     const baseF = urgent ? rand(540, 680) : rand(390, 510);
     spawnBubblePop(t, baseF, baseF * (urgent ? 2.2 : 1.92), urgent ? 0.115 : 0.102, 0.048, rand(-0.15, 0.15));
   }
@@ -2640,6 +2755,10 @@ export const SFX = (() => {
   function playGasp() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('fx_air_puff', { vol: 0.26, rate: 1.18, wet: 0.20, maxDur: 0.20 })) {
+      playSfxSample('fx_gem', { vol: 0.12, rate: 1.10, delay: 0.02, wet: 0.28, maxDur: 0.16 });
+      return;
+    }
     playFilteredNoise(true, t, 0.17, 780, 2150, 1.4, 0.115, 0.22, 'bandpass', 0, 0.035);
     playCrystalBell(587.33, t + 0.02, 0.088, 0.18, 0.32, 0);
   }
@@ -2647,6 +2766,10 @@ export const SFX = (() => {
   function playDrownHurt() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('fx_hurt_2', { vol: 0.32, rate: 0.72, filterType: 'lowpass', filterFreq: 520, wet: 0.28, maxDur: 0.20 })) {
+      playSfxSample('water_bubble', { vol: 0.22, rate: 0.88, delay: 0.02, pan: rand(-0.2, 0.2), wet: 0.34, maxDur: 0.16 });
+      return;
+    }
     const osc = ctx.createOscillator();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(132, t);
@@ -2668,12 +2791,18 @@ export const SFX = (() => {
     spawnBubblePop(t + 0.02, f0, f0 * 1.88, 0.065, 0.055, rand(-0.2, 0.2));
   }
 
-  // 6. Creation Success Sound (warm wooden anchor + sparkling Dmaj9 celesta bloom)
+  // 6. Creation Success Sound (crisp mechanical studio shutter capture + subtle confirm pop)
   function playCreateSuccess() {
-    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (cfg.sfxMuted) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('fx_save_shutter', { vol: 0.36, rate: 1.04, wet: 0.14, maxDur: 0.34 })) {
+      playSfxSample('fx_pop_clean', { vol: 0.16, rate: 1.08, delay: 0.055, wet: 0.16, maxDur: 0.14 });
+      return;
+    }
 
-    // Warm marimba root anchor (D4)
+    // Warm marimba root anchor (fallback)
     playWoodBar(293.66, t, 0.125, 0.45, 0.34, -0.15, 1.0);
 
     // Sparkling ascending Dmaj9 music-box cascade spread across stereo
@@ -2686,9 +2815,11 @@ export const SFX = (() => {
     });
   }
 
-  // 7. Cookie Crunch Sound on Block Delete (crisp, organic dry biscuit snap & wooden crumble)
+  // 7. Cookie Crunch Sound on Block Delete (crisp, punchy dry snap & crumble)
   function playCookieCrunch() {
-    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (cfg.sfxMuted) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
     const nowMs = performance.now();
     if (nowMs - throttle.crunch < 48) return;
     throttle.crunch = nowMs;
@@ -2696,7 +2827,12 @@ export const SFX = (() => {
     const t = safeStartTime(ctx.currentTime);
     const p = rand(0.94, 1.06);
 
-    // Warm dry wooden bite weight
+    if (playSfxSample('build_crunch', { vol: 0.42, rate: 1.04 * p, pan: rand(-0.16, 0.16), wet: 0.10, maxDur: 0.24 })) {
+      playSfxSample('build_place_2', { vol: 0.16, rate: 0.90 * p, pan: rand(-0.12, 0.12), wet: 0.08, maxDur: 0.08 });
+      return;
+    }
+
+    // Warm dry wooden bite weight (fallback)
     playWoodBar(195 * p, t, 0.115, 0.045, 0.08, rand(-0.15, 0.15), 0.58);
 
     // 3 tight stereo-spread crispy biscuit fracture grains (leveled with block placement)
@@ -2721,7 +2857,8 @@ export const SFX = (() => {
 
     const t = safeStartTime(ctx.currentTime);
     const p = rand(0.94, 1.08);
-    // Dry gritty creak + two small pebble rattles
+    if (playSfxSample('build_stones', { vol: 0.28, rate: 1.06 * p, pan: rand(-0.18, 0.18), wet: 0.10, maxDur: 0.16 })) return;
+    // Dry gritty creak + two small pebble rattles (fallback)
     playWoodBar(168 * p, t, 0.11, 0.042, 0.06, rand(-0.18, 0.18), 0.52);
     playFilteredNoise(false, t, 0.032, 1850 * p, 1250 * p, 2.2, 0.125, 0.06, 'bandpass', -0.14, 0.003);
     playFilteredNoise(false, t + 0.038, 0.028, 2450 * p, 1650 * p, 2.1, 0.10, 0.05, 'bandpass', 0.16, 0.003);
@@ -2735,7 +2872,11 @@ export const SFX = (() => {
 
     const t = safeStartTime(ctx.currentTime);
     const p = rand(0.92, 1.06);
-    // Low hollow drop + cascading dry fracture pebbles
+    if (playSfxSample('build_break', { vol: 0.38, rate: p, pan: rand(-0.14, 0.14), wet: 0.16, maxDur: 0.36 })) {
+      playSfxSample('build_stones', { vol: 0.20, rate: 0.94 * p, delay: 0.02, pan: rand(-0.2, 0.2), wet: 0.14, maxDur: 0.22 });
+      return;
+    }
+    // Low hollow drop + cascading dry fracture pebbles (fallback)
     playWoodBar(138 * p, t, 0.13, 0.072, 0.12, rand(-0.14, 0.14), 0.48);
     playWoodBar(225 * p, t + 0.018, 0.105, 0.048, 0.09, rand(-0.22, 0.22), 0.62);
     const grains = [
@@ -2759,7 +2900,11 @@ export const SFX = (() => {
 
     const t = safeStartTime(ctx.currentTime);
     const p = rand(0.97, 1.04);
-    // Crisp airy pop as block finishes fading back in
+    if (playSfxSample('build_pop_1', { vol: 0.26, rate: 1.18 * p, pan: rand(-0.15, 0.15), wet: 0.18, maxDur: 0.14 })) {
+      playSfxSample('fx_gem', { vol: 0.18, rate: 1.15 * p, delay: 0.015, pan: rand(-0.18, 0.18), wet: 0.30, maxDur: 0.22 });
+      return;
+    }
+    // Crisp airy pop as block finishes fading back in (fallback)
     playCrystalBell(523.25 * p, t, 0.095, 0.22, 0.34, rand(-0.18, 0.18));
     playWoodBar(330 * p, t + 0.012, 0.108, 0.04, 0.08, rand(-0.12, 0.12), 0.72);
   }
@@ -2773,42 +2918,77 @@ export const SFX = (() => {
 
     const t = safeStartTime(ctx.currentTime);
     if (isBgEffect) {
-      // Soft atmospheric shimmer bloom (D5 + A5) leveled cleanly with block snaps
+      if (playSfxSample('fx_bell_1', { vol: 0.25, rate: 1.14, rateJitter: 0.03, pan: -0.15, wet: 0.42, maxDur: 0.44 })) {
+        playSfxSample('fx_gem', { vol: 0.19, rate: 1.18, delay: 0.042, pan: 0.18, wet: 0.44, maxDur: 0.38 });
+        return;
+      }
+      // Soft atmospheric shimmer bloom (fallback)
       playCrystalBell(587.33 * rand(0.99, 1.01), t, 0.108, 0.42, 0.48, -0.2);
       playCrystalBell(880.00 * rand(0.99, 1.01), t + 0.045, 0.095, 0.46, 0.50, 0.2);
       playFilteredNoise(true, t, 0.22, 900, 1800, 1.2, 0.052, 0.32, 'bandpass', 0, 0.05);
       return;
     }
 
-    // Tactile wooden-toy block snap
+    // Tactile wooden-toy block snap (real recorded wood block knock)
+    if (playSfxSample(['build_place_1', 'build_place_2'], { vol: 0.32, rate: 1.04, rateJitter: 0.05, pan: rand(-0.10, 0.10), wet: 0.12, maxDur: 0.12 })) return;
     const p = rand(0.97, 1.03);
     playWoodBar(355 * p, t, 0.125, 0.058, 0.14, rand(-0.10, 0.10), 0.76);
     playFilteredNoise(false, t, 0.016, 2400 * p, 1400 * p, 1.8, 0.055, 0.05, 'bandpass', 0, 0.002);
   }
 
-  // 7c. Block Pickup / Redo (crisp bouncy two-note wooden pop)
+  // 7c. Block Pickup / Redo (crisp real wooden item pickup)
   function playPickup() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('build_pickup', { vol: 0.30, rate: 1.12, rateJitter: 0.04, pan: -0.08, wet: 0.16, maxDur: 0.14 })) {
+      playSfxSample('build_pop_2', { vol: 0.16, rate: 1.24, delay: 0.022, pan: 0.10, wet: 0.18, maxDur: 0.09 });
+      return;
+    }
     const p = rand(0.985, 1.015);
     playWoodBar(440 * p, t, 0.118, 0.065, 0.18, -0.1, 1.15);
     playWoodBar(659.25 * p, t + 0.028, 0.112, 0.09, 0.24, 0.12, 1.04);
+  }
+
+  // 7d. Sprite / World / Item Delete Sound (crisp real paper-crumple discard + dry snap)
+  function playDelete() {
+    if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
+    const nowMs = performance.now();
+    if (nowMs - throttle.crunch < 48) return;
+    throttle.crunch = nowMs;
+
+    const p = rand(0.95, 1.05);
+    if (playSfxSample('fx_delete', { vol: 0.36, rate: 1.16 * p, wet: 0.10, maxDur: 0.24 })) {
+      playSfxSample('build_crunch', { vol: 0.24, rate: 1.12 * p, delay: 0.02, wet: 0.08, maxDur: 0.18 });
+      return;
+    }
+    playCookieCrunch();
   }
 
   // 8. Deselect / Undo Sound (soft downward wooden tuck + velvety air flick)
   function playDeselect() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (playSfxSample('ui_swipe', { vol: 0.20, rate: 1.28, rateJitter: 0.04, pan: 0.08, wet: 0.16, maxDur: 0.12 })) {
+      playSfxSample('fx_wood_knock', { vol: 0.22, rate: 0.86, rateJitter: 0.04, delay: 0.02, pan: -0.10, wet: 0.14, maxDur: 0.09 });
+      return;
+    }
     const p = rand(0.985, 1.015);
     playWoodBar(587.33 * p, t, 0.114, 0.075, 0.20, 0.1, 0.9);
     playWoodBar(392.00 * p, t + 0.034, 0.11, 0.095, 0.22, -0.12, 0.86);
     playFilteredNoise(true, t, 0.085, 1650, 520, 1.25, 0.058, 0.18, 'bandpass', 0, 0.01);
   }
 
-  // 8b. Held Block Rotate / Flip Click (crisp tactile wooden tick + airy card-flip snap on mirror)
+  // 8b. Held Block Rotate / Flip Click (crisp real mechanical tick + physical card-flip on mirror)
   function playRotate(isFlip = false) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
+    if (isFlip) {
+      if (playSfxSample('ui_flip', { vol: 0.30, rate: 1.18, rateJitter: 0.04, wet: 0.12, maxDur: 0.15 })) return;
+    } else {
+      if (playSfxSample('ui_tick', { vol: 0.30, rate: 1.08, rateJitter: 0.04, wet: 0.08, maxDur: 0.08 })) return;
+    }
     const p = rand(0.985, 1.015);
     if (isFlip) {
       playWoodBar(520 * p, t, 0.114, 0.048, 0.12, -0.12, 1.08);
@@ -2823,11 +3003,15 @@ export const SFX = (() => {
   // 8c. Pixo Mascot Soft Voice Bloops & Step-Complete Cheer (respects SFX volume & mute)
   let lastPixoVoiceMs = 0;
   const PIXO_VOICE_NOTES = [587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 987.77, 880.00];
+  const PIXO_VOICE_RATES = [0.96, 1.06, 1.16, 1.28, 1.14, 1.04, 1.36, 1.24];
   function playPixoVoice(charIdx = 0) {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
     const nowMs = performance.now();
     if (nowMs - lastPixoVoiceMs < 54) return;
     lastPixoVoiceMs = nowMs;
+
+    const rate = PIXO_VOICE_RATES[Math.abs(charIdx | 0) % PIXO_VOICE_RATES.length];
+    if (playSfxSample('build_pop_1', { vol: 0.22, rate, rateJitter: 0.02, filterType: 'lowpass', filterFreq: 1650, pan: -0.22, wet: 0.12, maxDur: 0.055 })) return;
 
     const t = safeStartTime(ctx.currentTime);
     const baseFreq = PIXO_VOICE_NOTES[Math.abs(charIdx | 0) % PIXO_VOICE_NOTES.length] * rand(0.99, 1.01);
@@ -2867,6 +3051,7 @@ export const SFX = (() => {
 
   function playPixoCheer() {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
+    if (playSfxSample('fx_cheer', { vol: 0.30, rate: 1.0, pan: -0.08, wet: 0.26 })) return;
     const t = safeStartTime(ctx.currentTime);
     const notes = [587.33, 739.99, 880.00, 1174.66];
     for (let i = 0; i < notes.length; i++) {
@@ -2884,6 +3069,10 @@ export const SFX = (() => {
     if (nowMs - throttle.btn < 28 || nowMs - throttle.err < 95) return;
     throttle.btn = nowMs;
 
+    // Real recorded studio mechanical switch clicks (RMS-normalized for equal loudness across variants)
+    const clickKey = variant === 'primary' ? 'ui_click_2' : (variant === 'soft' ? 'ui_click_soft' : 'ui_click_1');
+    if (playSfxSample(clickKey, { vol: 0.30, rate: 1.0, wet: 0.06, maxDur: 0.09 })) return;
+
     const t = safeStartTime(ctx.currentTime);
     // Subtle equal-loudness-compensated pitch inflection per variant (zero quiet 'soft' drops & zero random jitter!)
     const baseF = variant === 'primary' ? 640 : (variant === 'soft' ? 540 : 590);
@@ -2899,6 +3088,11 @@ export const SFX = (() => {
     const nowMs = performance.now();
     if (nowMs - throttle.err < 115) return;
     throttle.err = nowMs;
+
+    if (playSfxSample('ui_error', { vol: 0.28, rate: 0.92, filterType: 'lowpass', filterFreq: 1100, pan: -0.06, wet: 0.09, maxDur: 0.09 })) {
+      playSfxSample('ui_error', { vol: 0.26, rate: 0.74, delay: 0.065, filterType: 'lowpass', filterFreq: 900, pan: 0.06, wet: 0.09, maxDur: 0.11 });
+      return;
+    }
 
     const t = safeStartTime(ctx.currentTime);
     const notes = [261.63, 196.00];
@@ -2944,9 +3138,13 @@ export const SFX = (() => {
     }
   }
 
-  // 10. Menu Swipe Away / Restore Sound (velvety air swoosh + crisp wooden dock snap)
+  // 10. Menu Swipe Away / Restore Sound (real air whoosh + crisp dock click)
   function playMenuSwipe(hiding = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('ui_swipe', { vol: 0.28, rate: hiding ? 0.92 : 1.18, pan: hiding ? 0.18 : -0.18, wet: 0.20, maxDur: 0.18 })) {
+      playSfxSample('ui_click_soft', { vol: 0.18, rate: hiding ? 0.90 : 1.12, delay: hiding ? 0.025 : 0.075, wet: 0.10, maxDur: 0.07 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     playFilteredNoise(
       true,
@@ -2965,6 +3163,36 @@ export const SFX = (() => {
     playWoodBar(hiding ? 440 : 523.25, st, 0.112, 0.075, 0.18, 0, hiding ? 0.72 : 1.18);
   }
 
+  // 10b. PLAY <-> BUILD Mode Switch Sounds (BUILD = equipping a toolbelt; PLAY = crisp ready-to-play chime)
+  function playModeSwitch(nextMode = 'PLAY') {
+    if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
+    const isBuild = String(nextMode || '').toUpperCase() === 'BUILD';
+    if (isBuild) {
+      // Heavy leather/canvas toolbelt strap + metal tools clinking + crisp buckle latch
+      if (playSfxSample('fx_toolbelt_strap', { vol: 0.34, rate: 1.06, pan: -0.08, wet: 0.14, maxDur: 0.24 })) {
+        playSfxSample('fx_toolbelt_tools', { vol: 0.30, rate: 1.02, rateJitter: 0.03, delay: 0.048, pan: 0.10, wet: 0.18, maxDur: 0.26 });
+        playSfxSample('ui_lock', { vol: 0.18, rate: 1.12, delay: 0.095, pan: -0.04, wet: 0.10, maxDur: 0.11 });
+        return;
+      }
+      // Subtle acoustic fallback if samples haven't decoded yet
+      const t = safeStartTime(ctx.currentTime);
+      playFilteredNoise(true, t, 0.12, 950, 420, 1.2, 0.08, 0.14, 'bandpass', -0.08, 0.015);
+      playWoodBar(392, t + 0.045, 0.105, 0.075, 0.16, 0.08, 0.9);
+      return;
+    }
+
+    // PLAY mode: sleek mechanical console latch-snap + light airy step-in
+    if (playSfxSample('fx_mode_play', { vol: 0.34, rate: 1.04, wet: 0.12, maxDur: 0.18 })) {
+      playSfxSample('ui_swipe', { vol: 0.14, rate: 1.40, delay: 0.015, wet: 0.16, maxDur: 0.10 });
+      return;
+    }
+    const t = safeStartTime(ctx.currentTime);
+    playWoodBar(523.25, t, 0.10, 0.07, 0.16, -0.06, 1.08);
+    playWoodBar(659.25, t + 0.04, 0.105, 0.11, 0.20, 0.06, 1.04);
+  }
+
   // Extra tactile toybox foley for Body & Gear Equip / Swap / Unequip, Gatherables, Switches, Portals, Emitters
   function playBodyEquip(kindOrBool = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
@@ -2974,6 +3202,14 @@ export const SFX = (() => {
       : (kindOrBool ? 'equip' : 'unequip');
     const isUnequip = mode === 'unequip';
     const isSwap = mode === 'swap';
+    if (playSfxSample('fx_cloth', { vol: 0.30, rate: isUnequip ? 0.92 : (isSwap ? 1.14 : 1.06), wet: 0.18, maxDur: 0.20 })) {
+      if (isUnequip) {
+        playSfxSample('fx_wood_knock', { vol: 0.18, rate: 0.86, delay: 0.03, wet: 0.16, maxDur: 0.10 });
+      } else {
+        playSfxSample('fx_bell_1', { vol: 0.19, rate: isSwap ? 1.18 : 1.06, delay: 0.048, pan: 0.12, wet: 0.30, maxDur: 0.28 });
+      }
+      return;
+    }
     playFilteredNoise(
       true,
       t,
@@ -3004,6 +3240,22 @@ export const SFX = (() => {
     const isUnequip = kind === 'unequip';
     const isSwap = kind === 'swap';
     const sk = String(slot || 'BODY').toUpperCase();
+
+    if (sk === 'HOLD') {
+      if (playSfxSample('fx_blade_draw', { vol: 0.30, rate: isUnequip ? 0.82 : (isSwap ? 1.14 : 1.06), pan: 0.10, wet: 0.18, maxDur: 0.22 })) return;
+    } else if (sk === 'COMPANION') {
+      if (playSfxSample('fx_cheer', { vol: 0.26, rate: isUnequip ? 0.84 : 1.08, pan: -0.08, wet: 0.30, maxDur: 0.42 })) return;
+    } else if (sk === 'MOUNT') {
+      if (playSfxSample('fx_cloth', { vol: 0.26, rate: isUnequip ? 1.10 : 0.92, wet: 0.16, maxDur: 0.18 })) {
+        playSfxSample('fx_hurt_2', { vol: 0.20, rate: isUnequip ? 1.12 : 0.88, delay: 0.02, filterType: 'lowpass', filterFreq: 950, wet: 0.14, maxDur: 0.12 });
+        return;
+      }
+    } else {
+      if (playSfxSample('fx_cloth', { vol: 0.28, rate: isUnequip ? 0.92 : (sk === 'HAT' ? 1.14 : 1.04), wet: 0.16, maxDur: 0.18 })) {
+        if (!isUnequip) playSfxSample(sk === 'FACE' ? 'fx_gem' : 'ui_lock', { vol: 0.16, rate: 1.12, delay: 0.032, wet: 0.18, maxDur: 0.12 });
+        return;
+      }
+    }
 
     if (sk === 'HOLD') {
       // Snappy unsheathe / flourish draw or tidy pocket tuck
@@ -3104,6 +3356,10 @@ export const SFX = (() => {
 
   function playCollect() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('fx_coin', { vol: 0.34, rate: 1.06, rateJitter: 0.05, wet: 0.30, maxDur: 0.34 })) {
+      playSfxSample('fx_gem', { vol: 0.18, rate: 1.20, delay: 0.032, pan: 0.18, wet: 0.34, maxDur: 0.24 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     const seq = [739.99, 1108.73, 1479.98];
     seq.forEach((f, i) => {
@@ -3113,6 +3369,7 @@ export const SFX = (() => {
 
   function playSwitch(on = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample(on ? 'ui_switch_on' : 'ui_switch_off', { vol: 0.34, rate: on ? 1.04 : 0.96, rateJitter: 0.03, wet: 0.12, maxDur: 0.16 })) return;
     const t = safeStartTime(ctx.currentTime);
     // Two-stage tactile lever click
     playFilteredNoise(false, t, 0.016, 2800, 1800, 2.0, 0.058, 0.06, 'bandpass', 0, 0.002);
@@ -3122,6 +3379,10 @@ export const SFX = (() => {
 
   function playPortal() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('fx_portal', { vol: 0.34, rate: 1.0, wet: 0.40 })) {
+      playSfxSample('fx_bell_2', { vol: 0.18, rate: 1.18, delay: 0.03, wet: 0.44, maxDur: 0.46 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     playFilteredNoise(true, t, 0.28, 420, 2200, 1.4, 0.095, 0.42, 'bandpass', 0, 0.04);
     const freqs = [293.66, 440.00, 587.33, 880.00];
@@ -3146,6 +3407,21 @@ export const SFX = (() => {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
     const v = clamp(Number(volScale) || 1, 0.12, 1.0);
     const t = safeStartTime(ctx.currentTime);
+    if (kind === 'warp_out' || kind === 'warp_in') {
+      if (playSfxSample('fx_portal', { vol: 0.30 * v, rate: kind === 'warp_out' ? 1.14 : 0.88, wet: 0.40 })) return;
+    } else if (kind === 'logoff') {
+      if (playSfxSample('ui_switch_off', { vol: 0.26 * v, rate: 0.80, wet: 0.18 })) {
+        playSfxSample('fx_bell_2', { vol: 0.20 * v, rate: 0.74, delay: 0.04, wet: 0.38, maxDur: 0.42 });
+        return;
+      }
+    } else if (kind === 'leave') {
+      if (playSfxSample('ui_swipe', { vol: 0.22 * v, rate: 0.84, wet: 0.38, maxDur: 0.24 })) {
+        playSfxSample('fx_bell_1', { vol: 0.20 * v, rate: 0.88, delay: 0.04, wet: 0.44, maxDur: 0.42 });
+        return;
+      }
+    } else {
+      if (playSfxSample('fx_bell_2', { vol: 0.24 * v, rate: 1.12, wet: 0.40, maxDur: 0.48 })) return;
+    }
     if (kind === 'warp_out' || kind === 'warp_in') {
       const freqs = kind === 'warp_out' ? [587.33, 739.99, 987.77] : [392.00, 587.33, 880.00];
       playFilteredNoise(true, t, 0.20, kind === 'warp_out' ? 600 : 1900, kind === 'warp_out' ? 2400 : 520, 1.5, 0.075 * v, 0.36, 'bandpass', 0, 0.03);
@@ -3207,6 +3483,7 @@ export const SFX = (() => {
 
   function playEmit() {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample(['build_pop_1', 'build_pop_2'], { vol: 0.32, rate: 1.12, rateJitter: 0.08, wet: 0.16, maxDur: 0.14 })) return;
     const t = safeStartTime(ctx.currentTime);
     playWoodBar(520 * rand(0.97, 1.03), t, 0.118, 0.07, 0.16, 0, 0.56);
     playFilteredNoise(true, t, 0.065, 1800, 620, 1.5, 0.065, 0.14, 'bandpass', 0, 0.004);
@@ -3215,6 +3492,10 @@ export const SFX = (() => {
   // Tactile magnetic rail slide + crisp mechanical snap click + chime
   function playSwitchSnap() {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
+    if (playSfxSample('ui_lock', { vol: 0.32, rate: 1.08, wet: 0.12, maxDur: 0.16 })) {
+      playSfxSample('fx_bell_1', { vol: 0.18, rate: 1.34, delay: 0.022, pan: 0.08, wet: 0.26, maxDur: 0.24 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     // Soft magnetic rail glide into crisp mechanical latch click
     playFilteredNoise(true, t, 0.065, 580, 2400, 1.8, 0.055, 0.12, 'bandpass', 0, 0.012);
@@ -3239,12 +3520,13 @@ export const SFX = (() => {
     playCrystalBell(1174.66, snapT + 0.014, 0.095, 0.24, 0.24, 0.08);
   }
 
-  // Deep tactile TNT / physics explosion (sub punch + mid crackle + debris wash)
+  // Deep tactile TNT / physics explosion (real recorded blast)
   function playExplosion(intensity = 1.0) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
     const imp = clamp(intensity, 0.4, 1.25);
-    // Deep sub-bass punch
+    if (playSfxSample('fx_explosion', { vol: 0.50 * imp, rate: clamp(1.12 - imp * 0.14, 0.78, 1.18), rateJitter: 0.05, wet: 0.30 })) return;
+    // Deep sub-bass punch (fallback)
     const sub = ctx.createOscillator();
     sub.type = 'triangle';
     sub.frequency.setValueAtTime(118 * imp, t);
@@ -3265,6 +3547,10 @@ export const SFX = (() => {
   // Crisp pneumatic / mechanical piston thump + hiss
   function playPiston(extending = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('fx_piston', { vol: 0.34, rate: extending ? 1.14 : 0.86, rateJitter: 0.04, wet: 0.14, maxDur: 0.18 })) {
+      playSfxSample('fx_air_puff', { vol: 0.22, rate: extending ? 1.16 : 0.88, delay: 0.015, wet: 0.14, maxDur: 0.14 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     playWoodBar(extending ? 240 : 185, t, 0.12, 0.06, 0.12, 0, extending ? 1.28 : 0.78);
     playFilteredNoise(false, t, 0.075, extending ? 2100 : 1400, extending ? 900 : 620, 1.8, 0.078, 0.12, 'bandpass', 0, 0.004);
@@ -3273,6 +3559,10 @@ export const SFX = (() => {
   // Precision wire / mechanical joint latch click
   function playWire(connect = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('ui_lock', { vol: 0.30, rate: connect ? 1.24 : 0.86, pan: connect ? 0.10 : -0.10, wet: 0.12, maxDur: 0.14 })) {
+      playSfxSample('ui_tick', { vol: 0.18, rate: connect ? 1.16 : 0.88, delay: 0.015, wet: 0.08, maxDur: 0.07 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     playCrystalBell(connect ? 880 : 523.25, t, 0.108, 0.11, 0.18, connect ? 0.12 : -0.12);
     playWoodBar(connect ? 640 : 420, t + 0.018, 0.105, 0.046, 0.08, 0, 1.0);
@@ -3281,14 +3571,23 @@ export const SFX = (() => {
   // Physics freeze / unfreeze lock chime
   function playFreeze(frozen = true) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    if (playSfxSample('fx_gem', { vol: 0.32, rate: frozen ? 1.32 : 0.84, wet: 0.28, maxDur: 0.24 })) {
+      playSfxSample('step_glass_1', { vol: 0.20, rate: frozen ? 1.18 : 0.82, delay: 0.025, pan: 0.08, wet: 0.24, maxDur: 0.18 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     playCrystalBell(frozen ? 1318.5 : 784, t, 0.108, 0.16, 0.22, 0);
     playCrystalBell(frozen ? 1760 : 587.3, t + 0.032, 0.098, 0.14, 0.20, 0.08);
   }
 
-  // Playful hollow glass-pixel cube poke / bounce pop for the 3D start screen cube
+  // Playful hollow wood/glass pixel cube poke for the 3D start screen cube
   function playCubePoke(pitchMult = 1) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const rate = clamp(pitchMult, 0.75, 1.55);
+    if (playSfxSample('fx_wood_knock', { vol: 0.30, rate, pan: rand(-0.14, 0.14), wet: 0.22, maxDur: 0.14 })) {
+      playSfxSample('fx_gem', { vol: 0.18, rate: clamp(rate * 1.15, 0.8, 1.7), delay: 0.012, pan: rand(-0.18, 0.18), wet: 0.28, maxDur: 0.18 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     const base = 360 * clamp(pitchMult, 0.75, 1.55);
     playWoodBar(base, t, 0.118, 0.085, 0.24, rand(-0.14, 0.14), 1.24);
@@ -3491,8 +3790,12 @@ export const SFX = (() => {
     envAudio.eventCounts.rainDrop++;
   }
 
-  // Distant rolling heavy-rain thunder (deep warm lowpass rumble, never startling)
+  // Distant rolling heavy-rain thunder (real recorded distant thunder roll)
   function playEnvThunder(scale) {
+    if (playSfxSample('fx_thunder', { vol: clamp(0.45 * scale, 0.08, 0.55), rate: rand(0.88, 1.06), pan: rand(-0.35, 0.35), wet: 0.34 })) {
+      envAudio.eventCounts.thunder++;
+      return;
+    }
     const t = ctx.currentTime;
     const dur = rand(2.2, 3.6);
     const vol = clamp(0.085 * scale, 0.015, 0.11);
@@ -3774,12 +4077,15 @@ export const SFX = (() => {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const t = safeStartTime(ctx.currentTime);
     if (kind === 'CHIME') {
+      if (playSfxSample('fx_bell_1', { vol: 0.30, rate: 1.04, rateJitter: 0.04, wet: 0.38, maxDur: 0.44 })) return;
       playCrystalBell(880, t, 0.11, 0.36, 0.42, 0);
       playCrystalBell(1318.5, t + 0.04, 0.095, 0.32, 0.38, 0.14);
     } else if (kind === 'POP') {
+      if (playSfxSample(['build_pop_1', 'build_pop_2'], { vol: 0.30, rate: 1.08, rateJitter: 0.06, wet: 0.16, maxDur: 0.14 })) return;
       playWoodBar(520, t, 0.115, 0.06, 0.16, 0, 1.42);
       playFilteredNoise(false, t, 0.018, 2200, 1400, 2.2, 0.055, 0.10, 'bandpass', 0, 0.002);
     } else if (kind === 'CLICK') {
+      if (playSfxSample('ui_click_2', { vol: 0.30, rate: 1.04, wet: 0.08, maxDur: 0.09 })) return;
       playWoodBar(760, t, 0.112, 0.04, 0.12, 0, 1.18);
       playFilteredNoise(false, t, 0.014, 3400, 1800, 2.5, 0.058, 0.08, 'bandpass', 0, 0.001);
     } else if (kind === 'WOOD') {
@@ -3789,10 +4095,12 @@ export const SFX = (() => {
     } else if (kind === 'METAL') {
       playSurfaceFoley('METAL', 0.9, true, 0, 1.05, 0);
     } else if (kind === 'SPARKLE') {
+      if (playSfxSample('fx_cheer', { vol: 0.26, rate: 1.14, wet: 0.34, maxDur: 0.44 })) return;
       playCrystalBell(1396.9, t, 0.098, 0.24, 0.46, -0.14);
       playCrystalBell(1760.0, t + 0.035, 0.095, 0.28, 0.48, 0.14);
       playCrystalBell(2093.0, t + 0.075, 0.088, 0.26, 0.46, 0);
     } else if (kind === 'WHOOSH') {
+      if (playSfxSample('ui_swipe', { vol: 0.30, rate: 1.08, wet: 0.24, maxDur: 0.24 })) return;
       playFilteredNoise(true, t, 0.22, 420, 1650, 1.6, 0.115, 0.24, 'bandpass', 0, 0.035);
     }
   }
@@ -4151,6 +4459,7 @@ export const SFX = (() => {
     playDrownHurt,
     playCreateSuccess,
     playCookieCrunch,
+    playDelete,
     playCrumbleShake,
     playCrumbleBreak,
     playCrumbleReform,
@@ -4169,6 +4478,7 @@ export const SFX = (() => {
     playButton,
     playError,
     playMenuSwipe,
+    playModeSwitch,
     playBodyEquip,
     playGearEquip,
     playCollect,
@@ -4189,6 +4499,7 @@ export const SFX = (() => {
     playEnvPreview,
     updateEnvironmentAudio,
     stopEnvironmentAudio,
-    getEnvAudioDebugState
+    getEnvAudioDebugState,
+    getSampleStats: () => samples.getStats()
   };
 })();

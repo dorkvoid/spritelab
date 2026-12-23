@@ -1261,6 +1261,7 @@ export function renderWorldsModal() {
         }
         saveWorldsNow(true);
         savePrefsNow();
+        SFX.playDelete();
         emitWorldEvent('storage:world-deleted', { worldIds: Array.from(dropIds) });
         if (wasActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
         updateTopUI();
@@ -1353,6 +1354,7 @@ export function renderWorldsModal() {
             }
             saveWorldsNow(true);
             savePrefsNow();
+            SFX.playDelete();
             emitWorldEvent('storage:world-deleted', { worldIds: [sub.id] });
             if (wasSubActive) emitWorldEvent('world:changed', { worldId: state.activeWorldId });
             updateTopUI();
