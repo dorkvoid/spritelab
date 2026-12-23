@@ -2243,12 +2243,15 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
     runtime.heldForeignSprite.id === spriteId
   ) {
     const ser = serializeSprite(runtime.heldForeignSprite);
+    const foreignCreatorName = runtime.heldForeignSprite.creatorName || getSpriteCreatorLabel(runtime.heldForeignSprite);
     const savedRef = sanitizeSprite({
       ...ser,
       id: runtime.heldForeignSprite.id,
-      creatorId: runtime.heldForeignSprite.creatorId || '',
-      creatorName: runtime.heldForeignSprite.creatorName || getSpriteCreatorLabel(runtime.heldForeignSprite),
-      allowClone: Boolean(runtime.heldForeignSprite.allowClone)
+      creatorId: runtime.heldForeignSprite.creatorId || ('cr_ext_' + foreignCreatorName.toLowerCase().replace(/[^a-z0-9]+/g, '_')),
+      creatorName: foreignCreatorName,
+      allowClone: Boolean(runtime.heldForeignSprite.allowClone),
+      collected: true,
+      collectedAt: Date.now()
     });
     if (savedRef) {
       state.sprites.push(savedRef);
@@ -2275,6 +2278,9 @@ export function placeTileAt(tx, ty, spriteId, withFx = true, orient = state.brus
   world.layers[meta.layer][key] = spriteId;
   setTileOrient(world, meta.layer, key, nextOrient);
   updateWorldTileIndexCell(world, meta.layer, key, tx, ty, spriteId);
+  if (runtime.worldPickedSpriteId === spriteId && (!runtime.heldForeignSprite || runtime.heldForeignSprite.id !== spriteId)) {
+    runtime.worldPickedSpriteId = null;
+  }
 
   const prevMeta = prevId ? getTileMeta(prevId) : null;
   const needsRuntimeSync = isRuntimeSyncedMeta(meta) || isRuntimeSyncedMeta(prevMeta);
@@ -2537,6 +2543,7 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   }
 
   state.selectedSpriteId = sp.id;
+  runtime.worldPickedSpriteId = sp.id;
   resetBrushOrient(pickedOrient, pickedOrient !== 0);
   if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN')) {
     setBuildTool('STAMP');
@@ -2549,8 +2556,8 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   if (pickedForeign) {
     showToast(
       sp.allowClone
-        ? `PICKED UP ${sp.name} · DRAG TO +CREATE TO REMIX`
-        : `PICKED UP ${sp.name} · BY ${foreignCreatorLabel}`
+        ? `PICKED UP ${sp.name} · DRAG TO MENU TO COLLECT OR +CREATE TO REMIX`
+        : `PICKED UP ${sp.name} · DRAG TO MENU TO COLLECT (BY ${foreignCreatorLabel})`
     );
   }
   return true;
@@ -2564,6 +2571,7 @@ export function deselectHeldBlock(withFx = false) {
   const heldScaleX = state.brushAnim.scaleX;
   state.selectedSpriteId = null;
   runtime.heldForeignSprite = null;
+  runtime.worldPickedSpriteId = null;
   resetBrushOrient(0);
   syncWorldToolCursorClass();
   if (withFx && meta && meta.canvas) {

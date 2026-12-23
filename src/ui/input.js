@@ -10,6 +10,7 @@ import {
   holderModal,
   isAnyModalOpen,
   loadingScreen,
+  mediaWatchModal,
   sceneryModal,
   sessionLockOverlay,
   showToast,
@@ -37,6 +38,7 @@ import {
   isInstrumentStudioOpen,
   isMusicStudioOpen
 } from '../editor/musicUI.js';
+import { closeMediaWatchModal, hitTestMediaBadge, openMediaWatchModal } from '../mediaPlayer.js';
 import { applyEditorFx, cancelEditorFx, isEditorFxOpen, openEditorFx } from '../editor/fx.js';
 import { closeEditor, readSystemClipboardIntoEditor, saveCurrentSprite } from '../editor/io.js';
 import { refreshEditorAll } from '../editor/render.js';
@@ -438,6 +440,13 @@ export function initWorldPointerEvents() {
       const playTx = pointer.tileX;
       const playTy = pointer.tileY;
 
+      // Empty-handed Left-Click over the in-world Media Badge above an active INTERACTING -> open Watch Modal!
+      if (!state.selectedSpriteId && hitTestMediaBadge(pointer.screenX, pointer.screenY)) {
+        SFX.playButton('soft');
+        openMediaWatchModal();
+        return;
+      }
+
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
       if (tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
         return;
@@ -765,13 +774,23 @@ export function initWorldPointerEvents() {
       return;
     }
 
-    // Highlight hovered DYNAMIC physics body in PLAY mode when empty-handed
+    // Highlight hovered in-world Media Badge or DYNAMIC physics body in PLAY mode when empty-handed
     if (state.mode === 'PLAY' && !pointer.action && !state.selectedSpriteId && !pointer.ctrlKey && !e.altKey) {
-      const wPos = screenToWorld(pointer.screenX, pointer.screenY);
-      const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
-      runtime.hoverDynKey = hDyn ? hDyn.key : null;
-      worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+      const hitMedia = hitTestMediaBadge(pointer.screenX, pointer.screenY);
+      pointer.hoverMediaBadge = hitMedia;
+      worldStage.classList.toggle('play-media-ready', hitMedia);
+      if (hitMedia) {
+        runtime.hoverDynKey = null;
+        worldStage.classList.remove('play-grab-ready');
+      } else {
+        const wPos = screenToWorld(pointer.screenX, pointer.screenY);
+        const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
+        runtime.hoverDynKey = hDyn ? hDyn.key : null;
+        worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+      }
     } else if (pointer.action !== 'grabDyn') {
+      pointer.hoverMediaBadge = false;
+      worldStage.classList.remove('play-media-ready');
       runtime.hoverDynKey = null;
       worldStage.classList.remove('play-grab-ready');
     }
@@ -829,6 +848,8 @@ export function initWorldPointerEvents() {
   worldCanvas.addEventListener('pointercancel', finishWorldPointer);
   worldCanvas.addEventListener('pointerleave', () => {
     pointer.inWorld = false;
+    pointer.hoverMediaBadge = false;
+    worldStage.classList.remove('play-media-ready');
   });
 }
 
@@ -848,6 +869,15 @@ export function initGlobalInputEvents() {
     const inpType = tag === 'INPUT' ? (document.activeElement.type || '').toLowerCase() : '';
     const isTextEdit = tag === 'TEXTAREA' || (tag === 'INPUT' && inpType !== 'checkbox' && inpType !== 'radio' && inpType !== 'range' && inpType !== 'button');
     const inTextField = isTextEdit || tag === 'SELECT';
+
+    // Handle Media Watch modal (Esc keeps audio streaming cleanly in background)
+    if (mediaWatchModal && mediaWatchModal.classList.contains('open')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMediaWatchModal();
+      }
+      return;
+    }
 
     // Handle Viewable Inspection modal first
     if (viewableModal.classList.contains('open')) {

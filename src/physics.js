@@ -693,6 +693,8 @@ export function loadWorldPlayerPos(world) {
   player.hurtAngle = 0;
   player.hurtAngVel = 0;
   player.fallTimer = 0;
+  player.fallStartY = py;
+  player.fallDist = 0;
   player.dead = false;
   player.deathTimer = 0;
   player.deathCause = null;
@@ -776,6 +778,8 @@ export function respawnPlayer(withFx = true, playRespawnSfx = false) {
   player.hurtAngle = 0;
   player.hurtAngVel = 0;
   player.fallTimer = 0;
+  player.fallStartY = sy;
+  player.fallDist = 0;
   player.dead = false;
   player.deathTimer = 0;
   player.deathCause = null;
@@ -917,6 +921,10 @@ export function triggerPlayerDeath(cause, isRagdoll = false, knockDir = 0) {
   player.swimming = false;
   player.swimTilt = 0;
   player.fallTimer = 0;
+  if (cause !== 'fall' && cause !== 'abyss') {
+    player.fallStartY = player.y;
+    player.fallDist = 0;
+  }
   stopActiveMotion(true);
   closeMotionBar(true);
   closeChatBar(true);
@@ -999,6 +1007,8 @@ export function revivePlayerNearDeath() {
   player.running = false;
   player.sleepZTimer = 0;
   player.fallTimer = 0;
+  player.fallStartY = player.y;
+  player.fallDist = 0;
   player.dead = false;
   player.deathTimer = 0;
   player.deathCause = null;
@@ -1111,6 +1121,15 @@ export function stepDeathAnimation(world, dt) {
     const maxSpd = player.deathFallRagdoll ? PHYS.maxFall * 1.45 : PHYS.maxFall * 1.15;
     player.vy = Math.min(maxSpd, player.vy + PHYS.gravity * gravScale * dt);
     player.vx *= Math.exp(-0.55 * dt);
+    if (player.deathFallRagdoll && player.vy > 20) {
+      if (!Number.isFinite(player.fallStartY) || player.y < player.fallStartY) {
+        player.fallStartY = player.y;
+      }
+      player.fallDist = Math.max(player.fallDist || 0, player.y - player.fallStartY);
+    } else if (player.vy <= 20) {
+      player.fallStartY = player.y;
+      player.fallDist = 0;
+    }
 
     // Horizontal move & solid wall bounce
     player.x += player.vx * dt;
@@ -5339,15 +5358,17 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Landing impact foley, dust & squash
+  // Landing impact foley, dust & squash (layer deeper air-settle puff when dropping from considerable height)
   if (!wasGrounded && player.grounded && !player.inLiquid && !player.climbing && preImpactVy > 65) {
     const imp = clamp((preImpactVy - 55) / 210, 0.2, 1.0);
+    const landedFallDist = player.fallDist || 0;
+    const fallDepthNorm = clamp((landedFallDist - 4.5 * TILE) / (15.5 * TILE), 0, 1);
     player.landTimer = 0.12;
-    player.scaleX = 1 + imp * 0.18;
-    player.scaleY = 1 - imp * 0.16;
-    spawnLandingDust(player.x + player.w * 0.5, player.y + player.h, imp, player.surfaceSound, player.surfaceColor);
-    emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, imp, 'land');
-    SFX.playLand(imp, player.surfaceSound);
+    player.scaleX = 1 + imp * 0.18 + fallDepthNorm * 0.06;
+    player.scaleY = 1 - imp * 0.16 - fallDepthNorm * 0.05;
+    spawnLandingDust(player.x + player.w * 0.5, player.y + player.h, Math.min(1, imp + fallDepthNorm * 0.25), player.surfaceSound, player.surfaceColor);
+    emitThingGust(world, player.x + player.w * 0.5, player.y + player.h, Math.min(1, imp + fallDepthNorm * 0.25), 'land');
+    SFX.playLand(imp, player.surfaceSound, fallDepthNorm);
   }
 
   // Running dust & material-aware footsteps (brisker cadence when sprinting; works on WALKABLE floors in all 4 directions!)
@@ -5393,23 +5414,30 @@ export function stepPhysics(dt) {
     }
   }
 
-  // Track continuous airborne fall duration (> 4 seconds triggers ragdoll fall death)
+  // Track continuous airborne fall distance & duration (> 4 seconds triggers ragdoll fall death)
   const isFallingInAir = (
     !player.grounded &&
     !player.onWalkableBack &&
     !player.climbing &&
     !player.inLiquid &&
+    !runtime.seated &&
     !(runtime.mount && runtime.mount.subType === 'FLYING') &&
     player.vy > 20
   );
   if (isFallingInAir) {
+    if (player.fallTimer <= 0) {
+      player.fallStartY = player.prevY;
+    }
     player.fallTimer += dt;
+    player.fallDist = Math.max(0, player.y - player.fallStartY);
     if (player.fallTimer >= 4.0) {
       triggerPlayerDeath('fall', true);
       return;
     }
   } else {
     player.fallTimer = 0;
+    player.fallStartY = player.y;
+    player.fallDist = 0;
   }
 
   // Falling off the map triggers ragdoll fall death (3s animation -> revive at safest nearby spot)

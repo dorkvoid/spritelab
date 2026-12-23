@@ -151,6 +151,7 @@ export const physLiveCreateToggleBtn = document.getElementById('physLiveCreateTo
 export const physResetBtn = document.getElementById('physResetBtn');
 export const audioMenuBtn = document.getElementById('audioMenuBtn');
 export const audioMenuIco = document.getElementById('audioMenuIco');
+export const audioMediaDot = document.getElementById('audioMediaDot');
 export const audioPopover = document.getElementById('audioPopover');
 export const musicPlayToggleBtn = document.getElementById('musicPlayToggleBtn');
 export const sfxMuteBtn = document.getElementById('sfxMuteBtn');
@@ -185,12 +186,14 @@ export const pixoNextBtn = document.getElementById('pixoNextBtn');
 export const zoomReadoutBtn = document.getElementById('zoomReadoutBtn');
 export const hideUiBtn = document.getElementById('hideUiBtn');
 
+export const sidebarEl = document.getElementById('sidebar');
 export const openCreateBtn = document.getElementById('openCreateBtn');
 export const openCreateBtnLabel = document.getElementById('openCreateBtnLabel');
 export const heldPickupBar = document.getElementById('heldPickupBar');
 export const heldPickupThumb = document.getElementById('heldPickupThumb');
 export const heldPickupName = document.getElementById('heldPickupName');
 export const heldPickupMeta = document.getElementById('heldPickupMeta');
+export const heldPickupCollectBtn = document.getElementById('heldPickupCollectBtn');
 export const heldPickupDropBtn = document.getElementById('heldPickupDropBtn');
 export const dragRemixGhost = document.getElementById('dragRemixGhost');
 export const dragRemixThumb = document.getElementById('dragRemixThumb');
@@ -201,11 +204,20 @@ export const draftThumbCanvas = document.getElementById('draftThumbCanvas');
 export const draftNameEl = document.getElementById('draftNameEl');
 export const resumeDraftBtn = document.getElementById('resumeDraftBtn');
 export const discardDraftBtn = document.getElementById('discardDraftBtn');
+export const libraryTabBar = document.getElementById('libraryTabBar');
+export const tabCreationsBtn = document.getElementById('tabCreationsBtn');
+export const tabCollectionBtn = document.getElementById('tabCollectionBtn');
+export const collectionCountBadge = document.getElementById('collectionCountBadge');
 export const filterBar = document.getElementById('filterBar');
 export const spriteSearchInput = document.getElementById('spriteSearchInput');
 export const spriteSearchClearBtn = document.getElementById('spriteSearchClearBtn');
+export const sidebarCountLabel = document.getElementById('sidebarCountLabel');
 export const spriteCount = document.getElementById('spriteCount');
 export const wireframeResetBtn = document.getElementById('wireframeResetBtn');
+export const spriteListWrap = document.getElementById('spriteListWrap');
+export const collectDropOverlay = document.getElementById('collectDropOverlay');
+export const collectDropTitle = document.getElementById('collectDropTitle');
+export const collectDropSub = document.getElementById('collectDropSub');
 export const emptyState = document.getElementById('emptyState');
 export const spriteGrid = document.getElementById('spriteGrid');
 
@@ -219,6 +231,7 @@ export const viewableCanvas = document.getElementById('viewableCanvas');
 export const vCtx = viewableCanvas.getContext('2d');
 export const viewableCaption = document.getElementById('viewableCaption');
 export const closeViewableBtn = document.getElementById('closeViewableBtn');
+export const mediaWatchModal = document.getElementById('mediaWatchModal');
 
 export const holderModal = document.getElementById('holderModal');
 export const holderModalTitle = document.getElementById('holderModalTitle');
@@ -1124,6 +1137,7 @@ export function isAnyModalOpen() {
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||
     viewableModal.classList.contains('open') ||
+    (mediaWatchModal && mediaWatchModal.classList.contains('open')) ||
     (holderModal && holderModal.classList.contains('open'))
   );
 }

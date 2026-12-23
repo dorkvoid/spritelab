@@ -44,3 +44,6 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
 - **RPG Sound Pack** — artisticdude (OpenGameArt)
   - https://opengameart.org/content/rpg-sound-pack
   - Files: `ui_swipe.wav`, `fx_jump_whoosh.wav`, `fx_cloth.wav`, `fx_toolbelt_strap.wav`
+- **Wind Whoosh Loop** — SketchMan3 (OpenGameArt)
+  - https://opengameart.org/content/wind-whoosh-loop
+  - Files: `fx_fall_wind.ogg`

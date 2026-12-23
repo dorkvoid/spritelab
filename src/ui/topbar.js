@@ -139,8 +139,9 @@ export function setMode(nextMode, persist = true) {
   pointer.jointStartKey = null;
   runtime.grabbedDyn = null;
   runtime.hoverDynKey = null;
+  pointer.hoverMediaBadge = false;
   worldHistory.activeBatch = null;
-  worldStage.classList.remove('panning', 'pan-ready', 'eyedrop-ready', 'ctrl-erase-ready', 'erasing', 'play-grab-ready', 'play-grabbing');
+  worldStage.classList.remove('panning', 'pan-ready', 'eyedrop-ready', 'ctrl-erase-ready', 'erasing', 'play-grab-ready', 'play-grabbing', 'play-media-ready');
   worldStage.classList.toggle('build-mode', nextMode === 'BUILD');
   syncWorldToolCursorClass();
 

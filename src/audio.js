@@ -2471,11 +2471,28 @@ export const SFX = (() => {
     playFilteredNoise(true, t, 0.09, 680, 2100, 1.4, 0.068, 0.15, 'bandpass', 0, 0.01);
   }
 
-  // 3. Fall Impact / Landing Sound (material-aware acoustic impact)
-  function playLand(impact = 0.5, material = 'DEFAULT') {
+  // 3. Fall Impact / Landing Sound (material-aware acoustic impact + subtle displaced-air settle from high drops)
+  function playLand(impact = 0.5, material = 'DEFAULT', fallDepth = 0) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const imp = clamp(impact, 0.15, 1.0);
-    playSurfaceFoley(material, imp, true, 0, 1.0, 0);
+    const depth = clamp(Number(fallDepth) || 0, 0, 1);
+    playSurfaceFoley(material, Math.min(1, imp + depth * 0.14), true, 0, 1.0 - depth * 0.08, 0);
+    if (depth > 0.12) {
+      // Soft rushing air-settle & cloth gust when landing from a considerable vertical drop
+      const airVol = clamp(0.075 + depth * 0.13, 0.075, 0.21);
+      if (!playSfxSample('fx_cloth', {
+        vol: airVol,
+        rate: clamp(0.92 - depth * 0.14, 0.74, 0.96),
+        rateJitter: 0.04,
+        filterType: 'lowpass',
+        filterFreq: 1180 + depth * 420,
+        wet: 0.34,
+        maxDur: 0.28 + depth * 0.12
+      })) {
+        const t = safeStartTime(ctx.currentTime);
+        playFilteredNoise(true, t, 0.14 + depth * 0.08, 720 + depth * 320, 210, 0.95, airVol * 0.72, 0.30, 'lowpass', 0, 0.015);
+      }
+    }
   }
 
   // 3b. Editor live audition: crisp step-step-land sample for chosen solid surface sound
@@ -4112,6 +4129,200 @@ export const SFX = (() => {
     }
   }
 
+  /* =====================================================================
+     HIGH-DROP FALLING WIND WHISH ENGINE (REAL CC0 RECORDED LOOP + DEPTH)
+     Swells organically once the player falls past ~4.5 tiles so long drops
+     and deep shafts convey unmistakable physical height & open air depth,
+     while normal hops (~2.6 tiles) remain completely quiet.
+     ===================================================================== */
+  const fallWind = {
+    ready: false,
+    usingRealSample: false,
+    sampleNorm: 1,
+    src: null,
+    hpFilt: null,
+    lpFilt: null,
+    bodyPeak: null,
+    gain: null,
+    panner: null,
+    phase: 0,
+    last: {
+      active: false,
+      targetGain: 0,
+      depth: 0,
+      speedNorm: 0,
+      lpFreq: 460,
+      rate: 0.8
+    }
+  };
+
+  function connectFallWindSource(recEntry) {
+    if (!ctx || !fallWind.hpFilt) return false;
+    if (fallWind.src) {
+      try { fallWind.src.stop(); } catch (_) {}
+      try { fallWind.src.disconnect(); } catch (_) {}
+      fallWind.src = null;
+    }
+    if (recEntry && recEntry.buffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = recEntry.buffer;
+      src.loop = true;
+      src.playbackRate.value = 0.85;
+      src.connect(fallWind.hpFilt);
+      const dur = Math.max(0.2, recEntry.buffer.duration || 1);
+      src.start(ctx.currentTime, rand(0, dur * 0.8));
+      fallWind.src = src;
+      fallWind.usingRealSample = true;
+      fallWind.sampleNorm = clamp(Number(recEntry.normGain) || 1, 0.35, 2.0);
+      return true;
+    }
+    if (pinkBuf) {
+      const src = makeNoise(true);
+      src.connect(fallWind.hpFilt);
+      src.start(ctx.currentTime, rand(0, 1.5));
+      fallWind.src = src;
+      fallWind.usingRealSample = false;
+      fallWind.sampleNorm = 1;
+      return true;
+    }
+    return false;
+  }
+
+  function ensureFallWindGraph() {
+    if (!ctx || !sfxGain) return false;
+    const rec = samples.getDecoded('fx_fall_wind');
+    if (fallWind.ready && fallWind.gain) {
+      // Seamlessly upgrade fallback pink noise to the real recorded CC0 wind loop once decoded
+      if (!fallWind.usingRealSample && rec && rec.buffer) {
+        connectFallWindSource(rec);
+      }
+      return true;
+    }
+    if (!rec && !pinkBuf) return false;
+
+    const hpFilt = ctx.createBiquadFilter();
+    hpFilt.type = 'highpass';
+    hpFilt.frequency.value = 72;
+    hpFilt.Q.value = 0.7;
+
+    const lpFilt = ctx.createBiquadFilter();
+    lpFilt.type = 'lowpass';
+    lpFilt.frequency.value = 460;
+    lpFilt.Q.value = 0.85;
+
+    const bodyPeak = ctx.createBiquadFilter();
+    bodyPeak.type = 'peaking';
+    bodyPeak.frequency.value = 320;
+    bodyPeak.Q.value = 1.05;
+    bodyPeak.gain.value = 0;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+
+    hpFilt.connect(lpFilt);
+    lpFilt.connect(bodyPeak);
+    bodyPeak.connect(gain);
+
+    let out = gain;
+    let panner = null;
+    if (hasStereoPanner) {
+      panner = ctx.createStereoPanner();
+      panner.pan.value = 0;
+      gain.connect(panner);
+      out = panner;
+    }
+    out.connect(sfxGain);
+    if (sfxReverb) {
+      const wG = ctx.createGain();
+      wG.gain.value = 0.42;
+      out.connect(wG);
+      wG.connect(sfxReverb);
+    }
+    if (sfxEchoIn) {
+      const eG = ctx.createGain();
+      eG.gain.value = 0.15;
+      out.connect(eG);
+      eG.connect(sfxEchoIn);
+    }
+
+    fallWind.hpFilt = hpFilt;
+    fallWind.lpFilt = lpFilt;
+    fallWind.bodyPeak = bodyPeak;
+    fallWind.gain = gain;
+    fallWind.panner = panner;
+    if (!connectFallWindSource(rec)) return false;
+    fallWind.ready = true;
+    return true;
+  }
+
+  function stopFallWind() {
+    fallWind.last.active = false;
+    fallWind.last.targetGain = 0;
+    fallWind.last.depth = 0;
+    fallWind.last.speedNorm = 0;
+    if (!fallWind.ready || !ctx || !fallWind.gain) return;
+    const now = ctx.currentTime;
+    try {
+      fallWind.gain.gain.cancelScheduledValues(now);
+      fallWind.gain.gain.setTargetAtTime(0.0001, now, 0.055);
+    } catch (_) {}
+  }
+
+  function updateFallWind(depthNorm = 0, speedNorm = 0, vx = 0, dt = 0.016, scale = 1.0) {
+    const effScale = clamp(Number(scale) || 0, 0, 1.25);
+    const depth = clamp(Number(depthNorm) || 0, 0, 1.15);
+    const spd = clamp(Number(speedNorm) || 0, 0, 1.35);
+    const active = unlocked && !cfg.sfxMuted && cfg.sfxVol > 0.001 && effScale > 0.01 && depth > 0.008;
+
+    if (!active) {
+      stopFallWind();
+      return;
+    }
+    if (!ensureContext() || ctx.state !== 'running') return;
+    if (!ensureFallWindGraph()) return;
+
+    const now = ctx.currentTime;
+    fallWind.phase += clamp(dt, 0.001, 0.06) * (2.6 + spd * 2.2);
+
+    // Organic turbulence flutter so rushing wind feels alive & physical around the character
+    const flutter = 0.90 + 0.10 * Math.sin(fallWind.phase * 1.15) * Math.cos(fallWind.phase * 0.47);
+    const baseMax = fallWind.usingRealSample ? (0.24 * fallWind.sampleNorm) : 0.13;
+    const targetGain = clamp((0.022 + Math.pow(depth, 0.92) * baseMax) * flutter * effScale, 0.0001, 0.36);
+    const lpFreq = clamp(460 + depth * 1750 + spd * 560 + Math.sin(fallWind.phase * 0.82) * 110, 380, 3200);
+    const peakFreq = clamp(290 + depth * 360 + spd * 180, 240, 960);
+    const peakDb = clamp(depth * 4.2, 0, 4.5);
+    const rate = clamp(0.78 + depth * 0.34 + spd * 0.14 + Math.sin(fallWind.phase * 0.65) * 0.022, 0.72, 1.36);
+    const pan = clamp(Math.sin(fallWind.phase * 0.95) * 0.14 * Math.min(1, depth) + clamp((Number(vx) || 0) / 260, -0.18, 0.18), -0.35, 0.35);
+
+    fallWind.last.active = true;
+    fallWind.last.targetGain = targetGain;
+    fallWind.last.depth = depth;
+    fallWind.last.speedNorm = spd;
+    fallWind.last.lpFreq = Math.round(lpFreq);
+    fallWind.last.rate = Number(rate.toFixed(3));
+
+    try {
+      fallWind.gain.gain.setTargetAtTime(targetGain, now, 0.13);
+      fallWind.lpFilt.frequency.setTargetAtTime(lpFreq, now, 0.14);
+      fallWind.bodyPeak.frequency.setTargetAtTime(peakFreq, now, 0.16);
+      fallWind.bodyPeak.gain.setTargetAtTime(peakDb, now, 0.16);
+      if (fallWind.usingRealSample && fallWind.src && fallWind.src.playbackRate) {
+        fallWind.src.playbackRate.setTargetAtTime(rate, now, 0.16);
+      }
+      if (fallWind.panner) {
+        fallWind.panner.pan.setTargetAtTime(pan, now, 0.18);
+      }
+    } catch (_) {}
+  }
+
+  function getFallWindDebugState() {
+    return {
+      ready: fallWind.ready,
+      usingRealSample: fallWind.usingRealSample,
+      ...fallWind.last
+    };
+  }
+
   function getEnvAudioDebugState() {
     return {
       ready: envAudio.ready,
@@ -4549,6 +4760,9 @@ export const SFX = (() => {
     updateEnvironmentAudio,
     stopEnvironmentAudio,
     getEnvAudioDebugState,
+    updateFallWind,
+    stopFallWind,
+    getFallWindDebugState,
     getSampleStats: () => samples.getStats()
   };
 })();

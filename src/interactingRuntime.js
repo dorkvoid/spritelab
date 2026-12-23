@@ -19,10 +19,12 @@ import {
 } from './interactingEngine.js';
 import {
   extractMediaUrlToken,
+  getActiveMediaInfo,
   initMediaPlayer,
   isMediaDismissed,
   isMediaPlayerActive,
   isSameMediaPlaying,
+  openMediaWatchModal,
   parseMediaLink,
   playMediaLink,
   stopMediaPlayer
@@ -531,6 +533,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step, triggerEv = null) {
             key,
             tx,
             ty,
+            worldId: world && world.id,
             mode: mediaMode,
             passive: isPassive,
             deferMount: isArrival,
@@ -850,6 +853,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step, triggerEv = null) {
             key,
             tx,
             ty,
+            worldId: world && world.id,
             mode: isArrival ? 'radio' : 'auto',
             passive: isPassive,
             deferMount: isArrival,
@@ -976,6 +980,14 @@ export function interactWithTile(world, tx, ty, info) {
       spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.5) * TILE, fx.main, 5, 40, fx.light);
       return true;
     }
+  }
+
+  // Pressing Space next to an active Radio / TV interacting opens its Watch Modal cleanly
+  const activeMedia = getActiveMediaInfo();
+  if (activeMedia && activeMedia.sourceKey === key) {
+    SFX.playButton('soft');
+    openMediaWatchModal();
+    return true;
   }
 
   // Legacy TOGGLE / CYCLE frame step fallback (preserves 100% backward compatibility)

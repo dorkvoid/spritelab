@@ -1,11 +1,12 @@
 import { SFX } from './audio.js';
-import { FIXED_DT, isDynamicThingSubType, isEmergingHarmSubType, isMovingHarmSubType, MAX_FRAME_DT } from './constants.js';
+import { FIXED_DT, isDynamicThingSubType, isEmergingHarmSubType, isMovingHarmSubType, MAX_FRAME_DT, PHYS, TILE } from './constants.js';
 import {
   appRoot,
   discoverModal,
   edBrushHud,
   editorModal,
   isAnyModalOpen,
+  mediaWatchModal,
   sceneryModal,
   worldCanvas,
   worldMapModal,
@@ -26,7 +27,7 @@ import { updateWorldFX } from './fx.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
 import { renderWorld, triggerPlayerTransition } from './renderer.js';
-import { camera, getActiveWorld, player, state, viewport } from './state.js';
+import { camera, getActiveWorld, player, runtime, state, viewport } from './state.js';
 import { loadAllFromStorageAsync, savePrefsNow, saveWorldsNow, sessionGuard } from './storage.js';
 import { initGlobalInputEvents, initWorldPointerEvents } from './ui/input.js';
 import { hideLoadingScreen, setLoadingProgress, yieldFrame } from './ui/loading.js';
@@ -102,6 +103,7 @@ function mainLoop(now) {
   // Skip rendering & simulation work while the browser tab is hidden to save CPU/GPU/battery
   if (document.hidden) {
     SFX.updateEnvironmentAudio(envSys.levels, envSys.windX, 0.016, 0);
+    SFX.updateFallWind(0, 0, 0, 0.016, 0);
     requestAnimationFrame(mainLoop);
     return;
   }
@@ -135,7 +137,8 @@ function mainLoop(now) {
     Boolean(sceneryModal && sceneryModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
     Boolean(discoverModal && discoverModal.classList.contains('open')) ||
-    Boolean(worldMapModal && worldMapModal.classList.contains('open'));
+    Boolean(worldMapModal && worldMapModal.classList.contains('open')) ||
+    Boolean(mediaWatchModal && mediaWatchModal.classList.contains('open'));
   if (heavyModalOpen !== wasStudioModalOpen) {
     wasStudioModalOpen = heavyModalOpen;
     worldBackdropDirty = true;
@@ -150,6 +153,19 @@ function mainLoop(now) {
     ? 0
     : (state.mode === 'PLAY' ? 1.0 : 0.55);
   SFX.updateEnvironmentAudio(envSys.levels, envSys.windX, frameDt, envAudioScale);
+  const fallWindActive = !modalOpen && state.mode === 'PLAY' && (
+    (!player.dead && !player.grounded && !player.onWalkableBack && !player.climbing && !player.inLiquid && !runtime.seated && !(runtime.mount && runtime.mount.subType === 'FLYING') && player.vy > 20) ||
+    (player.dead && player.deathFallRagdoll && player.vy > 20)
+  );
+  if (fallWindActive) {
+    const fallTiles = (player.fallDist || 0) / TILE;
+    const distNorm = clamp((fallTiles - 4.5) / 15.5, 0, 1.05);
+    const spdNorm = clamp((player.vy - 105) / (PHYS.maxFall - 105), 0, 1.35);
+    const depth = Math.pow(Math.max(0, distNorm), 0.88) * clamp(spdNorm, 0, 1.15);
+    SFX.updateFallWind(depth, spdNorm, player.vx, frameDt, 1.0);
+  } else {
+    SFX.updateFallWind(0, 0, 0, frameDt, 0);
+  }
   // Skip redundant background world & dock re-renders while full-backdrop modals (Editor, Scenery, Worlds, Discover, World Map) are open
   if (!heavyModalOpen || worldBackdropDirty) {
     renderWorld(state.mode === 'PLAY' ? clamp(accumulator / FIXED_DT, 0, 1) : 1);

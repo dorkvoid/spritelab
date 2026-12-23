@@ -1172,6 +1172,7 @@ export function saveCurrentSprite(asCopy = false) {
   const savedOriginCreator = editor.originCreatorName || '';
   pruneMotionBars();
   clearEditorDraft();
+  state.sidebarLibrary = 'CREATIONS';
   updateTopUI();
   renderSidebar();
   closeEditor(true);

@@ -6,9 +6,13 @@ import { showToast } from './dom.js';
    Safely parses & plays YouTube, Spotify, and direct Audio / Video links
    triggered by INTERACTING objects (Radios, Jukeboxes, TVs, Boomboxes).
    - Strict origin & ID validation (no arbitrary iframes or unsafe schemes)
-   - Compact dark-studio Radio Bar mode (keeps YouTube audio streaming!)
-   - Expandable 16:9 video / Spotify embed mode with 1-click toggle
-   - Smoothly ducks SpriteLab's ambient/area music while playing
+   - Zero corner/sidebar video widget! Visual indicator renders directly above
+     the active INTERACTING tile on canvas (100% pixels, zero DOM/iframe over
+     canvas -> zero Windows DirectComposition / MPO UI flickering!)
+   - On-demand centered Watch Modal (#mediaWatchModal) parks off-screen while
+     closed so YouTube/Spotify audio streams seamlessly with zero reload when
+     opened or closed, and pauses background canvas rendering while open
+   - Compact controls also appear inside the topbar Sound & Music popover
    ========================================================================= */
 
 const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -33,13 +37,21 @@ function parseYouTubeTimestamp(raw) {
   return Math.max(0, Math.min(43200, total));
 }
 
+function getSafeWindowOrigin() {
+  try {
+    if (window.location && /^https?:$/i.test(window.location.protocol)) {
+      return window.location.origin;
+    }
+  } catch (_) {}
+  return '';
+}
+
 /* Extract the first HTTP(S), Spotify URI, or protocol-less YouTube/Spotify token from text or chat */
 export function extractMediaUrlToken(rawText) {
   const str = String(rawText || '').trim();
   if (!str) return '';
   const m = str.match(/(https?:\/\/[^\s<>"'`]+|spotify:(?:track|album|playlist|episode|show):[A-Za-z0-9]{22}|(?:https?:\/\/)?(?:(?:www\.|m\.|music\.)?youtube\.com\/[^\s<>"'`]+|youtu\.be\/[^\s<>"'`]+|(?:open|play)\.spotify\.com\/[^\s<>"'`]+))/i);
   if (!m) return '';
-  // Trim trailing sentence punctuation that users often attach in chat/scripts
   return m[1].replace(/[),.;!?\]]+$/, '');
 }
 
@@ -111,6 +123,7 @@ export function parseMediaLink(rawInput, opts = null) {
     }
 
     const startSec = parseYouTubeTimestamp(params.get('t') || params.get('start') || '');
+    const pageOrigin = getSafeWindowOrigin();
     if (videoId) {
       const q = new URLSearchParams({
         autoplay: '1',
@@ -120,10 +133,10 @@ export function parseMediaLink(rawInput, opts = null) {
         loop: '1',
         iv_load_policy: '3',
         cc_load_policy: '0',
-        disablekb: '1',
-        fs: '0',
+        enablejsapi: '1',
         vq: 'small'
       });
+      if (pageOrigin) q.set('origin', pageOrigin);
       if (startSec > 0) q.set('start', String(startSec));
       if (listId) q.set('list', listId);
       else q.set('playlist', videoId);
@@ -149,10 +162,10 @@ export function parseMediaLink(rawInput, opts = null) {
         playsinline: '1',
         iv_load_policy: '3',
         cc_load_policy: '0',
-        disablekb: '1',
-        fs: '0',
+        enablejsapi: '1',
         vq: 'small'
       });
+      if (pageOrigin) q.set('origin', pageOrigin);
       return {
         kind: 'youtube',
         provider: 'YT PLAYLIST',
@@ -215,83 +228,157 @@ export function parseMediaLink(rawInput, opts = null) {
 }
 
 /* =========================================================================
-   FLOATING RADIO / MEDIA DOCK RUNTIME
+   ZERO-FLICKER IN-WORLD MEDIA & ON-DEMAND WATCH MODAL RUNTIME
    ========================================================================= */
-const dockState = {
+const mediaState = {
   initialized: false,
   active: false,
+  watchOpen: false,
   media: null,        // Parsed media descriptor
   sourceName: 'RADIO',
   sourceKey: null,
-  compact: false,     // true = compact 1-line Radio bar (audio stays alive!)
-  expanded: false,    // for Spotify playlists/albums tall view
+  sourceTx: null,
+  sourceTy: null,
+  sourceWorldId: null,
+  iframeEl: null,
+  ytReady: false,
+  ytState: -1,        // -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering
   nativeEl: null,     // <audio> or <video> element when direct media is active
   nativePaused: false,
   nativeVol: 0.78,
   mountGen: 0,
-  mountTimer: null
+  mountTimer: null,
+  userInteracted: false
 };
 
 const dismissedMediaKeys = new Set();
 
-let dockEl = null;
-let dockSourceEl = null;
-let dockProviderEl = null;
-let dockLabelEl = null;
-let dockToggleBtn = null;
-let dockOpenLink = null;
-let dockCloseBtn = null;
-let dockBodyEl = null;
-let dockEqEl = null;
-let dockStatusEl = null;
+/* Screen-space rect of the pure-canvas floating badge drawn above the active INTERACTING tile */
+let activeBadgeRect = null;
 
-function syncDockLayout() {
-  if (!dockEl) return;
-  dockEl.classList.toggle('open', dockState.active);
-  dockEl.classList.toggle('is-compact', dockState.compact);
-  dockEl.classList.toggle('is-expanded', dockState.expanded);
-  dockEl.classList.toggle('is-paused', dockState.nativePaused);
-  dockEl.dataset.provider = dockState.media ? dockState.media.kind : '';
+// Watch Modal DOM
+let watchModalEl = null;
+let watchSourceEl = null;
+let watchProviderEl = null;
+let watchLabelEl = null;
+let watchStatusEl = null;
+let watchBodyEl = null;
+let watchOpenLink = null;
+let watchStopBtn = null;
+let watchCloseBtn = null;
+let watchCloseX = null;
 
-  if (dockEqEl) {
-    dockEqEl.classList.toggle('paused', !dockState.active || dockState.nativePaused);
+// Topbar Audio Menu DOM
+let audioDotEl = null;
+let audioCardEl = null;
+let audioSourceEl = null;
+let audioProviderEl = null;
+let audioLabelEl = null;
+let audioNativeEl = null;
+let audioWatchBtn = null;
+let audioOpenLink = null;
+let audioStopBtn = null;
+
+function sendYouTubeCommand(func, args = []) {
+  const frame = mediaState.iframeEl;
+  if (!frame || !frame.contentWindow || !mediaState.media || mediaState.media.kind !== 'youtube') return;
+  try {
+    frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+  } catch (_) {}
+}
+
+function sendYouTubeListenHandshake() {
+  const frame = mediaState.iframeEl;
+  if (!frame || !frame.contentWindow || !mediaState.media || mediaState.media.kind !== 'youtube') return;
+  try {
+    frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: mediaState.mountGen }), '*');
+  } catch (_) {}
+}
+
+function tryKickStartPlayback() {
+  if (!mediaState.active || !mediaState.media) return;
+  if (mediaState.media.kind === 'youtube' && mediaState.iframeEl && mediaState.ytState !== 1 && mediaState.ytState !== 2) {
+    sendYouTubeListenHandshake();
+    sendYouTubeCommand('playVideo');
+  } else if (mediaState.media.kind === 'audio' && mediaState.nativeEl && mediaState.nativePaused) {
+    mediaState.nativeEl.play().catch(() => {});
   }
-  if (dockToggleBtn && dockState.media) {
-    const k = dockState.media.kind;
-    if (k === 'youtube' || k === 'video') {
-      dockToggleBtn.style.display = '';
-      dockToggleBtn.textContent = dockState.compact ? 'VIDEO' : 'MINI';
-      dockToggleBtn.title = dockState.compact ? 'Expand video player in sidebar' : 'Collapse to compact sidebar Radio bar';
-      if (dockStatusEl && k === 'youtube') {
-        dockStatusEl.textContent = dockState.compact ? 'RADIO · CLICK VIDEO' : 'PLAYING YOUTUBE';
-      }
-    } else if (k === 'spotify') {
-      const canTall = dockState.media.subKind === 'playlist' || dockState.media.subKind === 'album' || dockState.media.subKind === 'show';
-      dockToggleBtn.style.display = canTall ? '' : 'none';
-      dockToggleBtn.textContent = dockState.expanded ? 'MINI' : 'LIST';
-      dockToggleBtn.title = dockState.expanded ? 'Compact Spotify bar' : 'Expand Spotify tracklist';
+}
+
+function syncMediaUI() {
+  const active = Boolean(mediaState.active && mediaState.media);
+  const kind = active ? mediaState.media.kind : '';
+  const provider = active ? mediaState.media.provider : '';
+
+  if (watchModalEl) {
+    const showWatch = active && mediaState.watchOpen;
+    watchModalEl.classList.toggle('open', showWatch);
+    watchModalEl.dataset.provider = kind;
+    const isSpotifyTall = Boolean(
+      active &&
+      kind === 'spotify' &&
+      (mediaState.media.subKind === 'playlist' || mediaState.media.subKind === 'album' || mediaState.media.subKind === 'show')
+    );
+    watchModalEl.classList.toggle('is-spotify-tall', isSpotifyTall);
+  }
+
+  if (watchSourceEl && active) watchSourceEl.textContent = mediaState.sourceName;
+  if (watchProviderEl && active) watchProviderEl.textContent = provider;
+  if (watchLabelEl && active) watchLabelEl.textContent = mediaState.media.label;
+  if (watchOpenLink && active) watchOpenLink.href = mediaState.media.url;
+  if (watchCloseBtn && active) {
+    watchCloseBtn.textContent = kind === 'audio' ? 'CLOSE' : 'KEEP LISTENING';
+  }
+
+  if (audioDotEl) {
+    audioDotEl.classList.toggle('active', active);
+    audioDotEl.classList.toggle('provider-spotify', active && kind === 'spotify');
+    audioDotEl.classList.toggle('provider-audio', active && (kind === 'audio' || kind === 'video'));
+  }
+
+  if (audioCardEl) {
+    audioCardEl.classList.toggle('active', active);
+    audioCardEl.dataset.provider = kind;
+  }
+  if (audioSourceEl && active) audioSourceEl.textContent = mediaState.sourceName;
+  if (audioProviderEl && active) audioProviderEl.textContent = provider;
+  if (audioLabelEl && active) audioLabelEl.textContent = mediaState.media.label;
+  if (audioOpenLink && active) audioOpenLink.href = mediaState.media.url;
+
+  if (audioWatchBtn && active) {
+    if (kind === 'audio') {
+      audioWatchBtn.style.display = 'none';
     } else {
-      dockToggleBtn.style.display = 'none';
+      audioWatchBtn.style.display = '';
+      audioWatchBtn.textContent = kind === 'spotify' ? 'PLAYER' : 'WATCH';
+      audioWatchBtn.title = kind === 'spotify'
+        ? 'Open Spotify player window'
+        : 'Open video player window';
     }
   }
 }
 
 function clearMediaBody() {
-  dockState.mountGen++;
-  if (dockState.mountTimer !== null) {
-    clearTimeout(dockState.mountTimer);
-    dockState.mountTimer = null;
+  mediaState.mountGen++;
+  if (mediaState.mountTimer !== null) {
+    clearTimeout(mediaState.mountTimer);
+    mediaState.mountTimer = null;
   }
-  if (dockState.nativeEl) {
+  mediaState.iframeEl = null;
+  mediaState.ytReady = false;
+  mediaState.ytState = -1;
+  if (mediaState.nativeEl) {
     try {
-      dockState.nativeEl.pause();
-      dockState.nativeEl.removeAttribute('src');
-      dockState.nativeEl.load();
+      mediaState.nativeEl.pause();
+      mediaState.nativeEl.removeAttribute('src');
+      mediaState.nativeEl.load();
     } catch (_) {}
-    dockState.nativeEl = null;
+    mediaState.nativeEl = null;
   }
-  dockState.nativePaused = false;
-  if (dockBodyEl) dockBodyEl.innerHTML = '';
+  mediaState.nativePaused = false;
+  if (watchBodyEl) watchBodyEl.innerHTML = '';
+  if (audioNativeEl) audioNativeEl.innerHTML = '';
+  activeBadgeRect = null;
 }
 
 function buildNativeAudioControls(audioEl) {
@@ -331,11 +418,11 @@ function buildNativeAudioControls(audioEl) {
   volInput.className = 'media-vol-slider';
   volInput.min = '0';
   volInput.max = '100';
-  volInput.value = String(Math.round(dockState.nativeVol * 100));
+  volInput.value = String(Math.round(mediaState.nativeVol * 100));
   volInput.title = 'Radio Volume';
   volInput.addEventListener('input', () => {
-    dockState.nativeVol = Number(volInput.value) / 100;
-    audioEl.volume = dockState.nativeVol;
+    mediaState.nativeVol = Number(volInput.value) / 100;
+    audioEl.volume = mediaState.nativeVol;
   });
 
   const fmtTime = sec => {
@@ -346,16 +433,16 @@ function buildNativeAudioControls(audioEl) {
   };
 
   audioEl.addEventListener('play', () => {
-    dockState.nativePaused = false;
+    mediaState.nativePaused = false;
     playBtn.textContent = 'PAUSE';
-    if (dockStatusEl) dockStatusEl.textContent = 'STREAMING AUDIO';
-    syncDockLayout();
+    if (watchStatusEl) watchStatusEl.textContent = 'STREAMING AUDIO';
+    syncMediaUI();
   });
   audioEl.addEventListener('pause', () => {
-    dockState.nativePaused = true;
+    mediaState.nativePaused = true;
     playBtn.textContent = 'PLAY';
-    if (dockStatusEl) dockStatusEl.textContent = 'PAUSED';
-    syncDockLayout();
+    if (watchStatusEl) watchStatusEl.textContent = 'PAUSED';
+    syncMediaUI();
   });
   audioEl.addEventListener('timeupdate', () => {
     if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
@@ -367,10 +454,10 @@ function buildNativeAudioControls(audioEl) {
     }
   });
   audioEl.addEventListener('error', () => {
-    dockState.nativePaused = true;
+    mediaState.nativePaused = true;
     playBtn.textContent = 'RETRY';
-    if (dockStatusEl) dockStatusEl.textContent = 'STREAM UNAVAILABLE OR BLOCKED';
-    syncDockLayout();
+    if (watchStatusEl) watchStatusEl.textContent = 'STREAM UNAVAILABLE OR BLOCKED';
+    syncMediaUI();
   });
 
   wrap.appendChild(playBtn);
@@ -380,50 +467,138 @@ function buildNativeAudioControls(audioEl) {
   return wrap;
 }
 
+export function openMediaWatchModal() {
+  if (!mediaState.initialized) initMediaPlayer();
+  if (!mediaState.active || !mediaState.media) return false;
+  if (mediaState.media.kind === 'audio') {
+    // Direct audio lives cleanly in Sound & Music popover
+    const audioPop = document.getElementById('audioPopover');
+    const audioBtn = document.getElementById('audioMenuBtn');
+    if (audioBtn && audioPop && !audioPop.classList.contains('open')) {
+      audioBtn.click();
+    }
+    return true;
+  }
+  const audioPop = document.getElementById('audioPopover');
+  if (audioPop) audioPop.classList.remove('open');
+  mediaState.watchOpen = true;
+  syncMediaUI();
+  tryKickStartPlayback();
+  return true;
+}
+
+export function closeMediaWatchModal() {
+  if (!mediaState.watchOpen) return false;
+  mediaState.watchOpen = false;
+  syncMediaUI();
+  return true;
+}
+
+export function isMediaWatchModalOpen() {
+  return Boolean(mediaState.watchOpen && watchModalEl && watchModalEl.classList.contains('open'));
+}
+
 export function initMediaPlayer() {
-  if (dockState.initialized) return;
-  dockState.initialized = true;
+  if (mediaState.initialized) return;
+  mediaState.initialized = true;
 
-  dockEl = document.getElementById('mediaDock');
-  dockSourceEl = document.getElementById('mediaDockSource');
-  dockProviderEl = document.getElementById('mediaDockProvider');
-  dockLabelEl = document.getElementById('mediaDockLabel');
-  dockToggleBtn = document.getElementById('mediaDockToggleBtn');
-  dockOpenLink = document.getElementById('mediaDockOpenLink');
-  dockCloseBtn = document.getElementById('mediaDockCloseBtn');
-  dockBodyEl = document.getElementById('mediaDockBody');
-  dockEqEl = document.getElementById('mediaDockEq');
-  dockStatusEl = document.getElementById('mediaDockStatus');
+  watchModalEl = document.getElementById('mediaWatchModal');
+  watchSourceEl = document.getElementById('mediaWatchSource');
+  watchProviderEl = document.getElementById('mediaWatchProvider');
+  watchLabelEl = document.getElementById('mediaWatchLabel');
+  watchStatusEl = document.getElementById('mediaWatchStatus');
+  watchBodyEl = document.getElementById('mediaWatchBody');
+  watchOpenLink = document.getElementById('mediaWatchOpenLink');
+  watchStopBtn = document.getElementById('mediaWatchStopBtn');
+  watchCloseBtn = document.getElementById('closeMediaWatchBtn');
+  watchCloseX = document.getElementById('closeMediaWatchX');
 
-  if (dockToggleBtn) {
-    dockToggleBtn.addEventListener('click', () => {
-      if (!dockState.media) return;
+  audioDotEl = document.getElementById('audioMediaDot');
+  audioCardEl = document.getElementById('audioMediaCard');
+  audioSourceEl = document.getElementById('audioMediaSource');
+  audioProviderEl = document.getElementById('audioMediaProvider');
+  audioLabelEl = document.getElementById('audioMediaLabel');
+  audioNativeEl = document.getElementById('audioMediaNative');
+  audioWatchBtn = document.getElementById('audioMediaWatchBtn');
+  audioOpenLink = document.getElementById('audioMediaOpenLink');
+  audioStopBtn = document.getElementById('audioMediaStopBtn');
+
+  const handleCloseWatch = () => {
+    SFX.playButton('soft');
+    closeMediaWatchModal();
+  };
+  const handleStopAll = () => {
+    SFX.playButton('soft');
+    const closedKey = getMediaKey(mediaState.media);
+    if (closedKey) dismissedMediaKeys.add(closedKey);
+    stopMediaPlayer();
+  };
+
+  if (watchCloseBtn) watchCloseBtn.addEventListener('click', handleCloseWatch);
+  if (watchCloseX) watchCloseX.addEventListener('click', handleCloseWatch);
+  if (watchStopBtn) watchStopBtn.addEventListener('click', handleStopAll);
+  if (watchModalEl) {
+    watchModalEl.addEventListener('pointerdown', e => {
+      if (e.target === watchModalEl) handleCloseWatch();
+    });
+  }
+
+  if (audioWatchBtn) {
+    audioWatchBtn.addEventListener('click', () => {
       SFX.playButton('soft');
-      dockToggleBtn.blur();
-      if (dockState.media.kind === 'spotify') {
-        dockState.expanded = !dockState.expanded;
-      } else {
-        dockState.compact = !dockState.compact;
+      audioWatchBtn.blur();
+      openMediaWatchModal();
+    });
+  }
+  if (audioStopBtn) {
+    audioStopBtn.addEventListener('click', () => {
+      audioStopBtn.blur();
+      handleStopAll();
+    });
+  }
+
+  // Listen to YouTube IFrame postMessage state updates (playing / paused / ready)
+  window.addEventListener('message', e => {
+    if (!mediaState.active || !mediaState.media || mediaState.media.kind !== 'youtube') return;
+    if (typeof e.origin !== 'string' || !/^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com$/i.test(e.origin)) return;
+    let data = e.data;
+    if (typeof data === 'string') {
+      if (data.charAt(0) !== '{') return;
+      try { data = JSON.parse(data); } catch (_) { return; }
+    }
+    if (!data || typeof data !== 'object') return;
+    if (data.event === 'onReady') {
+      mediaState.ytReady = true;
+      if (mediaState.userInteracted && mediaState.ytState !== 1 && mediaState.ytState !== 2) {
+        sendYouTubeCommand('playVideo');
       }
-      syncDockLayout();
-    });
-  }
-  if (dockCloseBtn) {
-    dockCloseBtn.addEventListener('click', () => {
-      SFX.playButton('soft');
-      dockCloseBtn.blur();
-      const closedKey = getMediaKey(dockState.media);
-      if (closedKey) dismissedMediaKeys.add(closedKey);
-      stopMediaPlayer();
-    });
-  }
+    } else if (data.event === 'infoDelivery' && data.info && typeof data.info.playerState === 'number') {
+      mediaState.ytState = data.info.playerState;
+      if (watchStatusEl) {
+        watchStatusEl.textContent = mediaState.ytState === 1
+          ? 'PLAYING YOUTUBE'
+          : (mediaState.ytState === 2 ? 'PAUSED' : (mediaState.ytState === 3 ? 'BUFFERING...' : 'CLICK PLAY TO START'));
+      }
+    } else if (data.event === 'onStateChange' && typeof data.info === 'number') {
+      mediaState.ytState = data.info;
+    }
+  });
+
+  // On first user gesture, nudge YouTube / Audio if browser held unmuted autoplay before interaction
+  const onFirstGesture = () => {
+    mediaState.userInteracted = true;
+    if (mediaState.active && mediaState.media && mediaState.media.kind === 'youtube' && mediaState.ytState === -1) {
+      tryKickStartPlayback();
+    }
+  };
+  document.addEventListener('pointerdown', onFirstGesture, { passive: true });
+  document.addEventListener('keydown', onFirstGesture, { passive: true });
 }
 
 /* Canonical track identity so equivalent YouTube / Spotify / direct URLs never restart an already-playing link */
 export function getMediaKey(media) {
   if (!media || typeof media !== 'object' || !media.kind) return '';
   if (media.kind === 'youtube') {
-    // Match by video ID alone so playlist/timestamp/domain variants (youtu.be, &list=, &t=, music.youtube.com) never falsely mismatch & reload
     if (media.id) return `yt:${media.id}`;
     if (media.listId) return `ytlist:${media.listId}`;
   } else if (media.kind === 'spotify') {
@@ -433,8 +608,8 @@ export function getMediaKey(media) {
 }
 
 export function getActiveMediaKey() {
-  if (!dockState.active || !dockState.media) return '';
-  return getMediaKey(dockState.media);
+  if (!mediaState.active || !mediaState.media) return '';
+  return getMediaKey(mediaState.media);
 }
 
 export function isMediaKeyDismissed(mediaKey) {
@@ -454,24 +629,38 @@ export function clearDismissedMedia() {
 }
 
 export function isSameMediaPlaying(mediaOrRaw, opts = null) {
-  if (!dockState.active || !dockState.media) return false;
+  if (!mediaState.active || !mediaState.media) return false;
   const media = (mediaOrRaw && typeof mediaOrRaw === 'object' && mediaOrRaw.kind)
     ? mediaOrRaw
     : parseMediaLink(mediaOrRaw, { preferAudio: Boolean(opts && opts.preferAudio) });
   if (!media) return false;
-  const curKey = getMediaKey(dockState.media);
+  const curKey = getMediaKey(mediaState.media);
   const nextKey = getMediaKey(media);
   return Boolean(curKey && nextKey && curKey === nextKey);
 }
 
+export function setMediaBadgeScreenRect(rect) {
+  activeBadgeRect = rect || null;
+}
+
+export function hitTestMediaBadge(sx, sy) {
+  if (!activeBadgeRect || !mediaState.active) return false;
+  return (
+    sx >= activeBadgeRect.x &&
+    sx <= activeBadgeRect.x + activeBadgeRect.w &&
+    sy >= activeBadgeRect.y &&
+    sy <= activeBadgeRect.y + activeBadgeRect.h
+  );
+}
+
 export function playMediaLink(mediaOrRaw, opts = null) {
-  if (!dockState.initialized) initMediaPlayer();
+  if (!mediaState.initialized) initMediaPlayer();
   const mode = (opts && opts.mode) || 'auto'; // 'auto' | 'radio' | 'video'
   const passive = Boolean(opts && opts.passive);
   const media = (mediaOrRaw && typeof mediaOrRaw === 'object' && mediaOrRaw.kind)
     ? mediaOrRaw
     : parseMediaLink(mediaOrRaw, { preferAudio: mode === 'radio' });
-  if (!media || !dockEl || !dockBodyEl) return false;
+  if (!media || !watchBodyEl) return false;
 
   const nextKey = getMediaKey(media);
   if (passive && nextKey && dismissedMediaKeys.has(nextKey) && !(opts && opts.forceRestart)) {
@@ -481,61 +670,82 @@ export function playMediaLink(mediaOrRaw, opts = null) {
     dismissedMediaKeys.delete(nextKey);
   }
 
-  // Never tear down or restart the exact same link when it is already actively playing (or queued to mount)
-  if (dockState.active && dockState.media && !(opts && opts.forceRestart)) {
-    const curKey = getMediaKey(dockState.media);
+  // Update anchor coords even if the exact same track is already playing (e.g. moving into a connected subarea with a matching radio)
+  const hasCoords = Boolean(opts && Number.isFinite(Number(opts.tx)) && Number.isFinite(Number(opts.ty)));
+
+  // Never tear down or restart the exact same link when it is already actively playing
+  if (mediaState.active && mediaState.media && !(opts && opts.forceRestart)) {
+    const curKey = getMediaKey(mediaState.media);
     if (curKey && curKey === nextKey) {
-      if (!passive && (media.kind === 'youtube' || media.kind === 'video') && mode === 'video' && dockState.compact) {
-        dockState.compact = false;
-        syncDockLayout();
+      if (hasCoords) {
+        mediaState.sourceTx = Math.round(Number(opts.tx));
+        mediaState.sourceTy = Math.round(Number(opts.ty));
+        mediaState.sourceKey = (opts && opts.key) || `${mediaState.sourceTx},${mediaState.sourceTy}`;
+        if (opts && opts.worldId) mediaState.sourceWorldId = opts.worldId;
       }
-      if (dockState.nativeEl && dockState.nativeEl.paused && opts && opts.resumeIfPaused) {
-        dockState.nativeEl.play().catch(() => {});
+      if (!passive && ((media.kind === 'youtube' || media.kind === 'video') && mode === 'video' || media.kind === 'spotify')) {
+        openMediaWatchModal();
+      }
+      if (mediaState.nativeEl && mediaState.nativeEl.paused && opts && opts.resumeIfPaused) {
+        mediaState.nativeEl.play().catch(() => {});
       }
       return true;
     }
   }
 
   clearMediaBody();
-  const gen = dockState.mountGen;
+  const gen = mediaState.mountGen;
 
-  dockState.active = true;
-  dockState.media = media;
-  dockState.sourceName = String((opts && opts.sourceName) || 'RADIO').trim().toUpperCase().slice(0, 20) || 'RADIO';
-  dockState.sourceKey = (opts && opts.key) || null;
-  dockState.expanded = false;
-  // Default YouTube links to lightweight Compact Radio bar (lowest video decode / GPU cost, 1-click VIDEO expand) unless explicit /watch video mode
-  dockState.compact = (media.kind === 'youtube' && mode !== 'video') || (media.kind === 'video' && mode === 'radio');
+  mediaState.active = true;
+  mediaState.media = media;
+  mediaState.sourceName = String((opts && opts.sourceName) || 'RADIO').trim().toUpperCase().slice(0, 20) || 'RADIO';
+  mediaState.sourceKey = (opts && opts.key) || (hasCoords ? `${Math.round(Number(opts.tx))},${Math.round(Number(opts.ty))}` : null);
+  mediaState.sourceTx = hasCoords ? Math.round(Number(opts.tx)) : null;
+  mediaState.sourceTy = hasCoords ? Math.round(Number(opts.ty)) : null;
+  mediaState.sourceWorldId = (opts && opts.worldId) || null;
 
-  if (dockSourceEl) dockSourceEl.textContent = dockState.sourceName;
-  if (dockProviderEl) dockProviderEl.textContent = media.provider;
-  if (dockLabelEl) dockLabelEl.textContent = media.label;
-  if (dockOpenLink) dockOpenLink.href = media.url;
+  // Never hijack the screen on passive area arrival! Only open Watch Modal immediately for explicit /watch or explicit Spotify trigger
+  mediaState.watchOpen = !passive && (
+    (media.kind === 'youtube' && mode === 'video') ||
+    (media.kind === 'video' && mode !== 'radio') ||
+    media.kind === 'spotify'
+  );
 
   const mountBody = () => {
-    if (dockState.mountGen !== gen || !dockState.active || !dockBodyEl) return;
+    if (mediaState.mountGen !== gen || !mediaState.active || !watchBodyEl) return;
     if (media.kind === 'youtube') {
       const iframe = document.createElement('iframe');
       iframe.className = 'media-iframe media-iframe-yt';
       iframe.src = media.embedUrl;
-      iframe.title = `${dockState.sourceName} · YouTube`;
+      iframe.title = `${mediaState.sourceName} · YouTube`;
       iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
       iframe.referrerPolicy = 'strict-origin-when-cross-origin';
       iframe.setAttribute('allowfullscreen', '');
-      dockBodyEl.appendChild(iframe);
-      if (dockStatusEl) {
-        dockStatusEl.textContent = dockState.compact ? 'RADIO · CLICK VIDEO' : 'PLAYING YOUTUBE';
+      iframe.addEventListener('load', () => {
+        if (mediaState.mountGen !== gen || !mediaState.active) return;
+        sendYouTubeListenHandshake();
+        setTimeout(() => {
+          if (mediaState.mountGen !== gen || !mediaState.active) return;
+          sendYouTubeListenHandshake();
+          if (mediaState.ytState === -1) sendYouTubeCommand('playVideo');
+        }, 420);
+      });
+      mediaState.iframeEl = iframe;
+      watchBodyEl.appendChild(iframe);
+      if (watchStatusEl) {
+        watchStatusEl.textContent = 'TUNED IN · YOUTUBE';
       }
     } else if (media.kind === 'spotify') {
       const iframe = document.createElement('iframe');
       iframe.className = 'media-iframe media-iframe-spotify';
       iframe.src = media.embedUrl;
-      iframe.title = `${dockState.sourceName} · Spotify`;
+      iframe.title = `${mediaState.sourceName} · Spotify`;
       iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
       iframe.loading = 'eager';
-      dockBodyEl.appendChild(iframe);
-      if (dockStatusEl) {
-        dockStatusEl.textContent = 'SPOTIFY EMBED · CLICK PLAY INSIDE PLAYER';
+      mediaState.iframeEl = iframe;
+      watchBodyEl.appendChild(iframe);
+      if (watchStatusEl) {
+        watchStatusEl.textContent = 'SPOTIFY EMBED · CLICK PLAY INSIDE PLAYER';
       }
     } else if (media.kind === 'video') {
       const videoEl = document.createElement('video');
@@ -544,84 +754,100 @@ export function playMediaLink(mediaOrRaw, opts = null) {
       videoEl.controls = true;
       videoEl.autoplay = true;
       videoEl.playsInline = true;
-      videoEl.volume = dockState.nativeVol;
+      videoEl.volume = mediaState.nativeVol;
       videoEl.addEventListener('error', () => {
-        if (dockStatusEl) dockStatusEl.textContent = 'VIDEO UNAVAILABLE OR BLOCKED';
+        if (watchStatusEl) watchStatusEl.textContent = 'VIDEO UNAVAILABLE OR BLOCKED';
       });
-      dockState.nativeEl = videoEl;
-      dockBodyEl.appendChild(videoEl);
+      mediaState.nativeEl = videoEl;
+      watchBodyEl.appendChild(videoEl);
       videoEl.play().catch(() => {
-        if (dockStatusEl) dockStatusEl.textContent = 'CLICK PLAY IN VIDEO CONTROLS';
+        if (watchStatusEl) watchStatusEl.textContent = 'CLICK PLAY IN VIDEO CONTROLS';
       });
-      if (dockStatusEl) dockStatusEl.textContent = 'PLAYING VIDEO';
+      if (watchStatusEl) watchStatusEl.textContent = 'PLAYING VIDEO';
     } else if (media.kind === 'audio') {
       const audioEl = document.createElement('audio');
       audioEl.src = media.url;
       audioEl.autoplay = true;
       audioEl.loop = Boolean(opts && opts.loop);
-      audioEl.volume = dockState.nativeVol;
-      dockState.nativeEl = audioEl;
-      dockBodyEl.appendChild(buildNativeAudioControls(audioEl));
-      dockBodyEl.appendChild(audioEl);
+      audioEl.volume = mediaState.nativeVol;
+      mediaState.nativeEl = audioEl;
+      if (audioNativeEl) {
+        audioNativeEl.appendChild(buildNativeAudioControls(audioEl));
+        audioNativeEl.appendChild(audioEl);
+      } else {
+        watchBodyEl.appendChild(audioEl);
+      }
       audioEl.play().catch(() => {
-        dockState.nativePaused = true;
-        if (dockStatusEl) dockStatusEl.textContent = 'CLICK PLAY TO START STREAM';
-        syncDockLayout();
+        mediaState.nativePaused = true;
+        if (watchStatusEl) watchStatusEl.textContent = 'CLICK PLAY IN SOUND MENU';
+        syncMediaUI();
       });
-      if (dockStatusEl) dockStatusEl.textContent = 'TUNING AUDIO STREAM...';
+      if (watchStatusEl) watchStatusEl.textContent = 'TUNING AUDIO STREAM...';
     }
   };
 
-  // Defer heavy cross-origin iframe DOM creation briefly on area arrival so world transitions finish at 60fps first
+  // Defer cross-origin iframe creation briefly on area arrival so world transitions finish at 60fps first
   const shouldDefer = Boolean(opts && opts.deferMount) && (media.kind === 'youtube' || media.kind === 'spotify');
   if (shouldDefer) {
-    if (dockStatusEl) dockStatusEl.textContent = 'TUNING AREA AUDIO...';
-    dockState.mountTimer = setTimeout(() => {
-      dockState.mountTimer = null;
+    if (watchStatusEl) watchStatusEl.textContent = 'TUNING AREA AUDIO...';
+    mediaState.mountTimer = setTimeout(() => {
+      mediaState.mountTimer = null;
       mountBody();
     }, 450);
   } else {
     mountBody();
   }
 
-  // Smoothly suspend SpriteLab's built-in ambient & area BGM so external media plays cleanly with zero double-audio CPU load
+  // Smoothly suspend SpriteLab's built-in ambient & area BGM while external media is active
   if (typeof SFX.setExternalMediaDuck === 'function') {
     SFX.setExternalMediaDuck(true);
   }
-  syncDockLayout();
+  syncMediaUI();
   if (!(opts && opts.silent)) {
-    showToast(`${dockState.sourceName}: ${media.provider}`);
+    showToast(`${mediaState.sourceName}: ${media.provider}`);
   }
   return true;
 }
 
 export function stopMediaPlayer(opts = null) {
-  if (!dockState.active && !dockState.media) return false;
+  if (!mediaState.active && !mediaState.media) return false;
   clearMediaBody();
-  dockState.active = false;
-  dockState.media = null;
-  dockState.sourceKey = null;
-  dockState.compact = false;
-  dockState.expanded = false;
+  mediaState.active = false;
+  mediaState.watchOpen = false;
+  mediaState.media = null;
+  mediaState.sourceKey = null;
+  mediaState.sourceTx = null;
+  mediaState.sourceTy = null;
+  mediaState.sourceWorldId = null;
   if (typeof SFX.setExternalMediaDuck === 'function') {
     SFX.setExternalMediaDuck(false, opts);
   }
-  syncDockLayout();
+  syncMediaUI();
   return true;
 }
 
 export function isMediaPlayerActive() {
-  return Boolean(dockState.active && dockState.media);
+  return Boolean(mediaState.active && mediaState.media);
 }
 
 export function getActiveMediaInfo() {
-  if (!dockState.active || !dockState.media) return null;
+  if (!mediaState.active || !mediaState.media) return null;
   return {
-    provider: dockState.media.provider,
-    kind: dockState.media.kind,
-    url: dockState.media.url,
-    label: dockState.media.label,
-    sourceName: dockState.sourceName,
-    sourceKey: dockState.sourceKey
+    mediaKey: getMediaKey(mediaState.media),
+    provider: mediaState.media.provider,
+    kind: mediaState.media.kind,
+    url: mediaState.media.url,
+    label: mediaState.media.label,
+    sourceName: mediaState.sourceName,
+    sourceKey: mediaState.sourceKey,
+    sourceTx: mediaState.sourceTx,
+    sourceTy: mediaState.sourceTy,
+    sourceWorldId: mediaState.sourceWorldId,
+    watchOpen: mediaState.watchOpen,
+    ytState: mediaState.ytState,
+    paused: Boolean(
+      (mediaState.media.kind === 'audio' && mediaState.nativePaused) ||
+      (mediaState.media.kind === 'youtube' && mediaState.ytState === 2)
+    )
   };
 }

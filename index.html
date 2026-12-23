@@ -123,6 +123,20 @@
         <span class="audio-live-dot" id="audioLiveDot"></span>
         <span id="audioStatusText" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">CLICK ANYWHERE TO START</span>
       </div>
+
+      <div class="audio-media-card" id="audioMediaCard">
+        <div class="audio-media-head">
+          <span class="audio-media-source" id="audioMediaSource">RADIO</span>
+          <span class="audio-media-provider" id="audioMediaProvider">YOUTUBE</span>
+        </div>
+        <div class="audio-media-label" id="audioMediaLabel">MEDIA STREAM</div>
+        <div class="audio-media-native" id="audioMediaNative"></div>
+        <div class="audio-media-acts">
+          <button type="button" class="btn primary audio-media-btn" id="audioMediaWatchBtn" title="Open video or media player">WATCH</button>
+          <a class="btn audio-media-btn audio-media-link" id="audioMediaOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
+          <button type="button" class="btn audio-media-btn audio-media-stop" id="audioMediaStopBtn" title="Stop media playback">STOP</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -310,8 +324,9 @@
       <button class="btn btn-icon" id="openMapBtn" data-tip="World Map (M)" aria-label="World Map">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#16181d"/><rect x="5" y="5" width="2" height="2" fill="#16181d"/><rect x="9" y="3" width="1" height="4" fill="#16181d"/></svg>
       </button>
-      <button class="btn btn-icon" id="audioMenuBtn" data-tip="Sound &amp; Music" aria-label="Sound and Music">
+      <button class="btn btn-icon audio-menu-btn" id="audioMenuBtn" data-tip="Sound &amp; Music" aria-label="Sound and Music">
         <svg class="px-ico" id="audioMenuIco" viewBox="0 0 12 12"><rect x="1" y="4" width="2" height="4"/><rect x="3" y="3" width="2" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="8" y="4" width="1" height="4"/><rect x="10" y="3" width="1" height="6"/></svg>
+        <span class="audio-media-dot" id="audioMediaDot" aria-hidden="true"></span>
       </button>
       <button class="btn btn-icon pixo-help-btn" id="pixoMenuBtn" data-tip="Help &amp; Shortcuts" aria-label="Pixo Helper">
         <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="1" width="6" height="2"/><rect x="2" y="2" width="2" height="2"/><rect x="8" y="2" width="2" height="3"/><rect x="6" y="4" width="3" height="2"/><rect x="5" y="5" width="2" height="3"/><rect x="5" y="9" width="2" height="2"/></svg>
@@ -328,13 +343,14 @@
     <div class="sidebar-head">
       <button class="btn primary create-btn" id="openCreateBtn" data-tip="Draw a new block, prop, character, or backdrop — or drag any item here to remix it"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span id="openCreateBtnLabel">CREATE</span></button>
 
-      <!-- Picked-Up Foreign Item Bar (Place freely, or drag onto +CREATE to remix if cloneable) -->
-      <div class="held-pickup-bar" id="heldPickupBar" data-tip="Picked up! Click in the world to place freely, or drag onto +CREATE to remix if cloneable.">
+      <!-- Picked-Up Foreign Item Bar (Place freely, drag to menu to collect, or drag to +CREATE to remix if cloneable) -->
+      <div class="held-pickup-bar" id="heldPickupBar" data-tip="Picked up! Click in the world to place freely, drag into the menu to collect, or drag onto +CREATE to remix if cloneable.">
         <div class="held-pickup-thumb"><canvas id="heldPickupThumb" width="19" height="19"></canvas></div>
         <div class="held-pickup-info">
           <span class="held-pickup-name" id="heldPickupName">ITEM</span>
-          <span class="held-pickup-meta" id="heldPickupMeta">DRAG TO +CREATE</span>
+          <span class="held-pickup-meta" id="heldPickupMeta">DRAG TO COLLECT</span>
         </div>
+        <button type="button" class="btn held-pickup-collect" id="heldPickupCollectBtn" title="Save to Collection">COLLECT</button>
         <button type="button" class="btn btn-icon held-pickup-drop" id="heldPickupDropBtn" title="Put down held item (Q)" aria-label="Put down held item"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
       </div>
 
@@ -351,6 +367,16 @@
         </div>
       </div>
 
+      <div class="library-tab-bar" id="libraryTabBar" role="tablist" aria-label="Creation Library">
+        <button type="button" class="btn active" id="tabCreationsBtn" data-lib="CREATIONS" role="tab" aria-selected="true">
+          <span>CREATIONS</span>
+        </button>
+        <button type="button" class="btn" id="tabCollectionBtn" data-lib="COLLECTION" role="tab" aria-selected="false" data-tip="Creations collected from other players — drag their blocks into this menu to save them">
+          <span>COLLECTION</span>
+          <span class="lib-tab-count" id="collectionCountBadge">0</span>
+        </button>
+      </div>
+
       <div class="filter-bar" id="filterBar">
         <button class="btn active" data-filter="ALL">ALL</button>
         <button class="btn" data-filter="TILES">TILES</button>
@@ -364,37 +390,20 @@
       </div>
 
       <div class="sidebar-sub">
-        <span>SPRITES (<span id="spriteCount">0</span>)</span>
+        <span><span id="sidebarCountLabel">CREATIONS</span> (<span id="spriteCount">0</span>)</span>
         <button class="btn wireframe-btn" id="wireframeResetBtn" data-tip="Take off your character skin, hat &amp; held item">RESET GEAR</button>
       </div>
     </div>
 
-    <div class="sprite-list-wrap">
+    <div class="sprite-list-wrap" id="spriteListWrap">
+      <div class="collect-drop-overlay" id="collectDropOverlay" aria-hidden="true">
+        <div class="collect-drop-card">
+          <span class="collect-drop-title" id="collectDropTitle">+ DROP TO COLLECT</span>
+          <span class="collect-drop-sub" id="collectDropSub">SAVE TO YOUR COLLECTION</span>
+        </div>
+      </div>
       <div class="empty-state" id="emptyState">DRAW YOUR FIRST SPRITE!</div>
       <div class="sprite-grid" id="spriteGrid" style="display:none;"></div>
-    </div>
-
-    <!-- SIDEBAR-DOCKED RADIO & MEDIA PLAYER (YOUTUBE, SPOTIFY, AUDIO/VIDEO — ZERO CANVAS OVERLAP) -->
-    <div class="media-dock" id="mediaDock" role="region" aria-label="Radio and Media Player">
-      <div class="media-dock-head">
-        <div class="media-dock-title-wrap">
-          <span class="media-eq-bars" id="mediaDockEq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <span class="media-dock-source" id="mediaDockSource">RADIO</span>
-          <span class="media-dock-provider" id="mediaDockProvider">YOUTUBE</span>
-        </div>
-        <div class="media-dock-acts">
-          <button type="button" class="btn media-dock-mini" id="mediaDockToggleBtn" title="Toggle Video / Radio view">VIDEO</button>
-          <a class="btn media-dock-mini media-dock-link" id="mediaDockOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
-          <button type="button" class="btn media-dock-mini media-dock-close" id="mediaDockCloseBtn" title="Stop &amp; close media">&times;</button>
-        </div>
-      </div>
-      <div class="media-dock-stage">
-        <div class="media-dock-body" id="mediaDockBody"></div>
-        <div class="media-dock-sub">
-          <span class="media-dock-label" id="mediaDockLabel">MEDIA STREAM</span>
-          <span class="media-dock-status" id="mediaDockStatus">TUNED IN</span>
-        </div>
-      </div>
     </div>
   </aside>
 
@@ -473,12 +482,13 @@
     <div class="pocket-bar-slots" id="pocketBarSlots"></div>
     <div class="pocket-worn-strip" id="pocketWornStrip" style="display:none;"></div>
   </div>
-  <!-- FLOATING PIXEL-ART DRAG CHIP WHEN DRAGGING AN ITEM ONTO +CREATE -->
-  <div class="drag-remix-ghost" id="dragRemixGhost" aria-hidden="true">
-    <div class="drag-remix-thumb"><canvas id="dragRemixThumb" width="19" height="19"></canvas></div>
-    <span class="drag-remix-name" id="dragRemixName">ITEM</span>
-    <span class="drag-remix-tag" id="dragRemixTag">REMIX</span>
-  </div>
+</div>
+
+<!-- FLOATING PIXEL-ART DRAG CHIP WHEN DRAGGING OR CARRYING AN ITEM ONTO +CREATE (DIRECT BODY CHILD, ABOVE ALL MENUS) -->
+<div class="drag-remix-ghost" id="dragRemixGhost" aria-hidden="true">
+  <div class="drag-remix-thumb"><canvas id="dragRemixThumb" width="19" height="19"></canvas></div>
+  <span class="drag-remix-name" id="dragRemixName">ITEM</span>
+  <span class="drag-remix-tag" id="dragRemixTag">REMIX</span>
 </div>
 
 <!-- VIEWABLE SPRITE INSPECTOR MODAL -->
@@ -499,6 +509,35 @@
     <div class="modal-footer">
       <span class="lbl">SPACE / ESC TO CLOSE</span>
       <button class="btn" id="closeViewableBtn">CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<!-- ON-DEMAND INTERACTING MEDIA WATCH MODAL (OFF-SCREEN AUDIO HOST WHEN CLOSED -> ZERO GAMEPLAY FLICKER) -->
+<div class="modal-backdrop media-watch-backdrop" id="mediaWatchModal" role="dialog" aria-modal="true" aria-label="Media Player">
+  <div class="modal-box media-watch-modal">
+    <div class="modal-header">
+      <div class="row-inline" style="gap:8px;min-width:0;">
+        <span class="modal-title" id="mediaWatchSource">RADIO</span>
+        <span class="audio-media-provider" id="mediaWatchProvider">YOUTUBE</span>
+      </div>
+      <button type="button" class="btn btn-icon" id="closeMediaWatchX" title="Keep listening &amp; close (Esc)">
+        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+      </button>
+    </div>
+    <div class="modal-body media-watch-body-wrap">
+      <div class="media-watch-stage" id="mediaWatchBody"></div>
+      <div class="media-watch-meta">
+        <span class="media-watch-label" id="mediaWatchLabel">MEDIA STREAM</span>
+        <span class="media-watch-status" id="mediaWatchStatus">TUNED IN</span>
+      </div>
+    </div>
+    <div class="modal-footer media-watch-foot">
+      <button type="button" class="btn media-watch-stop" id="mediaWatchStopBtn" title="Stop audio &amp; close">STOP</button>
+      <div class="row-inline" style="gap:6px;">
+        <a class="btn media-watch-link" id="mediaWatchOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">OPEN LINK &#8599;</a>
+        <button type="button" class="btn primary" id="closeMediaWatchBtn" title="Hide video while keeping audio playing (Esc)">KEEP LISTENING</button>
+      </div>
     </div>
   </div>
 </div>
@@ -3322,7 +3361,7 @@
               <div class="int-guide-row"><code>/removes holdable|wearable|mountable|dynamic|*</code><span>Removes equipped gear from the player.</span></div>
               <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX, linked Sound/Music sprites, or any YouTube/Spotify/audio/video URL!</span></div>
               <div class="int-guide-row"><code>When someone arrives: /radio https://youtu.be/...</code><span>Plays area-wide background music once when someone enters the area (never restarts when walking around).</span></div>
-              <div class="int-guide-row"><code>/radio https://youtu.be/...</code><span>Streams YouTube, Spotify, or audio links in the compact Radio dock (use <code>/watch</code> for video, <code>/stops</code> to stop).</span></div>
+              <div class="int-guide-row"><code>/radio https://youtu.be/...</code><span>Streams YouTube, Spotify, or audio links above the interacting object (click its badge or Sound menu to watch; use <code>/watch</code> to open video, <code>/stops</code> to stop).</span></div>
               <div class="int-guide-row"><code>Hears http or youtu or spotify: /radio [heard]</code><span>Lets players paste any YouTube or Spotify link in chat to tune your Radio!</span></div>
               <div class="int-guide-row"><code>/DynamicName</code><span>Runs a linked Dynamic! Tick <strong>REPLACES</strong> on the Dynamic to swap in visually.</span></div>
               <div class="int-guide-row"><code>/activates  /frame 2</code><span>Triggers Blueprint wires &amp; switches Interacting cels.</span></div>

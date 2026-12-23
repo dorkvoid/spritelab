@@ -98,7 +98,8 @@ export const SAMPLE_FILES = {
   fx_toolbelt_strap: 'fx_toolbelt_strap.wav',
   fx_toolbelt_tools: 'fx_toolbelt_tools.ogg',
   fx_portal: 'fx_portal.ogg',
-  fx_wood_knock: 'fx_wood_knock.ogg'
+  fx_wood_knock: 'fx_wood_knock.ogg',
+  fx_fall_wind: 'fx_fall_wind.ogg'
 };
 
 // High-frequency core sounds fetch & decode first so first click/step is instant
@@ -110,11 +111,11 @@ const PRIORITY_KEYS = [
   'step_stone', 'step_wood_1', 'step_wood_2',
   'step_metal_1', 'step_metal_2', 'step_metal_3', 'step_metal_4', 'step_metal_land',
   'build_place_1', 'build_place_2', 'build_crunch', 'build_pickup', 'build_pop_1', 'build_pop_2',
-  'fx_jump_whoosh', 'fx_hurt_1', 'fx_bell_1', 'water_splash_in', 'water_bubble'
+  'fx_jump_whoosh', 'fx_hurt_1', 'fx_bell_1', 'water_splash_in', 'water_bubble', 'fx_fall_wind'
 ];
 
 // Slow natural swells that should keep their organic opening ramp
-const NO_TRIM_KEYS = new Set(['fx_thunder', 'fx_cloth', 'fx_toolbelt_strap', 'ui_swipe', 'fx_jump_whoosh']);
+const NO_TRIM_KEYS = new Set(['fx_thunder', 'fx_cloth', 'fx_toolbelt_strap', 'ui_swipe', 'fx_jump_whoosh', 'fx_fall_wind']);
 
 export function createSampleBank() {
   const rawBytes = new Map();     // key -> ArrayBuffer (fetched before AudioContext exists)
@@ -442,6 +443,10 @@ export function createSampleBank() {
     }
   }
 
+  function getDecoded(key) {
+    return decoded.get(key) || null;
+  }
+
   function getStats() {
     const total = Object.keys(SAMPLE_FILES).length;
     return {
@@ -457,6 +462,7 @@ export function createSampleBank() {
     startPrefetch,
     warmDecode,
     has,
+    getDecoded,
     play,
     getStats
   };

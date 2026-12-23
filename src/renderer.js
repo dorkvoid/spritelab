@@ -31,6 +31,7 @@ import { isAnyModalOpen, wCtx, zoomReadoutBtn } from './dom.js';
 import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { envSys } from './environment.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
+import { getActiveMediaInfo, setMediaBadgeScreenRect } from './mediaPlayer.js';
 import {
   camera,
   collectVisibleLayerTiles,
@@ -950,6 +951,7 @@ export function drawBreathBar(alpha = 1) {
 }
 
 export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
+  setMediaBadgeScreenRect(null);
   const bgIdx = getBgEffectIndex(world);
 
   // 1a. Localized world-space radial illumination pools around placed standard LIGHT tiles
@@ -1211,6 +1213,134 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
       wCtx.textBaseline = 'middle';
       wCtx.fillText(label, bx + 6, Math.round(by + bh * 0.5));
       wCtx.restore();
+    }
+  }
+
+  // 6. Pure-canvas In-World Radio / Media Indicator directly above the active INTERACTING tile
+  //    (Zero DOM or iframe over the canvas -> zero Windows DirectComposition / MPO UI flickering!)
+  const activeMedia = getActiveMediaInfo();
+  if (activeMedia && !isAnyModalOpen()) {
+    let anchorTx = null;
+    let anchorTy = null;
+    let anchorSp = null;
+    if (Number.isFinite(activeMedia.sourceTx) && Number.isFinite(activeMedia.sourceTy) && activeMedia.sourceKey) {
+      const k = activeMedia.sourceKey;
+      const mId = (world.layers.main && world.layers.main[k]) || (world.layers.bg && world.layers.bg[k]);
+      const sp = mId ? getSpriteById(mId) : null;
+      if (sp && sp.type === 'INTERACTING') {
+        anchorTx = activeMedia.sourceTx;
+        anchorTy = activeMedia.sourceTy;
+        anchorSp = sp;
+      }
+    }
+    if (!anchorSp && runtime.interactors && runtime.interactors.length > 0) {
+      const needle = String(activeMedia.url || '').toLowerCase();
+      for (let i = 0; i < runtime.interactors.length; i++) {
+        const it = runtime.interactors[i];
+        const sp = getSpriteById(it.id);
+        const script = sp && sp.interactOpts && sp.interactOpts.script ? String(sp.interactOpts.script).toLowerCase() : '';
+        if (sp && script && (
+          (needle && script.includes(needle)) ||
+          (activeMedia.mediaKey && activeMedia.mediaKey.startsWith('yt:') && script.includes(activeMedia.mediaKey.slice(3).toLowerCase())) ||
+          (activeMedia.mediaKey && activeMedia.mediaKey.startsWith('sp:') && script.includes(activeMedia.mediaKey.split(':').pop().toLowerCase()))
+        )) {
+          anchorTx = it.tx;
+          anchorTy = it.ty;
+          anchorSp = sp;
+          break;
+        }
+      }
+    }
+
+    if (anchorSp && anchorTx >= minTx - 3 && anchorTx <= maxTx + 3 && anchorTy >= minTy - 3 && anchorTy <= maxTy + 3) {
+      const sprSz = getSpriteWorldDrawSize(anchorSp);
+      const wx = anchorTx * TILE + TILE * 0.5;
+      const topY = (anchorTy + 1) * TILE - sprSz;
+      const isSpotify = activeMedia.kind === 'spotify';
+      const isAudio = activeMedia.kind === 'audio' || activeMedia.kind === 'video';
+      const accent = isSpotify ? '#4ce388' : (isAudio ? '#67d2ff' : '#f28c38');
+      const accentSoft = isSpotify ? '#a6f7c6' : (isAudio ? '#bceaff' : '#ffd4a3');
+
+      // Floating dark-studio world badge anchored directly above the INTERACTING tile (never stuck to screen corners!)
+      const sideW = state.menusHidden ? 0 : viewport.sidebarW;
+      const maxViewX = Math.max(120, viewport.width - sideW);
+      const pos = worldToScreen(wx, topY - 5);
+      if (pos.sx >= -36 && pos.sx <= maxViewX + 36 && pos.sy >= 24 && pos.sy <= viewport.height + 24) {
+        const isHovered = Boolean(pointer.hoverMediaBadge && state.mode === 'PLAY' && !state.selectedSpriteId);
+        const labelText = isHovered
+          ? (isSpotify ? 'OPEN SPOTIFY' : (activeMedia.kind === 'audio' ? 'AUDIO MENU' : 'WATCH VIDEO'))
+          : `${activeMedia.sourceName} · ${activeMedia.provider}`;
+
+        wCtx.save();
+        wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+        wCtx.imageSmoothingEnabled = false;
+        wCtx.font = '14px "Pixellari", monospace';
+        const tw = Math.ceil(wCtx.measureText(labelText).width);
+        const eqW = 14;
+        const padX = 7;
+        const bw = padX + eqW + 6 + tw + padX;
+        const bh = 22;
+        const bx = Math.round(clamp(pos.sx - bw * 0.5, 8, Math.max(8, maxViewX - bw - 8)));
+        const by = Math.round(clamp(pos.sy - bh - 5, 48, viewport.height - bh - 12));
+
+        // Subtle pixel drop shadow
+        wCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        wCtx.fillRect(bx + 2, by + 2, bw, bh);
+
+        // Panel background & crisp border
+        wCtx.fillStyle = isHovered ? 'rgba(24, 28, 38, 0.96)' : 'rgba(13, 15, 20, 0.90)';
+        wCtx.fillRect(bx, by, bw, bh);
+        wCtx.strokeStyle = isHovered ? accentSoft : accent;
+        wCtx.lineWidth = 1;
+        wCtx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+
+        // Tiny pointer notch pointing straight down at the interacting object
+        const tipX = Math.round(clamp(pos.sx, bx + 8, bx + bw - 8));
+        wCtx.fillStyle = isHovered ? 'rgba(24, 28, 38, 0.96)' : 'rgba(13, 15, 20, 0.90)';
+        wCtx.fillRect(tipX - 3, by + bh - 1, 6, 2);
+        wCtx.fillStyle = isHovered ? accentSoft : accent;
+        wCtx.fillRect(tipX - 3, by + bh, 1, 1);
+        wCtx.fillRect(tipX + 2, by + bh, 1, 1);
+        wCtx.fillRect(tipX - 2, by + bh + 1, 4, 1);
+        wCtx.fillRect(tipX - 1, by + bh + 2, 2, 1);
+
+        // Pure-canvas 4-bar animated pixel equalizer
+        const eqBaseY = by + bh - 5;
+        const eqX = bx + padX;
+        for (let b = 0; b < 4; b++) {
+          const barH = activeMedia.paused
+            ? 2
+            : Math.max(2, Math.min(10, Math.round(2 + (0.5 + 0.5 * Math.sin(state.uiTime * (6.2 + b * 1.4) + b * 1.3)) * 8)));
+          wCtx.fillStyle = b % 2 === 0 ? accent : accentSoft;
+          wCtx.fillRect(eqX + b * 3, eqBaseY - barH, 2, barH);
+        }
+
+        // Crisp label text
+        wCtx.fillStyle = isHovered ? '#ffffff' : '#f4e6d7';
+        wCtx.textAlign = 'left';
+        wCtx.textBaseline = 'middle';
+        wCtx.fillText(labelText, eqX + eqW + 5, Math.round(by + bh * 0.5 + 0.5));
+
+        // Gentle rising crisp pixel musical notes drifting cleanly above the badge (never overlaps text at any zoom!)
+        if (!activeMedia.paused) {
+          for (let n = 0; n < 3; n++) {
+            const phase = ((state.uiTime * 0.40 + n * 0.333) % 1 + 1) % 1;
+            const noteAlpha = Math.sin(phase * Math.PI) * 0.85;
+            if (noteAlpha <= 0.04) continue;
+            const nx = Math.round(bx + bw * (0.24 + n * 0.26) + Math.sin(phase * Math.PI * 2 + n * 1.9) * 6);
+            const ny = Math.round(by - 5 - phase * 18);
+            wCtx.globalAlpha = noteAlpha;
+            wCtx.fillStyle = n % 2 === 0 ? accentSoft : accent;
+            wCtx.fillRect(nx - 2, ny + 2, 4, 3);
+            wCtx.fillRect(nx + 1, ny - 4, 2, 7);
+            wCtx.fillRect(nx + 3, ny - 4, 3, 2);
+          }
+          wCtx.globalAlpha = 1;
+        }
+        wCtx.restore();
+
+        setMediaBadgeScreenRect({ x: bx, y: by, w: bw, h: bh + 4 });
+      }
     }
   }
 }
@@ -7671,7 +7801,7 @@ function drawBlueprintScreenFrame() {
 }
 
 export function drawBrushPreview() {
-  if (!pointer.inWorld || isAnyModalOpen()) return;
+  if (!pointer.inWorld || isAnyModalOpen() || runtime.spriteDragActive) return;
   const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId) || pointer.ctrlKey || pointer.action === 'erase');
   if (state.mode !== 'BUILD' && !playQuickEdit) return;
   if (pointer.action === 'pan') return;

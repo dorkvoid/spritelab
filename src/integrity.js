@@ -63,9 +63,15 @@ export function isOwnedByCurrentUser(sp) {
   if (!sp) return false;
   if (sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
   if (sp._remoteLocked) return false;
+  if (sp.collected) return false;
   const cid = typeof sp.creatorId === 'string' ? sp.creatorId.trim() : '';
   if (!cid) return true; // Legacy local creations before attribution belong to this user
   return cid === localCreatorId || (Boolean(activeCloudUserId) && cid === activeCloudUserId);
+}
+
+export function isCollectedSprite(sp) {
+  if (!sp || sp._builtinHub || isBuiltinHubSpriteId(sp.id)) return false;
+  return Boolean(sp.collected) || !isOwnedByCurrentUser(sp);
 }
 
 export function canEditSprite(sp) {

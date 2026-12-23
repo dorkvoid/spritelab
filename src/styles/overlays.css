@@ -1392,148 +1392,198 @@
 }
 
 /* =========================================================================
-   SIDEBAR-DOCKED RADIO & MEDIA PLAYER (YOUTUBE · SPOTIFY · AUDIO/VIDEO)
-   Lives cleanly in the right sidebar footer (zero overlap with #worldCanvas,
-   unoccluded & unclipped iframe so Windows DirectComposition never flickers!)
+   IN-WORLD MEDIA CONTROLS (AUDIO MENU CARD + ON-DEMAND WATCH MODAL)
+   Zero corner/sidebar video dock! When closed, the watch modal sits off-screen
+   at normal 16:9 dimensions so audio streams smoothly with ZERO Windows
+   DirectComposition / MPO video overlay flickering during 60fps gameplay.
    ========================================================================= */
-.media-dock {
+.audio-menu-btn {
   position: relative;
-  width: 100%;
-  flex-shrink: 0;
-  display: none;
-  flex-direction: column;
-  background: #0f1117;
-  border-top: 1px solid var(--border-strong);
-  pointer-events: auto;
 }
 
-.media-dock.open {
+.audio-media-dot {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px #0d0e11;
+  display: none;
+  pointer-events: none;
+}
+
+.audio-media-dot.active {
+  display: block;
+}
+
+.audio-media-dot.provider-spotify {
+  background: #4ce388;
+}
+
+.audio-media-dot.provider-audio {
+  background: #67d2ff;
+}
+
+.audio-media-card {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-strong);
+}
+
+.audio-media-card.active {
   display: flex;
 }
 
-.media-dock-head {
+.audio-media-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 5px 8px;
-  background: #181b24;
-  border-bottom: 1px solid var(--border);
-}
-
-.media-dock-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   min-width: 0;
-  flex: 1;
 }
 
-.media-eq-bars {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 1px;
-  height: 11px;
-  flex-shrink: 0;
-}
-
-.media-eq-bars i {
-  display: block;
-  width: 2px;
-  height: 11px;
-  background: var(--accent);
-  transform-origin: bottom center;
-  transform: scaleY(0.36);
-  animation: mediaEqBounce 0.9s ease-in-out infinite alternate;
-}
-
-.media-eq-bars i:nth-child(2) { animation-delay: -0.22s; }
-.media-eq-bars i:nth-child(3) { animation-delay: -0.45s; }
-.media-eq-bars i:nth-child(4) { animation-delay: -0.68s; }
-
-.media-eq-bars.paused i {
-  animation: none;
-  transform: scaleY(0.27);
-  background: var(--text-dim);
-}
-
-@keyframes mediaEqBounce {
-  0% { transform: scaleY(0.27); }
-  100% { transform: scaleY(1); }
-}
-
-.media-dock-source {
-  font-size: 13px;
+.audio-media-source {
+  font-size: 14px;
   line-height: 1;
   color: var(--text-main);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
 }
 
-.media-dock-provider {
-  font-size: 10px;
-  line-height: 12px;
-  padding: 1px 4px;
+.audio-media-provider {
+  font-size: 11px;
+  line-height: 13px;
+  padding: 1px 5px;
   background: rgba(242, 140, 56, 0.18);
   border: 1px solid rgba(242, 140, 56, 0.55);
   color: #ffc585;
   flex-shrink: 0;
 }
 
-.media-dock[data-provider="spotify"] .media-dock-provider {
+.audio-media-card[data-provider="spotify"] .audio-media-provider,
+.media-watch-backdrop[data-provider="spotify"] .audio-media-provider {
   background: rgba(30, 215, 96, 0.16);
   border-color: rgba(30, 215, 96, 0.55);
   color: #82f0a8;
 }
 
-.media-dock[data-provider="audio"] .media-dock-provider {
+.audio-media-card[data-provider="audio"] .audio-media-provider,
+.media-watch-backdrop[data-provider="audio"] .audio-media-provider {
   background: rgba(66, 178, 230, 0.16);
   border-color: rgba(66, 178, 230, 0.55);
   color: #9ce0ff;
 }
 
-.media-dock-acts {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
+.audio-media-label {
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.media-dock-mini {
-  height: 20px;
-  padding: 0 5px;
-  font-size: 10px;
+.audio-media-native:empty {
+  display: none;
+}
+
+.audio-media-acts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.audio-media-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
   line-height: 1;
   text-decoration: none;
 }
 
-.media-dock-close:hover {
+#audioMediaWatchBtn {
+  flex: 1;
+  justify-content: center;
+}
+
+.audio-media-stop:hover,
+.media-watch-stop:hover {
   border-color: #d9534f;
   color: #ff9a96;
 }
 
-.media-dock-stage {
-  display: flex;
-  flex-direction: column;
-  background: #0d0f14;
+/* On-Demand Media Watch Modal: parked cleanly off-screen when closed so the
+   running iframe never allocates an onscreen MPO overlay plane and never
+   reloads when opened or closed! */
+.media-watch-backdrop {
+  inset: auto;
+  left: -920px;
+  top: 0;
+  width: 640px;
+  height: 460px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: none;
 }
 
-.media-dock-sub {
-  order: 1;
+.media-watch-backdrop.open {
+  inset: 0;
+  left: 0;
+  top: 0;
+  width: auto;
+  height: auto;
+  padding: 12px;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 125;
+}
+
+.media-watch-modal {
+  max-width: 620px;
+  width: min(620px, calc(100vw - 24px));
+  transform: none;
+  transition: none;
+}
+
+.media-watch-backdrop.open .media-watch-modal {
+  transform: none;
+}
+
+.media-watch-body-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--bg-abyss);
+}
+
+.media-watch-stage {
+  position: relative;
+  width: 100%;
+  background: #0a0b0f;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.media-watch-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-  font-size: 11px;
-  line-height: 13px;
-  background: #0d0f14;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  gap: 10px;
+  font-size: 13px;
+  line-height: 16px;
 }
 
-.media-dock-label {
+.media-watch-label {
   color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
@@ -1541,18 +1591,19 @@
   min-width: 0;
 }
 
-.media-dock-status {
+.media-watch-status {
   color: var(--text-dim);
   white-space: nowrap;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 12px;
 }
 
-.media-dock-body {
-  order: 2;
-  position: relative;
-  width: 100%;
-  background: #0a0b0f;
+.media-watch-foot {
+  justify-content: space-between;
+}
+
+.media-watch-link {
+  text-decoration: none;
 }
 
 .media-iframe {
@@ -1563,65 +1614,21 @@
 }
 
 .media-iframe-yt {
-  height: 152px;
+  height: 320px;
 }
 
 .media-iframe-spotify {
-  height: 80px;
+  height: 152px;
 }
 
-.media-dock.is-expanded .media-iframe-spotify {
-  height: 232px;
-}
-
-/* Compact Radio Mode: clean unoccluded 64x36 (16:9) live mini-screen beside track info in sidebar footer
-   (YouTube ABR automatically drops to 144p audio-priority stream; zero clipping/occlusion -> zero DirectComposition flicker) */
-.media-dock.is-compact .media-dock-stage {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-}
-
-.media-dock.is-compact .media-dock-body {
-  order: 1;
-  width: 64px;
-  height: 36px;
-  flex: 0 0 64px;
-  border: 1px solid var(--border);
-  background: #0a0b0f;
-}
-
-.media-dock.is-compact .media-dock-sub {
-  order: 2;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 3px;
-  padding: 0;
-  border-bottom: 0;
-  background: transparent;
-}
-
-.media-dock.is-compact .media-dock-label,
-.media-dock.is-compact .media-dock-status {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.media-dock.is-compact .media-iframe-yt,
-.media-dock.is-compact .media-native-video {
-  width: 100%;
-  height: 100%;
+.media-watch-backdrop.is-spotify-tall .media-iframe-spotify {
+  height: 352px;
 }
 
 .media-native-video {
   display: block;
   width: 100%;
-  height: 152px;
+  max-height: 360px;
   background: #000;
 }
 
@@ -1629,14 +1636,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 8px;
-  background: rgba(15, 17, 23, 0.96);
+  padding: 6px 7px;
+  background: #0f1117;
+  border: 1px solid var(--border);
 }
 
 .media-ctrl-btn {
   height: 22px;
   padding: 0 7px;
-  font-size: 10px;
+  font-size: 11px;
   flex-shrink: 0;
 }
 
@@ -1656,7 +1664,7 @@
 }
 
 .media-time {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-dim);
   white-space: nowrap;
   flex-shrink: 0;
@@ -1667,6 +1675,10 @@
   accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.world-stage.play-media-ready {
+  cursor: pointer;
 }
 
 .motion-bar {

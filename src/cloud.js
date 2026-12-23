@@ -3328,14 +3328,20 @@ function applyRemoteWorldAction(payload) {
     const media = parseMediaLink(rawUrl, { preferAudio: mode === 'radio' });
     if (media) {
       if (isSameMediaPlaying(media)) return;
+      const tx = Math.round(Number(payload.tx));
+      const ty = Math.round(Number(payload.ty));
+      const hasTile = Number.isFinite(tx) && Number.isFinite(ty);
+      const curW = getActiveWorld();
       playMediaLink(media, {
         sourceName: String(payload.sourceName || 'RADIO').slice(0, 24),
+        tx: hasTile ? tx : undefined,
+        ty: hasTile ? ty : undefined,
+        key: hasTile ? tileKey(tx, ty) : null,
+        worldId: curW && curW.id,
         mode,
         silent: true
       });
-      const tx = Math.round(Number(payload.tx));
-      const ty = Math.round(Number(payload.ty));
-      if (allowCosmeticFx && Number.isFinite(tx) && Number.isFinite(ty)) {
+      if (allowCosmeticFx && hasTile) {
         spawnBurstParticles((tx + 0.5) * TILE, (ty + 0.25) * TILE, '#42b2e6', 6, 42, '#ffffff');
       }
     }

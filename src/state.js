@@ -32,6 +32,7 @@ export const state = {
   showLiveCreateView: true,   // Show floating live canvas previews above other players while they create
   shareLiveCreate: true,      // Broadcast your live canvas strokes to nearby players while the Create Editor is open
   wireInvertMode: false,      // Blueprint Wire tool polarity toggle (false = normal, true = inverted !)
+  sidebarLibrary: 'CREATIONS', // 'CREATIONS' | 'COLLECTION'
   sidebarFilter: 'ALL',       // 'ALL' | 'TILES' | 'BODIES'
   sidebarSearch: '',          // Live search query across sprite name & creation type/subtype
   selectedSpriteId: null,
@@ -170,6 +171,8 @@ export const runtime = {
   remoteSprites: new Map(),   // Ephemeral visited/published world sprites (never persisted to localStorage so locked creations stay protected!)
   peerSprites: new Map(),     // Ephemeral in-room peer avatar/gear/companion sprites (isolated from remoteSprites so world resyncs never wipe peer bodies!)
   heldForeignSprite: null,    // Currently picked-up foreign sprite held on cursor (placeable freely; drag onto +CREATE to remix if cloneable!)
+  worldPickedSpriteId: null,  // Most recent sprite picked up directly from the world viewport (floats over menus when carried to +CREATE)
+  spriteDragActive: false,    // True while actively dragging a sprite ghost chip toward +CREATE
   onlineRoom: { active: false, name: 'PLAYER', color: '#7be098' }, // Live server presence mirror for under-player nameplates
   visitingWorld: null         // Ephemeral visited room map (never overwrites or saves into player's local worlds!)
 };
@@ -225,6 +228,8 @@ export const player = {
   jumpTimer: 0,
   actTimer: 0,
   respawnTimer: 0,
+  fallStartY: 0,
+  fallDist: 0,
   runDustTimer: 0,
   stepTimer: 0,
   climbSoundTimer: 0,

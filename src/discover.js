@@ -608,13 +608,19 @@ export async function collectPublishedCreation(pubRow) {
   );
   const now = Date.now();
   const creatorLabel = pubRow.creator_name || pubRow.sprite.creatorName || 'CREATOR';
+  const collectedByOther = !isOwnedByCurrentUser({
+    id: pubRow.sprite_id || pubRow.id,
+    creatorId: pubRow.user_id || pubRow.sprite.creatorId || ''
+  });
   const copy = sanitizeSprite({
     ...(pubRow.data || serializeSprite(pubRow.sprite)),
     id: 'sp_' + now + '_' + Math.floor(Math.random() * 9999),
     createdAt: now,
     name: nextName,
-    creatorId: pubRow.user_id || pubRow.sprite.creatorId || '',
+    creatorId: pubRow.user_id || pubRow.sprite.creatorId || ('cr_ext_' + creatorLabel.toLowerCase().replace(/[^a-z0-9]+/g, '_')),
     creatorName: creatorLabel,
+    collected: collectedByOther,
+    collectedAt: collectedByOther ? now : undefined,
     originId: pubRow.sprite.originId || pubRow.sprite_id || pubRow.id,
     originName: pubRow.sprite.originName || pubRow.name || pubRow.sprite.name || 'CREATION',
     originCreatorId: pubRow.sprite.originCreatorId || pubRow.user_id || pubRow.sprite.creatorId || '',
