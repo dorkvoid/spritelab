@@ -3095,12 +3095,17 @@ export const SFX = (() => {
 
   function playPixoCheer() {
     if (!unlocked || cfg.sfxMuted || cfg.sfxVol <= 0.001 || !ensureContext()) return;
-    if (playSfxSample('fx_cheer', { vol: 0.30, rate: 1.0, pan: -0.08, wet: 0.38 })) return;
+    // Soft, cozy two-note ascending acoustic bell chime (gentle attack & warm roll-off — never jarring!)
+    if (playSfxSample('fx_bell_2', { vol: 0.17, rate: 0.96, fadeIn: 0.009, filterType: 'lowpass', filterFreq: 3400, pan: -0.10, wet: 0.42, maxDur: 0.52 })) {
+      playSfxSample('fx_bell_1', { vol: 0.19, rate: 1.06, delay: 0.085, fadeIn: 0.009, filterType: 'lowpass', filterFreq: 4200, pan: 0.10, wet: 0.46, maxDur: 0.68 });
+      playSfxSample('fx_pop_clean', { vol: 0.10, rate: 1.16, delay: 0.012, fadeIn: 0.004, pan: -0.04, wet: 0.28 });
+      return;
+    }
     const t = safeStartTime(ctx.currentTime);
     const notes = [587.33, 739.99, 880.00, 1174.66];
     for (let i = 0; i < notes.length; i++) {
       const st = t + i * 0.044;
-      playCrystalBell(notes[i], st, i === notes.length - 1 ? 0.12 : 0.105, i === notes.length - 1 ? 0.34 : 0.18, 0.28, -0.22 + i * 0.06);
+      playCrystalBell(notes[i], st, i === notes.length - 1 ? 0.095 : 0.082, i === notes.length - 1 ? 0.34 : 0.18, 0.32, -0.22 + i * 0.06);
     }
   }
 
@@ -3288,7 +3293,7 @@ export const SFX = (() => {
     if (sk === 'HOLD') {
       if (playSfxSample('fx_blade_draw', { vol: 0.30, rate: isUnequip ? 0.82 : (isSwap ? 1.14 : 1.06), pan: 0.10, wet: 0.30, maxDur: 0.42 })) return;
     } else if (sk === 'COMPANION') {
-      if (playSfxSample('fx_cheer', { vol: 0.26, rate: isUnequip ? 0.84 : 1.08, pan: -0.08, wet: 0.40, maxDur: 0.72 })) return;
+      if (playSfxSample('fx_cheer', { vol: 0.20, rate: isUnequip ? 0.86 : 1.06, fadeIn: 0.008, filterType: 'lowpass', filterFreq: 4800, pan: -0.08, wet: 0.44, maxDur: 0.68 })) return;
     } else if (sk === 'MOUNT') {
       if (playSfxSample('fx_cloth', { vol: 0.26, rate: isUnequip ? 1.10 : 0.92, wet: 0.26, maxDur: 0.34 })) {
         playSfxSample('fx_hurt_2', { vol: 0.20, rate: isUnequip ? 1.12 : 0.88, delay: 0.02, filterType: 'lowpass', filterFreq: 950, wet: 0.24, maxDur: 0.24 });
@@ -4139,7 +4144,7 @@ export const SFX = (() => {
     } else if (kind === 'METAL') {
       playSurfaceFoley('METAL', 0.9, true, 0, 1.05, 0);
     } else if (kind === 'SPARKLE') {
-      if (playSfxSample('fx_cheer', { vol: 0.26, rate: 1.14, wet: 0.42 })) return;
+      if (playSfxSample('fx_cheer', { vol: 0.20, rate: 1.12, fadeIn: 0.007, filterType: 'lowpass', filterFreq: 5200, wet: 0.44, maxDur: 0.68 })) return;
       playCrystalBell(1396.9, t, 0.098, 0.24, 0.46, -0.14);
       playCrystalBell(1760.0, t + 0.035, 0.095, 0.28, 0.48, 0.14);
       playCrystalBell(2093.0, t + 0.075, 0.088, 0.26, 0.46, 0);
