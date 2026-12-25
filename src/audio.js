@@ -9,14 +9,15 @@ import { clamp } from './utils.js';
    IMMERSIVE SOUND ENGINE (TACTILE ACOUSTIC/FOLEY WEB AUDIO + AMBIENT MUSIC)
    Dual-bus stereo studio & hall reverbs, warm tape echo, wooden-marimba &
    felt-key synthesis, expressive foley SFX, and local MP3 ambient music
-   (defaulting to Chris Zabriskie's "Cylinder Five", CC BY 4.0, with synth fallback).
+   (seamless Web Audio crossfade loop for "TOUCH THE" by Axosun, with synth fallback).
    ========================================================================= */
 export const AMBIENT_TRACKS = {
   synth: {
     id: 'synth',
-    src: 'assets/audio/ambient_cylinder_five.mp3',
-    label: 'CYLINDER FIVE',
-    artist: 'CHRIS ZABRISKIE'
+    src: 'assets/audio/ambient_touch_the.mp3',
+    label: 'TOUCH THE',
+    artist: 'AXOSUN',
+    seamlessLoop: true
   },
   astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'STARLIGHT ORBIT' }
 };
@@ -136,7 +137,7 @@ export const SFX = (() => {
     padLfoGain: null
   };
 
-  // Local MP3 / HTML5 Audio ambient track controller with automatic synth fallback
+  // Local MP3 / HTML5 Audio + Web Audio Seamless Crossfade Loop controller
   const fileState = {
     audio: null,
     currentSrc: null,
@@ -146,6 +147,27 @@ export const SFX = (() => {
     pendingGesture: false,
     playRequestId: 0,
     fadeTimer: null
+  };
+
+  const seamlessCache = new Map();
+  const seamlessPending = new Map();
+  const XFADE_STEPS = 128;
+  const XFADE_IN = new Float32Array(XFADE_STEPS);
+  const XFADE_OUT = new Float32Array(XFADE_STEPS);
+  for (let i = 0; i < XFADE_STEPS; i++) {
+    const u = i / (XFADE_STEPS - 1);
+    XFADE_IN[i] = Math.sin(u * Math.PI * 0.5);
+    XFADE_OUT[i] = Math.cos(u * Math.PI * 0.5);
+  }
+
+  const loopState = {
+    active: false,
+    src: null,
+    info: null,
+    nodes: [],
+    timer: null,
+    nextXfadeTime: 0,
+    resumeOffset: 0
   };
 
   function notifyUI() {
@@ -1805,11 +1827,449 @@ export const SFX = (() => {
   }
 
   /* ---------------------------------------------------------------------
-     LOCAL MP3 AMBIENT MUSIC PLAYER (WITH AUTOMATIC SYNTH FALLBACK)
+     LOCAL MP3 AMBIENT MUSIC PLAYER (SEAMLESS WEB AUDIO LOOP + HTML5 AUDIO)
      --------------------------------------------------------------------- */
   function hasTrackFile(trackId = cfg.trackId) {
     const tr = AMBIENT_TRACKS[trackId];
     return Boolean(tr && tr.src);
+  }
+
+  function analyzeSeamlessLoop(audioBuffer) {
+    const sr = audioBuffer.sampleRate || 44100;
+    const len = audioBuffer.length || 0;
+    const dur = audioBuffer.duration || (len / sr);
+    const ch0 = audioBuffer.getChannelData(0);
+
+    // 1. 20ms RMS envelope for fast structure & fade-out detection
+    const win = Math.max(1, Math.round(sr * 0.02));
+    const nF = Math.floor(len / win);
+    const fps = sr / win;
+    const env = new Float32Array(nF);
+    for (let f = 0; f < nF; f++) {
+      const base = f * win;
+      let sumSq = 0;
+      for (let k = 0; k < win; k += 4) {
+        const v = ch0[base + k];
+        sumSq += v * v;
+      }
+      env[f] = Math.sqrt(sumSq / Math.max(1, Math.ceil(win / 4)));
+    }
+
+    // Estimate median RMS across the body of the track to locate any trailing fade-out
+    const bodyStart = Math.floor(nF * 0.15);
+    const bodyEnd = Math.floor(nF * 0.80);
+    const bodySlice = [];
+    for (let f = bodyStart; f < bodyEnd; f += 2) bodySlice.push(env[f]);
+    bodySlice.sort((a, b) => a - b);
+    const medRms = bodySlice.length ? bodySlice[Math.floor(bodySlice.length * 0.5)] : 0.05;
+
+    let activeEndF = nF - 1;
+    const endThresh = medRms * 0.52;
+    while (activeEndF > Math.floor(nF * 0.55) && env[activeEndF] < endThresh) {
+      activeEndF--;
+    }
+    const activeEndSec = clamp((activeEndF + 1) / fps, dur * 0.55, dur);
+
+    // 2. Stage 1: Coarse 20ms envelope autocorrelation to find repeating musical cycle period
+    const refStartSec = Math.min(8.0, dur * 0.08);
+    const refDurSec = Math.min(28.0, dur * 0.24);
+    const refStartF = Math.floor(refStartSec * fps);
+    const refLenF = Math.max(10, Math.floor(refDurSec * fps));
+    const minLagF = Math.floor(dur * 0.35 * fps);
+    const maxLagF = Math.floor(Math.min(dur * 0.62, activeEndSec - refStartSec - refDurSec - 0.5) * fps);
+
+    let bestLagF = 0;
+    let bestEnvCorr = -1;
+    if (maxLagF > minLagF + 4 && refStartF + refLenF < nF) {
+      let refMean = 0;
+      for (let k = 0; k < refLenF; k++) refMean += env[refStartF + k];
+      refMean /= refLenF;
+      let refVar = 0;
+      for (let k = 0; k < refLenF; k++) {
+        const d = env[refStartF + k] - refMean;
+        refVar += d * d;
+      }
+      if (refVar > 1e-9) {
+        for (let lagF = minLagF; lagF <= maxLagF; lagF++) {
+          const bOff = refStartF + lagF;
+          let bMean = 0;
+          for (let k = 0; k < refLenF; k++) bMean += env[bOff + k];
+          bMean /= refLenF;
+          let num = 0;
+          let bVar = 0;
+          for (let k = 0; k < refLenF; k++) {
+            const da = env[refStartF + k] - refMean;
+            const db = env[bOff + k] - bMean;
+            num += da * db;
+            bVar += db * db;
+          }
+          if (bVar > 1e-9) {
+            const corr = num / Math.sqrt(refVar * bVar);
+            if (corr > bestEnvCorr) {
+              bestEnvCorr = corr;
+              bestLagF = lagF;
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Stage 2: Fine 1ms envelope + sample-level PCM phase alignment around detected cycle period
+    let period = 0;
+    let pcmCorr = 0;
+    if (bestEnvCorr > 0.72 && bestLagF > 0) {
+      const coarseLagSec = bestLagF / fps;
+      const msWin = Math.max(1, Math.round(sr * 0.002));
+      const fineStartS = Math.floor(Math.min(12.0, dur * 0.12) * sr);
+      const fineFrames = Math.floor(Math.min(20.0, dur * 0.18) / 0.002);
+      const refFine = new Float32Array(fineFrames);
+      let rfMean = 0;
+      for (let i = 0; i < fineFrames; i++) {
+        const base = fineStartS + i * msWin;
+        let s2 = 0;
+        for (let k = 0; k < msWin; k += 4) {
+          const v = ch0[base + k] || 0;
+          s2 += v * v;
+        }
+        const val = Math.sqrt(s2 / Math.max(1, Math.ceil(msWin / 4)));
+        refFine[i] = val;
+        rfMean += val;
+      }
+      rfMean /= Math.max(1, fineFrames);
+      let rfVar = 0;
+      for (let i = 0; i < fineFrames; i++) {
+        const d = refFine[i] - rfMean;
+        rfVar += d * d;
+      }
+
+      let bestFineLagS = Math.round(coarseLagSec * sr);
+      let bestFineCorr = -1;
+      const searchSpanS = Math.round(0.08 * sr);
+      const stepS = Math.max(1, Math.round(0.001 * sr));
+      const baseLagS = bestFineLagS;
+      if (rfVar > 1e-9) {
+        for (let dS = -searchSpanS; dS <= searchSpanS; dS += stepS) {
+          const candLagS = baseLagS + dS;
+          if (fineStartS + candLagS + fineFrames * msWin >= len) continue;
+          let cMean = 0;
+          const tmp = new Float32Array(fineFrames);
+          for (let i = 0; i < fineFrames; i++) {
+            const base = fineStartS + candLagS + i * msWin;
+            let s2 = 0;
+            for (let k = 0; k < msWin; k += 4) {
+              const v = ch0[base + k] || 0;
+              s2 += v * v;
+            }
+            const val = Math.sqrt(s2 / Math.max(1, Math.ceil(msWin / 4)));
+            tmp[i] = val;
+            cMean += val;
+          }
+          cMean /= Math.max(1, fineFrames);
+          let num = 0;
+          let cVar = 0;
+          for (let i = 0; i < fineFrames; i++) {
+            const da = refFine[i] - rfMean;
+            const db = tmp[i] - cMean;
+            num += da * db;
+            cVar += db * db;
+          }
+          if (cVar > 1e-9) {
+            const c = num / Math.sqrt(rfVar * cVar);
+            if (c > bestFineCorr) {
+              bestFineCorr = c;
+              bestFineLagS = candLagS;
+            }
+          }
+        }
+      }
+
+      // Raw PCM sample phase refinement (+/- 12ms) in case the repeated cycle is waveform-locked
+      const pcmRefStart = Math.floor(Math.min(22.0, dur * 0.2) * sr);
+      const pcmRefLen = Math.floor(2.0 * sr);
+      let refE = 0;
+      for (let k = 0; k < pcmRefLen; k += 4) {
+        const v = ch0[pcmRefStart + k] || 0;
+        refE += v * v;
+      }
+      let bestPcmLagS = bestFineLagS;
+      let bestPcmC = -1;
+      if (refE > 1e-7 && pcmRefStart + bestFineLagS + pcmRefLen + Math.round(0.015 * sr) < len) {
+        const pcmSpan = Math.round(0.012 * sr);
+        for (let dS = -pcmSpan; dS <= pcmSpan; dS += 4) {
+          const lagS = bestFineLagS + dS;
+          let dot = 0;
+          let bE = 0;
+          for (let k = 0; k < pcmRefLen; k += 4) {
+            const a = ch0[pcmRefStart + k];
+            const b = ch0[pcmRefStart + lagS + k];
+            dot += a * b;
+            bE += b * b;
+          }
+          if (bE > 1e-7) {
+            const c = dot / Math.sqrt(refE * bE);
+            if (c > bestPcmC) {
+              bestPcmC = c;
+              bestPcmLagS = lagS;
+            }
+          }
+        }
+        const fineCenter = bestPcmLagS;
+        for (let dS = -4; dS <= 4; dS++) {
+          const lagS = fineCenter + dS;
+          let dot = 0;
+          let bE = 0;
+          for (let k = 0; k < pcmRefLen; k += 2) {
+            const a = ch0[pcmRefStart + k];
+            const b = ch0[pcmRefStart + lagS + k];
+            dot += a * b;
+            bE += b * b;
+          }
+          if (bE > 1e-7) {
+            const c = dot / Math.sqrt(refE * bE);
+            if (c > bestPcmC) {
+              bestPcmC = c;
+              bestPcmLagS = lagS;
+            }
+          }
+        }
+      }
+
+      pcmCorr = bestPcmC;
+      period = (bestPcmC > 0.65 ? bestPcmLagS : bestFineLagS) / sr;
+    }
+
+    // 4. Compute safe loop window well ahead of any trailing fade-out
+    let fadeDur = 3.0;
+    let loopEnd = clamp(activeEndSec - 2.5, dur * 0.6, dur - 3.5);
+    let loopStart = 3.5;
+
+    if (period >= 15 && bestEnvCorr > 0.72) {
+      loopEnd = clamp(activeEndSec - 2.5, period + fadeDur + 1.5, dur - 3.0);
+      loopStart = loopEnd - period;
+      if (loopStart < fadeDur + 0.5) {
+        const shift = (fadeDur + 0.5) - loopStart;
+        if (loopEnd + shift <= dur - 1.5) {
+          loopStart += shift;
+          loopEnd += shift;
+        } else {
+          fadeDur = clamp(loopStart - 0.25, 0.8, 3.0);
+        }
+      }
+    } else {
+      fadeDur = Math.min(3.5, dur * 0.12);
+      loopStart = fadeDur + 0.5;
+      loopEnd = Math.max(loopStart + 6.0, activeEndSec - 1.5);
+      period = loopEnd - loopStart;
+    }
+
+    return { buffer: audioBuffer, dur, period, loopStart, loopEnd, fadeDur, envCorr: bestEnvCorr, pcmCorr };
+  }
+
+  function loadSeamlessTrack(src) {
+    if (seamlessCache.has(src)) return Promise.resolve(seamlessCache.get(src));
+    if (seamlessPending.has(src)) return seamlessPending.get(src);
+    const p = fetch(src)
+      .then(res => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.arrayBuffer();
+      })
+      .then(arr => {
+        const c = ensureContext();
+        if (!c) throw new Error('No AudioContext');
+        return c.decodeAudioData(arr.slice(0));
+      })
+      .then(decoded => {
+        const info = analyzeSeamlessLoop(decoded);
+        seamlessCache.set(src, info);
+        seamlessPending.delete(src);
+        return info;
+      })
+      .catch(err => {
+        seamlessPending.delete(src);
+        throw err;
+      });
+    seamlessPending.set(src, p);
+    return p;
+  }
+
+  function stopSeamlessLoop(rememberPos = true) {
+    if (loopState.timer !== null) {
+      clearInterval(loopState.timer);
+      loopState.timer = null;
+    }
+    const now = ctx ? ctx.currentTime : 0;
+    if (rememberPos && loopState.active && loopState.info && loopState.nodes.length > 0 && ctx) {
+      const latest = loopState.nodes[loopState.nodes.length - 1];
+      if (latest && now >= latest.startedAt) {
+        const pos = latest.startOffset + (now - latest.startedAt);
+        const info = loopState.info;
+        loopState.resumeOffset = pos < (info.loopEnd - info.fadeDur - 0.5) ? pos : info.loopStart;
+      }
+    }
+    for (let i = 0; i < loopState.nodes.length; i++) {
+      const n = loopState.nodes[i];
+      try {
+        if (ctx && n.gain) {
+          n.gain.gain.cancelScheduledValues(now);
+          n.gain.gain.setValueAtTime(Math.max(0.0001, n.gain.gain.value || 0.0001), now);
+          n.gain.gain.linearRampToValueAtTime(0.0001, now + 0.12);
+        }
+        if (n.src) n.src.stop(now + 0.14);
+      } catch (_) {}
+    }
+    loopState.nodes = [];
+    loopState.active = false;
+  }
+
+  function spawnSeamlessDeck(info, startTime, bufferOffset, fadeInDur) {
+    const src = ctx.createBufferSource();
+    src.buffer = info.buffer;
+    const gain = ctx.createGain();
+    if (fadeInDur > 0.02) {
+      gain.gain.value = 0;
+      gain.gain.setValueCurveAtTime(XFADE_IN, startTime, fadeInDur);
+    } else {
+      gain.gain.value = 1.0;
+    }
+    src.connect(gain);
+    gain.connect(musicGain);
+    src.start(startTime, Math.max(0, bufferOffset));
+    const entry = { src, gain, startedAt: startTime, startOffset: Math.max(0, bufferOffset), stopAt: Infinity };
+    loopState.nodes.push(entry);
+    return entry;
+  }
+
+  function tickSeamlessLoop() {
+    if (!loopState.active || !loopState.info || !ctx) return;
+    const now = ctx.currentTime;
+    const info = loopState.info;
+
+    // Prune already-finished faded-out decks
+    if (loopState.nodes.length > 1) {
+      loopState.nodes = loopState.nodes.filter(n => now <= n.stopAt + 0.25);
+    }
+
+    if (now + 2.2 < loopState.nextXfadeTime) return;
+
+    const current = loopState.nodes[loopState.nodes.length - 1];
+    if (!current) return;
+
+    if (loopState.nextXfadeTime < now + 0.04) {
+      // Tab woke up after missing scheduled crossfade: smoothly crossfade back to loopStart now
+      const xfT = now + 0.05;
+      const fDur = Math.min(1.6, info.fadeDur);
+      try {
+        current.gain.gain.cancelScheduledValues(now);
+        current.gain.gain.setValueAtTime(Math.max(0.0001, current.gain.gain.value || 1.0), xfT);
+        current.gain.gain.linearRampToValueAtTime(0.0001, xfT + fDur);
+        current.src.stop(xfT + fDur + 0.08);
+        current.stopAt = xfT + fDur + 0.08;
+      } catch (_) {}
+      spawnSeamlessDeck(info, xfT, info.loopStart, fDur);
+      loopState.nextXfadeTime = xfT + (info.loopEnd - info.fadeDur - info.loopStart);
+      return;
+    }
+
+    // Exact hardware-clock equal-power phase-locked crossfade
+    const xfT = loopState.nextXfadeTime;
+    const fDur = info.fadeDur;
+    try {
+      current.gain.gain.setValueCurveAtTime(XFADE_OUT, xfT, fDur);
+      current.src.stop(xfT + fDur + 0.08);
+      current.stopAt = xfT + fDur + 0.08;
+    } catch (_) {}
+
+    const nextStartOffset = Math.max(0, info.loopStart - fDur);
+    spawnSeamlessDeck(info, xfT, nextStartOffset, fDur);
+    loopState.nextXfadeTime = xfT + info.period;
+  }
+
+  function startSeamlessLoopFromInfo(track, info) {
+    stopSeamlessLoop(false);
+    if (!ensureContext() || !musicGain) return;
+    if (ctx.state === 'suspended') {
+      try { ctx.resume().catch(() => {}); } catch (_) {}
+    }
+
+    const sameTrack = loopState.src === track.src;
+    const rawOff = sameTrack ? loopState.resumeOffset : 0;
+    const startOff = clamp(rawOff, 0, Math.max(0, info.loopEnd - info.fadeDur - 1.0));
+    const startT = ctx.currentTime + 0.03;
+
+    loopState.src = track.src;
+    loopState.info = info;
+    loopState.active = true;
+
+    spawnSeamlessDeck(info, startT, startOff, startOff > 0.05 ? 0.45 : 0.06);
+    loopState.nextXfadeTime = startT + Math.max(1.0, info.loopEnd - info.fadeDur - startOff);
+    loopState.timer = setInterval(tickSeamlessLoop, 450);
+
+    fileState.currentSrc = track.src;
+    fileState.playing = true;
+    fileState.loading = false;
+    fileState.failed = false;
+    fileState.pendingGesture = false;
+    stopAmbientSynth();
+    syncGains(true);
+    notifyUI();
+  }
+
+  function playSeamlessTrack(track) {
+    const reqId = ++fileState.playRequestId;
+    fileState.failed = false;
+    if (fileState.audio) {
+      try { fileState.audio.pause(); } catch (_) {}
+    }
+    const c = ensureContext();
+    if (!c) return;
+    if (c.state === 'suspended') {
+      c.resume().catch(() => {});
+    }
+
+    const cached = seamlessCache.get(track.src);
+    if (cached) {
+      if (c.state !== 'running') {
+        fileState.pendingGesture = true;
+        attachAutoUnlockListeners();
+        notifyUI();
+        c.resume().then(() => {
+          if (reqId !== fileState.playRequestId || !cfg.musicEnabled || cfg.trackId !== track.id) return;
+          if (ctx && ctx.state === 'running') startSeamlessLoopFromInfo(track, cached);
+        }).catch(() => {});
+        return;
+      }
+      startSeamlessLoopFromInfo(track, cached);
+      return;
+    }
+
+    fileState.loading = true;
+    notifyUI();
+    loadSeamlessTrack(track.src)
+      .then(info => {
+        if (reqId !== fileState.playRequestId || !cfg.musicEnabled || cfg.trackId !== track.id) return;
+        if (externalMediaDuck) {
+          externalSuspendedBuiltIn = true;
+          fileState.loading = false;
+          notifyUI();
+          return;
+        }
+        if (!ctx || ctx.state !== 'running') {
+          fileState.loading = false;
+          fileState.pendingGesture = true;
+          attachAutoUnlockListeners();
+          notifyUI();
+          return;
+        }
+        startSeamlessLoopFromInfo(track, info);
+      })
+      .catch(() => {
+        if (reqId !== fileState.playRequestId) return;
+        fileState.playing = false;
+        fileState.loading = false;
+        fileState.failed = true;
+        if (cfg.musicEnabled && hasTrackFile()) startAmbientSynth();
+        notifyUI();
+      });
   }
 
   function ensureFileAudio() {
@@ -1820,21 +2280,24 @@ export const SFX = (() => {
     audio.volume = 0;
 
     audio.addEventListener('loadstart', () => {
-      if (cfg.musicEnabled && hasTrackFile() && !fileState.playing) {
+      const tr = AMBIENT_TRACKS[cfg.trackId];
+      if (cfg.musicEnabled && tr && tr.src && !tr.seamlessLoop && !fileState.playing) {
         fileState.loading = true;
         notifyUI();
       }
     });
 
     audio.addEventListener('waiting', () => {
-      if (cfg.musicEnabled && hasTrackFile()) {
+      const tr = AMBIENT_TRACKS[cfg.trackId];
+      if (cfg.musicEnabled && tr && tr.src && !tr.seamlessLoop) {
         fileState.loading = true;
         notifyUI();
       }
     });
 
     audio.addEventListener('playing', () => {
-      if (!cfg.musicEnabled || !hasTrackFile()) {
+      const tr = AMBIENT_TRACKS[cfg.trackId];
+      if (!cfg.musicEnabled || !tr || !tr.src || tr.seamlessLoop) {
         try { audio.pause(); } catch (_) {}
         return;
       }
@@ -1848,13 +2311,16 @@ export const SFX = (() => {
     });
 
     audio.addEventListener('pause', () => {
+      const tr = AMBIENT_TRACKS[cfg.trackId];
+      if (tr && tr.seamlessLoop) return;
       fileState.playing = false;
       fileState.loading = false;
       notifyUI();
     });
 
     audio.addEventListener('error', () => {
-      if (!fileState.currentSrc || !hasTrackFile()) return;
+      const tr = AMBIENT_TRACKS[cfg.trackId];
+      if (!fileState.currentSrc || !tr || !tr.src || tr.seamlessLoop) return;
       fileState.playing = false;
       fileState.loading = false;
       fileState.failed = true;
@@ -1872,6 +2338,11 @@ export const SFX = (() => {
   function playCurrentFileTrack() {
     const track = AMBIENT_TRACKS[cfg.trackId];
     if (!track || !track.src) return;
+    if (track.seamlessLoop) {
+      playSeamlessTrack(track);
+      return;
+    }
+    stopSeamlessLoop(false);
     const audio = ensureFileAudio();
     const reqId = ++fileState.playRequestId;
     fileState.failed = false;
@@ -1937,6 +2408,10 @@ export const SFX = (() => {
     if (cfg.musicEnabled && hasTrackFile()) {
       const track = AMBIENT_TRACKS[cfg.trackId];
       if (!track || !track.src) return;
+      if (track.seamlessLoop) {
+        if (ctx) loadSeamlessTrack(track.src).catch(() => {});
+        return;
+      }
       const audio = ensureFileAudio();
       if (fileState.currentSrc !== track.src) {
         fileState.currentSrc = track.src;
@@ -1948,6 +2423,7 @@ export const SFX = (() => {
   function stopFileMusic() {
     fileState.playRequestId++;
     cancelFileFade();
+    stopSeamlessLoop(true);
     fileState.playing = false;
     fileState.loading = false;
     fileState.pendingGesture = false;
@@ -2123,7 +2599,7 @@ export const SFX = (() => {
     const mat = normalizeMaterial(material);
 
     // Real recorded CC0 material foley (falls back seamlessly to synth only before decode completes)
-    const volScale = isLand ? (0.34 * imp) : (0.24 * imp);
+    const volScale = isLand ? (0.35 * imp) : (0.32 * imp);
     if (mat === 'ICE') {
       if (playSfxSample(['fx_gem', 'step_glass_1'], { vol: volScale * 0.95, rate: (isLand ? 1.06 : 1.24) * p, rateJitter: 0.05, pan, wet: 0.36, delay: startOffset, maxDur: isLand ? 0.42 : 0.28 })) return;
     } else if (mat === 'GRASS') {
@@ -2163,7 +2639,7 @@ export const SFX = (() => {
     } else if (mat === 'SLIME') {
       if (playSfxSample(['step_slime_1', 'step_slime_2'], { vol: volScale * 1.0, rate: (isLand ? 0.92 : 1.12) * p, rateJitter: 0.06, pan, wet: 0.32, delay: startOffset, maxDur: isLand ? 0.42 : 0.30 })) return;
     } else {
-      if (playSfxSample(['step_default_1', 'step_default_2', 'step_default_3', 'step_default_4'], { vol: volScale * 1.04, rate: (isLand ? 0.86 : 1.02) * p, rateJitter: 0.05, filterType: isLand ? 'lowpass' : undefined, filterFreq: isLand ? 2400 : undefined, pan, wet: isLand ? 0.30 : 0.24, delay: startOffset, maxDur: isLand ? 0.36 : 0.26 })) {
+      if (playSfxSample(['step_default_1', 'step_default_2', 'step_default_3', 'step_default_4'], { vol: volScale * 1.08, rate: (isLand ? 0.86 : 1.02) * p, rateJitter: 0.05, filterType: isLand ? 'lowpass' : undefined, filterFreq: isLand ? 2400 : undefined, pan, wet: isLand ? 0.30 : 0.24, delay: startOffset, maxDur: isLand ? 0.36 : 0.26 })) {
         if (isLand && imp > 0.58) playSfxSample('fx_hurt_2', { vol: 0.14 * imp, rate: 0.78, filterType: 'lowpass', filterFreq: 400, pan, wet: 0.24, delay: startOffset, maxDur: 0.24 });
         return;
       }
@@ -2397,7 +2873,7 @@ export const SFX = (() => {
     stepFootToggle = 1 - stepFootToggle;
     const footPitch = stepFootToggle === 0 ? 1.0 : 1.09;
     const pan = stepFootToggle === 0 ? -0.14 : 0.14;
-    playSurfaceFoley(material, 0.85, false, pan, footPitch, 0);
+    playSurfaceFoley(material, 0.96, false, pan, footPitch, 0);
   }
 
   // 1b. Climbing ladder / vine rung tap (crisp hollow wooden rung knock)
@@ -4536,12 +5012,8 @@ export const SFX = (() => {
         externalSuspendedBuiltIn = true;
       }
       if (synthState.active) stopAmbientSynth();
-      if (fileState.audio && !fileState.audio.paused) {
-        cancelFileFade();
-        fileState.playRequestId++;
-        fileState.playing = false;
-        fileState.loading = false;
-        try { fileState.audio.pause(); } catch (_) {}
+      if (loopState.active || (fileState.audio && !fileState.audio.paused)) {
+        stopFileMusic();
       }
       if (hubState.active) stopHubSanctuaryMusic();
       if (customSequencer.isPlaying()) customSequencer.stop();

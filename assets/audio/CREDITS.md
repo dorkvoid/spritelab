@@ -48,10 +48,9 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
   - https://opengameart.org/content/wind-whoosh-loop
   - Files: `fx_fall_wind.ogg`
 
-## Ambient Music (Creative Commons Attribution 4.0 — CC BY 4.0)
+## Ambient Music (User-Provided Track)
 
-- **"Cylinder Five" (from *Cylinders*, 2014)** — Chris Zabriskie
-  - *Cylinder Five* by Chris Zabriskie is licensed under a Creative Commons Attribution 4.0 license (https://creativecommons.org/licenses/by/4.0/)
-  - Source: http://chriszabriskie.com/cylinders/ (archived at https://archive.org/details/Cylinders-15736)
-  - Artist: http://chriszabriskie.com/
-  - Files: `ambient_cylinder_five.mp3` (unmodified)
+- **"TOUCH THE" (from *ScagJPT Original Game Soundtrack*)** — Axosun
+  - Source: https://www.youtube.com/watch?v=Uy048xl0uQ0
+  - Files: `ambient_touch_the.mp3` (user-provided audio; seamlessly looped in real time via Web Audio equal-power crossfade)
+  - Note: User-supplied soundtrack file — verify artist permission/licensing before public commercial distribution.
