@@ -239,14 +239,22 @@ input[type="range"] {
   cursor: var(--cur-grabbing);
 }
 
-/* Farback Studio Stage & Canvas Tool Cursors */
+/* Farback Studio Stage & Canvas Tool Cursors (active across the stage margin for off-canvas runoff strokes) */
 .sc-stage-wrap {
-  cursor: var(--cur-arrow);
+  cursor: var(--cur-pencil);
+}
+
+.sc-stage-wrap .sc-canvas-frame,
+.sc-stage-wrap #scCanvas {
+  cursor: inherit;
 }
 
 .sc-stage-wrap.pan-ready,
 .sc-stage-wrap.pan-ready .sc-canvas-frame,
 .sc-stage-wrap.pan-ready #scCanvas,
+.sc-stage-wrap.preview-mode,
+.sc-stage-wrap.preview-mode .sc-canvas-frame,
+.sc-stage-wrap.preview-mode #scCanvas,
 .sc-canvas-frame.preview-mode #scCanvas,
 .sc-canvas-frame.pan-ready #scCanvas {
   cursor: var(--cur-grab) !important;
@@ -255,71 +263,70 @@ input[type="range"] {
 .sc-stage-wrap.panning,
 .sc-stage-wrap.panning .sc-canvas-frame,
 .sc-stage-wrap.panning #scCanvas,
+.sc-stage-wrap.preview-mode.dragging,
+.sc-stage-wrap.preview-mode.dragging .sc-canvas-frame,
+.sc-stage-wrap.preview-mode.dragging #scCanvas,
 .sc-canvas-frame.preview-mode.dragging #scCanvas,
 .sc-canvas-frame.panning #scCanvas {
   cursor: var(--cur-grabbing) !important;
 }
 
-#scCanvas {
+.sc-stage-wrap[data-cursor-tool="brush"],
+.sc-stage-wrap[data-cursor-tool="pencil"] {
   cursor: var(--cur-pencil);
 }
 
-.sc-canvas-frame[data-cursor-tool="brush"] #scCanvas,
-.sc-canvas-frame[data-cursor-tool="pencil"] #scCanvas {
-  cursor: var(--cur-pencil);
-}
-
-.sc-canvas-frame[data-cursor-tool="eraser"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="eraser"] {
   cursor: var(--cur-eraser);
 }
 
-.sc-canvas-frame[data-cursor-tool="fill"] #scCanvas,
-.sc-canvas-frame.fill-cursor #scCanvas {
+.sc-stage-wrap[data-cursor-tool="fill"],
+.sc-stage-wrap.fill-cursor {
   cursor: var(--cur-fill);
 }
 
-.sc-canvas-frame[data-cursor-tool="pick"] #scCanvas,
-.sc-canvas-frame.eyedrop-cursor #scCanvas {
+.sc-stage-wrap[data-cursor-tool="pick"],
+.sc-stage-wrap.eyedrop-cursor {
   cursor: var(--cur-eyedrop);
 }
 
-.sc-canvas-frame[data-cursor-tool="line"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="line"] {
   cursor: var(--cur-line);
 }
 
-.sc-canvas-frame[data-cursor-tool="rect"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="rect"] {
   cursor: var(--cur-rect);
 }
 
-.sc-canvas-frame[data-cursor-tool="circle"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="circle"] {
   cursor: var(--cur-circle);
 }
 
-.sc-canvas-frame[data-cursor-tool="marquee"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="marquee"] {
   cursor: var(--cur-marquee);
 }
 
-.sc-canvas-frame[data-cursor-tool="lassoSel"] #scCanvas,
-.sc-canvas-frame[data-cursor-tool="lassoFill"] #scCanvas,
-.sc-canvas-frame[data-cursor-tool="poly"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="lassoSel"],
+.sc-stage-wrap[data-cursor-tool="lassoFill"],
+.sc-stage-wrap[data-cursor-tool="poly"] {
   cursor: var(--cur-lasso);
 }
 
-.sc-canvas-frame[data-cursor-tool="wand"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="wand"] {
   cursor: var(--cur-wand);
 }
 
-.sc-canvas-frame[data-cursor-tool="stamp"] #scCanvas {
+.sc-stage-wrap[data-cursor-tool="stamp"] {
   cursor: var(--cur-stamp);
 }
 
-.sc-canvas-frame[data-cursor-tool="move"] #scCanvas,
-.sc-canvas-frame.move-cursor #scCanvas {
+.sc-stage-wrap[data-cursor-tool="move"],
+.sc-stage-wrap.move-cursor {
   cursor: var(--cur-move);
 }
 
-.sc-canvas-frame.move-cursor.dragging-move #scCanvas,
-.sc-canvas-frame.move-cursor:active #scCanvas {
+.sc-stage-wrap.move-cursor.dragging-move,
+.sc-stage-wrap.move-cursor:active {
   cursor: var(--cur-grabbing);
 }
 

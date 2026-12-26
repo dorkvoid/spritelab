@@ -417,6 +417,7 @@
   padding: 0;
   overflow: hidden;
   touch-action: none;
+  cursor: crosshair;
   background-color: var(--bg-abyss);
   background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
   background-size: 16px 16px;
@@ -442,33 +443,40 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.8);
   background: #0d0e11;
   touch-action: none;
+  cursor: inherit;
   will-change: transform;
 }
 
 #scCanvas {
   display: block;
   image-rendering: pixelated;
-  cursor: crosshair;
+  cursor: inherit;
   touch-action: none;
 }
 
+.sc-stage-wrap.move-cursor,
 .sc-canvas-frame.move-cursor #scCanvas {
   cursor: grab;
 }
 
+.sc-stage-wrap.move-cursor.dragging-move,
+.sc-stage-wrap.move-cursor:active,
 .sc-canvas-frame.move-cursor.dragging-move #scCanvas,
 .sc-canvas-frame.move-cursor:active #scCanvas {
   cursor: grabbing;
 }
 
+.sc-stage-wrap.eyedrop-cursor,
 .sc-canvas-frame.eyedrop-cursor #scCanvas {
   cursor: copy;
 }
 
+.sc-stage-wrap.fill-cursor,
 .sc-canvas-frame.fill-cursor #scCanvas {
   cursor: cell;
 }
 
+.sc-stage-wrap.select-cursor,
 .sc-canvas-frame.select-cursor #scCanvas {
   cursor: crosshair;
 }
@@ -477,11 +485,13 @@
   border-color: var(--accent);
 }
 
+.sc-stage-wrap.preview-mode,
 .sc-canvas-frame.preview-mode #scCanvas,
 .sc-canvas-frame.pan-ready #scCanvas {
   cursor: grab;
 }
 
+.sc-stage-wrap.preview-mode.dragging,
 .sc-canvas-frame.preview-mode.dragging #scCanvas,
 .sc-canvas-frame.panning #scCanvas {
   cursor: grabbing;

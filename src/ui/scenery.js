@@ -161,13 +161,14 @@ const sc = {
   drawBtn: 0,
   startX: 0,
   startY: 0,
-  lastX: -1,
-  lastY: -1,
-  hoverX: -1,
-  hoverY: -1,
+  lastX: null,
+  lastY: null,
+  hoverX: null,
+  hoverY: null,
   strokeSnap: null,
   fillDragTarget: undefined,
   fillDragChanged: false,
+  fillDragTouched: false,
   polyPoints: [],
   lassoPoints: [],
   selection: null,       // Uint8Array(W * H) | null
@@ -625,10 +626,15 @@ function liftScSelectionToFloating() {
 
 function buildScRectMask(x0, y0, x1, y1) {
   const mask = new Uint8Array(W * H);
-  const minX = clamp(Math.min(x0, x1), 0, W - 1);
-  const maxX = clamp(Math.max(x0, x1), 0, W - 1);
-  const minY = clamp(Math.min(y0, y1), 0, H - 1);
-  const maxY = clamp(Math.max(y0, y1), 0, H - 1);
+  const rawMinX = Math.min(x0, x1);
+  const rawMaxX = Math.max(x0, x1);
+  const rawMinY = Math.min(y0, y1);
+  const rawMaxY = Math.max(y0, y1);
+  if (rawMaxX < 0 || rawMinX >= W || rawMaxY < 0 || rawMinY >= H) return mask;
+  const minX = clamp(rawMinX, 0, W - 1);
+  const maxX = clamp(rawMaxX, 0, W - 1);
+  const minY = clamp(rawMinY, 0, H - 1);
+  const maxY = clamp(rawMaxY, 0, H - 1);
   for (let y = minY; y <= maxY; y++) {
     const row = y * W;
     for (let x = minX; x <= maxX; x++) {
@@ -643,9 +649,9 @@ function buildScLassoMask(pts) {
   if (!pts || pts.length === 0) return mask;
   if (pts.length < 3) {
     for (let i = 0; i < pts.length; i++) {
-      const px = clamp(Math.round(pts[i].x), 0, W - 1);
-      const py = clamp(Math.round(pts[i].y), 0, H - 1);
-      mask[py * W + px] = 1;
+      const px = Math.round(pts[i].x);
+      const py = Math.round(pts[i].y);
+      if (px >= 0 && px < W && py >= 0 && py < H) mask[py * W + px] = 1;
     }
     return mask;
   }
@@ -655,6 +661,7 @@ function buildScLassoMask(pts) {
     if (py < minY) minY = py;
     if (py > maxY) maxY = py;
   }
+  if (maxY < 0 || minY >= H) return mask;
   minY = clamp(minY, 0, H - 1);
   maxY = clamp(maxY, 0, H - 1);
   const nodes = [];
@@ -672,24 +679,28 @@ function buildScLassoMask(pts) {
     }
     nodes.sort((a, b) => a - b);
     for (let k = 0; k < nodes.length - 1; k += 2) {
-      const xs = clamp(Math.round(nodes[k]), 0, W - 1);
-      const xe = clamp(Math.round(nodes[k + 1]), 0, W - 1);
+      const rawStart = Math.round(nodes[k]);
+      const rawEnd = Math.round(nodes[k + 1]);
+      if (rawEnd < 0 || rawStart >= W) continue;
+      const xs = Math.max(0, rawStart);
+      const xe = Math.min(W - 1, rawEnd);
       for (let x = xs; x <= xe; x++) mask[y * W + x] = 1;
     }
   }
-  // Ensure outline pixels are included too
+  // Ensure outline pixels are included too (interpolate unclamped so off-canvas edges enter at true slope)
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i];
     const b = pts[(i + 1) % pts.length];
-    let x0 = clamp(Math.round(a.x), 0, W - 1);
-    let y0 = clamp(Math.round(a.y), 0, H - 1);
-    const x1 = clamp(Math.round(b.x), 0, W - 1);
-    const y1 = clamp(Math.round(b.y), 0, H - 1);
+    let x0 = Math.round(a.x);
+    let y0 = Math.round(a.y);
+    const x1 = Math.round(b.x);
+    const y1 = Math.round(b.y);
+    if ((x0 < 0 && x1 < 0) || (x0 >= W && x1 >= W) || (y0 < 0 && y1 < 0) || (y0 >= H && y1 >= H)) continue;
     const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
     const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     let err = dx - dy, g = 0;
-    while (g++ < 2000) {
-      mask[y0 * W + x0] = 1;
+    while (g++ < 6000) {
+      if (x0 >= 0 && x0 < W && y0 >= 0 && y0 < H) mask[y0 * W + x0] = 1;
       if (x0 === x1 && y0 === y1) break;
       const e2 = err * 2;
       if (e2 > -dy) { err -= dy; x0 += sx; }
@@ -1088,7 +1099,18 @@ function getScBrushOffsets(size, shape = sc.brushShape) {
   return offsets;
 }
 
-function paintBrushDab(pixels, cx, cy, size, hex, tileX) {
+function pixelsDiffer(a, b) {
+  if (!a || !b || a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return true;
+  }
+  return false;
+}
+
+function paintBrushDab(pixels, cx, cy, size, hex, tileX = false) {
+  const pad = Math.ceil(clamp(Math.round(size), 1, 24) * 0.5) + 1;
+  if (cy + pad < 0 || cy - pad >= H) return false;
+  if (!tileX && (cx + pad < 0 || cx - pad >= W)) return false;
   const offsets = getScBrushOffsets(size, sc.brushShape);
   let changed = false;
   for (let i = 0; i < offsets.length; i++) {
@@ -1097,7 +1119,10 @@ function paintBrushDab(pixels, cx, cy, size, hex, tileX) {
   return changed;
 }
 
-function paintLine(pixels, x0, y0, x1, y1, size, hex, tileX) {
+function paintLine(pixels, x0, y0, x1, y1, size, hex, tileX = false) {
+  const pad = Math.ceil(clamp(Math.round(size), 1, 24) * 0.5) + 1;
+  if ((y0 + pad < 0 && y1 + pad < 0) || (y0 - pad >= H && y1 - pad >= H)) return false;
+  if (!tileX && ((x0 + pad < 0 && x1 + pad < 0) || (x0 - pad >= W && x1 - pad >= W))) return false;
   let dx = Math.abs(x1 - x0);
   let dy = Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1;
@@ -1107,7 +1132,7 @@ function paintLine(pixels, x0, y0, x1, y1, size, hex, tileX) {
   let y = y0;
   let changed = false;
   let guard = 0;
-  while (guard++ < 2000) {
+  while (guard++ < 6000) {
     if (paintBrushDab(pixels, x, y, size, hex, tileX)) changed = true;
     if (x === x1 && y === y1) break;
     const e2 = err * 2;
@@ -1117,14 +1142,19 @@ function paintLine(pixels, x0, y0, x1, y1, size, hex, tileX) {
   return changed;
 }
 
-function paintRect(pixels, x0, y0, x1, y1, hex, filled, tileX) {
+function paintRect(pixels, x0, y0, x1, y1, hex, filled, tileX = false) {
   const minX = Math.min(x0, x1);
   const maxX = Math.max(x0, x1);
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
+  const startY = Math.max(0, minY);
+  const endY = Math.min(H - 1, maxY);
+  const startX = tileX ? minX : Math.max(0, minX);
+  const endX = tileX ? maxX : Math.min(W - 1, maxX);
+  if (startY > endY || startX > endX) return false;
   let changed = false;
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
+  for (let y = startY; y <= endY; y++) {
+    for (let x = startX; x <= endX; x++) {
       if (!filled && x !== minX && x !== maxX && y !== minY && y !== maxY) continue;
       if (setPixel(pixels, x, y, hex, tileX)) changed = true;
     }
@@ -1132,11 +1162,16 @@ function paintRect(pixels, x0, y0, x1, y1, hex, filled, tileX) {
   return changed;
 }
 
-function paintCircle(pixels, x0, y0, x1, y1, hex, filled, tileX) {
+function paintCircle(pixels, x0, y0, x1, y1, hex, filled, tileX = false) {
   const minX = Math.min(x0, x1);
   const maxX = Math.max(x0, x1);
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
+  const startY = Math.max(0, minY);
+  const endY = Math.min(H - 1, maxY);
+  const startX = tileX ? minX : Math.max(0, minX);
+  const endX = tileX ? maxX : Math.min(W - 1, maxX);
+  if (startY > endY || startX > endX) return false;
   const cx = (minX + maxX) * 0.5;
   const cy = (minY + maxY) * 0.5;
   const rx = Math.max(0.5, (maxX - minX) * 0.5);
@@ -1147,8 +1182,8 @@ function paintCircle(pixels, x0, y0, x1, y1, hex, filled, tileX) {
   const iry = Math.max(0, ry - 1);
   let changed = false;
 
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
+  for (let y = startY; y <= endY; y++) {
+    for (let x = startX; x <= endX; x++) {
       const dx = x - cx;
       const dy = y - cy;
       const d = (dx * dx) / rx2 + (dy * dy) / ry2;
@@ -1164,7 +1199,7 @@ function paintCircle(pixels, x0, y0, x1, y1, hex, filled, tileX) {
 }
 
 /* Crisp integer scanline polygon rasterizer (powers both POLY & SHAPE freehand fill!) */
-function fillPolygonPixels(pixels, pts, hex, tileX) {
+function fillPolygonPixels(pixels, pts, hex, tileX = false) {
   if (!Array.isArray(pts) || pts.length < 3) return false;
   let minY = H;
   let maxY = -1;
@@ -1173,6 +1208,7 @@ function fillPolygonPixels(pixels, pts, hex, tileX) {
     if (py < minY) minY = py;
     if (py > maxY) maxY = py;
   }
+  if (maxY < 0 || minY >= H) return false;
   minY = clamp(minY, 0, H - 1);
   maxY = clamp(maxY, 0, H - 1);
 
@@ -1194,8 +1230,13 @@ function fillPolygonPixels(pixels, pts, hex, tileX) {
     if (nodes.length < 2) continue;
     nodes.sort((a, b) => a - b);
     for (let k = 0; k < nodes.length - 1; k += 2) {
-      const xStart = Math.round(nodes[k]);
-      const xEnd = Math.round(nodes[k + 1]);
+      let xStart = Math.round(nodes[k]);
+      let xEnd = Math.round(nodes[k + 1]);
+      if (!tileX) {
+        if (xEnd < 0 || xStart >= W) continue;
+        xStart = Math.max(0, xStart);
+        xEnd = Math.min(W - 1, xEnd);
+      }
       for (let x = xStart; x <= xEnd; x++) {
         if (setPixel(pixels, x, y, hex, tileX)) changed = true;
       }
@@ -1256,7 +1297,7 @@ function applyScFloodFillSegment(pixels, x0, y0, x1, y1, fillHex, tileX) {
   let guard = 0;
   let changed = false;
 
-  while (guard++ < 1024) {
+  while (guard++ < 4096) {
     if (cx >= 0 && cx < W && cy >= 0 && cy < H) {
       const curPx = pixels[cy * W + cx] || null;
       if (sc.fillDragTarget === undefined && curPx !== (fillHex || null)) {
@@ -1817,16 +1858,21 @@ function updateScBrushShapeUI() {
   if (scBrushSquareBtn) scBrushSquareBtn.classList.toggle('active', sc.brushShape === 'square');
 }
 
+function setScStageCursorClass(cls, active) {
+  if (scStageWrap) scStageWrap.classList.toggle(cls, active);
+  if (scCanvasFrame) scCanvasFrame.classList.toggle(cls, active);
+}
+
 function syncScModifierUI() {
   const eff = getEffectiveScTool();
   const shapeTag = sc.brushShape === 'circle' ? 'CIR' : 'SQ';
-  if (scCanvasFrame) {
-    scCanvasFrame.dataset.cursorTool = sc.preview ? '' : eff;
-    scCanvasFrame.classList.toggle('move-cursor', !sc.preview && eff === 'move');
-    scCanvasFrame.classList.toggle('eyedrop-cursor', !sc.preview && eff === 'pick');
-    scCanvasFrame.classList.toggle('fill-cursor', !sc.preview && eff === 'fill');
-    scCanvasFrame.classList.toggle('select-cursor', !sc.preview && isScSelectionTool(eff));
-  }
+  const cursorTool = sc.preview ? '' : eff;
+  if (scStageWrap) scStageWrap.dataset.cursorTool = cursorTool;
+  if (scCanvasFrame) scCanvasFrame.dataset.cursorTool = cursorTool;
+  setScStageCursorClass('move-cursor', !sc.preview && eff === 'move');
+  setScStageCursorClass('eyedrop-cursor', !sc.preview && eff === 'pick');
+  setScStageCursorClass('fill-cursor', !sc.preview && eff === 'fill');
+  setScStageCursorClass('select-cursor', !sc.preview && isScSelectionTool(eff));
   if (scToolGroup) {
     scToolGroup.querySelectorAll('button[data-sctool]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.sctool === eff);
@@ -1934,7 +1980,7 @@ function setScPreviewMode(on) {
   sc.lassoPoints.length = 0;
   sc.drawing = false;
   if (scPreviewBtn) scPreviewBtn.classList.toggle('active', sc.preview);
-  if (scCanvasFrame) scCanvasFrame.classList.toggle('preview-mode', sc.preview);
+  setScStageCursorClass('preview-mode', sc.preview);
   applyScCanvasSize();
   updateZoomUI();
   updateContextBarUI();
@@ -2120,6 +2166,7 @@ export function renderSceneryStudioCanvas() {
 
   // 4. Interactive Drawing Tool Overlays
   const effTool = getEffectiveScTool();
+  const hasPointerHover = sc.hoverX !== null && sc.hoverY !== null;
   if (active) {
     // Live Polygon shape vertices & rubberband
     if (effTool === 'poly' && sc.polyPoints.length > 0) {
@@ -2131,7 +2178,7 @@ export function renderSceneryStudioCanvas() {
         if (i === 0) scCtx.moveTo(sx, sy);
         else scCtx.lineTo(sx, sy);
       }
-      if (sc.hoverX >= 0) {
+      if (hasPointerHover) {
         scCtx.lineTo(toScrX(sc.hoverX + 0.5), toScrY(sc.hoverY + 0.5));
       }
       if (sc.polyPoints.length >= 2) {
@@ -2151,7 +2198,7 @@ export function renderSceneryStudioCanvas() {
       for (let i = 0; i < sc.polyPoints.length; i++) {
         const sx = Math.round(toScrX(sc.polyPoints[i].x + 0.5));
         const sy = Math.round(toScrY(sc.polyPoints[i].y + 0.5));
-        const isCloseHot = i === 0 && sc.polyPoints.length >= 3 && sc.hoverX >= 0 &&
+        const isCloseHot = i === 0 && sc.polyPoints.length >= 3 && hasPointerHover &&
           Math.hypot(sc.hoverX - sc.polyPoints[0].x, sc.hoverY - sc.polyPoints[0].y) <= closeRad;
         const r = isCloseHot ? Math.max(4, pxScale) : Math.max(3, Math.floor(pxScale * 0.65));
         scCtx.fillStyle = isCloseHot ? '#f28c38' : '#ffffff';
@@ -2186,8 +2233,8 @@ export function renderSceneryStudioCanvas() {
     }
 
     // Live Stamp Sprite ghost preview (hide ghost while hovering inside a floating stamp ready to drag!)
-    const overFloating = sc.floating && sc.hoverX >= 0 && isCellInScFloatingHitbox(sc.hoverX, sc.hoverY);
-    if (effTool === 'stamp' && sc.hoverX >= 0 && sc.stampSpriteId && !overFloating && !sc.spacePan && !sc.panning) {
+    const overFloating = sc.floating && hasPointerHover && isCellInScFloatingHitbox(sc.hoverX, sc.hoverY);
+    if (effTool === 'stamp' && hasPointerHover && sc.stampSpriteId && !overFloating && !sc.spacePan && !sc.panning) {
       const sp = getSpriteById(sc.stampSpriteId);
       if (sp && sp._canvases && sp._canvases[0]) {
         const dw = sp.size * sc.stampScale * pxScale;
@@ -2210,13 +2257,16 @@ export function renderSceneryStudioCanvas() {
       }
     }
 
-    // Crisp exact pixel-footprint Brush / Eraser cursor outline (Circle & Square + live Ctrl+Scroll preview)
+    // Crisp exact pixel-footprint Brush / Eraser cursor outline (Circle & Square + edge overhang + Ctrl+Scroll preview)
     const showBrushResize = sc.brushPreviewUntil > state.uiTime;
     const usesBrush = effTool === 'brush' || effTool === 'eraser' || effTool === 'line';
-    const hasHover = sc.hoverX >= 0 && sc.hoverX < W && sc.hoverY >= 0 && sc.hoverY < H;
-    if (!sc.spacePan && !sc.panning && ((usesBrush && hasHover) || showBrushResize)) {
-      const cx = hasHover ? sc.hoverX : Math.floor(W * 0.5);
-      const cy = hasHover ? sc.hoverY : Math.floor(H * 0.5);
+    const brushReach = Math.ceil(sc.brushSize * 0.5) + 1;
+    const hoverNearCanvas = hasPointerHover &&
+      sc.hoverX >= -brushReach && sc.hoverX < W + brushReach &&
+      sc.hoverY >= -brushReach && sc.hoverY < H + brushReach;
+    if (!sc.spacePan && !sc.panning && ((usesBrush && hoverNearCanvas) || showBrushResize)) {
+      const cx = hoverNearCanvas ? sc.hoverX : Math.floor(W * 0.5);
+      const cy = hoverNearCanvas ? sc.hoverY : Math.floor(H * 0.5);
       const offsets = getScBrushOffsets(sc.brushSize, sc.brushShape);
       const cellSet = new Set();
       const cells = [];
@@ -2296,7 +2346,7 @@ function finishPolygonShape() {
   }
   if (sc.floating) commitScFloating(true);
   pushUndoSnapshot();
-  fillPolygonPixels(sc.activePixels, sc.polyPoints, sc.color, layer.tileX !== false);
+  fillPolygonPixels(sc.activePixels, sc.polyPoints, sc.color, false);
   sc.polyPoints.length = 0;
   commitActivePixels(true);
   SFX.playPlaceBlock();
@@ -2316,17 +2366,33 @@ function cancelPolygonShape() {
 /* =========================================================================
    CANVAS & STAGE POINTER EVENTS (CREATE EDITOR PARITY)
    ========================================================================= */
+function captureScPointer(pointerId) {
+  const host = scStageWrap || scCanvas;
+  try { if (host) host.setPointerCapture(pointerId); } catch (_) {}
+}
+
+function releaseScPointer(pointerId) {
+  const host = scStageWrap || scCanvas;
+  try { if (host) host.releasePointerCapture(pointerId); } catch (_) {}
+}
+
 function getCanvasCell(e) {
   const rect = scCanvas.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - rect.left) / Math.max(1, rect.width)) * W);
-  const y = Math.floor(((e.clientY - rect.top) / Math.max(1, rect.height)) * H);
+  const rawX = Math.floor(((e.clientX - rect.left) / Math.max(1, rect.width)) * W);
+  const rawY = Math.floor(((e.clientY - rect.top) / Math.max(1, rect.height)) * H);
+  const x = clamp(rawX, -W * 2, W * 3);
+  const y = clamp(rawY, -H * 2, H * 3);
   return {
-    x: clamp(x, 0, W - 1),
-    y: clamp(y, 0, H - 1)
+    x,
+    y,
+    cx: clamp(x, 0, W - 1),
+    cy: clamp(y, 0, H - 1),
+    inBounds: x >= 0 && x < W && y >= 0 && y < H
   };
 }
 
 function sampleColorAtCell(x, y) {
+  if (x < 0 || x >= W || y < 0 || y >= H) return null;
   const layer = getActiveLayer();
   const tileX = layer ? (layer.tileX !== false) : true;
   if (sc.activePixels) {
@@ -2354,7 +2420,7 @@ function startStagePan(e) {
   sc.panOriginY = sc.panY;
   sc.panPointerId = e.pointerId;
   updateZoomUI();
-  try { if (scStageWrap) scStageWrap.setPointerCapture(e.pointerId); } catch (_) {}
+  captureScPointer(e.pointerId);
 }
 
 function handleStagePointerMove(e) {
@@ -2369,7 +2435,7 @@ function stopStagePan(e) {
   sc.panning = false;
   sc.panPointerId = null;
   updateZoomUI();
-  try { if (scStageWrap && e) scStageWrap.releasePointerCapture(e.pointerId); } catch (_) {}
+  if (e) releaseScPointer(e.pointerId);
 }
 
 function beginFloatingDrag(e, x, y) {
@@ -2380,13 +2446,13 @@ function beginFloatingDrag(e, x, y) {
   sc.activeStrokeTool = 'move';
   sc.startX = x;
   sc.startY = y;
-  if (scCanvasFrame) scCanvasFrame.classList.add('dragging-move');
-  try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+  setScStageCursorClass('dragging-move', true);
+  captureScPointer(e.pointerId);
 }
 
 function handleCanvasPointerDown(e) {
   if (e.button === 1 || (e.button === 0 && sc.spacePan && !sc.preview)) {
-    return; // Handled cleanly by scStageWrap pan listener
+    return; // Handled cleanly by stage pan listener
   }
   if (e.button !== 0 && e.button !== 2) return;
   e.preventDefault();
@@ -2402,8 +2468,8 @@ function handleCanvasPointerDown(e) {
     sc.previewDragStartY = e.clientY;
     sc.previewOriginX = sc.previewCamX;
     sc.previewOriginY = sc.previewCamY;
-    if (scCanvasFrame) scCanvasFrame.classList.add('dragging');
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    setScStageCursorClass('dragging', true);
+    captureScPointer(e.pointerId);
     return;
   }
 
@@ -2419,7 +2485,7 @@ function handleCanvasPointerDown(e) {
     renderLayerList();
   }
 
-  const { x, y } = getCanvasCell(e);
+  const { x, y, inBounds } = getCanvasCell(e);
   sc.hoverX = x;
   sc.hoverY = y;
   if (scCoordEl) scCoordEl.textContent = `${x}, ${y}`;
@@ -2440,6 +2506,13 @@ function handleCanvasPointerDown(e) {
       setStatus('DESELECTED');
       return;
     }
+    if (!inBounds) {
+      if (!e.shiftKey && !e.altKey && scHasSelection()) {
+        clearScSelection(true, true);
+        setStatus('DESELECTED');
+      }
+      return;
+    }
     if (sc.floating) commitScFloating(true);
     const mode = e.shiftKey ? 'add' : (e.altKey ? 'sub' : 'replace');
     const mask = buildScWandMask(sc.activePixels, x, y, tileX);
@@ -2448,7 +2521,7 @@ function handleCanvasPointerDown(e) {
     return;
   }
 
-  // 3. Marquee (S) & Lasso Select (Q)
+  // 3. Marquee (S) & Lasso Select (Q) — supports starting outside the canvas edge
   if (effTool === 'marquee' || effTool === 'lassoSel') {
     if (e.button === 2) {
       clearScSelection(true, true);
@@ -2467,25 +2540,27 @@ function handleCanvasPointerDown(e) {
     sc.selDragMoved = false;
     sc.selDragPoints = effTool === 'lassoSel' ? [{ x, y }] : [];
     renderSceneryStudioCanvas();
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureScPointer(e.pointerId);
     return;
   }
 
   // 4. Eyedropper (I or hold Shift) - click & drag color sampling
   if (effTool === 'pick') {
-    const picked = sampleColorAtCell(x, y);
-    if (picked) {
-      setScColor(picked);
-      SFX.playPickup();
-      setStatus('PICKED ' + picked.toUpperCase());
-    } else {
-      SFX.playError();
-      setStatus('NO PIXEL TO SAMPLE');
+    if (inBounds) {
+      const picked = sampleColorAtCell(x, y);
+      if (picked) {
+        setScColor(picked);
+        SFX.playPickup();
+        setStatus('PICKED ' + picked.toUpperCase());
+      } else {
+        SFX.playError();
+        setStatus('NO PIXEL TO SAMPLE');
+      }
     }
     sc.drawing = true;
     sc.drawBtn = e.button;
     sc.activeStrokeTool = 'pick';
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureScPointer(e.pointerId);
     return;
   }
 
@@ -2506,8 +2581,8 @@ function handleCanvasPointerDown(e) {
     sc.startX = x;
     sc.startY = y;
     sc.strokeSnap = sc.activePixels.slice();
-    if (scCanvasFrame) scCanvasFrame.classList.add('dragging-move');
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    setScStageCursorClass('dragging-move', true);
+    captureScPointer(e.pointerId);
     return;
   }
 
@@ -2542,7 +2617,7 @@ function handleCanvasPointerDown(e) {
   // Commit any floating asset before painting, filling, or drawing shapes
   if (sc.floating) commitScFloating(true);
 
-  // 7. Polygon Fill (P)
+  // 7. Polygon Fill (P) — vertices may be placed off-canvas for clean edge runoff!
   if (effTool === 'poly') {
     if (e.button === 2) {
       if (sc.polyPoints.length > 0) {
@@ -2576,33 +2651,38 @@ function handleCanvasPointerDown(e) {
     sc.startY = y;
     sc.lastX = x;
     sc.lastY = y;
-    const initPx = sc.activePixels[y * W + x] || null;
-    sc.fillDragTarget = initPx !== (fillHex || null) ? initPx : undefined;
     sc.fillDragChanged = false;
-    if (applyScFloodFillSegment(sc.activePixels, x, y, x, y, fillHex, tileX)) {
-      sc.fillDragChanged = true;
-      syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
-      SFX.playPlaceBlock();
-      setStatus(fillHex ? 'FILLED REGION' : 'ERASED REGION');
+    sc.fillDragTouched = inBounds;
+    if (inBounds) {
+      const initPx = sc.activePixels[y * W + x] || null;
+      sc.fillDragTarget = initPx !== (fillHex || null) ? initPx : undefined;
+      if (applyScFloodFillSegment(sc.activePixels, x, y, x, y, fillHex, tileX)) {
+        sc.fillDragChanged = true;
+        syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
+        SFX.playPlaceBlock();
+        setStatus(fillHex ? 'FILLED REGION' : 'ERASED REGION');
+      }
+    } else {
+      sc.fillDragTarget = undefined;
     }
     renderSceneryStudioCanvas();
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureScPointer(e.pointerId);
     return;
   }
 
-  // 9. Freehand Fill Shape (F)
+  // 9. Freehand Fill Shape (F) — supports starting and sweeping off-canvas
   if (effTool === 'lassoFill') {
     if (e.button === 2) return;
     sc.drawing = true;
     sc.drawBtn = 0;
     sc.activeStrokeTool = 'lassoFill';
     sc.lassoPoints = [{ x, y }];
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureScPointer(e.pointerId);
     renderSceneryStudioCanvas();
     return;
   }
 
-  // 10. Line (L), Rectangle (R), Circle (O)
+  // 10. Line (L), Rectangle (R), Circle (O) — unclamped off-canvas runoff without wrap-around
   if (effTool === 'line' || effTool === 'rect' || effTool === 'circle') {
     const paintHex = e.button === 2 ? null : sc.color;
     pushUndoSnapshot();
@@ -2613,28 +2693,28 @@ function handleCanvasPointerDown(e) {
     sc.startY = y;
     sc.strokeSnap = sc.activePixels.slice();
     const next = sc.strokeSnap.slice();
-    if (effTool === 'line') paintLine(next, x, y, x, y, sc.brushSize, paintHex, tileX);
-    else if (effTool === 'rect') paintRect(next, x, y, x, y, paintHex, sc.shapeFilled, tileX);
-    else paintCircle(next, x, y, x, y, paintHex, sc.shapeFilled, tileX);
+    if (effTool === 'line') paintLine(next, x, y, x, y, sc.brushSize, paintHex, false);
+    else if (effTool === 'rect') paintRect(next, x, y, x, y, paintHex, sc.shapeFilled, false);
+    else paintCircle(next, x, y, x, y, paintHex, sc.shapeFilled, false);
     sc.activePixels = next;
     syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
     renderSceneryStudioCanvas();
-    try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureScPointer(e.pointerId);
     return;
   }
 
-  // 11. Brush (B) / Eraser (E)
+  // 11. Brush (B) / Eraser (E) — supports lead-in and runoff strokes off any canvas edge
   const paintHex = (effTool === 'eraser' || e.button === 2) ? null : sc.color;
   sc.drawing = true;
   sc.drawBtn = e.button;
   sc.activeStrokeTool = effTool;
   sc.strokeSnap = sc.activePixels.slice();
-  paintBrushDab(sc.activePixels, x, y, sc.brushSize, paintHex, tileX);
+  paintBrushDab(sc.activePixels, x, y, sc.brushSize, paintHex, false);
   sc.lastX = x;
   sc.lastY = y;
   syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
   renderSceneryStudioCanvas();
-  try { scCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+  captureScPointer(e.pointerId);
 }
 
 function handleCanvasPointerMove(e) {
@@ -2653,15 +2733,15 @@ function handleCanvasPointerMove(e) {
     return;
   }
 
-  const { x, y } = getCanvasCell(e);
+  const { x, y, inBounds } = getCanvasCell(e);
   const moved = x !== sc.hoverX || y !== sc.hoverY;
   sc.hoverX = x;
   sc.hoverY = y;
   if (scCoordEl) scCoordEl.textContent = `${x}, ${y}`;
 
   // Show grab cursor when hovering over a movable floating asset in stamp/select tools
-  if (!sc.drawing && scCanvasFrame && sc.floating && (sc.tool === 'stamp' || isScSelectionTool(sc.tool))) {
-    scCanvasFrame.classList.toggle('move-cursor', isCellInScFloatingHitbox(x, y) || getEffectiveScTool() === 'move');
+  if (!sc.drawing && sc.floating && (sc.tool === 'stamp' || isScSelectionTool(sc.tool))) {
+    setScStageCursorClass('move-cursor', isCellInScFloatingHitbox(x, y) || getEffectiveScTool() === 'move');
   }
 
   if (!sc.drawing) {
@@ -2675,7 +2755,7 @@ function handleCanvasPointerMove(e) {
   const tool = sc.activeStrokeTool;
 
   if (tool === 'pick') {
-    if (moved) {
+    if (moved && inBounds) {
       const picked = sampleColorAtCell(x, y);
       if (picked) setScColor(picked);
     }
@@ -2721,8 +2801,11 @@ function handleCanvasPointerMove(e) {
 
   if (tool === 'fill') {
     if (!moved) return;
+    if (inBounds) sc.fillDragTouched = true;
     const fillHex = sc.drawBtn === 2 ? null : sc.color;
-    if (applyScFloodFillSegment(sc.activePixels, sc.lastX, sc.lastY, x, y, fillHex, tileX)) {
+    const prevX = sc.lastX !== null ? sc.lastX : x;
+    const prevY = sc.lastY !== null ? sc.lastY : y;
+    if (applyScFloodFillSegment(sc.activePixels, prevX, prevY, x, y, fillHex, tileX)) {
       sc.fillDragChanged = true;
       syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
       renderSceneryStudioCanvas();
@@ -2745,21 +2828,21 @@ function handleCanvasPointerMove(e) {
     if (!moved || !sc.strokeSnap) return;
     const paintHex = sc.drawBtn === 2 ? null : sc.color;
     const next = sc.strokeSnap.slice();
-    if (tool === 'line') paintLine(next, sc.startX, sc.startY, x, y, sc.brushSize, paintHex, tileX);
-    else if (tool === 'rect') paintRect(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, tileX);
-    else paintCircle(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, tileX);
+    if (tool === 'line') paintLine(next, sc.startX, sc.startY, x, y, sc.brushSize, paintHex, false);
+    else if (tool === 'rect') paintRect(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, false);
+    else paintCircle(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, false);
     sc.activePixels = next;
     syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
     renderSceneryStudioCanvas();
     return;
   }
 
-  // Brush / Eraser
+  // Brush / Eraser — interpolate cleanly across negative / overflow runoff coordinates
   const paintHex = (tool === 'eraser' || sc.drawBtn === 2) ? null : sc.color;
-  if (sc.lastX >= 0 && sc.lastY >= 0) {
-    paintLine(sc.activePixels, sc.lastX, sc.lastY, x, y, sc.brushSize, paintHex, tileX);
+  if (sc.lastX !== null && sc.lastY !== null) {
+    paintLine(sc.activePixels, sc.lastX, sc.lastY, x, y, sc.brushSize, paintHex, false);
   } else {
-    paintBrushDab(sc.activePixels, x, y, sc.brushSize, paintHex, tileX);
+    paintBrushDab(sc.activePixels, x, y, sc.brushSize, paintHex, false);
   }
   sc.lastX = x;
   sc.lastY = y;
@@ -2775,8 +2858,8 @@ function handleCanvasPointerUp(e) {
   if (sc.preview) {
     if (sc.previewDragging) {
       sc.previewDragging = false;
-      if (scCanvasFrame) scCanvasFrame.classList.remove('dragging');
-      try { scCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      setScStageCursorClass('dragging', false);
+      releaseScPointer(e.pointerId);
     }
     return;
   }
@@ -2784,16 +2867,19 @@ function handleCanvasPointerUp(e) {
 
   const tool = sc.activeStrokeTool;
   const fillChanged = sc.fillDragChanged;
+  const fillTouched = sc.fillDragTouched;
   sc.drawing = false;
   sc.activeStrokeTool = null;
+  sc.lastX = null;
+  sc.lastY = null;
   sc.fillDragTarget = undefined;
   sc.fillDragChanged = false;
-  if (scCanvasFrame) scCanvasFrame.classList.remove('dragging-move');
-  try { scCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  sc.fillDragTouched = false;
+  setScStageCursorClass('dragging-move', false);
+  releaseScPointer(e.pointerId);
 
   const layer = getActiveLayer();
   if (!layer || !sc.activePixels) return;
-  const tileX = layer.tileX !== false;
 
   if (tool === 'pick') {
     return;
@@ -2841,7 +2927,7 @@ function handleCanvasPointerUp(e) {
     if (!fillChanged) {
       sc.undoStack.pop();
       updateUndoRedoButtons();
-      SFX.playError();
+      if (fillTouched) SFX.playError();
     } else {
       commitActivePixels(true);
     }
@@ -2855,9 +2941,9 @@ function handleCanvasPointerUp(e) {
     const snap = sc.activePixels.slice();
     let changed = false;
     if (pts.length >= 3) {
-      changed = fillPolygonPixels(sc.activePixels, pts, sc.color, tileX);
+      changed = fillPolygonPixels(sc.activePixels, pts, sc.color, false);
     } else if (pts.length > 0) {
-      changed = paintBrushDab(sc.activePixels, pts[0].x, pts[0].y, sc.brushSize, sc.color, tileX);
+      changed = paintBrushDab(sc.activePixels, pts[0].x, pts[0].y, sc.brushSize, sc.color, false);
     }
     if (changed) {
       pushUndoSnapshot(snap);
@@ -2870,19 +2956,26 @@ function handleCanvasPointerUp(e) {
   }
 
   if (tool === 'line' || tool === 'rect' || tool === 'circle') {
+    const changed = pixelsDiffer(sc.strokeSnap, sc.activePixels);
     sc.strokeSnap = null;
-    commitActivePixels(true);
-    SFX.playPlaceBlock();
+    if (changed) {
+      commitActivePixels(true);
+      SFX.playPlaceBlock();
+    } else {
+      sc.undoStack.pop();
+      updateUndoRedoButtons();
+    }
     renderSceneryStudioCanvas();
     return;
   }
 
-  // Commit Brush / Eraser stroke
-  if (sc.strokeSnap) {
-    pushUndoSnapshot(sc.strokeSnap);
-    sc.strokeSnap = null;
+  // Commit Brush / Eraser stroke only if pixels actually changed
+  const snap = sc.strokeSnap;
+  sc.strokeSnap = null;
+  if (snap && pixelsDiffer(snap, sc.activePixels)) {
+    pushUndoSnapshot(snap);
+    commitActivePixels(true);
   }
-  commitActivePixels(true);
   renderSceneryStudioCanvas();
 }
 
@@ -2954,6 +3047,10 @@ export function openSceneryModal() {
   sc.floating = null;
   sc.drawing = false;
   sc.activeStrokeTool = null;
+  sc.lastX = null;
+  sc.lastY = null;
+  sc.hoverX = null;
+  sc.hoverY = null;
   sc.panning = false;
   sc.spacePan = false;
   sc.modShift = false;
@@ -2964,11 +3061,17 @@ export function openSceneryModal() {
   sc.previewCamX = 0;
   sc.previewCamY = 0;
   if (scPreviewBtn) scPreviewBtn.classList.remove('active');
+  const stageClasses = [
+    'preview-mode', 'dragging', 'pan-ready', 'panning',
+    'move-cursor', 'dragging-move', 'eyedrop-cursor', 'fill-cursor', 'select-cursor'
+  ];
+  if (scStageWrap) {
+    scStageWrap.classList.remove(...stageClasses);
+    scStageWrap.dataset.cursorTool = '';
+  }
   if (scCanvasFrame) {
-    scCanvasFrame.classList.remove(
-      'preview-mode', 'dragging', 'pan-ready', 'panning',
-      'move-cursor', 'dragging-move', 'eyedrop-cursor', 'fill-cursor', 'select-cursor'
-    );
+    scCanvasFrame.classList.remove(...stageClasses);
+    scCanvasFrame.dataset.cursorTool = '';
   }
   const spName = (spriteNameInput && spriteNameInput.value ? spriteNameInput.value.trim().toUpperCase() : '') || 'FARBACK';
   if (scWorldPill) scWorldPill.textContent = spName.slice(0, 20);
@@ -3001,16 +3104,26 @@ export function closeSceneryModal(silent = false) {
   sc.selection = null;
   sc.drawing = false;
   sc.activeStrokeTool = null;
+  sc.lastX = null;
+  sc.lastY = null;
+  sc.hoverX = null;
+  sc.hoverY = null;
   sc.preview = false;
   sc.polyPoints.length = 0;
   sc.lassoPoints.length = 0;
   resetScModifiers();
   if (scPreviewBtn) scPreviewBtn.classList.remove('active');
+  const stageClasses = [
+    'preview-mode', 'dragging', 'pan-ready', 'panning',
+    'move-cursor', 'dragging-move', 'eyedrop-cursor', 'fill-cursor', 'select-cursor'
+  ];
+  if (scStageWrap) {
+    scStageWrap.classList.remove(...stageClasses);
+    scStageWrap.dataset.cursorTool = '';
+  }
   if (scCanvasFrame) {
-    scCanvasFrame.classList.remove(
-      'preview-mode', 'dragging', 'pan-ready', 'panning',
-      'move-cursor', 'dragging-move', 'eyedrop-cursor', 'fill-cursor', 'select-cursor'
-    );
+    scCanvasFrame.classList.remove(...stageClasses);
+    scCanvasFrame.dataset.cursorTool = '';
   }
   // Remove untouched auto-created starter layer if the user opened Farback Studio and left without drawing
   const layers = getLayers();
@@ -3431,10 +3544,8 @@ export function initSceneryUI() {
     }, { passive: false });
   }
 
-  // Stage-level wheel zoom, two-finger pan & middle-drag / Space-drag pan
+  // Stage-level wheel zoom, two-finger pan & unified stage+canvas pointer listeners (supports off-canvas runoff & lead-in strokes)
   if (scStageWrap) {
-    scStageWrap.addEventListener('contextmenu', e => e.preventDefault());
-    scStageWrap.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
     scStageWrap.addEventListener('wheel', e => {
       if (sc.preview) return;
       if (e.ctrlKey || e.metaKey || sc.modCtrl) return;
@@ -3449,32 +3560,48 @@ export function initSceneryUI() {
       const dir = stepScZoomWheel(e);
       if (dir !== 0) stepScZoom(dir, e.clientX, e.clientY);
     }, { passive: false });
-    scStageWrap.addEventListener('pointerdown', e => {
-      if (e.button === 1 || (e.button === 0 && sc.spacePan && !sc.preview)) {
-        startStagePan(e);
-      }
-    });
-    scStageWrap.addEventListener('pointermove', handleStagePointerMove);
-    scStageWrap.addEventListener('pointerup', stopStagePan);
-    scStageWrap.addEventListener('pointercancel', stopStagePan);
   }
 
-  // Canvas pointer listeners
-  if (scCanvas) {
-    scCanvas.addEventListener('contextmenu', e => e.preventDefault());
-    scCanvas.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
-    scCanvas.addEventListener('pointerdown', handleCanvasPointerDown);
-    scCanvas.addEventListener('pointermove', handleCanvasPointerMove);
-    scCanvas.addEventListener('pointerup', handleCanvasPointerUp);
-    scCanvas.addEventListener('pointercancel', handleCanvasPointerUp);
-    scCanvas.addEventListener('pointerleave', () => {
+  const scPointerHost = scStageWrap || scCanvas;
+  if (scPointerHost) {
+    scPointerHost.addEventListener('contextmenu', e => e.preventDefault());
+    scPointerHost.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+    scPointerHost.addEventListener('pointerdown', e => {
+      if (e.button === 1 || (e.button === 0 && sc.spacePan && !sc.preview)) {
+        startStagePan(e);
+        return;
+      }
+      handleCanvasPointerDown(e);
+    });
+    scPointerHost.addEventListener('pointermove', e => {
+      if (sc.panning) {
+        handleStagePointerMove(e);
+        return;
+      }
+      handleCanvasPointerMove(e);
+    });
+    scPointerHost.addEventListener('pointerup', e => {
+      if (sc.panning) {
+        stopStagePan(e);
+        return;
+      }
+      handleCanvasPointerUp(e);
+    });
+    scPointerHost.addEventListener('pointercancel', e => {
+      if (sc.panning) {
+        stopStagePan(e);
+        return;
+      }
+      handleCanvasPointerUp(e);
+    });
+    scPointerHost.addEventListener('pointerleave', () => {
       if (!sc.drawing) {
-        sc.hoverX = -1;
-        sc.hoverY = -1;
+        sc.hoverX = null;
+        sc.hoverY = null;
         renderSceneryStudioCanvas();
       }
     });
-    scCanvas.addEventListener('dblclick', e => {
+    scPointerHost.addEventListener('dblclick', e => {
       if (!sc.preview && sc.tool === 'poly' && sc.polyPoints.length >= 3) {
         e.preventDefault();
         finishPolygonShape();
