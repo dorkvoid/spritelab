@@ -13,15 +13,32 @@ import {
   intAddRuleBtn,
   intAffectsBelowCheck,
   intBuilderPane,
+  intClimbCheck,
   intCodeChips,
-  interactingStudioModal,
   interactAttrNote,
+  interactCelTabs,
+  interactingStudioModal,
   interactInspectorBelowCheck,
+  interactInspectorBristlingCheck,
+  interactInspectorBubblyCheck,
+  interactInspectorDrippingCheck,
+  interactInspectorFacesAwayCheck,
+  interactInspectorHotCheck,
+  interactInspectorNoAutoBackCheck,
+  interactInspectorNonFlipCheck,
+  interactInspectorShinyCheck,
+  interactInspectorSlowCheck,
   interactInspectorSolidCheck,
+  interactInspectorSteadyCheck,
+  interactInspectorSteamyCheck,
   interactInspectorSummary,
+  interactInspectorUnnamedCheck,
+  intFacesAwayCheck,
   intFontSelect,
   intGuidePane,
   intLinkedRefsList,
+  intNoAutoBackCheck,
+  intNonFlipCheck,
   intRangeSelect,
   intRecipeGrid,
   intRecipeHint,
@@ -60,7 +77,9 @@ import {
   intSimReachBtn,
   intSimResetBtn,
   intSimSayBtn,
+  intSlowCheck,
   intSolidCheck,
+  intSteadyCheck,
   intStudioNamePill,
   intStudioPreviewCanvas,
   intStudioRefsPill,
@@ -70,15 +89,19 @@ import {
   intTabRefsBtn,
   intTabScriptBtn,
   intUndoBtn,
+  intUnnamedCheck,
   intVisualStatusBadge,
   openInteractStudioBtn,
   spriteNameInput
 } from '../dom.js';
-import { compileDynamicProgram, evaluateDynamicFrame } from '../dynamicEngine.js';
+import { emitWorldEvent } from '../events.js';
+import { compileDynamicProgram, drawDynamicSpriteToThumb, evaluateDynamicFrame } from '../dynamicEngine.js';
 import {
   compileInteractingProgram,
   createInteractingMemory,
   deleteInteractScriptLine,
+  drawInteractingAmbientPreviewFX,
+  evalInteractingAutoFrame,
   evaluateInteractingEvent,
   extractVisualRuleSummaries,
   formatVisualInteractRule,
@@ -92,9 +115,9 @@ import { getActiveWorld, getSpriteById, state } from '../state.js';
 import { closeOpenCustomSelect, syncCustomSelect } from '../ui/selects.js';
 import { clamp, hasAnyPixel, pixelsToCanvas } from '../utils.js';
 import { markEditorDirty } from './draft.js';
-import { renderEditorPreview } from './render.js';
-import { getCompositeFramePixels } from './selection.js';
-import { editor, setEditorMsg } from './state.js';
+import { refreshEditorAll, renderEditorPreview, syncInteractCelTabStates, updatePreviewHeaderUI } from './render.js';
+import { clearEditorSelection, getCompositeFramePixels } from './selection.js';
+import { editor, isInteractingFixedTwoMode, setEditorMsg } from './state.js';
 import { createStudioHistory } from './studioHistory.js';
 
 /* =========================================================================
@@ -113,6 +136,19 @@ function snapInteractOpts() {
     script: String(o.script || ''),
     solid: Boolean(o.solid),
     affectsBelow: Boolean(o.affectsBelow),
+    steadyChange: Boolean(o.steadyChange),
+    slowChange: Boolean(o.slowChange),
+    nonFlipping: Boolean(o.nonFlipping),
+    facesAway: Boolean(o.facesAway),
+    unnamed: Boolean(o.unnamed),
+    climbable: Boolean(o.climbable),
+    noAutoBack: Boolean(o.noAutoBack),
+    fxHot: Boolean(o.fxHot),
+    fxSteamy: Boolean(o.fxSteamy),
+    fxBubbly: Boolean(o.fxBubbly),
+    fxShiny: Boolean(o.fxShiny),
+    fxBristling: Boolean(o.fxBristling),
+    fxDripping: Boolean(o.fxDripping),
     font: o.font || 'BLACKWHITE',
     range: Number(o.range) || 4,
     refs: Array.isArray(o.refs) ? o.refs.map(r => ({ id: r.id, name: r.name })) : []
@@ -203,6 +239,7 @@ const sim = {
   holdName: '',
   wearName: '',
   frameIdx: 0,
+  manualFrameSet: false,
   bubble: null,       // { text, thought, font, createdAt, duration }
   playerBubble: null, // { text, createdAt, duration }
   actionNote: '',
@@ -224,6 +261,7 @@ function resetSandbox(silent = false) {
   sim.holdName = '';
   sim.wearName = '';
   sim.frameIdx = 0;
+  sim.manualFrameSet = false;
   sim.bubble = null;
   sim.playerBubble = null;
   sim.actionNote = '';
@@ -342,16 +380,17 @@ function syncInteractScriptStatus(scriptStr) {
   }
   if (interactInspectorSummary) {
     if (isErr) {
-      interactInspectorSummary.textContent = 'SCRIPT ISSUE - OPEN STUDIO';
+      interactInspectorSummary.textContent = 'SCRIPT ISSUE · OPEN STUDIO';
     } else if (prog.ruleCount === 0) {
-      interactInspectorSummary.textContent = opts.solid
-        ? 'SOLID PROP - OPEN STUDIO TO SCRIPT'
-        : 'DEFAULT TOGGLE - OPEN STUDIO TO SCRIPT';
+      const modeLbl = isInteractingFixedTwoMode()
+        ? (opts.steadyChange ? '2-FRAME · STEADY' : '2-FRAME · LIVELY')
+        : (editor.subType || 'TOGGLE');
+      interactInspectorSummary.textContent = opts.solid ? `${modeLbl} · SOLID` : modeLbl;
     } else {
       const extras = [];
       if (refCount > 0) extras.push(`${refCount} REF${refCount === 1 ? '' : 'S'}`);
       if (opts.solid) extras.push('SOLID');
-      interactInspectorSummary.textContent = `${prog.ruleCount} RULE${prog.ruleCount === 1 ? '' : 'S'}${extras.length ? ' | ' + extras.join(' | ') : ''}`;
+      interactInspectorSummary.textContent = `${prog.ruleCount} RULE${prog.ruleCount === 1 ? '' : 'S'}${extras.length ? ' · ' + extras.join(' · ') : ''}`;
     }
   }
   return prog;
@@ -510,8 +549,10 @@ function executeSimStep(step, opts) {
       sim.actionNoteUntil = state.uiTime + 1.8;
     } else if (act.type === 'frame') {
       sim.frameIdx = act.index % Math.max(1, editor.frames.length);
+      sim.manualFrameSet = true;
     } else if (act.type === 'frame-next') {
       sim.frameIdx = (sim.frameIdx + 1) % Math.max(1, editor.frames.length);
+      sim.manualFrameSet = true;
     } else if (act.type === 'bumps') {
       const rad = (act.deg * Math.PI) / 180;
       const spd = (act.force / 100) * 140;
@@ -800,20 +841,41 @@ export function renderInteractingStudioPreview() {
   const replaced = Boolean(activeDyn && activeDyn.replaces && dynSp && dynSp.type === 'DYNAMIC');
 
   if (!replaced) {
-    const fIdx = clamp(sim.frameIdx, 0, Math.max(0, editor.frames.length - 1));
-    const px = fIdx === editor.frameIdx ? getCompositeFramePixels(editor.frames[fIdx]) : editor.frames[fIdx];
+    const getFr = idx => (idx === editor.frameIdx ? getCompositeFramePixels(editor.frames[idx]) : editor.frames[idx]);
+    const f0 = getFr(0);
+    const f1 = editor.frames.length > 1 ? getFr(1) : null;
+    const hasF1 = Boolean(f1 && hasAnyPixel(f1));
+    let fIdx = clamp(sim.frameIdx, 0, Math.max(0, editor.frames.length - 1));
+    if (!sim.manualFrameSet && isInteractingFixedTwoMode() && hasF1) {
+      const prog = compileInteractingProgram(opts.script || '');
+      if (!prog.usesManualFrames || opts.steadyChange || opts.slowChange) {
+        fIdx = evalInteractingAutoFrame(opts, state.uiTime, 0);
+      }
+    }
+    const px = getFr(fIdx);
     const s = editor.size || INTERACT_DEFAULT_SIZE;
     const drawScale = s > 40 ? 1 : pScale;
     const drawDim = s * drawScale;
     const dx = Math.round(objCx - drawDim * 0.5);
     const dy = Math.round(floorY - drawDim);
+    // Mini player is to the left (pX < objCx): flip left to face player by default, right if FACES AWAY, untouched if NON-FLIPPING
+    const flipLeft = !opts.nonFlipping && !opts.facesAway;
     if (px && hasAnyPixel(px)) {
       const c = pixelsToCanvas(px, s);
-      ctx.drawImage(c, dx, dy, drawDim, drawDim);
+      ctx.save();
+      if (flipLeft) {
+        ctx.translate(objCx, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(c, -drawDim * 0.5, 0, drawDim, drawDim);
+      } else {
+        ctx.drawImage(c, dx, dy, drawDim, drawDim);
+      }
+      ctx.restore();
     } else {
       ctx.strokeStyle = 'rgba(242, 140, 56, 0.55)';
       ctx.strokeRect(dx + 0.5, dy + 0.5, drawDim - 1, drawDim - 1);
     }
+    drawInteractingAmbientPreviewFX(ctx, opts, objCx, floorY, drawDim, state.uiTime);
     if (opts.solid) {
       ctx.fillStyle = 'rgba(242, 140, 56, 0.25)';
       ctx.fillRect(dx, floorY + 2, drawDim, 2);
@@ -901,6 +963,7 @@ function renderRecipeGrid() {
       pushIntUndo();
       editor.interactOpts.script = rec.script;
       if (typeof rec.solid === 'boolean') editor.interactOpts.solid = rec.solid;
+      if (typeof rec.nonFlipping === 'boolean') editor.interactOpts.nonFlipping = rec.nonFlipping;
       resetSandbox(true);
       updateInteractingOptionsUI();
       SFX.playPickup();
@@ -1142,7 +1205,8 @@ function renderReferencesUI() {
       thumb.height = sp.size || 19;
       const tCtx = thumb.getContext('2d');
       tCtx.imageSmoothingEnabled = false;
-      if (sp._canvases && sp._canvases[0]) tCtx.drawImage(sp._canvases[0], 0, 0);
+      if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) drawDynamicSpriteToThumb(tCtx, sp, 0);
+      else if (sp._canvases && sp._canvases[0]) tCtx.drawImage(sp._canvases[0], 0, 0);
       row.appendChild(thumb);
 
       const meta = document.createElement('div');
@@ -1311,7 +1375,8 @@ function renderReferencesUI() {
     c.height = sp.size || 19;
     const cx = c.getContext('2d');
     cx.imageSmoothingEnabled = false;
-    if (sp._canvases && sp._canvases[0]) cx.drawImage(sp._canvases[0], 0, 0);
+    if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) drawDynamicSpriteToThumb(cx, sp, 0);
+    else if (sp._canvases && sp._canvases[0]) cx.drawImage(sp._canvases[0], 0, 0);
     tile.appendChild(c);
 
     const nm = document.createElement('span');
@@ -1400,8 +1465,31 @@ export function updateInteractingOptionsUI() {
 
   if (interactInspectorSolidCheck) interactInspectorSolidCheck.checked = Boolean(opts.solid);
   if (interactInspectorBelowCheck) interactInspectorBelowCheck.checked = Boolean(opts.affectsBelow);
+  if (interactInspectorSteadyCheck) interactInspectorSteadyCheck.checked = Boolean(opts.steadyChange);
+  if (interactInspectorSlowCheck) interactInspectorSlowCheck.checked = Boolean(opts.slowChange);
+  if (interactInspectorNonFlipCheck) interactInspectorNonFlipCheck.checked = Boolean(opts.nonFlipping);
+  if (interactInspectorFacesAwayCheck) interactInspectorFacesAwayCheck.checked = Boolean(opts.facesAway);
+  if (interactInspectorUnnamedCheck) interactInspectorUnnamedCheck.checked = Boolean(opts.unnamed);
+  if (interactInspectorClimbCheck) interactInspectorClimbCheck.checked = Boolean(opts.climbable);
+  if (interactInspectorNoAutoBackCheck) interactInspectorNoAutoBackCheck.checked = Boolean(opts.noAutoBack);
+  if (interactInspectorHotCheck) interactInspectorHotCheck.checked = Boolean(opts.fxHot);
+  if (interactInspectorSteamyCheck) interactInspectorSteamyCheck.checked = Boolean(opts.fxSteamy);
+  if (interactInspectorBubblyCheck) interactInspectorBubblyCheck.checked = Boolean(opts.fxBubbly);
+  if (interactInspectorShinyCheck) interactInspectorShinyCheck.checked = Boolean(opts.fxShiny);
+  if (interactInspectorBristlingCheck) interactInspectorBristlingCheck.checked = Boolean(opts.fxBristling);
+  if (interactInspectorDrippingCheck) interactInspectorDrippingCheck.checked = Boolean(opts.fxDripping);
+
   if (intSolidCheck) intSolidCheck.checked = Boolean(opts.solid);
   if (intAffectsBelowCheck) intAffectsBelowCheck.checked = Boolean(opts.affectsBelow);
+  if (intSteadyCheck) intSteadyCheck.checked = Boolean(opts.steadyChange);
+  if (intSlowCheck) intSlowCheck.checked = Boolean(opts.slowChange);
+  if (intNonFlipCheck) intNonFlipCheck.checked = Boolean(opts.nonFlipping);
+  if (intFacesAwayCheck) intFacesAwayCheck.checked = Boolean(opts.facesAway);
+  if (intUnnamedCheck) intUnnamedCheck.checked = Boolean(opts.unnamed);
+  if (intClimbCheck) intClimbCheck.checked = Boolean(opts.climbable);
+  if (intNoAutoBackCheck) intNoAutoBackCheck.checked = Boolean(opts.noAutoBack);
+
+  syncInteractCelTabStates();
   if (intFontSelect) {
     intFontSelect.value = opts.font || 'BLACKWHITE';
     syncCustomSelect(intFontSelect);
@@ -1443,26 +1531,52 @@ export function initInteractingStudioUI() {
   if (intTabRefsBtn) intTabRefsBtn.addEventListener('click', () => setInteractingStudioTab('refs'));
   if (intTabGuideBtn) intTabGuideBtn.addEventListener('click', () => setInteractingStudioTab('guide'));
 
-  const syncSolid = val => {
-    if (!editor.interactOpts) editor.interactOpts = defaultInteractOpts();
-    pushIntUndo();
-    editor.interactOpts.solid = Boolean(val);
-    updateInteractingOptionsUI();
-    renderInteractingStudioPreview();
-    markEditorDirty();
-  };
-  const syncBelow = val => {
-    if (!editor.interactOpts) editor.interactOpts = defaultInteractOpts();
-    pushIntUndo();
-    editor.interactOpts.affectsBelow = Boolean(val);
-    updateInteractingOptionsUI();
-    markEditorDirty();
+  if (interactCelTabs) {
+    interactCelTabs.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-icel]');
+      if (!btn || !isInteractingFixedTwoMode()) return;
+      const idx = clamp(parseInt(btn.dataset.icel, 10) || 0, 0, 1);
+      clearEditorSelection(true);
+      editor.frameIdx = idx;
+      editor.previewIdx = idx;
+      updatePreviewHeaderUI();
+      emitWorldEvent('editor:fx-frame-switched');
+      emitWorldEvent('editor:canvas-changed', { stroke: false });
+      refreshEditorAll();
+    });
+  }
+
+  const bindInteractFlag = (key, ...els) => {
+    for (const el of els) {
+      if (!el) continue;
+      el.addEventListener('change', () => {
+        if (!editor.interactOpts) editor.interactOpts = defaultInteractOpts();
+        pushIntUndo();
+        editor.interactOpts[key] = Boolean(el.checked);
+        updateInteractingOptionsUI();
+        updatePreviewHeaderUI();
+        renderEditorPreview();
+        renderInteractingStudioPreview();
+        markEditorDirty();
+      });
+    }
   };
 
-  if (interactInspectorSolidCheck) interactInspectorSolidCheck.addEventListener('change', () => syncSolid(interactInspectorSolidCheck.checked));
-  if (intSolidCheck) intSolidCheck.addEventListener('change', () => syncSolid(intSolidCheck.checked));
-  if (interactInspectorBelowCheck) interactInspectorBelowCheck.addEventListener('change', () => syncBelow(interactInspectorBelowCheck.checked));
-  if (intAffectsBelowCheck) intAffectsBelowCheck.addEventListener('change', () => syncBelow(intAffectsBelowCheck.checked));
+  bindInteractFlag('solid', interactInspectorSolidCheck, intSolidCheck);
+  bindInteractFlag('affectsBelow', interactInspectorBelowCheck, intAffectsBelowCheck);
+  bindInteractFlag('steadyChange', interactInspectorSteadyCheck, intSteadyCheck);
+  bindInteractFlag('slowChange', interactInspectorSlowCheck, intSlowCheck);
+  bindInteractFlag('nonFlipping', interactInspectorNonFlipCheck, intNonFlipCheck);
+  bindInteractFlag('facesAway', interactInspectorFacesAwayCheck, intFacesAwayCheck);
+  bindInteractFlag('unnamed', interactInspectorUnnamedCheck, intUnnamedCheck);
+  bindInteractFlag('climbable', interactInspectorClimbCheck, intClimbCheck);
+  bindInteractFlag('noAutoBack', interactInspectorNoAutoBackCheck, intNoAutoBackCheck);
+  bindInteractFlag('fxHot', interactInspectorHotCheck);
+  bindInteractFlag('fxSteamy', interactInspectorSteamyCheck);
+  bindInteractFlag('fxBubbly', interactInspectorBubblyCheck);
+  bindInteractFlag('fxShiny', interactInspectorShinyCheck);
+  bindInteractFlag('fxBristling', interactInspectorBristlingCheck);
+  bindInteractFlag('fxDripping', interactInspectorDrippingCheck);
 
   if (intFontSelect) {
     intFontSelect.addEventListener('change', () => {

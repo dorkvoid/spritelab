@@ -70,6 +70,7 @@ export function spawnParticle(x, y, vx, vy, maxLife, color, size = 1.5, gravity 
     noDrag: Boolean(opts && opts.noDrag),
     streak: Boolean(opts && opts.streak),
     bubble: Boolean(opts && opts.bubble),
+    airBubble: Boolean(opts && opts.airBubble),
     glimmer: Boolean(opts && opts.glimmer),
     zzz: Boolean(opts && opts.zzz),
     heart: Boolean(opts && opts.heart),
@@ -1081,12 +1082,14 @@ export function updateWorldFX(dt) {
       p.vx *= Math.exp(-3.2 * dt);
       p.x += (p.vx + Math.sin(state.uiTime * 10 + p.phase) * 10) * dt;
       p.y += p.vy * dt;
-      // Pop underwater bubbles cleanly when they reach open air above the liquid
-      const bTx = Math.floor(p.x / TILE);
-      const bTy = Math.floor(p.y / TILE);
-      if (getMainTileType(world, bTx, bTy) !== 'LIQUID') {
-        worldFX.particles.splice(i, 1);
-        continue;
+      // Pop underwater bubbles cleanly when they reach open air above the liquid (keep airBubble alive)
+      if (!p.airBubble) {
+        const bTx = Math.floor(p.x / TILE);
+        const bTy = Math.floor(p.y / TILE);
+        if (getMainTileType(world, bTx, bTy) !== 'LIQUID') {
+          worldFX.particles.splice(i, 1);
+          continue;
+        }
       }
     } else {
       p.vy += p.gravity * dt;

@@ -7,6 +7,7 @@ import {
   getTypeDef,
   inferPoseActionFromName,
   inferSurfaceSoundFromName,
+  sanitizeSoundOpts,
   supportsPoseAction,
   supportsSurfaceSound,
   TYPE_DEFS
@@ -144,6 +145,8 @@ import {
   motionKeywordsInput,
   motionReplacesBodyCheck,
   motionSoftAppearCheck,
+  motionSoundSelect,
+  motionSoundTestBtn,
   motionSpokenCheck,
   motionStopsCheck,
   nextFrameBtn,
@@ -943,9 +946,45 @@ export function initEditorStaticUI() {
     });
   }
 
+  const previewMotionSound = () => {
+    const snd = String((editor.motionOpts && editor.motionOpts.sound) || '').trim();
+    if (!snd) {
+      SFX.playButton('soft');
+      return;
+    }
+    if (snd.startsWith('custom:')) {
+      const sndSp = getSpriteById(snd.slice(7));
+      if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
+        SFX.playCustomSound(sndSp.soundOpts);
+        return;
+      }
+      if (editor.motionOpts && editor.motionOpts.soundSnap) {
+        SFX.playCustomSound(editor.motionOpts.soundSnap);
+        return;
+      }
+      SFX.playError();
+      return;
+    }
+    if (snd.startsWith('builtin:')) {
+      SFX.playInteractSound(snd.slice(8));
+    }
+  };
+
   const onMotionOptChange = () => {
     editor.motionOpts.v = 2;
     editor.motionOpts.frameSpeed = motionFrameSpeedSelect ? motionFrameSpeedSelect.value : 'NORMAL';
+    if (motionSoundSelect) {
+      const nextSnd = motionSoundSelect.value || '';
+      editor.motionOpts.sound = nextSnd;
+      if (nextSnd.startsWith('custom:')) {
+        const sndSp = getSpriteById(nextSnd.slice(7));
+        if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
+          editor.motionOpts.soundSnap = sanitizeSoundOpts(sndSp.soundOpts);
+        }
+      } else {
+        editor.motionOpts.soundSnap = null;
+      }
+    }
     editor.motionOpts.replacesBody = motionReplacesBodyCheck ? motionReplacesBodyCheck.checked : true;
     editor.motionOpts.stops = motionStopsCheck ? motionStopsCheck.checked : false;
     editor.motionOpts.softlyAppears = motionSoftAppearCheck ? motionSoftAppearCheck.checked : false;
@@ -1002,6 +1041,15 @@ export function initEditorStaticUI() {
   ].forEach(el => {
     if (el) el.addEventListener('change', onMotionOptChange);
   });
+  if (motionSoundSelect) {
+    motionSoundSelect.addEventListener('change', () => {
+      onMotionOptChange();
+      if (editor.motionOpts.sound) previewMotionSound();
+    });
+  }
+  if (motionSoundTestBtn) {
+    motionSoundTestBtn.addEventListener('click', () => previewMotionSound());
+  }
   if (motionKeywordsInput) motionKeywordsInput.addEventListener('input', onMotionOptChange);
 
   // Placeable Farback Scenery Studio Launcher & Stack Toggle

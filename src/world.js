@@ -769,7 +769,10 @@ export function isOneWayWallRightAt(world, tx, ty) {
 
 export function isClimbableAt(world, tx, ty) {
   const info = getMainTileInfo(world, tx, ty);
-  return Boolean(info && info.type === 'CLIMBABLE');
+  if (!info) return false;
+  if (info.type === 'CLIMBABLE') return true;
+  if (info.type === 'INTERACTING' && info.sp && info.sp.interactOpts && info.sp.interactOpts.climbable) return true;
+  return false;
 }
 
 export function getWalkableBackInfoAt(world, tx, ty) {

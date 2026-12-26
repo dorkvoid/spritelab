@@ -50,7 +50,7 @@ import {
   scheduleWorldAutoSave,
   serializeSprite
 } from './storage.js';
-import { getMotionEffectCanvas, tickMotionEmitter } from './motionEngine.js';
+import { getMotionEffectCanvas, resolveMotionSoundPayload, tickMotionEmitter } from './motionEngine.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
@@ -3469,6 +3469,22 @@ function applyRemoteWorldAction(payload) {
       spawnBurstParticles(mx, my - TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || (peer && peer.color) || '#f28c38');
       const dist = Math.hypot(mx - player.x, my - player.y);
       if (dist < TILE * 26) SFX.playBodyEquip('equip');
+    }
+    // Same-area peer Motion activation sound (custom inline soundOpts, built-in soundName, or sprite fallback)
+    const soundDist = Math.hypot(mx - player.x, my - player.y);
+    if (soundDist < TILE * 36) {
+      if (payload.soundOpts && typeof payload.soundOpts === 'object') {
+        SFX.playCustomSound(payload.soundOpts);
+      } else if (typeof payload.soundName === 'string' && payload.soundName) {
+        SFX.playInteractSound(payload.soundName);
+      } else if (mSp && mSp.motionOpts && mSp.motionOpts.sound) {
+        const fbSnd = resolveMotionSoundPayload(mSp.motionOpts, getSpriteById);
+        if (fbSnd && fbSnd.kind === 'custom' && fbSnd.soundOpts) {
+          SFX.playCustomSound(fbSnd.soundOpts);
+        } else if (fbSnd && fbSnd.kind === 'builtin' && fbSnd.soundName) {
+          SFX.playInteractSound(fbSnd.soundName);
+        }
+      }
     }
     return;
   }

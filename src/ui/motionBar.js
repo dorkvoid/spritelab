@@ -19,8 +19,9 @@ import {
   worldCanvas
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
+import { drawDynamicSpriteToThumb } from '../dynamicEngine.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
-import { getMotionEffectCanvas, getMotionSpokenDuration, hasCanvasPixels, tickMotionEmitter } from '../motionEngine.js';
+import { getMotionEffectCanvas, getMotionSpokenDuration, hasCanvasPixels, resolveMotionSoundPayload, tickMotionEmitter } from '../motionEngine.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import { getSpriteById, player, runtime, state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
@@ -269,6 +270,16 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     tickMotionEmitter(emitter, effCanvas, sp.size, mOpts, runtime.motionEffects, cx, footY, player.facing, 0, 0);
   }
 
+  // Play optional activation sound locally (custom SOUND creation or built-in SFX) and share with same-area peers
+  const sndPayload = resolveMotionSoundPayload(mOpts, getSpriteById);
+  if (sndPayload) {
+    if (sndPayload.kind === 'custom' && sndPayload.soundOpts) {
+      SFX.playCustomSound(sndPayload.soundOpts);
+    } else if (sndPayload.kind === 'builtin' && sndPayload.soundName) {
+      SFX.playInteractSound(sndPayload.soundName);
+    }
+  }
+
   emitWorldEvent('player:motion', { spriteId: sp.id, name: sp.name, sprite: sp });
   emitWorldEvent('mp:action', {
     kind: 'motion_fx',
@@ -277,7 +288,9 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     y: Math.round(footY),
     facing: player.facing,
     equipAnim: Boolean(mOpts.equipAnim),
-    duration: Number.isFinite(duration) ? Math.round(duration * 100) / 100 : 0
+    duration: Number.isFinite(duration) ? Math.round(duration * 100) / 100 : 0,
+    ...(sndPayload && sndPayload.kind === 'custom' ? { soundOpts: sndPayload.soundOpts } : {}),
+    ...(sndPayload && sndPayload.kind === 'builtin' ? { soundName: sndPayload.soundName } : {})
   });
   if (state.motionBarOpen) renderMotionBar();
   return true;
@@ -360,9 +373,7 @@ function openMotionPickerForSlot(slotIdx) {
       const cCtx = c.getContext('2d');
       cCtx.imageSmoothingEnabled = false;
       if (sp.type === 'DYNAMIC' && sp._canvases) {
-        for (let ci = 0; ci < sp._canvases.length; ci++) {
-          if (sp._canvases[ci]) cCtx.drawImage(sp._canvases[ci], 0, 0);
-        }
+        drawDynamicSpriteToThumb(cCtx, sp, 0);
       } else if (sp._canvases && sp._canvases.length > 0) {
         const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
           ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])
@@ -434,9 +445,7 @@ export function renderMotionBar() {
       const cCtx = c.getContext('2d');
       cCtx.imageSmoothingEnabled = false;
       if (sp.type === 'DYNAMIC' && sp._canvases) {
-        for (let ci = 0; ci < sp._canvases.length; ci++) {
-          if (sp._canvases[ci]) cCtx.drawImage(sp._canvases[ci], 0, 0);
-        }
+        drawDynamicSpriteToThumb(cCtx, sp, 0);
       } else if (sp._canvases && sp._canvases.length > 0) {
         const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
           ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])

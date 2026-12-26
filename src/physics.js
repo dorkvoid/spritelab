@@ -3903,7 +3903,7 @@ export function stepPhysics(dt) {
             overlapLiquidColors = getTileFxColors(info, '#4fa4d8');
           }
           if (ty > liquidBotTy) liquidBotTy = ty;
-        } else if (info.type === 'CLIMBABLE') {
+        } else if (info.type === 'CLIMBABLE' || (info.type === 'INTERACTING' && info.sp && info.sp.interactOpts && info.sp.interactOpts.climbable)) {
           overlapClimb = true;
         } else if (info.type === 'PUSHING' && info.subType !== 'CONVEYOR') {
           const pv = getActivePushWindVec(info);

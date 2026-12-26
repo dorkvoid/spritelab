@@ -71,6 +71,7 @@ export const INTERACT_RECIPES = [
     desc: 'Takes a coin (or Space) and lets you pick a treat from References.',
     tryHint: 'TRY IT: Click GIVE COIN below, then say "soda" or "surprise"!',
     solid: true,
+    nonFlipping: true,
     script: [
       '// Link items in the REFS tab so /gives can hand them out!',
       '*INSERT COIN OR SAY MENU*',
@@ -87,6 +88,7 @@ export const INTERACT_RECIPES = [
     desc: 'Solid lock that answers a riddle, switches frame, & fires Blueprint wires.',
     tryHint: 'TRY IT: Click SPACE, then say "open" (and "close")!',
     solid: true,
+    nonFlipping: true,
     script: [
       '// Wire this Interacting to a Door, Piston, or Camera in Blueprint mode!',
       'Isn\'t unlocked: Speak the magic word to pass...  {Hint: try saying "open"}',
@@ -131,6 +133,7 @@ export const INTERACT_RECIPES = [
     desc: 'Auto-triggers when reached: launches you skyward with screen rumble.',
     tryHint: 'TRY IT: Click APPROACH, then click REACH to launch!',
     solid: false,
+    nonFlipping: true,
     script: [
       '// Walk right over this block to trigger Reaches!',
       'Reaches: **WHOA!** /bumps 300 72 /rumbles 1.5 /plays bounce',
@@ -143,6 +146,7 @@ export const INTERACT_RECIPES = [
     desc: 'Plays YouTube, Spotify & audio links across the whole area on arrival, or tuned via chat!',
     tryHint: 'TRY IT: Click ARRIVES to start area music, say "off", or paste a YouTube / Spotify URL in Test Chat!',
     solid: true,
+    nonFlipping: true,
     script: [
       '// Plays automatically for the whole area when someone arrives (never restarts when walking around)!',
       'When someone arrives: /radio https://www.youtube.com/watch?v=B7QONhkLVtk /frame 2',
@@ -961,6 +965,20 @@ export function compileInteractingProgram(rawScript) {
     }
   }
 
+  let usesManualFrames = false;
+  for (let i = 0; i < allRules.length && !usesManualFrames; i++) {
+    const segs = allRules[i].segments || [];
+    for (let j = 0; j < segs.length && !usesManualFrames; j++) {
+      const acts = segs[j].actions || [];
+      for (let k = 0; k < acts.length; k++) {
+        if (acts[k].type === 'frame' || acts[k].type === 'frame-next') {
+          usesManualFrames = true;
+          break;
+        }
+      }
+    }
+  }
+
   return {
     source: String(rawScript || ''),
     contexts,
@@ -970,6 +988,7 @@ export function compileInteractingProgram(rawScript) {
     ruleCount: allRules.length,
     contextCount,
     markerCount: Object.keys(markers).length,
+    usesManualFrames,
     hasArrivesTrigger: allRules.some(r => r.triggers.has('someone:arrives')),
     hasSpatialTriggers: allRules.some(r => r.triggers.has('approaches') || r.triggers.has('nears') || r.triggers.has('reaches') || r.triggers.has('entered') || r.triggers.has('viewed')),
     hasHears: allRules.some(r => r.triggers.has('hears') || r.triggers.has('someone:says') || r.triggers.has('someone:shouts'))
@@ -1619,4 +1638,158 @@ export function formatVisualInteractRule({ triggerKind, triggerVal, speech, acti
   const rhs = [sp, act].filter(Boolean).join(' ').trim();
   if (!rhs) return '';
   return lhs ? `${lhs}: ${rhs}` : rhs;
+}
+
+/* =========================================================================
+   2-FRAME ANIMATION, PLAYER FACING & AMBIENT PARTICLE HELPERS
+   Shared across world rendering, Create Editor preview, Studio & sidebar.
+   ========================================================================= */
+export function evalInteractingAutoFrame(opts, tSec, seed = 0) {
+  const t = Math.max(0, Number(tSec) || 0);
+  const s = Number(seed) || 0;
+  const steady = Boolean(opts && opts.steadyChange);
+  const slow = Boolean(opts && opts.slowChange);
+
+  if (steady) {
+    const step = slow ? 1.15 : 0.42;
+    return Math.floor((t + Math.abs(s) * 0.37) / step) % 2;
+  }
+
+  // Organic stepped timing (lively natural alternation without 1-frame flicker)
+  const step = slow ? 0.95 : 0.36;
+  const bucket = Math.floor(t / step + s * 3.17);
+  const raw = Math.sin(bucket * 127.1 + s * 311.7) * 43758.5453;
+  const h = raw - Math.floor(raw);
+  return h > 0.55 ? 1 : 0;
+}
+
+export function interactingShouldAutoAnimate(sp, prog = null, hasManualFrame = false) {
+  if (!sp || sp.type !== 'INTERACTING') return false;
+  if (sp.subType === 'TOGGLE' || sp.subType === 'CYCLE') return false;
+  if (hasManualFrame) return false;
+  const opts = sp.interactOpts || {};
+  if (prog && prog.usesManualFrames && !opts.steadyChange && !opts.slowChange) return false;
+  return true;
+}
+
+export function applyFlipToOrient(orient, desiredFlip) {
+  const o = ((Math.round(Number(orient) || 0) % 8) + 8) % 8;
+  const curFlip = o >= 4;
+  if (Boolean(desiredFlip) === curFlip) return o;
+  return curFlip ? ((8 - o) & 3) : ((4 + ((4 - o) & 3)) & 7);
+}
+
+export function resolveInteractingFacingOrient(tx, ty, sp, baseOrient, playerCx, playerCy, isPlayMode, tileSize = 19) {
+  const opts = (sp && sp.interactOpts) || {};
+  if (!isPlayMode || opts.nonFlipping) return baseOrient;
+  const objCx = (tx + 0.5) * tileSize;
+  const objCy = (ty + 0.5) * tileSize;
+  const dx = playerCx - objCx;
+  const dy = Math.abs(playerCy - objCy);
+  if (Math.abs(dx) > 13 * tileSize || dy > 9 * tileSize) return baseOrient;
+  if (Math.abs(dx) <= 5) return baseOrient;
+  const faceLeft = opts.facesAway ? (dx >= 0) : (dx < 0);
+  return applyFlipToOrient(baseOrient, faceLeft);
+}
+
+export function hasInteractingAmbientFx(opts) {
+  if (!opts) return false;
+  return Boolean(
+    opts.fxHot ||
+    opts.fxSteamy ||
+    opts.fxBubbly ||
+    opts.fxShiny ||
+    opts.fxBristling ||
+    opts.fxDripping
+  );
+}
+
+/* Crisp deterministic preview overlay for Interacting ambient particle attributes */
+export function drawInteractingAmbientPreviewFX(ctx, opts, cx, footY, drawDim, tSec) {
+  if (!ctx || !opts || !hasInteractingAmbientFx(opts)) return;
+  const t = Number(tSec) || 0;
+  const topY = footY - drawDim;
+  const halfW = drawDim * 0.45;
+  const pxUnit = Math.max(2, Math.round(drawDim / 18));
+
+  ctx.save();
+  if (opts.fxHot) {
+    for (let i = 0; i < 5; i++) {
+      const p = (t * 0.95 + i * 0.21) % 1;
+      const sx = Math.round(cx + Math.sin(i * 2.4 + p * 5) * halfW * 0.72);
+      const sy = Math.round(footY - drawDim * 0.2 - p * (drawDim * 0.92));
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.95;
+      ctx.fillStyle = i % 2 === 0 ? '#ff6a2b' : '#ffd25a';
+      ctx.fillRect(sx, sy, pxUnit, pxUnit);
+    }
+  }
+  if (opts.fxSteamy) {
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 0.58 + i * 0.27) % 1;
+      const sx = Math.round(cx + Math.sin(p * 4.5 + i * 1.9) * halfW * 0.6);
+      const sy = Math.round(topY + drawDim * 0.25 - p * (drawDim * 0.65));
+      const sz = pxUnit + Math.round(p * pxUnit);
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.42;
+      ctx.fillStyle = '#e8eff7';
+      ctx.fillRect(sx - Math.floor(sz * 0.5), sy - Math.floor(sz * 0.5), sz, sz);
+    }
+  }
+  if (opts.fxBubbly) {
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 0.68 + i * 0.26) % 1;
+      const sx = Math.round(cx + Math.sin(p * 6 + i * 2.2) * halfW * 0.68);
+      const sy = Math.round(footY - drawDim * 0.15 - p * (drawDim * 0.95));
+      const sz = pxUnit + 1;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.58;
+      ctx.fillStyle = '#7ec3e8';
+      ctx.fillRect(sx, sy, sz, sz);
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.95;
+      ctx.fillStyle = '#eef9ff';
+      ctx.fillRect(sx, sy, Math.max(1, Math.floor(sz * 0.5)), Math.max(1, Math.floor(sz * 0.5)));
+    }
+  }
+  if (opts.fxShiny) {
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 1.15 + i * 0.29) % 1;
+      const tw = Math.sin(p * Math.PI);
+      if (tw <= 0.08) continue;
+      const cycle = Math.floor(t * 1.15 + i * 0.29);
+      const rx = ((Math.sin((cycle + i * 7) * 19.3) * 0.5 + 0.5) - 0.5) * drawDim * 0.9;
+      const ry = ((Math.sin((cycle + i * 11) * 31.7) * 0.5 + 0.5)) * drawDim * 0.85;
+      const sx = Math.round(cx + rx);
+      const sy = Math.round(topY + ry);
+      ctx.globalAlpha = tw * 0.95;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, sy, pxUnit, pxUnit);
+      if (tw > 0.45) {
+        ctx.globalAlpha = tw * 0.72;
+        ctx.fillStyle = '#ffe8a3';
+        ctx.fillRect(sx - pxUnit, sy, pxUnit * 3, pxUnit);
+        ctx.fillRect(sx, sy - pxUnit, pxUnit, pxUnit * 3);
+      }
+    }
+  }
+  if (opts.fxBristling) {
+    for (let i = 0; i < 6; i++) {
+      const p = (t * 1.65 + i * 0.17) % 1;
+      const ang = (Math.PI * 2 * i) / 6 + Math.floor(t * 1.65 + i * 0.17) * 0.7;
+      const rad = drawDim * (0.34 + p * 0.34);
+      const sx = Math.round(cx + Math.cos(ang) * rad);
+      const sy = Math.round(topY + drawDim * 0.5 + Math.sin(ang) * rad * 0.85);
+      ctx.globalAlpha = (1 - p) * 0.92;
+      ctx.fillStyle = i % 2 === 0 ? '#ffd48c' : '#a8e6ff';
+      ctx.fillRect(sx, sy, pxUnit, pxUnit);
+    }
+  }
+  if (opts.fxDripping) {
+    for (let i = 0; i < 3; i++) {
+      const p = (t * 0.95 + i * 0.34) % 1;
+      const sx = Math.round(cx + (i - 1) * halfW * 0.65);
+      const sy = Math.round(topY + drawDim * 0.45 + p * p * (drawDim * 0.65));
+      ctx.globalAlpha = clamp((1 - p) * 1.25, 0, 0.95);
+      ctx.fillStyle = '#6ec6ff';
+      ctx.fillRect(sx, sy, pxUnit, pxUnit + 1);
+    }
+  }
+  ctx.restore();
 }

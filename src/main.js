@@ -237,6 +237,8 @@ function mainLoop(now) {
       }
     } else if (editor.type === 'BODY' && editor.subType === 'MOTION') {
       renderEditorPreview();
+    } else if (editor.type === 'INTERACTING') {
+      renderEditorPreview();
     } else if (isBodyRigMode() && (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK')) {
       renderEditorPreview();
     } else {

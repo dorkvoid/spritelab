@@ -93,6 +93,7 @@ import {
   getEditorLightColor,
   isBodyRigMode,
   isEditorSingleCelMode,
+  isInteractingFixedTwoMode,
   isLightGlowMode,
   isMotionMode,
   resetSymmetryCenter,
@@ -589,6 +590,14 @@ export function openEditor(spriteId = null) {
       editor.frames = [f0, f1, f2];
       editor.stateFps = {};
       editor.stateModes = defaultBodyStateModes();
+    } else if (existing.type === 'INTERACTING' && existing.subType !== 'TOGGLE' && existing.subType !== 'CYCLE') {
+      const dec = existing.frames.map(f => decodeFrame(f, existing.size));
+      editor.frames = [
+        dec[0] || createEmptyPixels(existing.size),
+        dec[1] || createEmptyPixels(existing.size)
+      ];
+      editor.stateFps = {};
+      editor.stateModes = defaultBodyStateModes();
     } else {
       editor.frames = existing.frames.map(f => decodeFrame(f, existing.size));
       editor.stateFps = {};
@@ -969,6 +978,16 @@ export function saveCurrentSprite(asCopy = false) {
     const f1 = editor.frames[1] || createEmptyPixels(editor.size);
     const f2 = editor.frames[2] || createEmptyPixels(editor.size);
     encodedFrames = [encodeFrame(f0), encodeFrame(f1), encodeFrame(f2)];
+    if (editor.motionOpts && typeof editor.motionOpts.sound === 'string' && editor.motionOpts.sound.startsWith('custom:')) {
+      const sndSp = getSpriteById(editor.motionOpts.sound.slice(7));
+      if (sndSp && sndSp.type === 'SOUND' && sndSp.soundOpts) {
+        editor.motionOpts.soundSnap = sanitizeSoundOpts(sndSp.soundOpts);
+      }
+    }
+  } else if (isInteractingFixedTwoMode()) {
+    const f0 = editor.frames[0] || createEmptyPixels(editor.size);
+    const f1 = editor.frames[1] || createEmptyPixels(editor.size);
+    encodedFrames = [encodeFrame(f0), encodeFrame(f1)];
   } else {
     let primaryFrame = editor.frames[0] || createEmptyPixels(editor.size);
     if (!hasAnyPixel(primaryFrame)) {

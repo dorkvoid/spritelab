@@ -609,6 +609,10 @@ export function isMotionMode() {
   return editor.type === 'BODY' && editor.subType === 'MOTION';
 }
 
+export function isInteractingFixedTwoMode() {
+  return editor.type === 'INTERACTING' && editor.subType !== 'TOGGLE' && editor.subType !== 'CYCLE';
+}
+
 export function isLightGlowMode() {
   return editor.type === 'LIGHT' && editor.subType === 'LIGHT GLOW';
 }

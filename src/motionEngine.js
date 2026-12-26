@@ -1,10 +1,32 @@
-import { defaultMotionOpts, sanitizeMotionOpts, TILE } from './constants.js';
+import { defaultMotionOpts, sanitizeMotionOpts, sanitizeSoundOpts, TILE } from './constants.js';
 import { clamp } from './utils.js';
 
 /* =========================================================================
    UNIFIED 2-FRAME + CUSTOM EFFECT (CEL 3) MOTION ENGINE
    Shared by Create Editor Live Preview, local player, and same-area remote peers.
    ========================================================================= */
+
+export function resolveMotionSoundPayload(rawOpts, getSpriteByIdFn = null) {
+  const opts = rawOpts && rawOpts.v === 2 ? rawOpts : sanitizeMotionOpts(rawOpts);
+  const snd = String((opts && opts.sound) || '').trim();
+  if (!snd) return null;
+  if (snd.startsWith('custom:')) {
+    const id = snd.slice(7).trim();
+    const sp = (id && typeof getSpriteByIdFn === 'function') ? getSpriteByIdFn(id) : null;
+    if (sp && sp.type === 'SOUND' && sp.soundOpts) {
+      return { kind: 'custom', soundId: sp.id, soundOpts: sanitizeSoundOpts(sp.soundOpts) };
+    }
+    if (opts.soundSnap && typeof opts.soundSnap === 'object') {
+      return { kind: 'custom', soundId: id, soundOpts: sanitizeSoundOpts(opts.soundSnap) };
+    }
+    return null;
+  }
+  if (snd.startsWith('builtin:')) {
+    const name = snd.slice(8).trim();
+    return name ? { kind: 'builtin', soundName: name } : null;
+  }
+  return null;
+}
 
 export function hasCanvasPixels(canvas) {
   if (!canvas || !canvas.width || !canvas.height) return false;

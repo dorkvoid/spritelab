@@ -920,7 +920,24 @@ export function getCelPolicy(type, subType) {
     };
   }
   if (type === 'INTERACTING') {
-    return { mode: 'multi', min: 1, max: 64, single: false, reason: '' };
+    if (subType === 'TOGGLE' || subType === 'CYCLE') {
+      return {
+        mode: 'capped',
+        min: 2,
+        max: 16,
+        single: false,
+        animated: false,
+        reason: 'Toggle & Cycle Interactings support 2–16 frames'
+      };
+    }
+    return {
+      mode: 'fixed',
+      min: 2,
+      max: 2,
+      single: false,
+      animated: true,
+      reason: 'Interactings alternate between 2 frames (Frame 1 & Frame 2)'
+    };
   }
   if (type === 'HARMFUL' && isAnimatedHarmSubType(subType)) {
     return { mode: 'multi', min: 1, max: 64, single: false, reason: '' };
@@ -1143,6 +1160,8 @@ export function defaultMotionOpts() {
     softlyAppears: false,
     spoken: false,
     keywords: '',
+    sound: '',
+    soundSnap: null,
     equipAnim: false,
     allowMove: false,
     // How the Effect (Cel 3) acts
@@ -1183,6 +1202,11 @@ export function sanitizeMotionOpts(raw) {
   const spoken = typeof raw.spoken === 'boolean'
     ? raw.spoken
     : (raw.playMode === 'SPOKEN');
+  const rawSnd = typeof raw.sound === 'string' ? raw.sound.trim().slice(0, 96) : '';
+  const sound = (rawSnd.startsWith('custom:') || rawSnd.startsWith('builtin:')) ? rawSnd : '';
+  const soundSnap = (sound.startsWith('custom:') && raw.soundSnap && typeof raw.soundSnap === 'object')
+    ? sanitizeSoundOpts(raw.soundSnap)
+    : null;
   return {
     v: 2,
     replacesBody,
@@ -1191,6 +1215,8 @@ export function sanitizeMotionOpts(raw) {
     softlyAppears: Boolean(raw.softlyAppears),
     spoken,
     keywords: kw,
+    sound,
+    soundSnap,
     equipAnim: Boolean(raw.equipAnim),
     allowMove: Boolean(raw.allowMove),
     fxStyle: MOTION_FX_STYLES.includes(raw.fxStyle) ? raw.fxStyle : base.fxStyle,
@@ -1285,6 +1311,19 @@ export function defaultInteractOpts() {
     refs: [],
     solid: false,
     affectsBelow: false,
+    steadyChange: false,
+    slowChange: false,
+    nonFlipping: false,
+    facesAway: false,
+    unnamed: false,
+    climbable: false,
+    noAutoBack: false,
+    fxHot: false,
+    fxSteamy: false,
+    fxBubbly: false,
+    fxShiny: false,
+    fxBristling: false,
+    fxDripping: false,
     font: 'BLACKWHITE',
     range: 4
   };
@@ -1320,6 +1359,19 @@ export function sanitizeInteractOpts(raw) {
     refs,
     solid: Boolean(raw.solid),
     affectsBelow: Boolean(raw.affectsBelow),
+    steadyChange: Boolean(raw.steadyChange),
+    slowChange: Boolean(raw.slowChange),
+    nonFlipping: Boolean(raw.nonFlipping),
+    facesAway: Boolean(raw.facesAway),
+    unnamed: Boolean(raw.unnamed),
+    climbable: Boolean(raw.climbable),
+    noAutoBack: Boolean(raw.noAutoBack),
+    fxHot: Boolean(raw.fxHot),
+    fxSteamy: Boolean(raw.fxSteamy),
+    fxBubbly: Boolean(raw.fxBubbly),
+    fxShiny: Boolean(raw.fxShiny),
+    fxBristling: Boolean(raw.fxBristling),
+    fxDripping: Boolean(raw.fxDripping),
     font,
     range
   };

@@ -2319,6 +2319,17 @@
                 <option value="LONG">LONG</option>
               </select>
             </div>
+            <div class="light-opt-row">
+              <span class="lbl">SOUND</span>
+              <div class="row-inline" style="flex:1;min-width:0;gap:4px;">
+                <select class="light-opt-select" id="motionSoundSelect" style="flex:1;min-width:0;">
+                  <option value="">NONE</option>
+                </select>
+                <button type="button" class="btn btn-icon" id="motionSoundTestBtn" style="width:24px;height:24px;flex-shrink:0;" title="Preview sound" aria-label="Preview sound">
+                  <svg class="px-ico" style="width:11px;height:11px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
+                </button>
+              </div>
+            </div>
             <div class="motion-flags-grid">
               <label class="light-opt-check">
                 <input type="checkbox" id="motionReplacesBodyCheck" checked>
@@ -2481,22 +2492,86 @@
             </div>
           </div>
 
-          <!-- Compact Interacting Launcher (Opens spacious Pop-Out Interacting Studio) -->
+          <!-- Interacting: 2-Frame Switcher, Studio Launcher & Attributes -->
           <div class="light-opts-panel dyn-studio-panel" id="editorInteractOptsWrap">
+            <div class="motion-cel-tabs cols-2" id="interactCelTabs" role="tablist" aria-label="Interacting Frames">
+              <button type="button" class="btn motion-cel-tab active" data-icel="0" role="tab" title="Frame 1">
+                <span>1 · FRAME 1</span>
+              </button>
+              <button type="button" class="btn motion-cel-tab" data-icel="1" role="tab" title="Frame 2">
+                <span>2 · FRAME 2</span>
+              </button>
+            </div>
             <div class="light-opt-note" id="interactAttrNote">Speaks, listens, trades items, tracks states &amp; triggers Dynamics!</div>
-            <div class="dyn-inspector-summary" id="interactInspectorSummary">DEFAULT TOGGLE - OPEN STUDIO TO SCRIPT</div>
+            <div class="dyn-inspector-summary" id="interactInspectorSummary">2-FRAME · OPEN STUDIO TO SCRIPT</div>
             <button type="button" class="btn primary dyn-launch-btn" id="openInteractStudioBtn">
               <svg class="px-ico" style="width:13px;height:13px;" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="2"/><rect x="1" y="4" width="2" height="6"/><rect x="13" y="4" width="2" height="6"/><rect x="2" y="10" width="3" height="2"/><rect x="8" y="10" width="6" height="2"/><rect x="4" y="12" width="2" height="2"/><rect x="6" y="11" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="9" y="6" width="2" height="2"/></svg>
               <span>INTERACTING STUDIO</span>
             </button>
-            <div class="light-opt-row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap;">
-              <label class="light-opt-check" data-tip="Block the player like a solid wall (can open when a REPLACES Dynamic plays)">
+            <div class="motion-section-hdr">BEHAVIOR</div>
+            <div class="motion-flags-grid">
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorSteadyCheck">
+                <span>STEADY CHANGE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorSlowCheck">
+                <span>SLOW CHANGE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorNonFlipCheck">
+                <span>NON-FLIPPING</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorFacesAwayCheck">
+                <span>FACES AWAY</span>
+              </label>
+              <label class="light-opt-check">
                 <input type="checkbox" id="interactInspectorSolidCheck">
                 <span>SOLID</span>
               </label>
-              <label class="light-opt-check" data-tip="Anchor dialogue &amp; effects onto the prop or Body directly below this tile">
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorClimbCheck">
+                <span>CLIMBABLE</span>
+              </label>
+              <label class="light-opt-check">
                 <input type="checkbox" id="interactInspectorBelowCheck">
                 <span>AFFECTS BELOW</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorUnnamedCheck">
+                <span>UNNAMED</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorNoAutoBackCheck">
+                <span>NO AUTO-BACK</span>
+              </label>
+            </div>
+            <div class="motion-section-hdr">EFFECTS</div>
+            <div class="motion-flags-grid">
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorHotCheck">
+                <span>HOT</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorSteamyCheck">
+                <span>STEAMY</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorBubblyCheck">
+                <span>BUBBLY</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorShinyCheck">
+                <span>SHINY</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorBristlingCheck">
+                <span>BRISTLING</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="interactInspectorDrippingCheck">
+                <span>DRIPPING</span>
               </label>
             </div>
           </div>
@@ -3217,14 +3292,42 @@
 
         <div class="dyn-subcard">
           <div class="lbl" style="margin-bottom:2px;">ATTRIBUTES</div>
-          <div class="dyn-flags-grid">
-            <label class="light-opt-check" data-tip="Solid wall collision (opens automatically while a REPLACES Dynamic plays)">
+          <div class="motion-flags-grid">
+            <label class="light-opt-check">
+              <input type="checkbox" id="intSteadyCheck">
+              <span>STEADY CHANGE</span>
+            </label>
+            <label class="light-opt-check">
+              <input type="checkbox" id="intSlowCheck">
+              <span>SLOW CHANGE</span>
+            </label>
+            <label class="light-opt-check">
+              <input type="checkbox" id="intNonFlipCheck">
+              <span>NON-FLIPPING</span>
+            </label>
+            <label class="light-opt-check">
+              <input type="checkbox" id="intFacesAwayCheck">
+              <span>FACES AWAY</span>
+            </label>
+            <label class="light-opt-check">
               <input type="checkbox" id="intSolidCheck">
               <span>SOLID</span>
             </label>
-            <label class="light-opt-check" data-tip="Anchor dialogue &amp; visual effects onto the Body or prop directly below">
+            <label class="light-opt-check">
+              <input type="checkbox" id="intClimbCheck">
+              <span>CLIMBABLE</span>
+            </label>
+            <label class="light-opt-check">
               <input type="checkbox" id="intAffectsBelowCheck">
               <span>AFFECTS BELOW</span>
+            </label>
+            <label class="light-opt-check">
+              <input type="checkbox" id="intUnnamedCheck">
+              <span>UNNAMED</span>
+            </label>
+            <label class="light-opt-check">
+              <input type="checkbox" id="intNoAutoBackCheck">
+              <span>NO AUTO-BACK</span>
             </label>
           </div>
           <div class="light-opt-row" style="margin-top:4px;">

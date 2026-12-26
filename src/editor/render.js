@@ -15,6 +15,7 @@ import {
   defaultFarbackOpts,
   defaultHarmOpts,
   defaultHolderOpts,
+  defaultInteractOpts,
   defaultLightOpts,
   defaultLiquidOpts,
   defaultMotionOpts,
@@ -165,6 +166,7 @@ import {
   holderAttrNote,
   holderShowFloatCheck,
   holderSlotsList,
+  interactCelTabs,
   lightColorChip,
   lightColorInfoRow,
   motionAllowMoveCheck,
@@ -191,6 +193,7 @@ import {
   motionKeywordsRow,
   motionReplacesBodyCheck,
   motionSoftAppearCheck,
+  motionSoundSelect,
   motionSpokenCheck,
   motionStopsCheck,
   lightColorLabel,
@@ -259,7 +262,12 @@ import {
   getSelectionTransformGeometry,
   isSelectionTool
 } from './selection.js';
-import { compileDynamicProgram, evaluateDynamicFrame } from '../dynamicEngine.js';
+import { compileDynamicProgram, drawDynamicSpriteToThumb, evaluateDynamicFrame } from '../dynamicEngine.js';
+import {
+  drawInteractingAmbientPreviewFX,
+  evalInteractingAutoFrame,
+  INTERACT_SOUND_NAMES
+} from '../interactingEngine.js';
 import {
   drawMotionEffectList,
   getMotionFrameDuration,
@@ -282,6 +290,7 @@ import {
   isBigTransformingMode,
   isBodyRigMode,
   isEditorSingleCelMode,
+  isInteractingFixedTwoMode,
   isLightGlowMode,
   isMotionMode,
   isSymmetryActive,
@@ -487,7 +496,8 @@ export function updateHolderOptionsUI() {
         c.height = srcC ? srcC.height : (sp.size || 19);
         const cCtx = c.getContext('2d');
         cCtx.imageSmoothingEnabled = false;
-        if (srcC) cCtx.drawImage(srcC, 0, 0);
+        if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) drawDynamicSpriteToThumb(cCtx, sp, 0);
+        else if (srcC) cCtx.drawImage(srcC, 0, 0);
 
         const nm = document.createElement('span');
         nm.className = 'holder-ed-name';
@@ -999,6 +1009,20 @@ export function updateCamOptionsUI() {
   if (camHidePlayCheck) camHidePlayCheck.checked = opts.hideInPlay !== false;
 }
 
+export function syncInteractCelTabStates() {
+  if (!interactCelTabs) return;
+  const show = isInteractingFixedTwoMode();
+  interactCelTabs.style.display = show ? 'grid' : 'none';
+  if (!show) return;
+  const activeIdx = clamp(editor.frameIdx, 0, 1);
+  interactCelTabs.querySelectorAll('button[data-icel]').forEach(btn => {
+    const idx = parseInt(btn.dataset.icel, 10);
+    const fr = idx === activeIdx ? getCompositeFramePixels(editor.frames[idx]) : editor.frames[idx];
+    btn.classList.toggle('active', idx === activeIdx);
+    btn.classList.toggle('has-art', Boolean(fr && hasAnyPixel(fr)));
+  });
+}
+
 export function syncMotionCelTabStates() {
   if (!isMotionMode() || !motionCelTabs) return;
   const activeIdx = clamp(editor.frameIdx, 0, 2);
@@ -1020,6 +1044,51 @@ export function updateMotionOptionsUI() {
   if (motionFrameSpeedSelect) {
     motionFrameSpeedSelect.value = opts.frameSpeed || 'NORMAL';
     syncCustomSelect(motionFrameSpeedSelect);
+  }
+  if (motionSoundSelect) {
+    const curVal = opts.sound || '';
+    motionSoundSelect.innerHTML = '';
+    const noneOpt = document.createElement('option');
+    noneOpt.value = '';
+    noneOpt.textContent = 'NONE';
+    motionSoundSelect.appendChild(noneOpt);
+
+    // Custom SOUND creations first (newest first) so user-made sounds are effortless to pick
+    const customSounds = state.sprites
+      .filter(sp => sp && sp.type === 'SOUND')
+      .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    let matchedCur = curVal === '';
+    for (let i = 0; i < customSounds.length; i++) {
+      const sp = customSounds[i];
+      const val = `custom:${sp.id}`;
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = `★ ${sp.name}`;
+      motionSoundSelect.appendChild(opt);
+      if (val === curVal) matchedCur = true;
+    }
+
+    // Preserve embedded custom sound snapshot if the original SOUND sprite isn't in local library
+    if (!matchedCur && curVal.startsWith('custom:') && opts.soundSnap) {
+      const embOpt = document.createElement('option');
+      embOpt.value = curVal;
+      embOpt.textContent = '★ CUSTOM SOUND';
+      motionSoundSelect.appendChild(embOpt);
+      matchedCur = true;
+    }
+
+    for (let i = 0; i < INTERACT_SOUND_NAMES.length; i++) {
+      const name = INTERACT_SOUND_NAMES[i];
+      const val = `builtin:${name}`;
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = name;
+      motionSoundSelect.appendChild(opt);
+      if (val === curVal) matchedCur = true;
+    }
+
+    motionSoundSelect.value = matchedCur ? curVal : '';
+    syncCustomSelect(motionSoundSelect);
   }
   if (motionReplacesBodyCheck) motionReplacesBodyCheck.checked = opts.replacesBody !== false;
   if (motionStopsCheck) motionStopsCheck.checked = Boolean(opts.stops);
@@ -1138,6 +1207,12 @@ export function updatePreviewHeaderUI() {
     previewStateLabel.textContent = editor.lightGlowCell === 1 ? 'CELL 2 GLOW' : 'CELL 1 BASE';
   } else if (isMotionMode()) {
     previewStateLabel.textContent = editor.frameIdx === 2 ? 'EFFECT' : (editor.frameIdx === 1 ? 'FRAME 2' : 'FRAME 1');
+  } else if (isInteractingFixedTwoMode()) {
+    const io = editor.interactOpts || defaultInteractOpts();
+    const tags = [editor.frameIdx === 1 ? 'FRAME 2' : 'FRAME 1'];
+    if (io.steadyChange) tags.push('STEADY');
+    if (io.slowChange) tags.push('SLOW');
+    previewStateLabel.textContent = tags.join(' · ');
   } else if (isBodyRigMode()) {
     previewStateLabel.textContent = editor.bodyState;
   } else if (editor.type === 'LIQUID') {
@@ -1262,6 +1337,14 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
     while (editor.frames.length < 3) editor.frames.push(createEmptyPixels(editor.size));
     if (editor.frames.length > 3) editor.frames = editor.frames.slice(0, 3);
     editor.frameIdx = clamp(editor.frameIdx, 0, 2);
+    return;
+  }
+
+  if (isInteractingFixedTwoMode()) {
+    if (editor.frames.length !== 2) emitWorldEvent('editor:fx-cancel-before-mutate');
+    while (editor.frames.length < 2) editor.frames.push(createEmptyPixels(editor.size));
+    if (editor.frames.length > 2) editor.frames = editor.frames.slice(0, 2);
+    editor.frameIdx = clamp(editor.frameIdx, 0, 1);
     return;
   }
 
@@ -1578,6 +1661,11 @@ export function drawEditorCanvas() {
   // BACK + FRONT Cell 2 (FRONT): always show faint Cell 1 (BACK) underlay so foreground aligns cleanly
   if (isBigBackFrontMode() && editor.frameIdx === 1 && editor.frames[0]) {
     drawEditorGhostPixels(editor.frames[0], 0.34);
+  }
+
+  // INTERACTING Frame 2: when Frame 2 is blank, show faint Frame 1 underlay so 2-frame animations align cleanly
+  if (isInteractingFixedTwoMode() && editor.frameIdx === 1 && editor.frames[0] && !editor.onionSkin && !hasAnyPixel(getCompositeFramePixels())) {
+    drawEditorGhostPixels(editor.frames[0], 0.28);
   }
 
   // DYNAMIC layered mode: softly ghost all other cels behind active cel so multi-part contraptions & mechs align cleanly
@@ -2240,6 +2328,53 @@ export function renderEditorPreview() {
     // 5. Front custom effects
     if (editor.playing) {
       drawMotionEffectList(pCtx, _motionPreviewSim.particles, false);
+    }
+    return;
+  }
+
+  // Dedicated live 2-frame + ambient FX preview for INTERACTING creations
+  if (editor.type === 'INTERACTING') {
+    const outDim = 114;
+    if (previewCanvas.width !== outDim || previewCanvas.height !== outDim) {
+      previewCanvas.width = outDim;
+      previewCanvas.height = outDim;
+    }
+    pCtx.imageSmoothingEnabled = false;
+    pCtx.clearRect(0, 0, outDim, outDim);
+    pCtx.fillStyle = '#0d0e11';
+    pCtx.fillRect(0, 0, outDim, outDim);
+
+    const footY = outDim - 14;
+    pCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    pCtx.fillRect(8, footY, outDim - 16, 1);
+
+    const s = editor.size;
+    const opts = editor.interactOpts || defaultInteractOpts();
+    const fitScale = s <= 19 ? 3 : (s <= 32 ? 2 : 1);
+    const drawDim = s * fitScale;
+    const cx = outDim * 0.5;
+    const activeComposite = getCompositeFramePixels();
+    const getPx = idx => (idx === editor.frameIdx ? activeComposite : (editor.frames[idx] || null));
+    const f0 = getPx(0);
+    const f1 = getPx(1);
+    const hasF1 = Boolean(f1 && hasAnyPixel(f1));
+
+    let showPx = activeComposite;
+    if (editor.playing && isInteractingFixedTwoMode() && hasF1) {
+      const autoIdx = evalInteractingAutoFrame(opts, state.uiTime, 0);
+      showPx = autoIdx === 1 ? f1 : f0;
+    } else if (editor.playing && editor.frames.length > 1 && !isInteractingFixedTwoMode()) {
+      const idx = editor.previewIdx % editor.frames.length;
+      showPx = getPx(idx);
+    } else if (!hasAnyPixel(showPx) && f0 && hasAnyPixel(f0)) {
+      showPx = f0;
+    }
+
+    const dx = Math.round(cx - drawDim * 0.5);
+    const dy = Math.round(footY - drawDim);
+    drawPixelsToPreview(showPx, s, dx, dy, fitScale, Boolean(opts.facesAway && !opts.nonFlipping));
+    if (editor.playing) {
+      drawInteractingAmbientPreviewFX(pCtx, opts, cx, footY, drawDim, state.uiTime);
     }
     return;
   }
@@ -3259,6 +3394,8 @@ export function renderCelsStrip() {
       edFrameCounter.textContent = editor.lightGlowCell === 1 ? 'GLOW 2/2' : 'BASE 1/2';
     } else if (isMotionMode()) {
       edFrameCounter.textContent = editor.frameIdx === 2 ? 'EFFECT 3/3' : (editor.frameIdx === 1 ? 'FRAME 2/3' : 'FRAME 1/3');
+    } else if (isInteractingFixedTwoMode()) {
+      edFrameCounter.textContent = editor.frameIdx === 1 ? 'FRAME 2/2' : 'FRAME 1/2';
     } else if (isBigBackFrontMode()) {
       edFrameCounter.textContent = editor.frameIdx === 1 ? 'FRONT 2/2' : 'BACK 1/2';
     } else if (editor.type === 'CHANGING') {
@@ -3352,6 +3489,50 @@ export function renderCelsStrip() {
       celsStrip.appendChild(item);
     }
     syncMotionCelTabStates();
+    return;
+  }
+
+  if (isInteractingFixedTwoMode()) {
+    const intCells = [
+      { idx: 0, title: 'FRAME 1', label: 'POSE 1', barColor: '#3e6fc9' },
+      { idx: 1, title: 'FRAME 2', label: 'POSE 2', barColor: '#2f8f9d' }
+    ];
+    for (const ic of intCells) {
+      const item = document.createElement('div');
+      item.className = 'cel-item' + (editor.frameIdx === ic.idx ? ' active' : '');
+
+      const head = document.createElement('div');
+      head.className = 'cel-head';
+      head.style.justifyContent = 'center';
+      head.textContent = ic.title;
+
+      const bar = document.createElement('div');
+      bar.className = 'cel-state-bar';
+      bar.style.background = ic.barColor;
+      bar.textContent = ic.label;
+
+      const art = document.createElement('div');
+      art.className = 'cel-art';
+      const celPx = editor.frameIdx === ic.idx
+        ? getCompositeFramePixels(editor.frames[ic.idx] || createEmptyPixels(s))
+        : (editor.frames[ic.idx] || createEmptyPixels(s));
+      art.appendChild(pixelsToCanvas(celPx, s));
+
+      item.appendChild(head);
+      item.appendChild(bar);
+      item.appendChild(art);
+      item.addEventListener('click', () => {
+        clearEditorSelection(true);
+        editor.frameIdx = ic.idx;
+        editor.previewIdx = ic.idx;
+        updatePreviewHeaderUI();
+        syncInteractCelTabStates();
+        emitWorldEvent('editor:fx-frame-switched');
+        refreshEditorAll();
+      });
+      celsStrip.appendChild(item);
+    }
+    syncInteractCelTabStates();
     return;
   }
 
@@ -3533,6 +3714,10 @@ export function refreshEditorAll() {
   if (isBodyRigMode()) updateBodyStateTabDots();
   if (isMotionMode()) {
     syncMotionCelTabStates();
+    updatePreviewHeaderUI();
+  }
+  if (isInteractingFixedTwoMode()) {
+    syncInteractCelTabStates();
     updatePreviewHeaderUI();
   }
   drawEditorCanvas();

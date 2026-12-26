@@ -10,11 +10,12 @@ import {
 } from './constants.js';
 import { showToast, warpFadeOverlay } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
-import { spawnBurstParticles, teleportPlayerToTile } from './fx.js';
+import { spawnBurstParticles, spawnParticle, teleportPlayerToTile } from './fx.js';
 import {
   compileInteractingProgram,
   createInteractingMemory,
   evaluateInteractingEvent,
+  hasInteractingAmbientFx,
   resolveTextPlaceholders
 } from './interactingEngine.js';
 import {
@@ -888,13 +889,14 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step, triggerEv = null) {
         font: fnt
       });
     } else {
+      const speakerLabel = opts.unnamed ? '' : (sp.name || 'NPC');
       pushSpeechBubble({
         target: 'world',
         key: 'int_' + key,
         wx,
         wy,
         text: spoken,
-        speaker: sp.name || 'NPC',
+        speaker: speakerLabel,
         style: 'speech',
         font: fnt
       });
@@ -905,7 +907,7 @@ function executeLiveStep(world, key, tx, ty, sp, mem, step, triggerEv = null) {
         wx: Math.round(wx),
         wy: Math.round(wy),
         text: spoken.slice(0, 120),
-        speaker: String(sp.name || 'NPC').slice(0, 24),
+        speaker: String(speakerLabel).slice(0, 24),
         font: fnt
       });
       // Let neighboring Interactings hear `@"ThisName" <spoken>`!
@@ -1077,6 +1079,101 @@ export function stepInteractingTiles(world, dt) {
         mem.activeDynamic = null;
         if (mem.queue.length === 0 && prog && prog.ruleCount > 0) {
           dispatchInteractingEvent(world, it.key, it.tx, it.ty, sp, { type: 'ends', name: endedName });
+        }
+      }
+    }
+
+    // Gentle ambient particles (HOT, STEAMY, BUBBLY, SHINY, BRISTLING, DRIPPING) within nearby range
+    if (hasInteractingAmbientFx(opts)) {
+      const fxCx = (it.tx + 0.5) * TILE;
+      const fxFootY = (it.ty + 1) * TILE;
+      if (Math.hypot(px - fxCx, py - fxFootY) <= 26 * TILE) {
+        it.fxAcc = (it.fxAcc || 0) + dt;
+        if (it.fxAcc >= 0.24) {
+          it.fxAcc = 0;
+          const sz = getSpriteWorldDrawSize(sp);
+          const topY = fxFootY - sz;
+          const halfW = sz * 0.42;
+          if (opts.fxHot && Math.random() < 0.72) {
+            spawnParticle(
+              fxCx + (Math.random() - 0.5) * halfW * 2,
+              fxFootY - sz * (0.2 + Math.random() * 0.5),
+              (Math.random() - 0.5) * 14,
+              -(20 + Math.random() * 20),
+              0.55 + Math.random() * 0.3,
+              Math.random() < 0.5 ? '#ff6a2b' : '#ffd25a',
+              1.6,
+              -12,
+              { noDrag: true }
+            );
+          }
+          if (opts.fxSteamy && Math.random() < 0.55) {
+            spawnParticle(
+              fxCx + (Math.random() - 0.5) * halfW * 1.5,
+              topY + sz * 0.2,
+              (Math.random() - 0.5) * 8,
+              -(12 + Math.random() * 12),
+              0.9 + Math.random() * 0.4,
+              'rgba(232, 239, 247, 0.55)',
+              2.6,
+              -4,
+              { noDrag: true }
+            );
+          }
+          if (opts.fxBubbly && Math.random() < 0.55) {
+            spawnParticle(
+              fxCx + (Math.random() - 0.5) * halfW * 1.8,
+              fxFootY - sz * 0.25,
+              (Math.random() - 0.5) * 10,
+              -(16 + Math.random() * 14),
+              0.85 + Math.random() * 0.4,
+              '#7ec3e8',
+              2.2,
+              -8,
+              { bubble: true, airBubble: true, highlight: '#eef9ff' }
+            );
+          }
+          if (opts.fxShiny && Math.random() < 0.58) {
+            spawnParticle(
+              fxCx + (Math.random() - 0.5) * sz * 0.9,
+              topY + Math.random() * sz * 0.85,
+              0,
+              -4,
+              0.42 + Math.random() * 0.25,
+              '#ffe8a3',
+              1.5,
+              0,
+              { glimmer: true, noDrag: true }
+            );
+          }
+          if (opts.fxBristling && Math.random() < 0.68) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = sz * 0.32;
+            spawnParticle(
+              fxCx + Math.cos(ang) * rad,
+              topY + sz * 0.5 + Math.sin(ang) * rad,
+              Math.cos(ang) * (24 + Math.random() * 18),
+              Math.sin(ang) * (24 + Math.random() * 18),
+              0.30 + Math.random() * 0.16,
+              Math.random() < 0.5 ? '#ffd48c' : '#a8e6ff',
+              1.4,
+              0
+            );
+          }
+          if (opts.fxDripping && Math.random() < 0.48) {
+            const cols = getTileFxColors(sp, '#6ec6ff');
+            spawnParticle(
+              fxCx + (Math.random() - 0.5) * halfW * 1.5,
+              topY + sz * 0.55,
+              0,
+              8,
+              0.55 + Math.random() * 0.2,
+              cols.bright || '#6ec6ff',
+              1.5,
+              150,
+              { noDrag: true }
+            );
+          }
         }
       }
     }

@@ -30,8 +30,14 @@ import { isAnyModalOpen, wCtx, zoomReadoutBtn } from './dom.js';
 import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from './dynamicEngine.js';
 import { envSys } from './environment.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
+import {
+  compileInteractingProgram,
+  evalInteractingAutoFrame,
+  interactingShouldAutoAnimate,
+  resolveInteractingFacingOrient
+} from './interactingEngine.js';
 import { getActiveMediaInfo, setMediaBadgeScreenRect } from './mediaPlayer.js';
-import { drawMotionEffectList, resolveSpriteMotionFrameState } from './motionEngine.js';
+import { drawMotionEffectList, hasCanvasPixels, resolveSpriteMotionFrameState } from './motionEngine.js';
 import {
   camera,
   collectVisibleLayerTiles,
@@ -1350,6 +1356,22 @@ export function resolveTileFrameCanvas(sp, layer, key) {
   if (sp._canvases.length === 1 || isSingleCelType(sp.type, sp.subType)) return sp._canvases[0];
 
   if (sp.type === 'INTERACTING') {
+    const hasManual = runtime.interactFrames.has(key);
+    if (!hasManual && sp._canvases.length >= 2 && hasCanvasPixels(sp._canvases[1])) {
+      const src = String((sp.interactOpts && sp.interactOpts.script) || '');
+      let prog = null;
+      if (src) {
+        if (!sp._interactProgram || sp._interactProgram.source !== src) {
+          sp._interactProgram = compileInteractingProgram(src);
+        }
+        prog = sp._interactProgram;
+      }
+      if (interactingShouldAutoAnimate(sp, prog, false)) {
+        const tInt = state.mode === 'PLAY' ? state.simTime : state.uiTime;
+        const autoIdx = evalInteractingAutoFrame(sp.interactOpts, tInt, seedFromTileKey(key));
+        return sp._canvases[autoIdx];
+      }
+    }
     const idx = (runtime.interactFrames.get(key) || 0) % sp._canvases.length;
     return sp._canvases[idx];
   }
@@ -2879,12 +2901,25 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       }
     }
 
+    const drawOrient = (layer === 'main' && sp.type === 'INTERACTING')
+      ? resolveInteractingFacingOrient(
+          tx,
+          ty,
+          sp,
+          orient,
+          player.x + player.w * 0.5,
+          player.y + player.h * 0.5,
+          state.mode === 'PLAY' && !player.dead,
+          TILE
+        )
+      : orient;
+
     if (Math.abs(dynRot) > 0.001) {
       const cxScr = Math.round(originX + (dx + dw * 0.5) * scale);
       const cyScr = Math.round(originY + (dy + dh * 0.5) * scale);
       const pw = Math.max(1, Math.round(dw * scale));
       const ph = Math.max(1, Math.round(dh * scale));
-      const oTr = orientToTransform(orient);
+      const oTr = orientToTransform(drawOrient);
       wCtx.save();
       if (alpha < 0.999) wCtx.globalAlpha = alpha;
       wCtx.translate(cxScr, cyScr);
@@ -2894,10 +2929,10 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
       wCtx.restore();
     } else if (alpha < 0.999) {
       wCtx.globalAlpha = alpha;
-      drawSnappedOrientedWorldImage(wCtx, canvas, dx, dy, dw, dh, orient, originX, originY, scale);
+      drawSnappedOrientedWorldImage(wCtx, canvas, dx, dy, dw, dh, drawOrient, originX, originY, scale);
       wCtx.globalAlpha = 1;
     } else {
-      drawSnappedOrientedWorldImage(wCtx, canvas, dx, dy, dw, dh, orient, originX, originY, scale);
+      drawSnappedOrientedWorldImage(wCtx, canvas, dx, dy, dw, dh, drawOrient, originX, originY, scale);
     }
 
     // CHANGING (SPARKLING): smoothly fade Cell 2 on top of Cell 1 as the camera moves
@@ -2951,6 +2986,8 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
         const fe = fgEntries[fi];
         const fKey = fe.key;
         if (!isPlaceableTileId(fe.id) || bgMap[fKey] || _seenSmartBack.has(fKey)) continue;
+        const feSp = getSpriteById(fe.id);
+        if (feSp && feSp.type === 'INTERACTING' && feSp.interactOpts && feSp.interactOpts.noAutoBack) continue;
         _seenSmartBack.add(fKey);
         const sf = resolveSmartFillBack(world, fe.tx, fe.ty, fKey);
         if (sf && sf.sp._canvases && sf.sp._canvases[0]) {
@@ -5905,6 +5942,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       }
 
       if (sp.type === 'INTERACTING') {
+        const iOpts = sp.interactOpts || {};
+        if ((sp._canvases && sp._canvases.length >= 2 && hasCanvasPixels(sp._canvases[1])) || (!iOpts.nonFlipping && state.mode === 'PLAY')) {
+          foundAnimatedCaster = true;
+        }
         const iMem = runtime.interactMem.get(key);
         if (iMem && iMem.activeDynamic) {
           const dynSp = getSpriteById(iMem.activeDynamic.id);
@@ -5989,9 +6030,22 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
       dx = popped.dx; dy = popped.dy; dw = popped.dw; dh = popped.dh; tAlpha *= popped.alpha;
       if (tAlpha <= 0.02) continue;
 
+      const shadowOrient = sp.type === 'INTERACTING'
+        ? resolveInteractingFacingOrient(
+            tx,
+            ty,
+            sp,
+            orient,
+            player.x + player.w * 0.5,
+            player.y + player.h * 0.5,
+            state.mode === 'PLAY' && !player.dead,
+            TILE
+          )
+        : orient;
+
       if (tAlpha < 0.999) objShadowCtx.globalAlpha = tAlpha;
       if (Math.abs(dynRot) > 0.001) {
-        const oTr = orientToTransform(orient);
+        const oTr = orientToTransform(shadowOrient);
         objShadowCtx.save();
         objShadowCtx.translate(dx + dw * 0.5, dy + dh * 0.5);
         objShadowCtx.rotate(oTr.rot * Math.PI * 0.5 + dynRot);
@@ -5999,7 +6053,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
         objShadowCtx.drawImage(c, -dw * 0.5, -dh * 0.5, dw, dh);
         objShadowCtx.restore();
       } else {
-        drawOrientedCanvas(objShadowCtx, c, dx + dw * 0.5, dy + dh * 0.5, dw, dh, orient);
+        drawOrientedCanvas(objShadowCtx, c, dx + dw * 0.5, dy + dh * 0.5, dw, dh, shadowOrient);
       }
       if (tAlpha < 0.999) objShadowCtx.globalAlpha = 1;
       hasCaster = true;

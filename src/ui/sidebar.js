@@ -40,6 +40,8 @@ import { isBuiltinHubSpriteId } from '../hubworld.js';
 import { canCloneSprite, canEditSprite, getRemixOriginLabel, getSpriteCreatorLabel, isCollectedSprite, isOwnedByCurrentUser, isRemixSprite } from '../integrity.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
+import { drawDynamicSpriteToThumb, shouldAnimateDynamicThumb } from '../dynamicEngine.js';
+import { evalInteractingAutoFrame } from '../interactingEngine.js';
 import { getMotionFrameDuration, hasCanvasPixels } from '../motionEngine.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
@@ -105,6 +107,8 @@ function drawSpriteMiniThumb(canvas, sp) {
     renderFarbackPreviewToCanvas(canvas, sp.farbackOpts, 1);
   } else if (sp.type === 'CAMERA') {
     ctx.drawImage(getCameraGadgetCanvas(sp.subType === 'MOVIE CAMERA'), 0, 0);
+  } else if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
+    drawDynamicSpriteToThumb(ctx, sp, state.uiTime);
   } else if (sp._canvases && sp._canvases[0]) {
     ctx.drawImage(sp._canvases[0], 0, 0);
   }
@@ -949,8 +953,9 @@ export function renderSidebar() {
       thumbCanvas.height = TILE;
       tCtx.drawImage(getCameraGadgetCanvas(sp.subType === 'MOVIE CAMERA'), 0, 0);
     } else if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
-      for (let ci = 0; ci < sp._canvases.length; ci++) {
-        if (sp._canvases[ci]) tCtx.drawImage(sp._canvases[ci], 0, 0);
+      drawDynamicSpriteToThumb(tCtx, sp, state.uiTime);
+      if (shouldAnimateDynamicThumb(sp)) {
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: -1 });
       }
     } else if (sp.type === 'BODY' && sp.subType === 'MOTION' && sp._canvases && sp._canvases.length > 0) {
       const f0 = hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
@@ -959,6 +964,14 @@ export function renderSidebar() {
       const initialCanvas = f0 || f1 || f2 || sp._canvases[0];
       if (initialCanvas) tCtx.drawImage(initialCanvas, 0, 0);
       if (f0 && f1) {
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
+      }
+    } else if (sp.type === 'INTERACTING' && sp._canvases && sp._canvases.length > 0) {
+      const f0 = hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
+      const f1 = hasCanvasPixels(sp._canvases[1]) ? sp._canvases[1] : null;
+      const initialCanvas = f0 || f1 || sp._canvases[0];
+      if (initialCanvas) tCtx.drawImage(initialCanvas, 0, 0);
+      if (f0 && f1 && sp.subType !== 'TOGGLE' && sp.subType !== 'CYCLE') {
         animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
       }
     } else if (sp._canvases && sp._canvases[0]) {
@@ -1202,7 +1215,12 @@ export function updateDockThumbAnimations() {
   for (let i = 0; i < animatedDockThumbs.length; i++) {
     const entry = animatedDockThumbs[i];
     const sp = getSpriteById(entry.spriteId);
-    if (!sp || !sp._canvases || sp._canvases.length <= 1) continue;
+    if (!sp || !sp._canvases || sp._canvases.length === 0) continue;
+    if (sp.type === 'DYNAMIC') {
+      drawDynamicSpriteToThumb(entry.ctx, sp, state.uiTime);
+      continue;
+    }
+    if (sp._canvases.length <= 1) continue;
     if (sp.type === 'HARMFUL' && !isAnimatedHarmSubType(sp.subType)) continue;
     if (sp.type === 'BIG_THING' && sp.subType === 'BACK + FRONT') continue;
     const rate = (sp.type === 'BIG_THING' && sp.subType === 'TRANSFORMING') ? 0.85 : (sp.fps || 6);
@@ -1226,6 +1244,8 @@ export function updateDockThumbAnimations() {
     if (sp.type === 'BODY' && sp.subType === 'MOTION') {
       const dur = getMotionFrameDuration(sp.motionOpts);
       idx = Math.floor(state.uiTime / Math.max(0.08, dur)) % 2;
+    } else if (sp.type === 'INTERACTING') {
+      idx = evalInteractingAutoFrame(sp.interactOpts, state.uiTime, i * 1.7);
     } else if (sp.type === 'CHANGING' && sp.subType === 'LIVELY THING') {
       idx = evalLivelyFrameIndex(sp._canvases.length, state.uiTime, rate, i * 3.7);
     } else {

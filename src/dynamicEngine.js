@@ -631,6 +631,93 @@ export function evaluateDynamicFrame(program, markerName, rawTime, celCount, siz
   return { cels: drawList, shouldRemove, activeSay, activeSoundKey, loopLen, t };
 }
 
+export function shouldAnimateDynamicThumb(sp) {
+  if (!sp || sp.type !== 'DYNAMIC' || !sp._canvases || sp._canvases.length === 0) return false;
+  const dOpts = sp.dynamicOpts || {};
+  const prog = compileDynamicProgram(dOpts.script || '');
+  return prog.stepCount > 0 || sp._canvases.length > 1;
+}
+
+/* Renders a Dynamic sprite's live evaluated frame onto a thumbnail canvas (Creations, Collection, Motion Bar, Refs) */
+export function drawDynamicSpriteToThumb(ctx, sp, tSec = 0) {
+  if (!ctx || !sp || !sp._canvases || sp._canvases.length === 0) return;
+  const cw = ctx.canvas ? ctx.canvas.width : (sp.size || 29);
+  const ch = ctx.canvas ? ctx.canvas.height : (sp.size || 29);
+  const s = sp.size || 29;
+  const celCount = sp._canvases.length;
+  const dOpts = sp.dynamicOpts || {};
+  const prog = compileDynamicProgram(dOpts.script || '');
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (prog.stepCount === 0) {
+    // Unscripted multi-cel Dynamic: cycle cleanly across frames instead of stacking all frames at once
+    const idx = celCount > 1
+      ? (Math.floor(Math.max(0, Number(tSec) || 0) * Math.max(1, sp.fps || 6)) % celCount)
+      : 0;
+    const cv = sp._canvases[idx] || sp._canvases[0];
+    if (cv) ctx.drawImage(cv, Math.round((cw - s) * 0.5), Math.round((ch - s) * 0.5), s, s);
+    ctx.restore();
+    return;
+  }
+
+  const dur = getDynamicDuration(prog, 'DEFAULT', dOpts.loopSec);
+  const rawT = Math.max(0, Number(tSec) || 0);
+  const tLoop = dur > 0.05 ? (((rawT % dur) + dur) % dur) : rawT;
+  const evalRes = evaluateDynamicFrame(prog, 'DEFAULT', tLoop, celCount, s, dOpts.pivots, {
+    name: 'YOU',
+    area: 'PREVIEW'
+  });
+
+  const offX = (cw - s) * 0.5;
+  const offY = (ch - s) * 0.5;
+  for (let i = 0; i < evalRes.cels.length; i++) {
+    const cState = evalRes.cels[i];
+    if (!cState) continue;
+    const cv = sp._canvases[cState.idx];
+    const hasArt = Boolean(cv && cState.opacity > 0.004);
+    if (!hasArt && !cState.light && !cState.text) continue;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(cState.opacity > 0.004 ? cState.opacity : 1, 0, 1);
+    if (cState.bright) ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(offX + cState.pivotX + cState.x, offY + cState.pivotY + cState.y);
+    if (Math.abs(cState.rot) > 0.01) ctx.rotate((cState.rot * Math.PI) / 180);
+    const sx = (cState.flipH ? -1 : 1) * cState.scale;
+    const sy = (cState.flipV ? -1 : 1) * cState.scale;
+    if (Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) ctx.scale(sx, sy);
+
+    if (cState.light) {
+      const lr = Array.isArray(cState.light) ? cState.light[0] : (cState.light.r ?? 255);
+      const lg = Array.isArray(cState.light) ? cState.light[1] : (cState.light.g ?? 226);
+      const lb = Array.isArray(cState.light) ? cState.light[2] : (cState.light.b ?? 160);
+      const glowRad = Math.max(6, s * 0.52);
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, glowRad);
+      g.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, 0.45)`);
+      g.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(-glowRad, -glowRad, glowRad * 2, glowRad * 2);
+    }
+
+    if (hasArt) {
+      ctx.drawImage(cv, -cState.pivotX, -cState.pivotY, s, s);
+    }
+
+    if (cState.text) {
+      const fnt = String(cState.font || 'white').toLowerCase();
+      ctx.font = '8px "Pixellari", monospace';
+      ctx.textAlign = cState.align === 'left' ? 'left' : (cState.align === 'right' ? 'right' : 'center');
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = fnt.includes('black') ? '#0d0e11' : '#f4eee6';
+      ctx.fillText(String(cState.text).slice(0, 8), 0, 0);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /* =========================================================================
    VISUAL ACTION CARDS -> CLEAN DYNAMIC SCRIPT COMPILER
    Lets beginners author layered cel animations via simple UI cards while
