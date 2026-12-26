@@ -4,6 +4,7 @@ import { dialogueBox, showToast } from './dom.js';
 import { emitWorldEvent } from './events.js';
 import { HUB_HOME_DEST_TOKEN } from './hubworld.js';
 import { interactWithTile } from './interactingRuntime.js';
+import { stepMotionEffectList } from './motionEngine.js';
 import { capturePlayerVisualSnapshot, spawnCharDepartureGhost, triggerGearAnim, triggerPlayerTransition } from './renderer.js';
 import {
   camera,
@@ -1122,6 +1123,10 @@ export function updateWorldFX(dt) {
     sw.timer += dt;
     sw.r = 3 + (sw.maxR - 3) * (1 - Math.pow(1 - clamp(sw.timer / sw.maxTimer, 0, 1), 3));
     if (sw.timer >= sw.maxTimer) runtime.shockwaves.splice(i, 1);
+  }
+
+  if (runtime.motionEffects && runtime.motionEffects.length > 0) {
+    stepMotionEffectList(runtime.motionEffects, dt);
   }
 
   if (runtime.motionFxProjectiles.length > 0) {

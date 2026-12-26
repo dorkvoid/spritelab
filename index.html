@@ -2293,56 +2293,151 @@
             </div>
           </div>
 
-          <!-- Body Motion Emote & Playback Options -->
+          <!-- Body Motion (2 Pose Frames + 1 Custom Effect Cel) -->
           <div class="light-opts-panel" id="editorMotionOptsWrap">
-            <div class="light-opt-note" id="motionAttrNote">Plays on your body. Open Motion Bar with Down/S!</div>
+            <div class="motion-cel-tabs" id="motionCelTabs" role="tablist" aria-label="Motion Cels">
+              <button type="button" class="btn motion-cel-tab active" data-mcel="0" role="tab" title="Frame 1 (Pose 1)">
+                <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="3"/><rect x="3" y="4" width="6" height="4"/><rect x="1" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="3" y="8" width="2" height="3"/><rect x="7" y="8" width="2" height="3"/></svg>
+                <span>F1</span>
+              </button>
+              <button type="button" class="btn motion-cel-tab" data-mcel="1" role="tab" title="Frame 2 (Pose 2)">
+                <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="3"/><rect x="3" y="4" width="6" height="4"/><rect x="1" y="3" width="2" height="2"/><rect x="9" y="3" width="2" height="2"/><rect x="2" y="8" width="2" height="3"/><rect x="8" y="8" width="2" height="3"/></svg>
+                <span>F2</span>
+              </button>
+              <button type="button" class="btn motion-cel-tab is-fx" data-mcel="2" role="tab" title="Effect (Cel 3)">
+                <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="1" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="4" y="4" width="4" height="4" opacity="0.65"/><rect x="2" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/></svg>
+                <span>FX</span>
+              </button>
+            </div>
+
+            <div class="motion-section-hdr">FRAMES (1–2)</div>
             <div class="light-opt-row">
-              <span class="lbl">STYLE</span>
-              <select class="light-opt-select" id="motionRenderModeSelect" data-tip="Replace your whole character or layer this emote on top">
-                <option value="REPLACE">REPLACE BODY</option>
-                <option value="OVERLAY">OVERLAY ON BODY</option>
+              <span class="lbl">TIMING</span>
+              <select class="light-opt-select" id="motionFrameSpeedSelect">
+                <option value="NORMAL">NORMAL</option>
+                <option value="QUICK">QUICK</option>
+                <option value="LONG">LONG</option>
               </select>
             </div>
-            <div class="light-opt-row">
-              <span class="lbl">PLAY</span>
-              <select class="light-opt-select" id="motionPlayModeSelect" data-tip="Loop continuously, play once and hold the final pose, play once, or trigger when spoken">
-                <option value="HOLD">LOOP &amp; HOLD</option>
-                <option value="HOLD_LAST">PLAY &amp; STAY</option>
-                <option value="QUICK">PLAY ONCE</option>
-                <option value="SPOKEN">WHEN SPOKEN</option>
-              </select>
-            </div>
-            <div class="light-opt-row" id="motionKeywordsRow" style="display:none;">
-              <span class="lbl">WORDS</span>
-              <input type="text" class="ed-text-input" id="motionKeywordsInput" maxlength="80" placeholder="hi, wave, :D, <3" style="flex:1;height:24px;padding:0 6px;" data-tip="Type chat words or emotes separated by commas (like: hi, wave, :D, <3)">
-            </div>
-            <div class="light-opt-row">
-              <span class="lbl">FX</span>
-              <select class="light-opt-select" id="motionParticlesSelect" data-tip="Pixel FX seen by you and players in the same area">
-                <option value="NONE">NONE</option>
-                <option value="HEARTS">HEARTS</option>
-                <option value="SPARKLES">SPARKLES</option>
-                <option value="SWEAT">SWEAT DROPS</option>
-                <option value="NOTES">MUSIC NOTES</option>
-                <option value="POOF">SMOKE POOF</option>
-              </select>
-            </div>
-            <div class="light-opt-row" style="justify-content:flex-start;flex-wrap:wrap;gap:8px 10px;">
-              <label class="light-opt-check" data-tip="Play the body equip/unequip transform animation when using this motion (off by default)">
-                <input type="checkbox" id="motionEquipAnimCheck">
-                <span>EQUIP ANIM</span>
+            <div class="motion-flags-grid">
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionReplacesBodyCheck" checked>
+                <span>REPLACES BODY</span>
               </label>
-              <label class="light-opt-check" data-tip="Keep playing this motion while walking or jumping instead of cancelling on move">
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionStopsCheck">
+                <span>STOPS</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionSoftAppearCheck">
+                <span>SOFTLY APPEARS</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionSpokenCheck">
+                <span>SPOKEN</span>
+              </label>
+              <label class="light-opt-check">
                 <input type="checkbox" id="motionAllowMoveCheck">
                 <span>WALK WITH</span>
               </label>
-              <label class="light-opt-check" data-tip="Hide your underlying Body &amp; wearables while this motion plays">
-                <input type="checkbox" id="motionHideBodyCheck">
-                <span>HIDE BODY</span>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionEquipAnimCheck">
+                <span>EQUIP ANIM</span>
               </label>
-              <label class="light-opt-check" data-tip="Launch a spinning visual FX copy forward when triggered (visible to players nearby)">
-                <input type="checkbox" id="motionLaunchFxCheck">
-                <span>LAUNCH FX</span>
+            </div>
+            <div class="light-opt-row" id="motionKeywordsRow" style="display:none;">
+              <span class="lbl">WORDS</span>
+              <input type="text" class="ed-text-input" id="motionKeywordsInput" maxlength="80" placeholder="hi, wave, :D" style="flex:1;height:24px;padding:0 6px;">
+            </div>
+
+            <div class="motion-section-hdr">EFFECT (CEL 3)</div>
+            <div class="light-opt-row">
+              <span class="lbl">STYLE</span>
+              <select class="light-opt-select" id="motionFxStyleSelect">
+                <option value="RISE">RISE</option>
+                <option value="BURSTS">BURSTS</option>
+                <option value="FLOWS">FLOWS</option>
+                <option value="BRISTLES">BRISTLES</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">DIR</span>
+              <select class="light-opt-select" id="motionFxDirSelect">
+                <option value="UPWARD">UPWARD</option>
+                <option value="FORWARD">FORWARD</option>
+                <option value="DIAGONAL">DIAGONAL</option>
+                <option value="BACKWARD">BACKWARD</option>
+                <option value="DOWNWARD">DOWNWARD</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">SPEED</span>
+              <select class="light-opt-select" id="motionFxSpeedSelect">
+                <option value="NORMAL">NORMAL</option>
+                <option value="SLOW">SLOW</option>
+                <option value="FAST">FAST</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">TIME</span>
+              <select class="light-opt-select" id="motionFxLifetimeSelect">
+                <option value="NORMAL">NORMAL</option>
+                <option value="BRIEF">BRIEF</option>
+                <option value="VERY BRIEF">VERY BRIEF</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">COUNT</span>
+              <select class="light-opt-select" id="motionFxAmountSelect">
+                <option value="NORMAL">NORMAL</option>
+                <option value="SINGULAR">SINGULAR</option>
+                <option value="MORE">MORE</option>
+              </select>
+            </div>
+            <div class="motion-flags-grid">
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxRotatesCheck">
+                <span>ROTATES</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxLightweightCheck">
+                <span>LIGHTWEIGHT</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxBrightCheck">
+                <span>BRIGHT</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxBehindBodyCheck">
+                <span>BEHIND BODY</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxFadeInCheck">
+                <span>FADE IN</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxZigZagCheck">
+                <span>ZIG ZAG</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxAtOnceCheck">
+                <span>AT ONCE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxDelayedStartCheck">
+                <span>DELAYED START</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxRandomPosCheck">
+                <span>RANDOM POS</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxNonFlippingCheck">
+                <span>NON-FLIPPING</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="motionFxInvisibleCheck">
+                <span>INVISIBLE</span>
               </label>
             </div>
           </div>

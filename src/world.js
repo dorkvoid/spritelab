@@ -1180,6 +1180,7 @@ export function resetRuntimeWorld(world, opts = null) {
   runtime.dynamicTriggers.clear();
   runtime.speechBubbles.length = 0;
   runtime.motionFxProjectiles.length = 0;
+  runtime.motionEffects.length = 0;
   worldFX.tileTriggers.clear();
   worldFX.bounceTimers.clear();
   worldFX.particles.length = 0;

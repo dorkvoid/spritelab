@@ -3,7 +3,6 @@ import {
   defaultCamOpts,
   defaultDynamicOpts,
   defaultLightOpts,
-  defaultMotionOpts,
   farbackHasArt,
   findLayMotionSprite,
   getLiquidOpacity,
@@ -32,6 +31,7 @@ import { compileDynamicProgram, evaluateDynamicFrame, getDynamicDuration } from 
 import { envSys } from './environment.js';
 import { renderFarBacks, renderFarbackPreviewToCanvas } from './farback.js';
 import { getActiveMediaInfo, setMediaBadgeScreenRect } from './mediaPlayer.js';
+import { drawMotionEffectList, resolveSpriteMotionFrameState } from './motionEngine.js';
 import {
   camera,
   collectVisibleLayerTiles,
@@ -3469,13 +3469,26 @@ function drawSpriteWithOptionalTint(ctx, srcCanvas, dx, dy, dw, dh, tintColor) {
   ctx.drawImage(playerTintCanvas, dx, dy, dw, dh);
 }
 
-function resolveMotionFrameIndex(sp, elapsed, playMode) {
-  const len = (sp && sp._canvases && sp._canvases.length) || 0;
-  if (len <= 1) return 0;
-  const fps = clamp(sp.fps || 6, 1, 24);
-  const rawIdx = Math.floor(Math.max(0, elapsed) * fps);
-  if (playMode === 'HOLD') return rawIdx % len;
-  return Math.min(len - 1, rawIdx);
+function drawMotionOverlayLayer(ctx, mOv, facing, tint = null, isShadow = false) {
+  if (!mOv || (!mOv.canvas && !mOv.canvasB)) return;
+  const mDim = mOv.size || TILE;
+  const dx = isShadow ? -Math.floor(mDim * 0.5) : (-mDim * 0.5);
+  const drawOne = (canvas, a) => {
+    if (!canvas || !(a > 0.01)) return;
+    ctx.save();
+    if (a < 0.999) ctx.globalAlpha *= clamp(a, 0, 1);
+    if (facing < 0) ctx.scale(-1, 1);
+    if (isShadow) {
+      ctx.drawImage(canvas, dx, -mDim, mDim, mDim);
+    } else {
+      drawSpriteWithOptionalTint(ctx, canvas, dx, -mDim, mDim, mDim, tint);
+    }
+    ctx.restore();
+  };
+  drawOne(mOv.canvas, mOv.alphaA ?? 1);
+  if (mOv.canvasB && (mOv.alphaB || 0) > 0.01) {
+    drawOne(mOv.canvasB, mOv.alphaB);
+  }
 }
 
 /* Measure & cache exact back-edge and body-center offsets so rotated laying poses rest flush without sinking */
@@ -3533,46 +3546,45 @@ export function resolveBodyPose(sp) {
   if (player.laying) {
     const layMotion = findLayMotionSprite(state.sprites);
     if (layMotion && layMotion._canvases && layMotion._canvases.length > 0) {
-      const idx = Math.floor(state.simTime * (layMotion.fps || 6)) % layMotion._canvases.length;
-      return {
-        canvas: layMotion._canvases[idx],
-        blinkOverlay: null,
-        talkOverlay: null,
-        flipClimb: false,
-        size: layMotion.size,
-        customLayMotion: true
-      };
+      const layState = resolveSpriteMotionFrameState(layMotion, state.simTime);
+      if (layState && layState.canvasA) {
+        return {
+          canvas: layState.canvasA,
+          blinkOverlay: null,
+          talkOverlay: null,
+          flipClimb: false,
+          size: layState.size,
+          customLayMotion: true
+        };
+      }
     }
   }
 
-  // Active MOTION sprite overrides Body poses (REPLACE) or layers cleanly on top (OVERLAY)
+  // Active MOTION sprite: 2 pose frames with timing, STOPS, SOFTLY APPEARS, and REPLACES BODY
   let motionOverlay = null;
   let hideBaseBody = false;
-  let hideGear = false;
+  let baseBodyAlpha = 1;
+  const hideGear = false;
   if (state.activeMotionId) {
     const mSp = getSpriteById(state.activeMotionId);
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
-      const mOpts = mSp.motionOpts || defaultMotionOpts();
       const am = runtime.activeMotion && runtime.activeMotion.id === mSp.id ? runtime.activeMotion : null;
       const elapsed = am ? Math.max(0, state.simTime - am.startTime) : 0;
-      const playMode = (am && am.playMode) || mOpts.playMode || 'HOLD';
-      const idx = resolveMotionFrameIndex(mSp, elapsed, playMode);
-      const mCanvas = mSp._canvases[idx];
-      if (mOpts.renderMode === 'OVERLAY') {
-        motionOverlay = { canvas: mCanvas, size: mSp.size };
-        hideBaseBody = Boolean(mOpts.hideBody);
-        hideGear = Boolean(mOpts.hideBody);
-      } else {
-        return {
-          canvas: mCanvas,
-          blinkOverlay: null,
-          talkOverlay: null,
-          motionOverlay: null,
-          hideBaseBody: false,
-          hideGear: Boolean(mOpts.hideBody),
-          flipClimb: false,
-          size: mSp.size
+      const mState = resolveSpriteMotionFrameState(mSp, elapsed);
+      if (mState) {
+        motionOverlay = {
+          canvas: mState.canvasA,
+          alphaA: mState.alphaA,
+          canvasB: mState.canvasB,
+          alphaB: mState.alphaB,
+          size: mState.size,
+          overallAlpha: mState.overallAlpha,
+          replacesBody: mState.replacesBody
         };
+        if (mState.replacesBody) {
+          hideBaseBody = mState.overallAlpha >= 0.99;
+          baseBodyAlpha = clamp(1 - mState.overallAlpha, 0, 1);
+        }
       }
     }
   }
@@ -3585,6 +3597,7 @@ export function resolveBodyPose(sp) {
         talkOverlay: null,
         motionOverlay,
         hideBaseBody,
+        baseBodyAlpha,
         hideGear,
         flipClimb: false,
         size: motionOverlay ? motionOverlay.size : TILE
@@ -3771,10 +3784,11 @@ export function resolveBodyPose(sp) {
     talkOffY,
     motionOverlay,
     hideBaseBody,
+    baseBodyAlpha,
     hideGear,
     flipClimb,
     fallbackRunLean,
-    size: sp.size,
+    size: (motionOverlay && motionOverlay.replacesBody) ? motionOverlay.size : sp.size,
     customLayMotion: false
   };
 }
@@ -6456,34 +6470,35 @@ export function drawPlayerBackdropShadow(world, alpha) {
     }
 
     if (!(resolved && resolved.hideBaseBody)) {
-      if (resolved && resolved.canvas) {
+      const baseA = resolved && Number.isFinite(resolved.baseBodyAlpha) ? resolved.baseBodyAlpha : 1;
+      if (baseA > 0.01) {
         charShadowCtx.save();
-        const flipH = resolved.flipClimb ? (player.facing > 0 ? -1 : 1) : (player.facing < 0 ? -1 : 1);
-        if (flipH < 0) charShadowCtx.scale(-1, 1);
-        charShadowCtx.drawImage(resolved.canvas, -Math.floor(drawDim * 0.5), -drawDim, drawDim, drawDim);
-        charShadowCtx.restore();
-      } else {
-        const { wfPose, wfStep } = resolveWireframePoseState();
-        const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
-        charShadowCtx.save();
-        charShadowCtx.translate(wfDx, -TILE);
-        drawWireframeShadowSilhouette(
-          charShadowCtx,
-          player.facing,
-          player.laying || player.blinkDur > 0 || shadowEquip.equipBlink || state.windowUnfocused,
-          player.sitting,
-          { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
-        );
+        if (baseA < 0.999) charShadowCtx.globalAlpha *= baseA;
+        if (resolved && resolved.canvas) {
+          charShadowCtx.save();
+          const flipH = resolved.flipClimb ? (player.facing > 0 ? -1 : 1) : (player.facing < 0 ? -1 : 1);
+          if (flipH < 0) charShadowCtx.scale(-1, 1);
+          charShadowCtx.drawImage(resolved.canvas, -Math.floor(drawDim * 0.5), -drawDim, drawDim, drawDim);
+          charShadowCtx.restore();
+        } else {
+          const { wfPose, wfStep } = resolveWireframePoseState();
+          const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
+          charShadowCtx.save();
+          charShadowCtx.translate(wfDx, -TILE);
+          drawWireframeShadowSilhouette(
+            charShadowCtx,
+            player.facing,
+            player.laying || player.blinkDur > 0 || shadowEquip.equipBlink || state.windowUnfocused,
+            player.sitting,
+            { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
+          );
+          charShadowCtx.restore();
+        }
         charShadowCtx.restore();
       }
     }
-    if (resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
-      const mOv = resolved.motionOverlay;
-      const mDim = mOv.size || drawDim;
-      charShadowCtx.save();
-      if (player.facing < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(mOv.canvas, -Math.floor(mDim * 0.5), -mDim, mDim, mDim);
-      charShadowCtx.restore();
+    if (resolved && resolved.motionOverlay) {
+      drawMotionOverlayLayer(charShadowCtx, resolved.motionOverlay, player.facing, null, true);
     }
 
     for (const slotKey of ['BODY', 'FACE', 'HAT']) {
@@ -6601,41 +6616,42 @@ function drawRemotePeersBackdropShadows(world, topLeft, botRight) {
 
     // 3. Base BODY rig or crisp 1px hollow wireframe silhouette
     if (!(resolved && resolved.hideBaseBody)) {
-      if (resolved && resolved.canvas) {
+      const baseA = resolved && Number.isFinite(resolved.baseBodyAlpha) ? resolved.baseBodyAlpha : 1;
+      if (baseA > 0.01) {
         charShadowCtx.save();
-        const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
-        if (flipH < 0) charShadowCtx.scale(-1, 1);
-        charShadowCtx.drawImage(resolved.canvas, -Math.floor(drawDim * 0.5), -drawDim, drawDim, drawDim);
-        charShadowCtx.restore();
-      } else {
-        const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
-        const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
-        const wfPose = peer.dead
-          ? 'DEAD'
-          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
-        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
-        const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
-        charShadowCtx.save();
-        charShadowCtx.translate(wfDx, -TILE);
-        drawWireframeShadowSilhouette(
-          charShadowCtx,
-          pf,
-          Boolean(peer.laying || peer.blinking),
-          Boolean(peer.sitting),
-          { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
-        );
+        if (baseA < 0.999) charShadowCtx.globalAlpha *= baseA;
+        if (resolved && resolved.canvas) {
+          charShadowCtx.save();
+          const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
+          if (flipH < 0) charShadowCtx.scale(-1, 1);
+          charShadowCtx.drawImage(resolved.canvas, -Math.floor(drawDim * 0.5), -drawDim, drawDim, drawDim);
+          charShadowCtx.restore();
+        } else {
+          const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+          const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
+          const wfPose = peer.dead
+            ? 'DEAD'
+            : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
+          const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
+          const wfDx = Math.round(footCx - TILE * 0.5) - snapFootX;
+          charShadowCtx.save();
+          charShadowCtx.translate(wfDx, -TILE);
+          drawWireframeShadowSilhouette(
+            charShadowCtx,
+            pf,
+            Boolean(peer.laying || peer.blinking),
+            Boolean(peer.sitting),
+            { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
+          );
+          charShadowCtx.restore();
+        }
         charShadowCtx.restore();
       }
     }
 
-    // 4. OVERLAY Motion
-    if (!peer.dead && resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
-      const mOv = resolved.motionOverlay;
-      const mDim = mOv.size || drawDim;
-      charShadowCtx.save();
-      if (pf < 0) charShadowCtx.scale(-1, 1);
-      charShadowCtx.drawImage(mOv.canvas, -Math.floor(mDim * 0.5), -mDim, mDim, mDim);
-      charShadowCtx.restore();
+    // 4. Active Motion frames
+    if (!peer.dead && resolved && resolved.motionOverlay) {
+      drawMotionOverlayLayer(charShadowCtx, resolved.motionOverlay, pf, null, true);
     }
 
     // 5. Front Wearables (BODY -> FACE -> HAT) & HOLDABLE
@@ -6871,60 +6887,61 @@ export function drawPlayer(alpha) {
 
     // Main Character Sprite or Bare Translucent Wireframe Fallback
     if (!(resolved && resolved.hideBaseBody)) {
-      if (resolved && resolved.canvas) {
+      const baseA = resolved && Number.isFinite(resolved.baseBodyAlpha) ? resolved.baseBodyAlpha : 1;
+      if (baseA > 0.01) {
         wCtx.save();
-        const flipH = resolved.flipClimb ? (player.facing > 0 ? -1 : 1) : (player.facing < 0 ? -1 : 1);
-        if (flipH < 0) wCtx.scale(-1, 1);
-        drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
-        if (resolved.blinkOverlay) {
-          drawSpriteWithOptionalTint(
+        if (baseA < 0.999) wCtx.globalAlpha *= baseA;
+        if (resolved && resolved.canvas) {
+          wCtx.save();
+          const flipH = resolved.flipClimb ? (player.facing > 0 ? -1 : 1) : (player.facing < 0 ? -1 : 1);
+          if (flipH < 0) wCtx.scale(-1, 1);
+          drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, effectiveCharTint);
+          if (resolved.blinkOverlay) {
+            drawSpriteWithOptionalTint(
+              wCtx,
+              resolved.blinkOverlay,
+              -drawDim * 0.5 + (resolved.blinkOffX || 0),
+              -drawDim + (resolved.blinkOffY || 0),
+              drawDim,
+              drawDim,
+              effectiveCharTint
+            );
+          }
+          if (resolved.talkOverlay) {
+            drawSpriteWithOptionalTint(
+              wCtx,
+              resolved.talkOverlay,
+              -drawDim * 0.5 + (resolved.talkOffX || 0),
+              -drawDim + (resolved.talkOffY || 0),
+              drawDim,
+              drawDim,
+              effectiveCharTint
+            );
+          }
+          wCtx.restore();
+        } else {
+          const { wfPose, wfStep } = resolveWireframePoseState();
+          wCtx.save();
+          wCtx.translate(-TILE * 0.5, -TILE);
+          drawDefaultWireframe(
             wCtx,
-            resolved.blinkOverlay,
-            -drawDim * 0.5 + (resolved.blinkOffX || 0),
-            -drawDim + (resolved.blinkOffY || 0),
-            drawDim,
-            drawDim,
-            effectiveCharTint
+            TILE,
+            TILE,
+            player.facing,
+            player.laying || player.blinkDur > 0 || charTr.equipBlink || state.windowUnfocused,
+            effectiveCharTint,
+            player.sitting,
+            { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
           );
+          wCtx.restore();
         }
-        if (resolved.talkOverlay) {
-          drawSpriteWithOptionalTint(
-            wCtx,
-            resolved.talkOverlay,
-            -drawDim * 0.5 + (resolved.talkOffX || 0),
-            -drawDim + (resolved.talkOffY || 0),
-            drawDim,
-            drawDim,
-            effectiveCharTint
-          );
-        }
-        wCtx.restore();
-      } else {
-        const { wfPose, wfStep } = resolveWireframePoseState();
-        wCtx.save();
-        wCtx.translate(-TILE * 0.5, -TILE);
-        drawDefaultWireframe(
-          wCtx,
-          TILE,
-          TILE,
-          player.facing,
-          player.laying || player.blinkDur > 0 || charTr.equipBlink || state.windowUnfocused,
-          effectiveCharTint,
-          player.sitting,
-          { pose: wfPose, step: wfStep, hurt: runtime.hurtFlash > 0 }
-        );
         wCtx.restore();
       }
     }
 
-    // OVERLAY Body Motion renders cleanly on top of base Body / wireframe
-    if (resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
-      const mOv = resolved.motionOverlay;
-      const mDim = mOv.size || drawDim;
-      wCtx.save();
-      if (player.facing < 0) wCtx.scale(-1, 1);
-      drawSpriteWithOptionalTint(wCtx, mOv.canvas, -mDim * 0.5, -mDim, mDim, mDim, effectiveCharTint);
-      wCtx.restore();
+    // Active Body Motion frames (supports REPLACES BODY, overlay layering & SOFTLY APPEARS crossfade)
+    if (resolved && resolved.motionOverlay) {
+      drawMotionOverlayLayer(wCtx, resolved.motionOverlay, player.facing, effectiveCharTint, false);
     }
 
     wCtx.restore();
@@ -8764,31 +8781,28 @@ function drawCameraLetterbox() {
 function resolvePeerBodyPose(bodySp, peer) {
   let motionOverlay = null;
   let hideBaseBody = false;
-  let hideGear = false;
+  let baseBodyAlpha = 1;
+  const hideGear = false;
 
   if (peer.motionId && !peer.dead) {
     const mSp = getSpriteById(peer.motionId);
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
-      const mOpts = mSp.motionOpts || defaultMotionOpts();
       const elapsed = Math.max(0, state.uiTime - (peer.motionStartAt || 0));
-      const playMode = peer.motionPlayMode || mOpts.playMode || 'HOLD';
-      const idx = resolveMotionFrameIndex(mSp, elapsed, playMode);
-      const mCanvas = mSp._canvases[idx];
-      if (mOpts.renderMode === 'OVERLAY') {
-        motionOverlay = { canvas: mCanvas, size: mSp.size };
-        hideBaseBody = Boolean(mOpts.hideBody);
-        hideGear = Boolean(mOpts.hideBody);
-      } else {
-        return {
-          canvas: mCanvas,
-          blinkOverlay: null,
-          talkOverlay: null,
-          motionOverlay: null,
-          hideBaseBody: false,
-          hideGear: Boolean(mOpts.hideBody),
-          flipClimb: false,
-          size: mSp.size
+      const mState = resolveSpriteMotionFrameState(mSp, elapsed);
+      if (mState) {
+        motionOverlay = {
+          canvas: mState.canvasA,
+          alphaA: mState.alphaA,
+          canvasB: mState.canvasB,
+          alphaB: mState.alphaB,
+          size: mState.size,
+          overallAlpha: mState.overallAlpha,
+          replacesBody: mState.replacesBody
         };
+        if (mState.replacesBody) {
+          hideBaseBody = mState.overallAlpha >= 0.99;
+          baseBodyAlpha = clamp(1 - mState.overallAlpha, 0, 1);
+        }
       }
     }
   }
@@ -8801,6 +8815,7 @@ function resolvePeerBodyPose(bodySp, peer) {
         talkOverlay: null,
         motionOverlay,
         hideBaseBody,
+        baseBodyAlpha,
         hideGear,
         flipClimb: false,
         size: motionOverlay ? motionOverlay.size : TILE
@@ -8985,10 +9000,11 @@ function resolvePeerBodyPose(bodySp, peer) {
     talkOffY,
     motionOverlay,
     hideBaseBody,
+    baseBodyAlpha,
     hideGear,
     flipClimb,
     fallbackRunLean,
-    size: bodySp.size
+    size: (motionOverlay && motionOverlay.replacesBody) ? motionOverlay.size : bodySp.size
   };
 }
 
@@ -9121,67 +9137,68 @@ function drawRemotePeers(world) {
 
     // 3. Full BODY rig (or bare colored wireframe fallback when peer has no Body equipped)
     if (!(resolved && resolved.hideBaseBody)) {
-      if (resolved && resolved.canvas) {
+      const baseA = resolved && Number.isFinite(resolved.baseBodyAlpha) ? resolved.baseBodyAlpha : 1;
+      if (baseA > 0.01) {
         wCtx.save();
-        const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
-        if (flipH < 0) wCtx.scale(-1, 1);
-        drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
-        if (resolved.blinkOverlay) {
-          drawSpriteWithOptionalTint(
+        if (baseA < 0.999) wCtx.globalAlpha *= baseA;
+        if (resolved && resolved.canvas) {
+          wCtx.save();
+          const flipH = resolved.flipClimb ? (pf > 0 ? -1 : 1) : pf;
+          if (flipH < 0) wCtx.scale(-1, 1);
+          drawSpriteWithOptionalTint(wCtx, resolved.canvas, -drawDim * 0.5, -drawDim, drawDim, drawDim, peerTint);
+          if (resolved.blinkOverlay) {
+            drawSpriteWithOptionalTint(
+              wCtx,
+              resolved.blinkOverlay,
+              -drawDim * 0.5 + (resolved.blinkOffX || 0),
+              -drawDim + (resolved.blinkOffY || 0),
+              drawDim,
+              drawDim,
+              peerTint
+            );
+          }
+          if (resolved.talkOverlay) {
+            drawSpriteWithOptionalTint(
+              wCtx,
+              resolved.talkOverlay,
+              -drawDim * 0.5 + (resolved.talkOffX || 0),
+              -drawDim + (resolved.talkOffY || 0),
+              drawDim,
+              drawDim,
+              peerTint
+            );
+          }
+          wCtx.restore();
+        } else {
+          const rgb = hexToRgb(peer.color || '#7be098');
+          const wfTint = peerTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
+          const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
+          const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
+          const wfPose = peer.dead
+            ? 'DEAD'
+            : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
+          const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
+          wCtx.save();
+          wCtx.translate(-TILE * 0.5, -TILE);
+          drawDefaultWireframe(
             wCtx,
-            resolved.blinkOverlay,
-            -drawDim * 0.5 + (resolved.blinkOffX || 0),
-            -drawDim + (resolved.blinkOffY || 0),
-            drawDim,
-            drawDim,
-            peerTint
+            TILE,
+            TILE,
+            pf,
+            Boolean(peer.laying || peer.blinking),
+            wfTint,
+            Boolean(peer.sitting),
+            { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
           );
+          wCtx.restore();
         }
-        if (resolved.talkOverlay) {
-          drawSpriteWithOptionalTint(
-            wCtx,
-            resolved.talkOverlay,
-            -drawDim * 0.5 + (resolved.talkOffX || 0),
-            -drawDim + (resolved.talkOffY || 0),
-            drawDim,
-            drawDim,
-            peerTint
-          );
-        }
-        wCtx.restore();
-      } else {
-        const rgb = hexToRgb(peer.color || '#7be098');
-        const wfTint = peerTint || (rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)` : 'rgba(123, 224, 152, 0.42)');
-        const dxMove = Math.abs((peer.targetX !== undefined ? peer.targetX : peer.x) - peer.x);
-        const peerRun = peer.pose === 'RUN' || Math.abs(peer.vx || 0) > PHYS.walkMax + 16;
-        const wfPose = peer.dead
-          ? 'DEAD'
-          : ((peer.creating || peer.pose === 'CREATE') ? 'CREATE' : (peer.climbing ? 'CLIMB' : (peer.swimming ? 'SWIM' : (peer.sitting ? 'SIT' : (!peer.grounded ? (peer.vy < 0 ? 'JUMP' : 'FALL') : (peerRun ? 'RUN' : (dxMove > 0.35 ? 'WALK' : 'STAND')))))));
-        const wfStep = wfPose === 'CREATE' ? (Math.floor(state.uiTime * 3.5) & 1) : (Math.floor(state.uiTime * (wfPose === 'RUN' ? 16 : 11)) & 3);
-        wCtx.save();
-        wCtx.translate(-TILE * 0.5, -TILE);
-        drawDefaultWireframe(
-          wCtx,
-          TILE,
-          TILE,
-          pf,
-          Boolean(peer.laying || peer.blinking),
-          wfTint,
-          Boolean(peer.sitting),
-          { pose: wfPose, step: wfStep, hurt: Boolean(peer.hurt) }
-        );
         wCtx.restore();
       }
     }
 
-    // 4. OVERLAY Motion
-    if (!peer.dead && resolved && resolved.motionOverlay && resolved.motionOverlay.canvas) {
-      const mOv = resolved.motionOverlay;
-      const mDim = mOv.size || drawDim;
-      wCtx.save();
-      if (pf < 0) wCtx.scale(-1, 1);
-      drawSpriteWithOptionalTint(wCtx, mOv.canvas, -mDim * 0.5, -mDim, mDim, mDim, peerTint);
-      wCtx.restore();
+    // 4. Active Motion frames
+    if (!peer.dead && resolved && resolved.motionOverlay) {
+      drawMotionOverlayLayer(wCtx, resolved.motionOverlay, pf, peerTint, false);
     }
 
     // 5. Front Wearables (BODY -> FACE -> HAT)
@@ -9536,10 +9553,12 @@ export function renderWorld(alpha) {
   drawRemotePeersBackdropShadows(world, topLeft, botRight);
   drawPlayerBackdropShadow(world, alpha);
   drawCompanionDynamic(world, alpha, true);
+  drawMotionEffectList(wCtx, runtime.motionEffects, true);
   drawRemotePeers(world);
   drawCharDepartureGhosts(world);
   drawPlayer(alpha);
   drawCompanionDynamic(world, alpha, false);
+  drawMotionEffectList(wCtx, runtime.motionEffects, false);
   drawFrontWorldDynamics(world, worldOriginX, worldOriginY, worldScale);
   const hasMainFront2 = drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'solid');
   const hasRtFront2 = drawRuntimeEntities(world, alpha, 'solid');

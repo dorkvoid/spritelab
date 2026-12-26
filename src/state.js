@@ -166,7 +166,8 @@ export const runtime = {
   companionDyn: null,         // { id, x, y, vx, vy, facing, marker, markerStart, actionTimer, startTime, startDone, lastSoundKey, lastSayKey } | null
   dynamicTriggers: new Map(), // 'tx,ty' -> { startTime, active, lastSoundKey, lastSayKey } for STARTS ON TOUCH Dynamics
   speechBubbles: [],          // [{ id, target, key, wx, wy, text, style, createdAt, duration }]
-  motionFxProjectiles: [],    // Harmless decorative launched motion FX sprites [{ x, y, vx, vy, life, maxLife, canvas, size, rot }]
+  motionFxProjectiles: [],    // Legacy decorative launched motion FX sprites
+  motionEffects: [],          // Custom Cel-3 Motion Effect particles (local + same-area peers)
   remotePeers: new Map(),     // peerId -> { id, name, color, areaName, x, y, targetX, targetY, facing, pose, bodyId, wear, holdId, mountId, motionId, compId, ... }
   remoteSprites: new Map(),   // Ephemeral visited/published world sprites (never persisted to localStorage so locked creations stay protected!)
   peerSprites: new Map(),     // Ephemeral in-room peer avatar/gear/companion sprites (isolated from remoteSprites so world resyncs never wipe peer bodies!)

@@ -20,6 +20,7 @@ import {
 } from '../dom.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
+import { getMotionEffectCanvas, getMotionSpokenDuration, hasCanvasPixels, tickMotionEmitter } from '../motionEngine.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import { getSpriteById, player, runtime, state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
@@ -237,31 +238,24 @@ export function triggerPlayerMotion(spriteId, opts = null) {
   }
 
   const forcedQuick = Boolean(opts && opts.forceQuick);
-  const playMode = forcedQuick ? 'QUICK' : mOpts.playMode;
-  const frameCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
-  const fps = clamp(sp.fps || 6, 1, 24);
-  const duration = (playMode === 'QUICK' || playMode === 'SPOKEN')
-    ? (frameCount <= 1 ? 0.95 : Math.max(0.45, frameCount / fps))
-    : Infinity;
+  const duration = forcedQuick ? getMotionSpokenDuration(mOpts) : Infinity;
 
   const prevVis = mOpts.equipAnim ? captureCurrentCharVisual() : null;
+  const emitter = { started: false, fxTick: 0 };
   state.activeMotionId = sp.id;
   runtime.activeMotion = {
     id: sp.id,
     startTime: state.simTime,
     duration,
-    playMode,
-    renderMode: mOpts.renderMode,
-    hideBody: mOpts.hideBody,
-    allowMove: mOpts.allowMove,
-    equipAnim: mOpts.equipAnim,
-    particles: mOpts.particles,
-    fxTick: 0
+    replacesBody: mOpts.replacesBody !== false,
+    allowMove: Boolean(mOpts.allowMove),
+    equipAnim: Boolean(mOpts.equipAnim),
+    emitter
   };
 
   // Optional body equip/transform animation (OFF by default for snappy instant poses)
   if (mOpts.equipAnim && prevVis) {
-    if (mOpts.renderMode !== 'OVERLAY') {
+    if (mOpts.replacesBody !== false) {
       triggerBodyAnim('equip', prevVis, 'body', { sprite: sp, isMotion: true });
     } else {
       SFX.playBodyEquip('equip');
@@ -269,10 +263,10 @@ export function triggerPlayerMotion(spriteId, opts = null) {
   }
 
   const cx = player.x + player.w * 0.5;
-  const topY = player.y;
-  spawnMotionParticleBurstAt(mOpts.particles, cx, topY, player.facing, sp);
-  if (mOpts.launchFx) {
-    spawnMotionLaunchProjectileAt(cx, topY, player.facing, sp);
+  const footY = player.y + player.h;
+  const effCanvas = getMotionEffectCanvas(sp);
+  if (effCanvas) {
+    tickMotionEmitter(emitter, effCanvas, sp.size, mOpts, runtime.motionEffects, cx, footY, player.facing, 0, 0);
   }
 
   emitWorldEvent('player:motion', { spriteId: sp.id, name: sp.name, sprite: sp });
@@ -280,12 +274,9 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     kind: 'motion_fx',
     spriteId: sp.id,
     x: Math.round(cx),
-    y: Math.round(topY),
+    y: Math.round(footY),
     facing: player.facing,
-    particles: mOpts.particles,
-    launchFx: Boolean(mOpts.launchFx),
     equipAnim: Boolean(mOpts.equipAnim),
-    playMode,
     duration: Number.isFinite(duration) ? Math.round(duration * 100) / 100 : 0
   });
   if (state.motionBarOpen) renderMotionBar();
@@ -304,40 +295,41 @@ export function stepActiveMotion(dt) {
     return;
   }
 
+  const mOpts = sanitizeMotionOpts(sp.motionOpts);
   if (!runtime.activeMotion || runtime.activeMotion.id !== sp.id) {
-    const mOpts = sanitizeMotionOpts(sp.motionOpts);
-    const frameCount = Math.max(1, (sp._canvases && sp._canvases.length) || 1);
-    const fps = clamp(sp.fps || 6, 1, 24);
     runtime.activeMotion = {
       id: sp.id,
       startTime: state.simTime,
-      duration: (mOpts.playMode === 'QUICK' || mOpts.playMode === 'SPOKEN')
-        ? (frameCount <= 1 ? 0.95 : Math.max(0.45, frameCount / fps))
-        : Infinity,
-      playMode: mOpts.playMode,
-      renderMode: mOpts.renderMode,
-      hideBody: mOpts.hideBody,
-      allowMove: mOpts.allowMove,
-      equipAnim: mOpts.equipAnim,
-      particles: mOpts.particles,
-      fxTick: 0
+      duration: Infinity,
+      replacesBody: mOpts.replacesBody !== false,
+      allowMove: Boolean(mOpts.allowMove),
+      equipAnim: Boolean(mOpts.equipAnim),
+      emitter: { started: false, fxTick: 0 }
     };
   }
 
   const am = runtime.activeMotion;
-  const elapsed = state.simTime - am.startTime;
+  const elapsed = Math.max(0, state.simTime - am.startTime);
   if (Number.isFinite(am.duration) && elapsed >= am.duration) {
     stopActiveMotion(true, true);
     return;
   }
 
-  // Periodic gentle ambient particle trickle during sustained HOLD / HOLD_LAST motions
-  if (am.particles && am.particles !== 'NONE' && am.particles !== 'POOF') {
-    am.fxTick += dt;
-    if (am.fxTick >= 0.72) {
-      am.fxTick = 0;
-      spawnMotionParticleBurstAt(am.particles, player.x + player.w * 0.5, player.y, player.facing, sp);
-    }
+  if (!am.emitter) am.emitter = { started: false, fxTick: 0 };
+  const effCanvas = getMotionEffectCanvas(sp);
+  if (effCanvas) {
+    tickMotionEmitter(
+      am.emitter,
+      effCanvas,
+      sp.size,
+      mOpts,
+      runtime.motionEffects,
+      player.x + player.w * 0.5,
+      player.y + player.h,
+      player.facing,
+      dt,
+      elapsed
+    );
   }
 }
 
@@ -371,8 +363,11 @@ function openMotionPickerForSlot(slotIdx) {
         for (let ci = 0; ci < sp._canvases.length; ci++) {
           if (sp._canvases[ci]) cCtx.drawImage(sp._canvases[ci], 0, 0);
         }
-      } else if (sp._canvases && sp._canvases[0]) {
-        cCtx.drawImage(sp._canvases[0], 0, 0);
+      } else if (sp._canvases && sp._canvases.length > 0) {
+        const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
+          ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])
+          : sp._canvases[0];
+        if (iconC) cCtx.drawImage(iconC, 0, 0);
       }
       const lbl = document.createElement('span');
       lbl.textContent = sp.name;
@@ -442,8 +437,11 @@ export function renderMotionBar() {
         for (let ci = 0; ci < sp._canvases.length; ci++) {
           if (sp._canvases[ci]) cCtx.drawImage(sp._canvases[ci], 0, 0);
         }
-      } else if (sp._canvases && sp._canvases[0]) {
-        cCtx.drawImage(sp._canvases[0], 0, 0);
+      } else if (sp._canvases && sp._canvases.length > 0) {
+        const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
+          ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])
+          : sp._canvases[0];
+        if (iconC) cCtx.drawImage(iconC, 0, 0);
       }
       slot.appendChild(c);
 
@@ -578,8 +576,11 @@ function matchSpokenMotion(normalizedText) {
   const checkSprite = sp => {
     if (!sp || sp.type !== 'BODY' || sp.subType !== 'MOTION') return false;
     const mOpts = sanitizeMotionOpts(sp.motionOpts);
-    if (mOpts.playMode !== 'SPOKEN' || !mOpts.keywords) return false;
-    const words = mOpts.keywords.toLowerCase().split(',').map(w => w.trim()).filter(Boolean);
+    if (!mOpts.spoken) return false;
+    const rawKeywords = (mOpts.keywords || '').trim();
+    const words = rawKeywords
+      ? rawKeywords.toLowerCase().split(',').map(w => w.trim()).filter(Boolean)
+      : [String(sp.name || '').toLowerCase().trim()].filter(Boolean);
     for (let i = 0; i < words.length; i++) {
       const w = words[i];
       if (!w) continue;

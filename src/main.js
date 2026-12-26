@@ -235,6 +235,8 @@ function mainLoop(now) {
       } else if (hasBigFx) {
         renderEditorPreview();
       }
+    } else if (editor.type === 'BODY' && editor.subType === 'MOTION') {
+      renderEditorPreview();
     } else if (isBodyRigMode() && (editor.bodyState === 'BLINK' || editor.bodyState === 'TALK')) {
       renderEditorPreview();
     } else {

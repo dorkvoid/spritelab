@@ -122,13 +122,30 @@ import {
   liquidThickCheck,
   mirrorXBtn,
   motionAllowMoveCheck,
+  motionCelTabs,
   motionEquipAnimCheck,
-  motionHideBodyCheck,
+  motionFrameSpeedSelect,
+  motionFxAmountSelect,
+  motionFxAtOnceCheck,
+  motionFxBehindBodyCheck,
+  motionFxBrightCheck,
+  motionFxDelayedStartCheck,
+  motionFxDirSelect,
+  motionFxFadeInCheck,
+  motionFxInvisibleCheck,
+  motionFxLifetimeSelect,
+  motionFxLightweightCheck,
+  motionFxNonFlippingCheck,
+  motionFxRandomPosCheck,
+  motionFxRotatesCheck,
+  motionFxSpeedSelect,
+  motionFxStyleSelect,
+  motionFxZigZagCheck,
   motionKeywordsInput,
-  motionLaunchFxCheck,
-  motionParticlesSelect,
-  motionPlayModeSelect,
-  motionRenderModeSelect,
+  motionReplacesBodyCheck,
+  motionSoftAppearCheck,
+  motionSpokenCheck,
+  motionStopsCheck,
   nextFrameBtn,
   onionBtn,
   openCreateBtn,
@@ -283,6 +300,7 @@ import {
   isBodyRigMode,
   isEditorSingleCelMode,
   isLightGlowMode,
+  isMotionMode,
   resetSymmetryCenter,
   selectBodyState,
   selectLightGlowCell,
@@ -909,28 +927,82 @@ export function initEditorStaticUI() {
   if (camLetterboxCheck) camLetterboxCheck.addEventListener('change', onCamOptChange);
   if (camHidePlayCheck) camHidePlayCheck.addEventListener('change', onCamOptChange);
 
-  // Body Motion Emote & Playback Options
+  // Body Motion 3-Cel Switcher & Frame / Effect Options
+  if (motionCelTabs) {
+    motionCelTabs.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-mcel]');
+      if (!btn || !isMotionMode()) return;
+      const idx = clamp(parseInt(btn.dataset.mcel, 10) || 0, 0, 2);
+      clearEditorSelection(true);
+      editor.frameIdx = idx;
+      editor.previewIdx = idx;
+      updatePreviewHeaderUI();
+      emitWorldEvent('editor:fx-frame-switched');
+      emitWorldEvent('editor:canvas-changed', { stroke: false });
+      refreshEditorAll();
+    });
+  }
+
   const onMotionOptChange = () => {
-    editor.motionOpts.renderMode = motionRenderModeSelect ? motionRenderModeSelect.value : 'REPLACE';
-    editor.motionOpts.playMode = motionPlayModeSelect ? motionPlayModeSelect.value : 'HOLD';
+    editor.motionOpts.v = 2;
+    editor.motionOpts.frameSpeed = motionFrameSpeedSelect ? motionFrameSpeedSelect.value : 'NORMAL';
+    editor.motionOpts.replacesBody = motionReplacesBodyCheck ? motionReplacesBodyCheck.checked : true;
+    editor.motionOpts.stops = motionStopsCheck ? motionStopsCheck.checked : false;
+    editor.motionOpts.softlyAppears = motionSoftAppearCheck ? motionSoftAppearCheck.checked : false;
+    editor.motionOpts.spoken = motionSpokenCheck ? motionSpokenCheck.checked : false;
     editor.motionOpts.keywords = motionKeywordsInput ? motionKeywordsInput.value.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
-    editor.motionOpts.particles = motionParticlesSelect ? motionParticlesSelect.value : 'NONE';
-    editor.motionOpts.equipAnim = motionEquipAnimCheck ? motionEquipAnimCheck.checked : false;
     editor.motionOpts.allowMove = motionAllowMoveCheck ? motionAllowMoveCheck.checked : false;
-    editor.motionOpts.hideBody = motionHideBodyCheck ? motionHideBodyCheck.checked : false;
-    editor.motionOpts.launchFx = motionLaunchFxCheck ? motionLaunchFxCheck.checked : false;
+    editor.motionOpts.equipAnim = motionEquipAnimCheck ? motionEquipAnimCheck.checked : false;
+
+    editor.motionOpts.fxStyle = motionFxStyleSelect ? motionFxStyleSelect.value : 'RISE';
+    editor.motionOpts.fxDir = motionFxDirSelect ? motionFxDirSelect.value : 'UPWARD';
+    editor.motionOpts.fxSpeed = motionFxSpeedSelect ? motionFxSpeedSelect.value : 'NORMAL';
+    editor.motionOpts.fxLifetime = motionFxLifetimeSelect ? motionFxLifetimeSelect.value : 'NORMAL';
+    editor.motionOpts.fxAmount = motionFxAmountSelect ? motionFxAmountSelect.value : 'NORMAL';
+    editor.motionOpts.fxRotates = motionFxRotatesCheck ? motionFxRotatesCheck.checked : false;
+    editor.motionOpts.fxLightweight = motionFxLightweightCheck ? motionFxLightweightCheck.checked : false;
+    editor.motionOpts.fxBright = motionFxBrightCheck ? motionFxBrightCheck.checked : false;
+    editor.motionOpts.fxBehindBody = motionFxBehindBodyCheck ? motionFxBehindBodyCheck.checked : false;
+    editor.motionOpts.fxFadeIn = motionFxFadeInCheck ? motionFxFadeInCheck.checked : false;
+    editor.motionOpts.fxZigZag = motionFxZigZagCheck ? motionFxZigZagCheck.checked : false;
+    editor.motionOpts.fxAtOnce = motionFxAtOnceCheck ? motionFxAtOnceCheck.checked : false;
+    editor.motionOpts.fxDelayedStart = motionFxDelayedStartCheck ? motionFxDelayedStartCheck.checked : false;
+    editor.motionOpts.fxRandomPos = motionFxRandomPosCheck ? motionFxRandomPosCheck.checked : false;
+    editor.motionOpts.fxNonFlipping = motionFxNonFlippingCheck ? motionFxNonFlippingCheck.checked : false;
+    editor.motionOpts.fxInvisible = motionFxInvisibleCheck ? motionFxInvisibleCheck.checked : false;
+
     updateMotionOptionsUI();
     renderEditorPreview();
     markEditorDirty();
   };
-  if (motionRenderModeSelect) motionRenderModeSelect.addEventListener('change', onMotionOptChange);
-  if (motionPlayModeSelect) motionPlayModeSelect.addEventListener('change', onMotionOptChange);
+  [
+    motionFrameSpeedSelect,
+    motionReplacesBodyCheck,
+    motionStopsCheck,
+    motionSoftAppearCheck,
+    motionSpokenCheck,
+    motionAllowMoveCheck,
+    motionEquipAnimCheck,
+    motionFxStyleSelect,
+    motionFxDirSelect,
+    motionFxSpeedSelect,
+    motionFxLifetimeSelect,
+    motionFxAmountSelect,
+    motionFxRotatesCheck,
+    motionFxLightweightCheck,
+    motionFxBrightCheck,
+    motionFxBehindBodyCheck,
+    motionFxFadeInCheck,
+    motionFxZigZagCheck,
+    motionFxAtOnceCheck,
+    motionFxDelayedStartCheck,
+    motionFxRandomPosCheck,
+    motionFxNonFlippingCheck,
+    motionFxInvisibleCheck
+  ].forEach(el => {
+    if (el) el.addEventListener('change', onMotionOptChange);
+  });
   if (motionKeywordsInput) motionKeywordsInput.addEventListener('input', onMotionOptChange);
-  if (motionParticlesSelect) motionParticlesSelect.addEventListener('change', onMotionOptChange);
-  if (motionEquipAnimCheck) motionEquipAnimCheck.addEventListener('change', onMotionOptChange);
-  if (motionAllowMoveCheck) motionAllowMoveCheck.addEventListener('change', onMotionOptChange);
-  if (motionHideBodyCheck) motionHideBodyCheck.addEventListener('change', onMotionOptChange);
-  if (motionLaunchFxCheck) motionLaunchFxCheck.addEventListener('change', onMotionOptChange);
 
   // Placeable Farback Scenery Studio Launcher & Stack Toggle
   if (openFarbackStudioBtn) {

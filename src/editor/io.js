@@ -94,6 +94,7 @@ import {
   isBodyRigMode,
   isEditorSingleCelMode,
   isLightGlowMode,
+  isMotionMode,
   resetSymmetryCenter,
   selectLightGlowCell,
   setEditorAnimMode,
@@ -579,6 +580,15 @@ export function openEditor(spriteId = null) {
       editor.frames = [editor.baseLightPixels];
       editor.stateFps = {};
       editor.stateModes = defaultBodyStateModes();
+    } else if (existing.type === 'BODY' && existing.subType === 'MOTION') {
+      const dec = existing.frames.map(f => decodeFrame(f, existing.size));
+      const f0 = dec[0] || createEmptyPixels(existing.size);
+      const f1 = dec[1] || createEmptyPixels(existing.size);
+      const keepEffect = dec.length >= 3 && ((existing.motionOpts && existing.motionOpts.v === 2) || dec.length === 3);
+      const f2 = keepEffect ? dec[2] : createEmptyPixels(existing.size);
+      editor.frames = [f0, f1, f2];
+      editor.stateFps = {};
+      editor.stateModes = defaultBodyStateModes();
     } else {
       editor.frames = existing.frames.map(f => decodeFrame(f, existing.size));
       editor.stateFps = {};
@@ -954,6 +964,11 @@ export function saveCurrentSprite(asCopy = false) {
     const f0 = editor.frames[0] || createEmptyPixels(TILE);
     const f1 = editor.frames[1] || createEmptyPixels(TILE);
     encodedFrames = [encodeFrame(f0), encodeFrame(f1)];
+  } else if (isMotionMode()) {
+    const f0 = editor.frames[0] || createEmptyPixels(editor.size);
+    const f1 = editor.frames[1] || createEmptyPixels(editor.size);
+    const f2 = editor.frames[2] || createEmptyPixels(editor.size);
+    encodedFrames = [encodeFrame(f0), encodeFrame(f1), encodeFrame(f2)];
   } else {
     let primaryFrame = editor.frames[0] || createEmptyPixels(editor.size);
     if (!hasAnyPixel(primaryFrame)) {

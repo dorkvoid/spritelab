@@ -605,6 +605,10 @@ export function isBodyRigMode() {
   return editor.type === 'BODY' && editor.subType !== 'MOTION';
 }
 
+export function isMotionMode() {
+  return editor.type === 'BODY' && editor.subType === 'MOTION';
+}
+
 export function isLightGlowMode() {
   return editor.type === 'LIGHT' && editor.subType === 'LIGHT GLOW';
 }

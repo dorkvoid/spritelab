@@ -40,6 +40,7 @@ import { isBuiltinHubSpriteId } from '../hubworld.js';
 import { canCloneSprite, canEditSprite, getRemixOriginLabel, getSpriteCreatorLabel, isCollectedSprite, isOwnedByCurrentUser, isRemixSprite } from '../integrity.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
 import { emitWorldEvent } from '../events.js';
+import { getMotionFrameDuration, hasCanvasPixels } from '../motionEngine.js';
 import { pruneMotionBars, renderMotionBar, stopActiveMotion, triggerPlayerMotion } from './motionBar.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import {
@@ -951,6 +952,15 @@ export function renderSidebar() {
       for (let ci = 0; ci < sp._canvases.length; ci++) {
         if (sp._canvases[ci]) tCtx.drawImage(sp._canvases[ci], 0, 0);
       }
+    } else if (sp.type === 'BODY' && sp.subType === 'MOTION' && sp._canvases && sp._canvases.length > 0) {
+      const f0 = hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
+      const f1 = hasCanvasPixels(sp._canvases[1]) ? sp._canvases[1] : null;
+      const f2 = hasCanvasPixels(sp._canvases[2]) ? sp._canvases[2] : null;
+      const initialCanvas = f0 || f1 || f2 || sp._canvases[0];
+      if (initialCanvas) tCtx.drawImage(initialCanvas, 0, 0);
+      if (f0 && f1) {
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
+      }
     } else if (sp._canvases && sp._canvases[0]) {
       const thumbAlpha = sp.type === 'LIQUID' ? Math.max(0.15, getLiquidOpacity(sp)) : 1;
       if (thumbAlpha < 0.999) tCtx.globalAlpha = thumbAlpha;
@@ -1213,7 +1223,10 @@ export function updateDockThumbAnimations() {
       continue;
     }
     let idx;
-    if (sp.type === 'CHANGING' && sp.subType === 'LIVELY THING') {
+    if (sp.type === 'BODY' && sp.subType === 'MOTION') {
+      const dur = getMotionFrameDuration(sp.motionOpts);
+      idx = Math.floor(state.uiTime / Math.max(0.08, dur)) % 2;
+    } else if (sp.type === 'CHANGING' && sp.subType === 'LIVELY THING') {
       idx = evalLivelyFrameIndex(sp._canvases.length, state.uiTime, rate, i * 3.7);
     } else {
       idx = Math.floor(state.uiTime * rate) % sp._canvases.length;

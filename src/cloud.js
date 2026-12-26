@@ -50,7 +50,7 @@ import {
   scheduleWorldAutoSave,
   serializeSprite
 } from './storage.js';
-import { spawnMotionLaunchProjectileAt, spawnMotionParticleBurstAt } from './ui/motionBar.js';
+import { getMotionEffectCanvas, tickMotionEmitter } from './motionEngine.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
@@ -2873,10 +2873,8 @@ function createPeerRecord(src) {
     mountTy: Number.isFinite(Number(src.mountTy)) ? Number(src.mountTy) : null,
     motionId: src.motionId || null,
     motionStartAt: state.uiTime,
-    motionPlayMode: 'HOLD',
     motionDuration: 0,
-    motionFxTick: 0,
-    pendingLaunchMotionId: null,
+    motionEmitter: { started: false, fxTick: 0 },
     compId: src.compId || null,
     compX: Number.isFinite(Number(src.compX)) ? Number(src.compX) : sx,
     compY: Number.isFinite(Number(src.compY)) ? Number(src.compY) : sy,
@@ -3050,19 +3048,8 @@ function applyIncomingAvatarPayload(payload) {
   if (peer.motionId !== (payload.motionId || null)) {
     peer.motionId = payload.motionId || null;
     peer.motionStartAt = state.uiTime;
-    const mSp = peer.motionId ? getSpriteById(peer.motionId) : null;
-    peer.motionPlayMode = (mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD';
     peer.motionDuration = 0;
-    peer.motionFxTick = 0;
-  }
-  if (peer.pendingLaunchMotionId && peer.pendingLaunchMotionId === peer.motionId) {
-    const launchedSp = getSpriteById(peer.pendingLaunchMotionId);
-    if (launchedSp) {
-      peer.pendingLaunchMotionId = null;
-      if (canSpawnRemoteCosmeticFx() && peer.areaName === getCurrentAreaKey()) {
-        spawnMotionLaunchProjectileAt(peer.x + TILE * 0.5, peer.y, peer.facing, launchedSp);
-      }
-    }
+    peer.motionEmitter = { started: false, fxTick: 0 };
   }
   peer.compId = payload.compId || null;
   peer.avatarRev = Math.max(peer.avatarRev || 0, Number(payload.avatarRev) || 1);
@@ -3456,36 +3443,30 @@ function applyRemoteWorldAction(payload) {
     const sid = typeof payload.spriteId === 'string' ? payload.spriteId : null;
     const mSp = sid ? getSpriteById(sid) : null;
     const dur = Number(payload.duration);
-    const playMode = typeof payload.playMode === 'string'
-      ? payload.playMode
-      : ((mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD');
     if (peer) {
       if (sid) peer.motionId = sid;
       peer.motionStartAt = state.uiTime;
-      peer.motionPlayMode = playMode;
       peer.motionDuration = (Number.isFinite(dur) && dur > 0) ? dur : 0;
-      peer.motionFxTick = 0;
+      peer.motionEmitter = { started: false, fxTick: 0 };
       if (sid && !mSp) {
-        if (payload.launchFx) peer.pendingLaunchMotionId = sid;
         requestPeerAvatar(peer.id);
-      } else {
-        peer.pendingLaunchMotionId = null;
       }
     }
     if (!allowCosmeticFx) return;
     const mx = peer ? (peer.x + TILE * 0.5) : Number(payload.x);
-    const my = peer ? peer.y : Number(payload.y);
+    const my = peer ? (peer.y + TILE) : Number(payload.y);
     if (!Number.isFinite(mx) || !Number.isFinite(my)) return;
     const dir = Number(payload.facing) < 0 ? -1 : (peer && peer.facing < 0 ? -1 : 1);
-    if (typeof payload.particles === 'string' && payload.particles !== 'NONE') {
-      spawnMotionParticleBurstAt(payload.particles, mx, my, dir, mSp);
-    }
-    if (payload.launchFx && mSp) {
-      spawnMotionLaunchProjectileAt(mx, my, dir, mSp);
+    if (mSp) {
+      const effCanvas = getMotionEffectCanvas(mSp);
+      if (effCanvas) {
+        const em = (peer && peer.motionEmitter) || { started: false, fxTick: 0 };
+        tickMotionEmitter(em, effCanvas, mSp.size, mSp.motionOpts, runtime.motionEffects, mx, my, dir, 0, 0);
+      }
     }
     if (payload.equipAnim) {
       const fx = getTileFxColors(mSp, (peer && peer.color) || '#ffd48c');
-      spawnBurstParticles(mx, my + TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || (peer && peer.color) || '#f28c38');
+      spawnBurstParticles(mx, my - TILE * 0.5, fx.light || '#ffd48c', 8, 52, fx.main || (peer && peer.color) || '#f28c38');
       const dist = Math.hypot(mx - player.x, my - player.y);
       if (dist < TILE * 26) SFX.playBodyEquip('equip');
     }
@@ -3496,8 +3477,7 @@ function applyRemoteWorldAction(payload) {
     if (peer) {
       peer.motionId = null;
       peer.motionDuration = 0;
-      peer.motionFxTick = 0;
-      peer.pendingLaunchMotionId = null;
+      peer.motionEmitter = { started: false, fxTick: 0 };
     }
     return;
   }
@@ -4780,10 +4760,8 @@ export async function joinInstanceRoom(rawTopic, opts = null, retryAttempt = 0) 
         if (payload.motionId !== undefined && peer.motionId !== (payload.motionId || null)) {
           peer.motionId = payload.motionId || null;
           peer.motionStartAt = state.uiTime;
-          const mSp = peer.motionId ? getSpriteById(peer.motionId) : null;
-          peer.motionPlayMode = (mSp && mSp.motionOpts && mSp.motionOpts.playMode) || 'HOLD';
           peer.motionDuration = 0;
-          peer.motionFxTick = 0;
+          peer.motionEmitter = { started: false, fxTick: 0 };
         }
         if (Number.isFinite(Number(payload.compX)) && Number.isFinite(Number(payload.compY))) {
           peer.compTargetX = Number(payload.compX);
@@ -5982,20 +5960,31 @@ export function tickCloudHangout(dt) {
       const rate = strokeActive ? cFps : Math.max(1.6, cFps * 0.45);
       peer.createAnimAcc = (peer.createAnimAcc || 0) + dt * rate;
     }
-    // Same-area remote peer Motion expiry & sustained particle FX (never global!)
+    // Same-area remote peer Motion expiry & custom Cel-3 Effect emitter (never global!)
     if (peer.motionId && !peer.dead) {
-      if (peer.motionDuration > 0 && (state.uiTime - (peer.motionStartAt || 0)) >= peer.motionDuration) {
+      const elapsed = Math.max(0, state.uiTime - (peer.motionStartAt || 0));
+      if (peer.motionDuration > 0 && elapsed >= peer.motionDuration) {
         peer.motionId = null;
         peer.motionDuration = 0;
-        peer.motionFxTick = 0;
+        peer.motionEmitter = { started: false, fxTick: 0 };
       } else if (allowPeerFx && peer.areaName === myAreaKey) {
         const mSp = getSpriteById(peer.motionId);
-        const pKind = mSp && mSp.motionOpts && mSp.motionOpts.particles;
-        if (pKind && pKind !== 'NONE' && pKind !== 'POOF') {
-          peer.motionFxTick = (peer.motionFxTick || 0) + dt;
-          if (peer.motionFxTick >= 0.72) {
-            peer.motionFxTick = 0;
-            spawnMotionParticleBurstAt(pKind, peer.x + TILE * 0.5, peer.y, peer.facing, mSp);
+        if (mSp) {
+          if (!peer.motionEmitter) peer.motionEmitter = { started: false, fxTick: 0 };
+          const effCanvas = getMotionEffectCanvas(mSp);
+          if (effCanvas) {
+            tickMotionEmitter(
+              peer.motionEmitter,
+              effCanvas,
+              mSp.size,
+              mSp.motionOpts,
+              runtime.motionEffects,
+              peer.x + TILE * 0.5,
+              peer.y + TILE,
+              peer.facing,
+              dt,
+              elapsed
+            );
           }
         }
       }

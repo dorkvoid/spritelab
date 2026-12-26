@@ -168,15 +168,31 @@ import {
   lightColorChip,
   lightColorInfoRow,
   motionAllowMoveCheck,
-  motionAttrNote,
+  motionCelTabs,
   motionEquipAnimCheck,
-  motionHideBodyCheck,
+  motionFrameSpeedSelect,
+  motionFxAmountSelect,
+  motionFxAtOnceCheck,
+  motionFxBehindBodyCheck,
+  motionFxBrightCheck,
+  motionFxDelayedStartCheck,
+  motionFxDirSelect,
+  motionFxFadeInCheck,
+  motionFxInvisibleCheck,
+  motionFxLifetimeSelect,
+  motionFxLightweightCheck,
+  motionFxNonFlippingCheck,
+  motionFxRandomPosCheck,
+  motionFxRotatesCheck,
+  motionFxSpeedSelect,
+  motionFxStyleSelect,
+  motionFxZigZagCheck,
   motionKeywordsInput,
   motionKeywordsRow,
-  motionLaunchFxCheck,
-  motionParticlesSelect,
-  motionPlayModeSelect,
-  motionRenderModeSelect,
+  motionReplacesBodyCheck,
+  motionSoftAppearCheck,
+  motionSpokenCheck,
+  motionStopsCheck,
   lightColorLabel,
   lightFillModeRow,
   lightFillModeSelect,
@@ -245,6 +261,13 @@ import {
 } from './selection.js';
 import { compileDynamicProgram, evaluateDynamicFrame } from '../dynamicEngine.js';
 import {
+  drawMotionEffectList,
+  getMotionFrameDuration,
+  resolveMotionFrameState,
+  stepMotionEffectList,
+  tickMotionEmitter
+} from '../motionEngine.js';
+import {
   defaultSizeForType,
   editor,
   getEditorActiveFps,
@@ -260,6 +283,7 @@ import {
   isBodyRigMode,
   isEditorSingleCelMode,
   isLightGlowMode,
+  isMotionMode,
   isSymmetryActive,
   reframePixelsCentered,
   resetSymmetryCenter,
@@ -975,47 +999,72 @@ export function updateCamOptionsUI() {
   if (camHidePlayCheck) camHidePlayCheck.checked = opts.hideInPlay !== false;
 }
 
+export function syncMotionCelTabStates() {
+  if (!isMotionMode() || !motionCelTabs) return;
+  const activeIdx = clamp(editor.frameIdx, 0, 2);
+  motionCelTabs.querySelectorAll('button[data-mcel]').forEach(btn => {
+    const idx = parseInt(btn.dataset.mcel, 10);
+    const fr = idx === activeIdx ? getCompositeFramePixels(editor.frames[idx]) : editor.frames[idx];
+    btn.classList.toggle('active', idx === activeIdx);
+    btn.classList.toggle('has-art', Boolean(fr && hasAnyPixel(fr)));
+  });
+}
+
 export function updateMotionOptionsUI() {
-  const isMotion = editor.type === 'BODY' && editor.subType === 'MOTION';
+  const isMotion = isMotionMode();
   if (editorMotionOptsWrap) editorMotionOptsWrap.classList.toggle('visible', isMotion);
   if (!isMotion) return;
 
+  syncMotionCelTabStates();
   const opts = editor.motionOpts || defaultMotionOpts();
-  if (motionRenderModeSelect) {
-    motionRenderModeSelect.value = opts.renderMode || 'REPLACE';
-    syncCustomSelect(motionRenderModeSelect);
+  if (motionFrameSpeedSelect) {
+    motionFrameSpeedSelect.value = opts.frameSpeed || 'NORMAL';
+    syncCustomSelect(motionFrameSpeedSelect);
   }
-  if (motionPlayModeSelect) {
-    motionPlayModeSelect.value = opts.playMode || 'HOLD';
-    syncCustomSelect(motionPlayModeSelect);
-  }
+  if (motionReplacesBodyCheck) motionReplacesBodyCheck.checked = opts.replacesBody !== false;
+  if (motionStopsCheck) motionStopsCheck.checked = Boolean(opts.stops);
+  if (motionSoftAppearCheck) motionSoftAppearCheck.checked = Boolean(opts.softlyAppears);
+  if (motionSpokenCheck) motionSpokenCheck.checked = Boolean(opts.spoken);
   if (motionKeywordsRow) {
-    motionKeywordsRow.style.display = opts.playMode === 'SPOKEN' ? 'flex' : 'none';
+    motionKeywordsRow.style.display = opts.spoken ? 'flex' : 'none';
   }
   if (motionKeywordsInput && document.activeElement !== motionKeywordsInput) {
     motionKeywordsInput.value = opts.keywords || '';
   }
-  if (motionParticlesSelect) {
-    motionParticlesSelect.value = opts.particles || 'NONE';
-    syncCustomSelect(motionParticlesSelect);
-  }
-  if (motionEquipAnimCheck) motionEquipAnimCheck.checked = Boolean(opts.equipAnim);
   if (motionAllowMoveCheck) motionAllowMoveCheck.checked = Boolean(opts.allowMove);
-  if (motionHideBodyCheck) motionHideBodyCheck.checked = Boolean(opts.hideBody);
-  if (motionLaunchFxCheck) motionLaunchFxCheck.checked = Boolean(opts.launchFx);
-  if (motionAttrNote) {
-    if (opts.playMode === 'SPOKEN') {
-      motionAttrNote.textContent = 'Auto-plays when you chat a keyword! Visible to players in area.';
-    } else if (opts.playMode === 'HOLD_LAST') {
-      motionAttrNote.textContent = 'Plays once, then holds the final pose until you move or cancel.';
-    } else if (opts.playMode === 'QUICK') {
-      motionAttrNote.textContent = 'Plays once cleanly, then returns to your Body.';
-    } else if (opts.renderMode === 'OVERLAY') {
-      motionAttrNote.textContent = 'Layers over your Body. Open Motion Bar with Down/S!';
-    } else {
-      motionAttrNote.textContent = 'Seamless pose on your Body. Open Motion Bar with Down/S!';
-    }
+  if (motionEquipAnimCheck) motionEquipAnimCheck.checked = Boolean(opts.equipAnim);
+
+  if (motionFxStyleSelect) {
+    motionFxStyleSelect.value = opts.fxStyle || 'RISE';
+    syncCustomSelect(motionFxStyleSelect);
   }
+  if (motionFxDirSelect) {
+    motionFxDirSelect.value = opts.fxDir || 'UPWARD';
+    syncCustomSelect(motionFxDirSelect);
+  }
+  if (motionFxSpeedSelect) {
+    motionFxSpeedSelect.value = opts.fxSpeed || 'NORMAL';
+    syncCustomSelect(motionFxSpeedSelect);
+  }
+  if (motionFxLifetimeSelect) {
+    motionFxLifetimeSelect.value = opts.fxLifetime || 'NORMAL';
+    syncCustomSelect(motionFxLifetimeSelect);
+  }
+  if (motionFxAmountSelect) {
+    motionFxAmountSelect.value = opts.fxAmount || 'NORMAL';
+    syncCustomSelect(motionFxAmountSelect);
+  }
+  if (motionFxRotatesCheck) motionFxRotatesCheck.checked = Boolean(opts.fxRotates);
+  if (motionFxLightweightCheck) motionFxLightweightCheck.checked = Boolean(opts.fxLightweight);
+  if (motionFxBrightCheck) motionFxBrightCheck.checked = Boolean(opts.fxBright);
+  if (motionFxBehindBodyCheck) motionFxBehindBodyCheck.checked = Boolean(opts.fxBehindBody);
+  if (motionFxFadeInCheck) motionFxFadeInCheck.checked = Boolean(opts.fxFadeIn);
+  if (motionFxZigZagCheck) motionFxZigZagCheck.checked = Boolean(opts.fxZigZag);
+  if (motionFxAtOnceCheck) motionFxAtOnceCheck.checked = Boolean(opts.fxAtOnce);
+  if (motionFxDelayedStartCheck) motionFxDelayedStartCheck.checked = Boolean(opts.fxDelayedStart);
+  if (motionFxRandomPosCheck) motionFxRandomPosCheck.checked = Boolean(opts.fxRandomPos);
+  if (motionFxNonFlippingCheck) motionFxNonFlippingCheck.checked = Boolean(opts.fxNonFlipping);
+  if (motionFxInvisibleCheck) motionFxInvisibleCheck.checked = Boolean(opts.fxInvisible);
 }
 
 export function updatePropOptionsUI() {
@@ -1083,10 +1132,12 @@ export function updatePreviewHeaderUI() {
     : '<rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/>';
 
   fpsValEl.textContent = String(getEditorActiveFps());
-  previewTypeBadge.textContent = getTypeDef(editor.type).label;
+  previewTypeBadge.textContent = isMotionMode() ? 'MOTION' : getTypeDef(editor.type).label;
 
   if (isLightGlowMode()) {
     previewStateLabel.textContent = editor.lightGlowCell === 1 ? 'CELL 2 GLOW' : 'CELL 1 BASE';
+  } else if (isMotionMode()) {
+    previewStateLabel.textContent = editor.frameIdx === 2 ? 'EFFECT' : (editor.frameIdx === 1 ? 'FRAME 2' : 'FRAME 1');
   } else if (isBodyRigMode()) {
     previewStateLabel.textContent = editor.bodyState;
   } else if (editor.type === 'LIQUID') {
@@ -1203,6 +1254,14 @@ export function enforceEditorCelPolicy(autoAddSecondForTransform = false) {
     while (editor.frames.length < 2) editor.frames.push(createEmptyPixels(editor.size));
     if (editor.frames.length > 2) editor.frames = editor.frames.slice(0, 2);
     editor.frameIdx = clamp(editor.frameIdx, 0, 1);
+    return;
+  }
+
+  if (isMotionMode()) {
+    if (editor.frames.length !== 3) emitWorldEvent('editor:fx-cancel-before-mutate');
+    while (editor.frames.length < 3) editor.frames.push(createEmptyPixels(editor.size));
+    if (editor.frames.length > 3) editor.frames = editor.frames.slice(0, 3);
+    editor.frameIdx = clamp(editor.frameIdx, 0, 2);
     return;
   }
 
@@ -1371,7 +1430,15 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
     const stand = (editor.stateFrames.STAND && editor.stateFrames.STAND.length)
       ? editor.stateFrames.STAND.map(f => f.slice())
       : [createEmptyPixels(editor.size)];
-    editor.frames = stand;
+    if (isMotionMode()) {
+      editor.frames = [
+        stand[0] || createEmptyPixels(editor.size),
+        stand[1] || createEmptyPixels(editor.size),
+        createEmptyPixels(editor.size)
+      ];
+    } else {
+      editor.frames = stand;
+    }
     editor.frameIdx = 0;
   }
 
@@ -1538,7 +1605,14 @@ export function drawEditorCanvas() {
       drawEditorGhostPixels(editor.frames[prevIdx], 0.22);
     }
   } else if (editor.onionSkin && !isLightGlowMode() && editor.type !== 'DYNAMIC') {
-    if (isBodyRigMode()) {
+    if (isMotionMode()) {
+      // Onion-skin only between Frame 1 & Frame 2; never ghost Effect cel over poses
+      if (editor.frameIdx === 1 && editor.frames[0]) {
+        drawEditorGhostPixels(editor.frames[0], 0.34);
+      } else if (editor.frameIdx === 0 && editor.frames[1]) {
+        drawEditorGhostPixels(editor.frames[1], 0.24);
+      }
+    } else if (isBodyRigMode()) {
       if (editor.frames.length > 1) {
         const prevIdx = (editor.frameIdx - 1 + editor.frames.length) % editor.frames.length;
         drawEditorGhostPixels(editor.frames[prevIdx], 0.34);
@@ -1585,29 +1659,34 @@ export function drawEditorCanvas() {
     eCtx.restore();
   }
 
-  // Body Ghost Alignment Overlay for WEARABLE, HOLDABLE & HOLDABLE INSTRUMENT
+  // Body Ghost Alignment Overlay for WEARABLE, HOLDABLE, HOLDABLE INSTRUMENT & MOTION
   if (editor.showBodyGhost && isBodyGhostSupported()) {
-    const ghost = getBodyGhostSource();
-    if (ghost && ghost.canvas) {
-      const off = computeBodyGhostOffset(ghost.size, s, editor.type, editor.subType);
-      eCtx.save();
-      eCtx.imageSmoothingEnabled = false;
-      eCtx.globalAlpha = 0.36;
-      eCtx.drawImage(ghost.canvas, off.x * z, off.y * z, ghost.size * z, ghost.size * z);
-      if (off.grip) {
-        const gx = off.grip.x * z + z * 0.5;
-        const gy = off.grip.y * z + z * 0.5;
-        eCtx.globalAlpha = 0.72;
-        eCtx.strokeStyle = '#f28c38';
-        eCtx.lineWidth = 1;
-        eCtx.beginPath();
-        eCtx.moveTo(gx - 5, gy);
-        eCtx.lineTo(gx + 5, gy);
-        eCtx.moveTo(gx, gy - 5);
-        eCtx.lineTo(gx, gy + 5);
-        eCtx.stroke();
+    if (isMotionMode() && editor.frameIdx === 2 && editor.frames[0] && hasAnyPixel(editor.frames[0])) {
+      // While painting Motion Effect (Cel 3), faintly show Frame 1 pose underneath for alignment
+      drawEditorGhostPixels(editor.frames[0], 0.34);
+    } else {
+      const ghost = getBodyGhostSource();
+      if (ghost && ghost.canvas) {
+        const off = computeBodyGhostOffset(ghost.size, s, editor.type, editor.subType);
+        eCtx.save();
+        eCtx.imageSmoothingEnabled = false;
+        eCtx.globalAlpha = 0.36;
+        eCtx.drawImage(ghost.canvas, off.x * z, off.y * z, ghost.size * z, ghost.size * z);
+        if (off.grip) {
+          const gx = off.grip.x * z + z * 0.5;
+          const gy = off.grip.y * z + z * 0.5;
+          eCtx.globalAlpha = 0.72;
+          eCtx.strokeStyle = '#f28c38';
+          eCtx.lineWidth = 1;
+          eCtx.beginPath();
+          eCtx.moveTo(gx - 5, gy);
+          eCtx.lineTo(gx + 5, gy);
+          eCtx.moveTo(gx, gy - 5);
+          eCtx.lineTo(gx, gy + 5);
+          eCtx.stroke();
+        }
+        eCtx.restore();
       }
-      eCtx.restore();
     }
   }
 
@@ -2017,7 +2096,154 @@ export function drawPixelsToPreview(pixels, size, dx, dy, scale, flipX = false) 
   }
 }
 
+const _motionPreviewSim = {
+  lastT: 0,
+  cycleStart: 0,
+  emitter: { started: false, fxTick: 0 },
+  particles: [],
+  sig: ''
+};
+
 export function renderEditorPreview() {
+  // Dedicated live 2-frame + Cel-3 Effect simulator for BODY -> MOTION
+  if (isMotionMode()) {
+    const outDim = 114;
+    if (previewCanvas.width !== outDim || previewCanvas.height !== outDim) {
+      previewCanvas.width = outDim;
+      previewCanvas.height = outDim;
+    }
+    pCtx.imageSmoothingEnabled = false;
+    pCtx.clearRect(0, 0, outDim, outDim);
+    pCtx.fillStyle = '#0d0e11';
+    pCtx.fillRect(0, 0, outDim, outDim);
+
+    const footY = outDim - 16;
+    pCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    pCtx.fillRect(8, footY, outDim - 16, 1);
+
+    const s = editor.size;
+    const mOpts = editor.motionOpts || defaultMotionOpts();
+    const fitScale = s <= 19 ? 3 : (s <= 29 ? 2 : 1);
+    const drawDim = s * fitScale;
+    const cx = outDim * 0.5;
+
+    const sig = `${s}|${mOpts.frameSpeed}|${mOpts.replacesBody ? 1 : 0}|${mOpts.stops ? 1 : 0}|${mOpts.softlyAppears ? 1 : 0}|${mOpts.fxStyle}|${mOpts.fxDir}|${mOpts.fxSpeed}|${mOpts.fxLifetime}|${mOpts.fxAmount}|${mOpts.fxRotates ? 1 : 0}|${mOpts.fxLightweight ? 1 : 0}|${mOpts.fxBright ? 1 : 0}|${mOpts.fxBehindBody ? 1 : 0}|${mOpts.fxFadeIn ? 1 : 0}|${mOpts.fxZigZag ? 1 : 0}|${mOpts.fxAtOnce ? 1 : 0}|${mOpts.fxDelayedStart ? 1 : 0}|${mOpts.fxRandomPos ? 1 : 0}|${mOpts.fxNonFlipping ? 1 : 0}|${mOpts.fxInvisible ? 1 : 0}`;
+    const tNow = state.uiTime;
+    const dt = _motionPreviewSim.lastT > 0 ? clamp(tNow - _motionPreviewSim.lastT, 0, 0.05) : 0;
+    if (_motionPreviewSim.lastT === 0 || (tNow - _motionPreviewSim.lastT) > 0.45 || _motionPreviewSim.sig !== sig) {
+      _motionPreviewSim.cycleStart = tNow;
+      _motionPreviewSim.emitter = { started: false, fxTick: 0 };
+      _motionPreviewSim.particles.length = 0;
+      _motionPreviewSim.sig = sig;
+    }
+    _motionPreviewSim.lastT = tNow;
+
+    const activeComposite = getCompositeFramePixels();
+    const getCelPx = idx => (idx === editor.frameIdx ? activeComposite : (editor.frames[idx] || null));
+    const buildCelCanvas = idx => {
+      const px = getCelPx(idx);
+      const hasPx = Boolean(px && hasAnyPixel(px));
+      if (!hasPx) return null;
+      const c = pixelsToCanvas(px, s);
+      c._hasNonZeroAlpha = true;
+      return c;
+    };
+
+    const f1Canvas = buildCelCanvas(0);
+    const f2Canvas = buildCelCanvas(1);
+    const effCanvas = buildCelCanvas(2);
+
+    const frameDur = getMotionFrameDuration(mOpts);
+    let elapsed = editor.playing ? Math.max(0, tNow - _motionPreviewSim.cycleStart) : 0;
+    if (editor.playing && mOpts.stops) {
+      const cycleLen = Math.max(2.2, frameDur * 2 + 1.65);
+      if (elapsed >= cycleLen) {
+        _motionPreviewSim.cycleStart = tNow;
+        _motionPreviewSim.emitter = { started: false, fxTick: 0 };
+        elapsed = 0;
+      }
+    }
+
+    if (editor.playing) {
+      if (effCanvas) {
+        tickMotionEmitter(_motionPreviewSim.emitter, effCanvas, s, mOpts, _motionPreviewSim.particles, cx, footY, 1, dt, elapsed, {
+          scale: fitScale,
+          maxCount: 40
+        });
+      }
+      stepMotionEffectList(_motionPreviewSim.particles, dt);
+    }
+
+    // 1. BEHIND BODY custom effects
+    if (editor.playing) {
+      drawMotionEffectList(pCtx, _motionPreviewSim.particles, true);
+    }
+
+    // 2. Resolve 2-frame pose state
+    const fState = editor.playing
+      ? resolveMotionFrameState(f1Canvas, f2Canvas, s, elapsed, mOpts)
+      : null;
+
+    // 3. Base Body reference (full if OVERLAY, crossfading out during SOFTLY APPEARS, or faint fallback if no pose art)
+    const ghost = getBodyGhostSource();
+    if (ghost && ghost.canvas) {
+      const bDim = (ghost.size || TILE) * fitScale;
+      let ghostAlpha = 0;
+      if (!editor.playing) {
+        ghostAlpha = (mOpts.replacesBody === false || editor.frameIdx === 2 || (!f1Canvas && !f2Canvas)) ? 0.55 : 0;
+      } else if (!fState) {
+        ghostAlpha = 0.52;
+      } else if (!fState.replacesBody) {
+        ghostAlpha = 0.88;
+      } else if (fState.overallAlpha < 0.99) {
+        ghostAlpha = 0.88 * (1 - fState.overallAlpha);
+      }
+      if (ghostAlpha > 0.01) {
+        pCtx.save();
+        pCtx.globalAlpha = ghostAlpha;
+        pCtx.drawImage(ghost.canvas, Math.round(cx - bDim * 0.5), Math.round(footY - bDim), bDim, bDim);
+        pCtx.restore();
+      }
+    }
+
+    // 4. Draw pose frames (or paused active cel)
+    const drawX = Math.round(cx - drawDim * 0.5);
+    const drawY = Math.round(footY - drawDim);
+    if (editor.playing && fState) {
+      if (fState.canvasA && fState.alphaA > 0.01) {
+        pCtx.save();
+        pCtx.globalAlpha = clamp(fState.alphaA, 0, 1);
+        pCtx.drawImage(fState.canvasA, drawX, drawY, drawDim, drawDim);
+        pCtx.restore();
+      }
+      if (fState.canvasB && fState.alphaB > 0.01) {
+        pCtx.save();
+        pCtx.globalAlpha = clamp(fState.alphaB, 0, 1);
+        pCtx.drawImage(fState.canvasB, drawX, drawY, drawDim, drawDim);
+        pCtx.restore();
+      }
+    } else if (!editor.playing) {
+      if (editor.frameIdx === 2) {
+        if (f1Canvas) {
+          pCtx.save();
+          pCtx.globalAlpha = 0.35;
+          pCtx.drawImage(f1Canvas, drawX, drawY, drawDim, drawDim);
+          pCtx.restore();
+        }
+        if (effCanvas) pCtx.drawImage(effCanvas, drawX, drawY, drawDim, drawDim);
+      } else {
+        const curC = editor.frameIdx === 1 ? (f2Canvas || f1Canvas) : (f1Canvas || f2Canvas);
+        if (curC) pCtx.drawImage(curC, drawX, drawY, drawDim, drawDim);
+      }
+    }
+
+    // 5. Front custom effects
+    if (editor.playing) {
+      drawMotionEffectList(pCtx, _motionPreviewSim.particles, false);
+    }
+    return;
+  }
+
   // Dedicated live viewfinder preview for CAMERA objects
   if (editor.type === 'CAMERA') {
     const outDim = 114;
@@ -2740,22 +2966,6 @@ export function renderEditorPreview() {
     basePixels = idx === editor.frameIdx ? activeComposite : editor.frames[idx];
   }
 
-  // When authoring an OVERLAY Motion (or Body Ghost enabled on a Motion), draw the user's equipped Body / wireframe behind it
-  if (editor.type === 'BODY' && editor.subType === 'MOTION' && editor.motionOpts && tileCount === 1) {
-    const showOverlayBody = editor.motionOpts.renderMode === 'OVERLAY' && !editor.motionOpts.hideBody;
-    const showGhostBody = Boolean(editor.showBodyGhost);
-    if (showOverlayBody || showGhostBody) {
-      const ghost = getBodyGhostSource();
-      if (ghost && ghost.canvas) {
-        const bDim = (ghost.size || TILE) * scale;
-        pCtx.save();
-        pCtx.globalAlpha = showOverlayBody ? 0.82 : 0.34;
-        pCtx.drawImage(ghost.canvas, Math.round((outDim - bDim) * 0.5), Math.round(outDim - bDim), bDim, bDim);
-        pCtx.restore();
-      }
-    }
-  }
-
   // Live interactive preview for FURRY, DRIFTY & CLOTHY THING subtypes (hover preview to brush/push!)
   if (editor.type === 'THING' && isDynamicThingSubType(editor.subType)) {
     const sub = editor.subType;
@@ -3047,6 +3257,8 @@ export function renderCelsStrip() {
   if (edFrameCounter) {
     if (isLightGlowMode()) {
       edFrameCounter.textContent = editor.lightGlowCell === 1 ? 'GLOW 2/2' : 'BASE 1/2';
+    } else if (isMotionMode()) {
+      edFrameCounter.textContent = editor.frameIdx === 2 ? 'EFFECT 3/3' : (editor.frameIdx === 1 ? 'FRAME 2/3' : 'FRAME 1/3');
     } else if (isBigBackFrontMode()) {
       edFrameCounter.textContent = editor.frameIdx === 1 ? 'FRONT 2/2' : 'BACK 1/2';
     } else if (editor.type === 'CHANGING') {
@@ -3095,6 +3307,51 @@ export function renderCelsStrip() {
       item.addEventListener('click', () => selectLightGlowCell(gc.idx, true));
       celsStrip.appendChild(item);
     }
+    return;
+  }
+
+  if (isMotionMode()) {
+    const motionCells = [
+      { idx: 0, title: 'FRAME 1', label: 'POSE 1', barColor: '#3e6fc9' },
+      { idx: 1, title: 'FRAME 2', label: 'POSE 2', barColor: '#2f8f9d' },
+      { idx: 2, title: 'EFFECT', label: 'CEL 3', barColor: '#c96b2b' }
+    ];
+    for (const mc of motionCells) {
+      const item = document.createElement('div');
+      item.className = 'cel-item' + (editor.frameIdx === mc.idx ? ' active' : '');
+
+      const head = document.createElement('div');
+      head.className = 'cel-head';
+      head.style.justifyContent = 'center';
+      head.textContent = mc.title;
+
+      const bar = document.createElement('div');
+      bar.className = 'cel-state-bar';
+      bar.style.background = mc.barColor;
+      bar.textContent = mc.label;
+
+      const art = document.createElement('div');
+      art.className = 'cel-art';
+      const celPx = editor.frameIdx === mc.idx
+        ? getCompositeFramePixels(editor.frames[mc.idx] || createEmptyPixels(s))
+        : (editor.frames[mc.idx] || createEmptyPixels(s));
+      art.appendChild(pixelsToCanvas(celPx, s));
+
+      item.appendChild(head);
+      item.appendChild(bar);
+      item.appendChild(art);
+      item.addEventListener('click', () => {
+        clearEditorSelection(true);
+        editor.frameIdx = mc.idx;
+        editor.previewIdx = mc.idx;
+        updatePreviewHeaderUI();
+        syncMotionCelTabStates();
+        emitWorldEvent('editor:fx-frame-switched');
+        refreshEditorAll();
+      });
+      celsStrip.appendChild(item);
+    }
+    syncMotionCelTabStates();
     return;
   }
 
@@ -3274,6 +3531,10 @@ export function renderCelsStrip() {
 export function refreshEditorAll() {
   if (isLightGlowMode()) editor.glowPreviewDirty = true;
   if (isBodyRigMode()) updateBodyStateTabDots();
+  if (isMotionMode()) {
+    syncMotionCelTabStates();
+    updatePreviewHeaderUI();
+  }
   drawEditorCanvas();
   renderEditorPreview();
   renderCelsStrip();

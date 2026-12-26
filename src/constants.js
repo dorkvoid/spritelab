@@ -846,8 +846,18 @@ export function isAnimatedHarmSubType(subType) {
    Change, Light Glow, and Big Thing Back+Front / Transforming) unlock extra cels. */
 export function getCelPolicy(type, subType) {
   if (type === 'BODY') {
+    if (subType === 'MOTION') {
+      return {
+        mode: 'fixed',
+        min: 3,
+        max: 3,
+        single: false,
+        animated: false,
+        reason: 'Motions use 2 frames + 1 Effect cel'
+      };
+    }
     return {
-      mode: subType === 'MOTION' ? 'multi' : 'body-rig',
+      mode: 'body-rig',
       min: 1,
       max: 64,
       single: false,
@@ -1115,18 +1125,43 @@ export const ACT_CHANGE_SOLIDS = ['PASSABLE', 'SOLID WHEN ON', 'SOLID WHEN OFF']
 export const MOTION_RENDER_MODES = ['REPLACE', 'OVERLAY'];
 export const MOTION_PLAY_MODES = ['HOLD', 'HOLD_LAST', 'QUICK', 'SPOKEN'];
 export const MOTION_PARTICLES = ['NONE', 'HEARTS', 'SPARKLES', 'SWEAT', 'NOTES', 'POOF'];
+export const MOTION_FRAME_SPEEDS = ['NORMAL', 'QUICK', 'LONG'];
+export const MOTION_FX_STYLES = ['RISE', 'BURSTS', 'FLOWS', 'BRISTLES'];
+export const MOTION_FX_DIRS = ['UPWARD', 'FORWARD', 'DIAGONAL', 'BACKWARD', 'DOWNWARD'];
+export const MOTION_FX_SPEEDS = ['NORMAL', 'SLOW', 'FAST'];
+export const MOTION_FX_LIFETIMES = ['NORMAL', 'BRIEF', 'VERY BRIEF'];
+export const MOTION_FX_AMOUNTS = ['NORMAL', 'SINGULAR', 'MORE'];
 export const MOTION_BAR_SLOTS = 8;
 
 export function defaultMotionOpts() {
   return {
-    renderMode: 'REPLACE',
-    playMode: 'HOLD',
+    v: 2,
+    // How the 2 pose frames act
+    replacesBody: true,
+    frameSpeed: 'NORMAL',
+    stops: false,
+    softlyAppears: false,
+    spoken: false,
     keywords: '',
-    particles: 'NONE',
-    hideBody: false,
-    launchFx: false,
     equipAnim: false,
-    allowMove: false
+    allowMove: false,
+    // How the Effect (Cel 3) acts
+    fxStyle: 'RISE',
+    fxDir: 'UPWARD',
+    fxSpeed: 'NORMAL',
+    fxLifetime: 'NORMAL',
+    fxAmount: 'NORMAL',
+    fxAtOnce: false,
+    fxDelayedStart: false,
+    fxRotates: false,
+    fxLightweight: false,
+    fxBright: false,
+    fxBehindBody: false,
+    fxFadeIn: false,
+    fxZigZag: false,
+    fxRandomPos: false,
+    fxNonFlipping: false,
+    fxInvisible: false
   };
 }
 
@@ -1136,15 +1171,44 @@ export function sanitizeMotionOpts(raw) {
   const kw = typeof raw.keywords === 'string'
     ? raw.keywords.replace(/\s+/g, ' ').trim().slice(0, 80)
     : '';
+  // Migrate legacy v1 motionOpts cleanly
+  const replacesBody = typeof raw.replacesBody === 'boolean'
+    ? raw.replacesBody
+    : (raw.renderMode === 'OVERLAY' ? false : true);
+  let frameSpeed = MOTION_FRAME_SPEEDS.includes(raw.frameSpeed) ? raw.frameSpeed : base.frameSpeed;
+  if (!raw.frameSpeed && raw.playMode === 'QUICK') frameSpeed = 'QUICK';
+  const stops = typeof raw.stops === 'boolean'
+    ? raw.stops
+    : (raw.playMode === 'HOLD_LAST' || raw.playMode === 'QUICK');
+  const spoken = typeof raw.spoken === 'boolean'
+    ? raw.spoken
+    : (raw.playMode === 'SPOKEN');
   return {
-    renderMode: MOTION_RENDER_MODES.includes(raw.renderMode) ? raw.renderMode : base.renderMode,
-    playMode: MOTION_PLAY_MODES.includes(raw.playMode) ? raw.playMode : base.playMode,
+    v: 2,
+    replacesBody,
+    frameSpeed,
+    stops,
+    softlyAppears: Boolean(raw.softlyAppears),
+    spoken,
     keywords: kw,
-    particles: MOTION_PARTICLES.includes(raw.particles) ? raw.particles : base.particles,
-    hideBody: Boolean(raw.hideBody),
-    launchFx: Boolean(raw.launchFx),
     equipAnim: Boolean(raw.equipAnim),
-    allowMove: Boolean(raw.allowMove)
+    allowMove: Boolean(raw.allowMove),
+    fxStyle: MOTION_FX_STYLES.includes(raw.fxStyle) ? raw.fxStyle : base.fxStyle,
+    fxDir: MOTION_FX_DIRS.includes(raw.fxDir) ? raw.fxDir : base.fxDir,
+    fxSpeed: MOTION_FX_SPEEDS.includes(raw.fxSpeed) ? raw.fxSpeed : base.fxSpeed,
+    fxLifetime: MOTION_FX_LIFETIMES.includes(raw.fxLifetime) ? raw.fxLifetime : base.fxLifetime,
+    fxAmount: MOTION_FX_AMOUNTS.includes(raw.fxAmount) ? raw.fxAmount : base.fxAmount,
+    fxAtOnce: Boolean(raw.fxAtOnce),
+    fxDelayedStart: Boolean(raw.fxDelayedStart),
+    fxRotates: Boolean(raw.fxRotates),
+    fxLightweight: Boolean(raw.fxLightweight),
+    fxBright: Boolean(raw.fxBright),
+    fxBehindBody: Boolean(raw.fxBehindBody),
+    fxFadeIn: Boolean(raw.fxFadeIn),
+    fxZigZag: Boolean(raw.fxZigZag),
+    fxRandomPos: Boolean(raw.fxRandomPos),
+    fxNonFlipping: Boolean(raw.fxNonFlipping),
+    fxInvisible: Boolean(raw.fxInvisible)
   };
 }
 
