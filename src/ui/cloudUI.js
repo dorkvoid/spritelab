@@ -117,13 +117,13 @@ function updateOnlineTabLabel() {
   const othersCount = all.filter(p => p && !p.isSelf).length;
   const reqCount = Array.isArray(cloudState.incomingFriendRequests) ? cloudState.incomingFriendRequests.length : 0;
   if (reqCount > 0 && othersCount > 0) {
-    discoverTabHangout.textContent = `ONLINE (${othersCount}) · ${reqCount} REQ`;
+    discoverTabHangout.textContent = `Online (${othersCount}) · ${reqCount} req`;
   } else if (reqCount > 0) {
-    discoverTabHangout.textContent = `ONLINE · ${reqCount} REQ`;
+    discoverTabHangout.textContent = `Online · ${reqCount} req`;
   } else if (othersCount > 0) {
-    discoverTabHangout.textContent = `ONLINE (${othersCount})`;
+    discoverTabHangout.textContent = `Online (${othersCount})`;
   } else {
-    discoverTabHangout.textContent = 'ONLINE';
+    discoverTabHangout.textContent = 'Online';
   }
 }
 
@@ -135,7 +135,7 @@ function buildFriendActionButton(userId, displayName, opts = null) {
     if (opts && opts.showFriendBadge) {
       const b = document.createElement('span');
       b.className = 'discover-badge is-friend';
-      b.textContent = 'FRIEND ✓';
+      b.textContent = 'Friend ✓';
       return b;
     }
     return null;
@@ -144,15 +144,15 @@ function buildFriendActionButton(userId, displayName, opts = null) {
     const accBtn = document.createElement('button');
     accBtn.type = 'button';
     accBtn.className = compact ? 'btn primary cloud-peer-btn' : 'btn primary';
-    accBtn.textContent = 'ACCEPT';
-    accBtn.dataset.tip = `Accept friend request from ${displayName || 'PLAYER'}`;
+    accBtn.textContent = 'Accept';
+    accBtn.dataset.tip = `Accept friend request from ${displayName || 'Player'}`;
     accBtn.addEventListener('click', async () => {
       accBtn.disabled = true;
       accBtn.textContent = '...';
       const res = await acceptFriendRequest(rel.id, displayName);
       if (!res.ok) {
         accBtn.disabled = false;
-        accBtn.textContent = 'ACCEPT';
+        accBtn.textContent = 'Accept';
         SFX.playError();
         showToast(res.message || 'COULD NOT ACCEPT');
       }
@@ -163,7 +163,7 @@ function buildFriendActionButton(userId, displayName, opts = null) {
     const sentBtn = document.createElement('button');
     sentBtn.type = 'button';
     sentBtn.className = compact ? 'btn cloud-peer-btn' : 'btn';
-    sentBtn.textContent = compact ? 'SENT' : 'REQ SENT';
+    sentBtn.textContent = compact ? 'Sent' : 'Req Sent';
     sentBtn.disabled = true;
     sentBtn.dataset.tip = 'Friend request pending';
     return sentBtn;
@@ -171,15 +171,15 @@ function buildFriendActionButton(userId, displayName, opts = null) {
   const addBtn = document.createElement('button');
   addBtn.type = 'button';
   addBtn.className = compact ? 'btn cloud-peer-btn' : 'btn';
-  addBtn.textContent = compact ? '+ ADD' : '+ FRIEND';
-  addBtn.dataset.tip = `Send friend request to ${displayName || 'PLAYER'}`;
+  addBtn.textContent = compact ? '+ Add' : '+ Friend';
+  addBtn.dataset.tip = `Send friend request to ${displayName || 'Player'}`;
   addBtn.addEventListener('click', async () => {
     addBtn.disabled = true;
     addBtn.textContent = '...';
     const res = await sendFriendRequest(userId, displayName);
     if (!res.ok) {
       addBtn.disabled = false;
-      addBtn.textContent = compact ? '+ ADD' : '+ FRIEND';
+      addBtn.textContent = compact ? '+ Add' : '+ Friend';
       SFX.playError();
       showToast(res.message || 'COULD NOT ADD FRIEND');
     }
@@ -205,7 +205,7 @@ function renderFriendSearchResults() {
   if (lastFriendSearchItems === 'loading') {
     const em = document.createElement('div');
     em.className = 'cloud-peer-empty';
-    em.textContent = 'SEARCHING PLAYERS...';
+    em.textContent = 'Searching players...';
     cloudFriendSearchResults.appendChild(em);
     return;
   }
@@ -213,7 +213,7 @@ function renderFriendSearchResults() {
   if (!Array.isArray(lastFriendSearchItems) || lastFriendSearchItems.length === 0) {
     const em = document.createElement('div');
     em.className = 'cloud-peer-empty';
-    em.textContent = `NO PLAYERS MATCHING "${q.toUpperCase()}"`;
+    em.textContent = `No players matching "${q}"`;
     cloudFriendSearchResults.appendChild(em);
     return;
   }
@@ -246,7 +246,7 @@ function renderFriendSearchResults() {
     nm.textContent = item.name || 'PLAYER';
     const loc = document.createElement('span');
     loc.className = 'online-player-loc' + (onlineMatch ? ' is-public' : '');
-    loc.textContent = onlineMatch ? 'ONLINE NOW' : 'OFFLINE';
+    loc.textContent = onlineMatch ? 'Online now' : 'Offline';
     textCol.appendChild(nm);
     textCol.appendChild(loc);
     info.appendChild(dot);

@@ -122,25 +122,32 @@ export function getEffectiveEditorTool() {
   return editor.tool;
 }
 
+function setEditorStageCursorClass(cls, active) {
+  if (editorStageScroll) editorStageScroll.classList.toggle(cls, active);
+  if (editorCanvasFrame) editorCanvasFrame.classList.toggle(cls, active);
+}
+
 export function syncEditorModifierUI() {
   const eff = getEffectiveEditorTool();
   const displayCursor = (eff === 'pencil' && (editor.transparent || editor.alpha <= 0.002)) ? 'eraser' : eff;
-  editorCanvasFrame.dataset.cursorTool = displayCursor;
+  if (editorStageScroll) editorStageScroll.dataset.cursorTool = displayCursor;
+  if (editorCanvasFrame) editorCanvasFrame.dataset.cursorTool = displayCursor;
   const hoverRot = editor.hoverTransformHandle === 'rotate-top' || editor.hoverTransformHandle === 'rotate-corner';
   const hoverMove = editor.hoverTransformHandle === 'move';
-  editorCanvasFrame.classList.toggle('rotate-cursor', hoverRot || (editor.drawing && editor.activeStrokeTool === 'rotate'));
-  editorCanvasFrame.classList.toggle('move-cursor', !hoverRot && (eff === 'move' || hoverMove));
-  editorCanvasFrame.classList.toggle('eyedrop-cursor', eff === 'eyedropper');
-  editorCanvasFrame.classList.toggle('fill-cursor', eff === 'fill');
-  editorCanvasFrame.classList.toggle('select-cursor', !hoverRot && !hoverMove && isSelectionTool(eff));
+  setEditorStageCursorClass('rotate-cursor', hoverRot || (editor.drawing && editor.activeStrokeTool === 'rotate'));
+  setEditorStageCursorClass('move-cursor', !hoverRot && (eff === 'move' || hoverMove));
+  setEditorStageCursorClass('eyedrop-cursor', eff === 'eyedropper');
+  setEditorStageCursorClass('fill-cursor', eff === 'fill');
+  setEditorStageCursorClass('select-cursor', !hoverRot && !hoverMove && isSelectionTool(eff));
   document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tool === eff);
   });
   if (edToolStatus) {
     const usesBrush = eff === 'pencil' || eff === 'eraser' || eff === 'line';
+    const label = eff.charAt(0).toUpperCase() + eff.slice(1);
     edToolStatus.textContent = usesBrush
-      ? `${eff.toUpperCase()} ${editor.brushSize}PX ${editor.brushShape === 'circle' ? 'CIR' : 'SQ'}`
-      : eff.toUpperCase();
+      ? `${label} ${editor.brushSize}px ${editor.brushShape === 'circle' ? 'Cir' : 'Sq'}`
+      : label;
   }
 }
 
@@ -477,7 +484,7 @@ export function drawPixelLine(pixels, x0, y0, x1, y1, hex, mirrorX) {
   let err = dx - dy;
   let cx = x0, cy = y0;
   let guard = 0;
-  while (guard++ < 512) {
+  while (guard++ < 2048) {
     stampBrushPixel(pixels, cx, cy, hex, mirrorX);
     if (cx === x1 && cy === y1) break;
     const e2 = 2 * err;
@@ -487,12 +494,17 @@ export function drawPixelLine(pixels, x0, y0, x1, y1, hex, mirrorX) {
 }
 
 export function drawPixelRect(pixels, x0, y0, x1, y1, hex, filled, mirrorX) {
+  const s = editor.size;
   const minX = Math.min(x0, x1);
   const maxX = Math.max(x0, x1);
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
+  const startY = mirrorX ? minY : Math.max(0, minY);
+  const endY = mirrorX ? maxY : Math.min(s - 1, maxY);
+  const startX = mirrorX ? minX : Math.max(0, minX);
+  const endX = mirrorX ? maxX : Math.min(s - 1, maxX);
+  for (let y = startY; y <= endY; y++) {
+    for (let x = startX; x <= endX; x++) {
       if (filled || x === minX || x === maxX || y === minY || y === maxY) {
         plotSinglePixel(pixels, x, y, hex, mirrorX);
       }
@@ -501,17 +513,22 @@ export function drawPixelRect(pixels, x0, y0, x1, y1, hex, filled, mirrorX) {
 }
 
 export function drawPixelCircle(pixels, x0, y0, x1, y1, hex, filled, mirrorX) {
+  const s = editor.size;
   const minX = Math.min(x0, x1);
   const maxX = Math.max(x0, x1);
   const minY = Math.min(y0, y1);
   const maxY = Math.max(y0, y1);
+  const startY = mirrorX ? minY : Math.max(0, minY);
+  const endY = mirrorX ? maxY : Math.min(s - 1, maxY);
+  const startX = mirrorX ? minX : Math.max(0, minX);
+  const endX = mirrorX ? maxX : Math.min(s - 1, maxX);
   const cx = (minX + maxX) * 0.5;
   const cy = (minY + maxY) * 0.5;
   const rx = Math.max(0.5, (maxX - minX) * 0.5 + 0.35);
   const ry = Math.max(0.5, (maxY - minY) * 0.5 + 0.35);
 
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
+  for (let y = startY; y <= endY; y++) {
+    for (let x = startX; x <= endX; x++) {
       const nx = (x - cx) / rx;
       const ny = (y - cy) / ry;
       const d = nx * nx + ny * ny;
@@ -565,7 +582,7 @@ function applyFloodFillSegment(frame, x0, y0, x1, y1, fillHex) {
   let guard = 0;
   let changed = false;
 
-  while (guard++ < 512) {
+  while (guard++ < 2048) {
     if (cx >= 0 && cx < s && cy >= 0 && cy < s) {
       const curPx = frame[cy * s + cx];
       if (editor.fillDragTarget === undefined && curPx !== fillHex) {
@@ -631,13 +648,38 @@ export function nudgeEditorFrame(dx, dy) {
   markEditorDirty();
 }
 
+function captureEditorPointer(pointerId) {
+  const host = editorStageScroll || editorCanvas;
+  try { if (host) host.setPointerCapture(pointerId); } catch (_) {}
+}
+
+function releaseEditorPointer(pointerId) {
+  const host = editorStageScroll || editorCanvas;
+  try { if (host) host.releasePointerCapture(pointerId); } catch (_) {}
+}
+
+function editorPixelsDiffer(a, b) {
+  if (!a || !b || a.length !== b.length) return true;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return true;
+  }
+  return false;
+}
+
 export function getEditorCanvasCoords(e) {
   const rect = editorCanvas.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - rect.left) / rect.width) * editor.size);
-  const y = Math.floor(((e.clientY - rect.top) / rect.height) * editor.size);
+  const s = editor.size;
+  const rawX = Math.floor(((e.clientX - rect.left) / Math.max(1, rect.width)) * s);
+  const rawY = Math.floor(((e.clientY - rect.top) / Math.max(1, rect.height)) * s);
+  const margin = Math.max(s * 2, 64);
+  const x = clamp(rawX, -margin, s + margin);
+  const y = clamp(rawY, -margin, s + margin);
   return {
-    x: clamp(x, 0, editor.size - 1),
-    y: clamp(y, 0, editor.size - 1)
+    x,
+    y,
+    cx: clamp(x, 0, s - 1),
+    cy: clamp(y, 0, s - 1),
+    inBounds: x >= 0 && x < s && y >= 0 && y < s
   };
 }
 
@@ -689,8 +731,8 @@ export function applyEditorStroke(x, y, isStart) {
 
   if (tool === 'fill') {
     const frame = editor.frames[editor.frameIdx];
-    const fromX = isStart ? x : editor.lastX;
-    const fromY = isStart ? y : editor.lastY;
+    const fromX = (isStart || editor.lastX === null) ? x : editor.lastX;
+    const fromY = (isStart || editor.lastY === null) ? y : editor.lastY;
     const didFill = applyFloodFillSegment(frame, fromX, fromY, x, y, drawHex);
     editor.lastX = x;
     editor.lastY = y;
@@ -707,18 +749,17 @@ export function applyEditorStroke(x, y, isStart) {
 
   if (tool === 'pencil' || tool === 'eraser') {
     const px = editor.frames[editor.frameIdx];
-    if (isStart) {
+    if (isStart || editor.lastX === null || editor.lastY === null) {
       stampBrushPixel(px, x, y, drawHex, editor.mirrorX);
     } else {
       drawPixelLine(px, editor.lastX, editor.lastY, x, y, drawHex, editor.mirrorX);
     }
-    if (drawHex) ensureColorInPalette(drawHex);
     editor.lastX = x;
     editor.lastY = y;
+    if (drawHex && editorPixelsDiffer(editor.strokeBase, px)) ensureColorInPalette(drawHex);
     syncLightGlowBuffers();
     drawEditorCanvas();
     renderEditorPreview();
-    markEditorDirty();
     return;
   }
 
@@ -733,11 +774,10 @@ export function applyEditorStroke(x, y, isStart) {
       drawPixelCircle(next, editor.startX, editor.startY, x, y, drawHex, editor.shapeFilled, editor.mirrorX);
     }
     editor.frames[editor.frameIdx] = next;
-    if (drawHex) ensureColorInPalette(drawHex);
+    if (drawHex && editorPixelsDiffer(editor.strokeBase, next)) ensureColorInPalette(drawHex);
     syncLightGlowBuffers();
     drawEditorCanvas();
     renderEditorPreview();
-    markEditorDirty();
   }
 }
 
@@ -748,16 +788,21 @@ export function stopEditorDraw(e) {
   const wasSelection = activeTool === 'marquee' || activeTool === 'lasso';
   const wasRotate = activeTool === 'rotate';
   const wasFill = activeTool === 'fill';
+  const wasPaintOrShape = activeTool === 'pencil' || activeTool === 'eraser' || activeTool === 'line' || activeTool === 'rect' || activeTool === 'circle';
   const fillChanged = editor.fillDragChanged;
+  const prevBase = editor.strokeBase;
   editor.drawing = false;
   editor.strokeBase = null;
   editor.activeStrokeTool = null;
+  editor.lastX = null;
+  editor.lastY = null;
   editor.fillDragTarget = undefined;
   editor.fillDragChanged = false;
-  editorCanvasFrame.classList.remove('rmb-erasing', 'dragging-move');
+  setEditorStageCursorClass('rmb-erasing', false);
+  setEditorStageCursorClass('dragging-move', false);
   syncEditorModifierUI();
   if (e) {
-    try { editorCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    releaseEditorPointer(e.pointerId);
   }
 
   if (wasRotate) {
@@ -766,6 +811,12 @@ export function stopEditorDraw(e) {
   }
 
   if (wasFill && !fillChanged) {
+    editor.undoStack.pop();
+    drawEditorCanvas();
+    return;
+  }
+
+  if (wasPaintOrShape && prevBase && !editorPixelsDiffer(prevBase, editor.frames[editor.frameIdx])) {
     editor.undoStack.pop();
     drawEditorCanvas();
     return;
@@ -806,12 +857,13 @@ export function stopEditorDraw(e) {
 }
 
 export function initEditorCanvasEvents() {
-  editorCanvas.addEventListener('contextmenu', e => e.preventDefault());
-  editorCanvas.addEventListener('mousedown', e => {
+  const pointerHost = editorStageScroll || editorCanvas;
+  pointerHost.addEventListener('contextmenu', e => e.preventDefault());
+  pointerHost.addEventListener('mousedown', e => {
     if (e.button === 1) e.preventDefault();
   });
 
-  editorCanvas.addEventListener('pointerdown', e => {
+  pointerHost.addEventListener('pointerdown', e => {
     if (e.button === 1 || (e.button === 0 && editor.spacePan)) return; // Middle mouse or Space+Drag handled by stage pan
     if (e.button !== 0 && e.button !== 2) return;
     e.preventDefault();
@@ -821,7 +873,7 @@ export function initEditorCanvasEvents() {
     editor.modCtrl = e.ctrlKey || e.metaKey;
     syncEditorModifierUI();
 
-    const { x, y } = getEditorCanvasCoords(e);
+    const { x, y, inBounds } = getEditorCanvasCoords(e);
     editor.hoverX = x;
     editor.hoverY = y;
     edCursorCoord.textContent = `${x}, ${y}`;
@@ -829,7 +881,7 @@ export function initEditorCanvasEvents() {
     // When Color FX live-preview bar is open, clicking the canvas samples colors (Replace / Outline Pick)
     if (isEditorFxOpen()) {
       if (e.button === 0 && isEditorFxPicking()) {
-        handleEditorFxCanvasPick(x, y);
+        if (inBounds) handleEditorFxCanvasPick(x, y);
       } else {
         setEditorMsg('CLICK APPLY OR CANCEL FX FIRST');
         SFX.playError();
@@ -840,7 +892,7 @@ export function initEditorCanvasEvents() {
     // Dynamic Studio clickable Pivot crosshair pick mode
     if (editor.type === 'DYNAMIC' && editor.dynPickingPivot) {
       if (e.button === 0) {
-        setDynamicPivotAt(x, y);
+        if (inBounds) setDynamicPivotAt(x, y);
       } else {
         editor.dynPickingPivot = false;
         drawEditorCanvas();
@@ -850,7 +902,7 @@ export function initEditorCanvasEvents() {
 
     const effTool = getEffectiveEditorTool();
 
-    // On-Canvas Rotation & Floating Move Handles
+    // On-Canvas Rotation & Floating Move Handles (including rotation knobs protruding into the stage margin!)
     if (
       e.button === 0 &&
       !e.shiftKey &&
@@ -879,7 +931,7 @@ export function initEditorCanvasEvents() {
         editor.hoverTransformHandle = hit.kind;
         syncEditorModifierUI();
         drawEditorCanvas();
-        try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        captureEditorPointer(e.pointerId);
         return;
       }
       if (hit && hit.kind === 'move' && editor.floating) {
@@ -888,10 +940,10 @@ export function initEditorCanvasEvents() {
         editor.drawing = true;
         editor.drawButton = e.button;
         editor.activeStrokeTool = 'move';
-        editorCanvasFrame.classList.add('dragging-move');
+        setEditorStageCursorClass('dragging-move', true);
         editor.startX = x;
         editor.startY = y;
-        try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        captureEditorPointer(e.pointerId);
         return;
       }
     }
@@ -902,6 +954,12 @@ export function initEditorCanvasEvents() {
         clearEditorSelection(true, true);
         return;
       }
+      if (!inBounds) {
+        if (!e.shiftKey && !e.altKey && editorHasSelection()) {
+          clearEditorSelection(true, true);
+        }
+        return;
+      }
       commitFloatingSelection(true);
       const mode = e.shiftKey ? 'add' : (e.altKey ? 'sub' : 'replace');
       const mask = buildWandMask(editor.frames[editor.frameIdx], x, y, editor.size);
@@ -910,7 +968,7 @@ export function initEditorCanvasEvents() {
       return;
     }
 
-    // Marquee & Lasso Selection (Shift+Drag/Click adds, Alt subtracts, RMB deselects)
+    // Marquee & Lasso Selection (supports starting in the stage margin around the canvas)
     if (effTool === 'marquee' || effTool === 'lasso') {
       if (e.button === 2) {
         clearEditorSelection(true, true);
@@ -928,30 +986,34 @@ export function initEditorCanvasEvents() {
       editor.selDragMoved = false;
       editor.selDragPoints = effTool === 'lasso' ? [{ x, y }] : [];
       drawEditorCanvas();
-      try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      captureEditorPointer(e.pointerId);
       return;
     }
 
     // Eyedropper (I or Shift hold): LMB picks color | Shift+LMB (in Eyedropper tool) quick-replaces color | RMB opens Replace Color
     if (effTool === 'eyedropper') {
-      const comp = getCompositeFramePixels();
-      const picked = comp[y * editor.size + x];
-      if (e.button === 2 && editor.tool === 'eyedropper') {
-        openEditorFx('replace', { fromSet: true, fromHex: picked || null });
+      if (inBounds) {
+        const comp = getCompositeFramePixels();
+        const picked = comp[y * editor.size + x];
+        if (e.button === 2 && editor.tool === 'eyedropper') {
+          openEditorFx('replace', { fromSet: true, fromHex: picked || null });
+          return;
+        }
+        if (e.button === 0 && editor.tool === 'eyedropper' && e.shiftKey) {
+          quickReplaceColorAt(x, y);
+          return;
+        }
+        if (picked) {
+          setEditorColor(picked);
+        } else {
+          setEditorTransparent(true);
+        }
+      } else if (e.button === 2 && editor.tool === 'eyedropper') {
         return;
-      }
-      if (e.button === 0 && editor.tool === 'eyedropper' && e.shiftKey) {
-        quickReplaceColorAt(x, y);
-        return;
-      }
-      if (picked) {
-        setEditorColor(picked);
-      } else {
-        setEditorTransparent(true);
       }
       editor.drawing = true;
       editor.activeStrokeTool = 'eyedropper';
-      try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      captureEditorPointer(e.pointerId);
       return;
     }
 
@@ -967,21 +1029,21 @@ export function initEditorCanvasEvents() {
         editor.drawing = true;
         editor.drawButton = e.button;
         editor.activeStrokeTool = 'move';
-        editorCanvasFrame.classList.add('dragging-move');
+        setEditorStageCursorClass('dragging-move', true);
         editor.startX = x;
         editor.startY = y;
-        try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+        captureEditorPointer(e.pointerId);
         return;
       }
       pushUndo();
       editor.drawing = true;
       editor.drawButton = e.button;
       editor.activeStrokeTool = 'move';
-      editorCanvasFrame.classList.add('dragging-move');
+      setEditorStageCursorClass('dragging-move', true);
       editor.startX = x;
       editor.startY = y;
       editor.strokeBase = editor.frames[editor.frameIdx].slice();
-      try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      captureEditorPointer(e.pointerId);
       return;
     }
 
@@ -995,16 +1057,20 @@ export function initEditorCanvasEvents() {
       editor.drawing = true;
       editor.drawButton = e.button;
       editor.activeStrokeTool = 'fill';
-      editorCanvasFrame.classList.toggle('rmb-erasing', e.button === 2);
+      setEditorStageCursorClass('rmb-erasing', e.button === 2);
       editor.startX = x;
       editor.startY = y;
       editor.lastX = x;
       editor.lastY = y;
-      const initPx = editor.frames[editor.frameIdx][y * editor.size + x];
-      editor.fillDragTarget = initPx !== fillHex ? initPx : undefined;
       editor.fillDragChanged = false;
-      applyEditorStroke(x, y, true);
-      try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      if (inBounds) {
+        const initPx = editor.frames[editor.frameIdx][y * editor.size + x];
+        editor.fillDragTarget = initPx !== fillHex ? initPx : undefined;
+        applyEditorStroke(x, y, true);
+      } else {
+        editor.fillDragTarget = undefined;
+      }
+      captureEditorPointer(e.pointerId);
       return;
     }
 
@@ -1012,18 +1078,19 @@ export function initEditorCanvasEvents() {
     editor.drawing = true;
     editor.drawButton = e.button;
     editor.activeStrokeTool = effTool;
-    editorCanvasFrame.classList.toggle('rmb-erasing', e.button === 2);
+    setEditorStageCursorClass('rmb-erasing', e.button === 2);
     editor.startX = x;
     editor.startY = y;
     editor.lastX = x;
     editor.lastY = y;
     editor.strokeBase = editor.frames[editor.frameIdx].slice();
     applyEditorStroke(x, y, true);
-    try { editorCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    captureEditorPointer(e.pointerId);
   });
 
-  editorCanvas.addEventListener('pointermove', e => {
-    const { x, y } = getEditorCanvasCoords(e);
+  pointerHost.addEventListener('pointermove', e => {
+    if (editor.panning) return;
+    const { x, y, inBounds } = getEditorCanvasCoords(e);
     const moved = x !== editor.hoverX || y !== editor.hoverY;
     editor.hoverX = x;
     editor.hoverY = y;
@@ -1032,8 +1099,8 @@ export function initEditorCanvasEvents() {
     if (editor.drawing) {
       if (editor.activeStrokeTool === 'rotate' && editor.floating) {
         const rect = editorCanvas.getBoundingClientRect();
-        const px = ((e.clientX - rect.left) / rect.width) * editorCanvas.width;
-        const py = ((e.clientY - rect.top) / rect.height) * editorCanvas.height;
+        const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * editorCanvas.width;
+        const py = ((e.clientY - rect.top) / Math.max(1, rect.height)) * editorCanvas.height;
         const fl = editor.floating;
         const cx = (fl.srcMinX + fl.srcW * 0.5 + (fl.ox || 0)) * editor.zoom;
         const cy = (fl.srcMinY + fl.srcH * 0.5 + (fl.oy || 0)) * editor.zoom;
@@ -1048,10 +1115,12 @@ export function initEditorCanvasEvents() {
         return;
       }
       if (editor.activeStrokeTool === 'eyedropper') {
-        const comp = getCompositeFramePixels();
-        const picked = comp[y * editor.size + x];
-        if (picked) setEditorColor(picked);
-        else setEditorTransparent(true);
+        if (inBounds) {
+          const comp = getCompositeFramePixels();
+          const picked = comp[y * editor.size + x];
+          if (picked) setEditorColor(picked);
+          else setEditorTransparent(true);
+        }
         return;
       }
       if (moved) applyEditorStroke(x, y, false);
@@ -1073,11 +1142,17 @@ export function initEditorCanvasEvents() {
     }
   });
 
-  editorCanvas.addEventListener('pointerup', stopEditorDraw);
-  editorCanvas.addEventListener('pointercancel', stopEditorDraw);
-  editorCanvas.addEventListener('pointerleave', () => {
-    editor.hoverX = -1;
-    editor.hoverY = -1;
+  pointerHost.addEventListener('pointerup', e => {
+    if (editor.panning) return;
+    stopEditorDraw(e);
+  });
+  pointerHost.addEventListener('pointercancel', e => {
+    if (editor.panning) return;
+    stopEditorDraw(e);
+  });
+  pointerHost.addEventListener('pointerleave', () => {
+    editor.hoverX = null;
+    editor.hoverY = null;
     if (!editor.drawing) drawEditorCanvas();
   });
 }

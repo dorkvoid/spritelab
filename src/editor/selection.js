@@ -551,10 +551,15 @@ export function hitTestSelectionHandle(clientX, clientY) {
 
 export function buildRectMask(x0, y0, x1, y1, s) {
   const mask = new Uint8Array(s * s);
-  const minX = clamp(Math.min(x0, x1), 0, s - 1);
-  const maxX = clamp(Math.max(x0, x1), 0, s - 1);
-  const minY = clamp(Math.min(y0, y1), 0, s - 1);
-  const maxY = clamp(Math.max(y0, y1), 0, s - 1);
+  const rawMinX = Math.min(x0, x1);
+  const rawMaxX = Math.max(x0, x1);
+  const rawMinY = Math.min(y0, y1);
+  const rawMaxY = Math.max(y0, y1);
+  if (rawMaxX < 0 || rawMinX >= s || rawMaxY < 0 || rawMinY >= s) return mask;
+  const minX = clamp(rawMinX, 0, s - 1);
+  const maxX = clamp(rawMaxX, 0, s - 1);
+  const minY = clamp(rawMinY, 0, s - 1);
+  const maxY = clamp(rawMaxY, 0, s - 1);
   for (let y = minY; y <= maxY; y++) {
     const row = y * s;
     for (let x = minX; x <= maxX; x++) {
@@ -572,7 +577,7 @@ export function rasterMaskSegment(mask, x0, y0, x1, y1, s) {
   let err = dx - dy;
   let cx = x0, cy = y0;
   let guard = 0;
-  while (guard++ < 512) {
+  while (guard++ < 2048) {
     if (cx >= 0 && cx < s && cy >= 0 && cy < s) mask[cy * s + cx] = 1;
     if (cx === x1 && cy === y1) break;
     const e2 = 2 * err;
@@ -596,13 +601,14 @@ export function buildLassoMask(points, s) {
     rasterMaskSegment(mask, a.x, a.y, b.x, b.y, s);
   }
 
-  let minX = s - 1, maxX = 0, minY = s - 1, maxY = 0;
+  let minX = s, maxX = -1, minY = s, maxY = -1;
   for (let i = 0; i < points.length; i++) {
     if (points[i].x < minX) minX = points[i].x;
     if (points[i].x > maxX) maxX = points[i].x;
     if (points[i].y < minY) minY = points[i].y;
     if (points[i].y > maxY) maxY = points[i].y;
   }
+  if (maxX < 0 || minX >= s || maxY < 0 || minY >= s) return mask;
   minX = clamp(minX, 0, s - 1);
   maxX = clamp(maxX, 0, s - 1);
   minY = clamp(minY, 0, s - 1);

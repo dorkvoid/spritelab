@@ -171,71 +171,85 @@ input[type="range"] {
 }
 
 /* Create Editor Stage & Canvas Tool Cursors */
+/* Create Editor Stage & Canvas Tool Cursors (active across stage margin for off-canvas runoff strokes) */
 .ed-stage-scroll {
-  cursor: var(--cur-arrow);
+  cursor: var(--cur-pencil);
+}
+
+.ed-stage-scroll .editor-canvas-frame,
+.ed-stage-scroll #editorCanvas {
+  cursor: inherit;
 }
 
 .ed-stage-scroll.pan-ready,
-.ed-stage-scroll.pan-ready .editor-canvas-frame {
+.ed-stage-scroll.pan-ready .editor-canvas-frame,
+.ed-stage-scroll.pan-ready #editorCanvas {
   cursor: var(--cur-grab) !important;
 }
 
 .ed-stage-scroll.panning,
-.ed-stage-scroll.panning .editor-canvas-frame {
+.ed-stage-scroll.panning .editor-canvas-frame,
+.ed-stage-scroll.panning #editorCanvas {
   cursor: var(--cur-grabbing) !important;
 }
 
-.editor-canvas-frame {
+.ed-stage-scroll[data-cursor-tool="pencil"] {
   cursor: var(--cur-pencil);
 }
 
-.editor-canvas-frame[data-cursor-tool="pencil"] {
-  cursor: var(--cur-pencil);
-}
-
-.editor-canvas-frame[data-cursor-tool="eraser"],
-.editor-canvas-frame.rmb-erasing {
+.ed-stage-scroll[data-cursor-tool="eraser"],
+.ed-stage-scroll.rmb-erasing {
   cursor: var(--cur-eraser);
 }
 
-.editor-canvas-frame[data-cursor-tool="fill"] {
+.ed-stage-scroll[data-cursor-tool="fill"] {
   cursor: var(--cur-fill);
 }
 
-.editor-canvas-frame[data-cursor-tool="eyedropper"] {
+.ed-stage-scroll[data-cursor-tool="eyedropper"] {
   cursor: var(--cur-eyedrop);
 }
 
-.editor-canvas-frame[data-cursor-tool="line"] {
+.ed-stage-scroll[data-cursor-tool="line"] {
   cursor: var(--cur-line);
 }
 
-.editor-canvas-frame[data-cursor-tool="rect"] {
+.ed-stage-scroll[data-cursor-tool="rect"] {
   cursor: var(--cur-rect);
 }
 
-.editor-canvas-frame[data-cursor-tool="circle"] {
+.ed-stage-scroll[data-cursor-tool="circle"] {
   cursor: var(--cur-circle);
 }
 
-.editor-canvas-frame[data-cursor-tool="marquee"] {
+.ed-stage-scroll[data-cursor-tool="marquee"] {
   cursor: var(--cur-marquee);
 }
 
-.editor-canvas-frame[data-cursor-tool="lasso"] {
+.ed-stage-scroll[data-cursor-tool="lasso"] {
   cursor: var(--cur-lasso);
 }
 
-.editor-canvas-frame[data-cursor-tool="wand"] {
+.ed-stage-scroll[data-cursor-tool="wand"] {
   cursor: var(--cur-wand);
 }
 
-.editor-canvas-frame[data-cursor-tool="move"] {
+.ed-stage-scroll[data-cursor-tool="move"],
+.ed-stage-scroll.move-cursor {
   cursor: var(--cur-move);
 }
 
-.editor-canvas-frame[data-cursor-tool="move"]:active,
-.editor-canvas-frame.dragging-move {
+.ed-stage-scroll[data-cursor-tool="move"]:active,
+.ed-stage-scroll.move-cursor:active,
+.ed-stage-scroll.dragging-move {
+  cursor: var(--cur-grabbing);
+}
+
+.ed-stage-scroll.rotate-cursor {
+  cursor: var(--cur-grab);
+}
+
+.ed-stage-scroll.rotate-cursor:active {
   cursor: var(--cur-grabbing);
 }
 

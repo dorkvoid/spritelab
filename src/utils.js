@@ -7,6 +7,35 @@ export function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+const UI_LABEL_KEEP_UPPER = new Set([
+  'SFX', 'BGM', 'BPM', 'FPS', 'UI', 'HUD', 'PNG', 'GIF', 'WAV', 'URL', 'YT',
+  'HP', 'FX', 'NPC', 'NPCS', '2D', '3D', 'NOT', 'AND', 'OR', 'ON', 'OFF',
+  'REC', 'OCT', 'ST', 'HZ', 'MS', 'KB', 'PX', 'ID', 'CC0', 'OGA', 'OFL', 'SIL',
+  '0-G', '1G', 'WASD', 'TAB', 'ESC', 'RMB', 'LMB', 'CTRL', 'ALT', 'DEL', 'IQ'
+]);
+
+const UI_LABEL_SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'per', 'the', 'to', 'via', 'with']);
+
+/* Format internal ALL-CAPS type/subtype/enum tokens into crisp Title Case for UI display */
+export function formatUiLabel(raw) {
+  if (raw == null) return '';
+  const s = String(raw).trim();
+  if (!s) return '';
+  if (/[a-z]/.test(s)) return s; // Already mixed case — preserve author casing
+  let wordIndex = 0;
+  return s.replace(/[A-Z0-9]+(?:['’][A-Z]+)?/g, token => {
+    const idx = wordIndex++;
+    if (UI_LABEL_KEEP_UPPER.has(token)) return token;
+    if (/^\d+[A-Z]+$/.test(token)) {
+      if (/^\d+X$/.test(token)) return token.toLowerCase();
+      return token.toLowerCase();
+    }
+    const low = token.toLowerCase();
+    if (idx > 0 && UI_LABEL_SMALL_WORDS.has(low)) return low;
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  });
+}
+
 /* Normalize wheel deltas into consistent CSS pixels across mouse wheels & laptop trackpads */
 export function normalizeWheelDelta(e) {
   const scale = e.deltaMode === 1 ? 32 : (e.deltaMode === 2 ? 400 : 1);

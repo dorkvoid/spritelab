@@ -22,6 +22,9 @@ import {
   buildPauseCorner,
   buildPauseIco,
   centerCamBtn,
+  closeCreditsBtn,
+  closeCreditsX,
+  creditsModal,
   hideUiBtn,
   modeBuildBtn,
   modePlayBtn,
@@ -29,6 +32,7 @@ import {
   musicPlayToggleBtn,
   musicVolSlider,
   musicVolVal,
+  openCreditsBtn,
   openHubBtn,
   openHubLabel,
   physGravGroup,
@@ -232,13 +236,13 @@ export function updateBlueprintUI() {
   if (!inBp && bpClearAllBtn && bpClearAllBtn.dataset.armed === '1') {
     bpClearAllBtn.dataset.armed = '';
     bpClearAllBtn.classList.remove('danger-confirm');
-    bpClearAllBtn.textContent = 'CLEAR';
+    bpClearAllBtn.textContent = 'Clear';
   }
   if (inBp && bpStatsEl) {
     const w = getActiveWorld();
     const wireCount = (w && Array.isArray(w.wires)) ? w.wires.length : 0;
     const nodeCount = countWireableNodes(w);
-    bpStatsEl.textContent = `${wireCount} WIRE${wireCount === 1 ? '' : 'S'} | ${nodeCount} NODE${nodeCount === 1 ? '' : 'S'}`;
+    bpStatsEl.textContent = `${wireCount} wire${wireCount === 1 ? '' : 's'} | ${nodeCount} node${nodeCount === 1 ? '' : 's'}`;
   }
 }
 
@@ -378,7 +382,7 @@ export function updateAudioUI() {
 
   sfxMuteBtn.classList.toggle('active', !c.sfxMuted && c.sfxVol > 0);
   musicMuteBtn.classList.toggle('active', c.musicEnabled && !c.musicMuted && c.musicVol > 0);
-  musicPlayToggleBtn.textContent = c.musicEnabled ? 'PAUSE' : 'PLAY';
+  musicPlayToggleBtn.textContent = c.musicEnabled ? 'Pause' : 'Play';
   musicPlayToggleBtn.classList.toggle('active', c.musicEnabled);
 
   audioTrackList.querySelectorAll('button[data-track]').forEach(btn => {
@@ -416,7 +420,7 @@ export function syncAudioAreaBgmSelect() {
   audioAreaBgmSelect.innerHTML = '';
   const defOpt = document.createElement('option');
   defOpt.value = '';
-  defOpt.textContent = 'DEFAULT AMBIENT';
+  defOpt.textContent = 'Default Ambient';
   audioAreaBgmSelect.appendChild(defOpt);
   if (isBuiltinBgm) {
     const bOpt = document.createElement('option');
@@ -633,6 +637,19 @@ export function updatePhysUI() {
     const modActive = Math.abs((state.timeScale || 1) - 1) > 0.02 || Math.abs(worldGrav - 1) > 0.02;
     physMenuBtn.classList.toggle('active', physPopover.classList.contains('open') || modActive);
   }
+}
+
+export function openCreditsModal() {
+  if (!creditsModal) return;
+  closeTopbarPopovers();
+  const body = creditsModal.querySelector('.credits-body');
+  if (body) body.scrollTop = 0;
+  creditsModal.classList.add('open');
+}
+
+export function closeCreditsModal() {
+  if (!creditsModal || !creditsModal.classList.contains('open')) return;
+  creditsModal.classList.remove('open');
 }
 
 export function initTopbarUI() {
@@ -857,6 +874,20 @@ export function initTopbarUI() {
 
   hideUiBtn.addEventListener('click', toggleMenusHidden);
   tabRestoreChip.addEventListener('click', toggleMenusHidden);
+
+  if (openCreditsBtn) {
+    openCreditsBtn.addEventListener('click', () => {
+      openCreditsModal();
+    });
+  }
+  if (closeCreditsX) closeCreditsX.addEventListener('click', closeCreditsModal);
+  if (closeCreditsBtn) closeCreditsBtn.addEventListener('click', closeCreditsModal);
+  if (creditsModal) {
+    creditsModal.addEventListener('mousedown', e => {
+      if (e.target === creditsModal) closeCreditsModal();
+    });
+  }
+
   syncWorldToolCursorClass();
   updatePhysUI();
 }

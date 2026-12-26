@@ -309,7 +309,7 @@ import { drawScenerySkyBackdrop, renderFarbackPreviewToCanvas, renderSceneryComp
 import { drawDefaultWireframe, drawLightGlowOverlay } from '../renderer.js';
 import { findPlaceLandmarks, getActiveWorld, getSpriteById, getWorldDisplayName, getWorldFamily, state } from '../state.js';
 import { syncCustomSelect } from '../ui/selects.js';
-import { clamp, computeOverlayFollowOffsets, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas } from '../utils.js';
+import { clamp, computeOverlayFollowOffsets, createEmptyPixels, evalEmergingHazard, evalLivelyFrameIndex, evalSparklingFadeAlpha, formatUiLabel, getCameraGadgetCanvas, getDeadlyMovingParams, hasAnyPixel, hexToRgb, pixelsToCanvas } from '../utils.js';
 
 let _edFollowCache = { key: '', offsets: null };
 function getEditorLiveFollowOffsets(stateName, standList, overlayList, activeComposite, size) {
@@ -1201,29 +1201,29 @@ export function updatePreviewHeaderUI() {
     : '<rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/>';
 
   fpsValEl.textContent = String(getEditorActiveFps());
-  previewTypeBadge.textContent = isMotionMode() ? 'MOTION' : getTypeDef(editor.type).label;
+  previewTypeBadge.textContent = isMotionMode() ? 'Motion' : getTypeDef(editor.type).label;
 
   if (isLightGlowMode()) {
-    previewStateLabel.textContent = editor.lightGlowCell === 1 ? 'CELL 2 GLOW' : 'CELL 1 BASE';
+    previewStateLabel.textContent = editor.lightGlowCell === 1 ? 'Cell 2 Glow' : 'Cell 1 Base';
   } else if (isMotionMode()) {
-    previewStateLabel.textContent = editor.frameIdx === 2 ? 'EFFECT' : (editor.frameIdx === 1 ? 'FRAME 2' : 'FRAME 1');
+    previewStateLabel.textContent = editor.frameIdx === 2 ? 'Effect' : (editor.frameIdx === 1 ? 'Frame 2' : 'Frame 1');
   } else if (isInteractingFixedTwoMode()) {
     const io = editor.interactOpts || defaultInteractOpts();
-    const tags = [editor.frameIdx === 1 ? 'FRAME 2' : 'FRAME 1'];
-    if (io.steadyChange) tags.push('STEADY');
-    if (io.slowChange) tags.push('SLOW');
+    const tags = [editor.frameIdx === 1 ? 'Frame 2' : 'Frame 1'];
+    if (io.steadyChange) tags.push('Steady');
+    if (io.slowChange) tags.push('Slow');
     previewStateLabel.textContent = tags.join(' · ');
   } else if (isBodyRigMode()) {
-    previewStateLabel.textContent = editor.bodyState;
+    previewStateLabel.textContent = formatUiLabel(editor.bodyState);
   } else if (editor.type === 'LIQUID') {
     const lo = editor.liquidOpts || defaultLiquidOpts();
     const opPct = Math.round(getLiquidOpacity(lo) * 100);
     const tags = [];
-    if (lo.thick) tags.push('THICK');
-    if (lo.hazard === 'EXTRA HARMFUL') tags.push('LAVA');
-    else if (lo.hazard === 'HARMFUL') tags.push('ACID');
-    else if (lo.breathable) tags.push('AIR');
-    if (!tags.length) tags.push('WATER');
+    if (lo.thick) tags.push('Thick');
+    if (lo.hazard === 'EXTRA HARMFUL') tags.push('Lava');
+    else if (lo.hazard === 'HARMFUL') tags.push('Acid');
+    else if (lo.breathable) tags.push('Air');
+    if (!tags.length) tags.push('Water');
     if (opPct < 100) tags.push(`${opPct}%`);
     previewStateLabel.textContent = tags.join(' | ');
   } else if (editor.type === 'HARMFUL') {
@@ -1232,7 +1232,7 @@ export function updatePreviewHeaderUI() {
     const isDeadly = isDeadlyHarmSubType(sub);
     const isAnim = isAnimatedHarmSubType(sub);
     if (isEmergingHarmSubType(sub)) {
-      previewStateLabel.textContent = `EMERGE ${opts.emergeDir || 'UP'} | ${opts.speed || 'NORMAL'}`;
+      previewStateLabel.textContent = `Emerge ${formatUiLabel(opts.emergeDir || 'UP')} | ${formatUiLabel(opts.speed || 'NORMAL')}`;
     } else if (isMovingHarmSubType(sub)) {
       previewStateLabel.textContent = `PATROL ${opts.moveAxis || 'HORIZ'} | ${opts.speed || 'NORMAL'}`;
     } else if (isDeadly) {
@@ -1469,7 +1469,7 @@ export function setEditorType(typeId, subType = null, preserveSize = false) {
   for (const st of def.subTypes) {
     const opt = document.createElement('option');
     opt.value = st;
-    opt.textContent = st;
+    opt.textContent = formatUiLabel(st);
     editorSubTypeSelect.appendChild(opt);
   }
   editorSubTypeSelect.value = nextSub;
@@ -2016,7 +2016,7 @@ export function drawEditorCanvas() {
       if (isRotActive) {
         const deg = Math.round(geom.angle || 0);
         const tag = `${deg}° ${editor.rotMode === 'nearest' ? 'FAST' : 'ROTSPRITE'}`;
-        eCtx.font = '12px monospace';
+        eCtx.font = '12px "ArkPixel12", monospace';
         const tw = Math.ceil(eCtx.measureText(tag).width) + 10;
         const bx = clamp(Math.round(geom.cx - tw * 0.5), 4, Math.max(4, editorCanvas.width - tw - 4));
         const by = clamp(Math.round(geom.topHandle.y - 24), 4, Math.max(4, editorCanvas.height - 20));
@@ -2078,15 +2078,19 @@ export function drawEditorCanvas() {
     eCtx.restore();
   }
 
-  // Brush footprint outline on hover or during live Ctrl+Scroll resize
+  // Brush footprint outline on hover (including edge overhang) or during live Ctrl+Scroll resize
   const effTool = getEffectiveEditorTool();
   const showBrushResize = editor.brushPreviewUntil > state.uiTime;
-  const hasHover = editor.hoverX >= 0 && editor.hoverX < s && editor.hoverY >= 0 && editor.hoverY < s;
   const usesBrush = effTool === 'pencil' || effTool === 'eraser' || effTool === 'line';
+  const hasPointerHover = editor.hoverX !== null && editor.hoverY !== null;
+  const brushReach = usesBrush ? (Math.ceil(editor.brushSize * 0.5) + 1) : 0;
+  const hoverNearCanvas = hasPointerHover &&
+    editor.hoverX >= -brushReach && editor.hoverX < s + brushReach &&
+    editor.hoverY >= -brushReach && editor.hoverY < s + brushReach;
 
-  if ((hasHover && effTool !== 'move' && !editor.drawing) || showBrushResize) {
-    const cx = hasHover ? editor.hoverX : Math.floor(s * 0.5);
-    const cy = hasHover ? editor.hoverY : Math.floor(s * 0.5);
+  if ((hoverNearCanvas && effTool !== 'move' && !editor.drawing) || showBrushResize) {
+    const cx = hoverNearCanvas ? editor.hoverX : Math.floor(s * 0.5);
+    const cy = hoverNearCanvas ? editor.hoverY : Math.floor(s * 0.5);
     const offsets = (usesBrush || showBrushResize)
       ? getBrushOffsets(editor.brushSize, editor.brushShape)
       : [[0, 0]];
@@ -2129,7 +2133,7 @@ export function drawEditorCanvas() {
 
     // Mirrored brush footprint ghosts for all active symmetry axes
     const symTool = effTool === 'pencil' || effTool === 'eraser' || effTool === 'line' || effTool === 'rect' || effTool === 'circle' || effTool === 'fill';
-    if (hasHover && isSymmetryActive() && symTool && !showBrushResize) {
+    if (hoverNearCanvas && isSymmetryActive() && symTool && !showBrushResize) {
       const mirroredSet = new Set();
       const mirroredCells = [];
       for (let i = 0; i < offsets.length; i++) {

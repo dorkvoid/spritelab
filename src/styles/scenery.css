@@ -56,12 +56,13 @@
 }
 
 .sc-pill {
-  height: 24px;
-  padding: 0 8px;
+  height: 22px;
+  padding: 0 7px;
   background: var(--accent-dim);
   border: 1px solid var(--accent);
   color: var(--accent-light);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
   display: inline-flex;
@@ -125,8 +126,9 @@
   padding: 18px 10px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 16px;
-  line-height: 20px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 17px;
   border: 1px dashed var(--border-strong);
   background: rgba(255, 255, 255, 0.015);
 }
@@ -193,8 +195,9 @@
 }
 
 .sc-layer-sub {
-  font-size: 16px;
-  line-height: 18px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 15px;
   color: var(--accent-light);
   opacity: 0.85;
   letter-spacing: 0;
@@ -212,7 +215,8 @@
 .sc-layer-acts .btn {
   height: 24px;
   padding: 0 6px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   min-width: 24px;
 }
 
@@ -236,7 +240,8 @@
 }
 
 .sc-depth-tag {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--accent-light);
   letter-spacing: 0;
@@ -262,9 +267,10 @@
 }
 
 .sc-sl-val {
-  min-width: 56px;
+  min-width: 48px;
   text-align: right;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
@@ -360,8 +366,9 @@
 }
 
 .sc-ctx-hint {
-  font-size: 16px;
-  line-height: 18px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
   letter-spacing: 0;
   overflow: hidden;
@@ -559,9 +566,10 @@
 }
 
 .sc-atmo-note {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-muted);
-  line-height: 19px;
+  line-height: 16px;
 }
 
 .sc-footer {

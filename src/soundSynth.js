@@ -1646,7 +1646,7 @@ export function drawSoundWaveform(ctx, rawOpts, playheadNorm = -1) {
     ctx.fillRect(px, 6, 2, h - 12);
   }
 
-  ctx.font = '14px "Pixellari", monospace';
+  ctx.font = '12px "ArkPixel12", monospace';
   ctx.fillStyle = 'rgba(220, 214, 206, 0.72)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';

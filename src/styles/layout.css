@@ -188,7 +188,8 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 5px;
+  padding: 2px 5px;
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
   background: rgba(255, 255, 255, 0.06);
@@ -484,14 +485,15 @@
   top: 10px;
   right: 10px;
   z-index: 40;
-  height: 28px;
-  padding: 0 10px;
+  height: 26px;
+  padding: 0 9px;
   background: rgba(22, 24, 29, 0.9);
   border: 1px solid var(--border-strong);
   color: var(--text-main);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
   cursor: pointer;
   opacity: 0;
   transform: translateY(-8px);
@@ -641,8 +643,8 @@
 }
 
 .held-pickup-name {
-  font-size: 14px;
-  line-height: 15px;
+  font-size: 16px;
+  line-height: 16px;
   color: var(--text-main);
   white-space: nowrap;
   overflow: hidden;
@@ -650,8 +652,9 @@
 }
 
 .held-pickup-meta {
+  font-family: var(--font-px-sm);
   font-size: 12px;
-  line-height: 14px;
+  line-height: 15px;
   color: #9be0ff;
   white-space: nowrap;
   overflow: hidden;
@@ -669,6 +672,7 @@
 .held-pickup-collect {
   height: 22px;
   padding: 0 6px;
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
   flex-shrink: 0;
@@ -749,7 +753,7 @@
 }
 
 .drag-remix-name {
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1;
   color: var(--text-main);
   white-space: nowrap;
@@ -759,9 +763,10 @@
 }
 
 .drag-remix-tag {
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
-  padding: 2px 4px;
+  padding: 2px 5px;
   background: rgba(242, 140, 56, 0.2);
   border: 1px solid rgba(242, 140, 56, 0.55);
   color: var(--accent-light);
@@ -835,8 +840,9 @@
 }
 
 .draft-tag {
-  font-size: 16px;
-  line-height: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 15px;
   color: var(--accent);
   letter-spacing: 0;
   white-space: nowrap;
@@ -863,7 +869,8 @@
 
 .draft-acts .btn {
   height: 24px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   padding: 0 8px;
 }
 
@@ -879,8 +886,9 @@
 
 .library-tab-bar .btn {
   height: 28px;
-  font-size: 14px;
-  padding: 0 5px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  padding: 0 6px;
   margin-left: -1px;
   gap: 4px;
   justify-content: center;
@@ -905,9 +913,10 @@
 }
 
 .lib-tab-count {
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
-  padding: 1px 4px;
+  padding: 2px 4px;
   background: rgba(13, 14, 17, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--text-muted);
@@ -928,7 +937,8 @@
 
 .filter-bar .btn {
   height: 26px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   padding: 0 4px;
   margin-left: -1px;
 }
@@ -970,7 +980,6 @@
   font-size: 16px;
   padding: 0 6px;
   letter-spacing: 0;
-  text-transform: uppercase;
 }
 
 .sidebar-search-input::placeholder {
@@ -1006,16 +1015,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  font-size: 16px;
-  line-height: 1;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
-  min-height: 24px;
+  min-height: 22px;
   letter-spacing: 0;
 }
 
 .wireframe-btn {
-  height: 24px;
-  font-size: 16px;
+  height: 22px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   padding: 0 7px;
   display: none;
   flex-shrink: 0;
@@ -1068,15 +1079,16 @@
 }
 
 .collect-drop-title {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   color: #9be0ff;
   letter-spacing: 0.4px;
 }
 
 .collect-drop-sub {
+  font-family: var(--font-px-sm);
   font-size: 12px;
-  line-height: 14px;
+  line-height: 16px;
   color: var(--text-muted);
 }
 
@@ -1102,8 +1114,10 @@
   justify-content: center;
   text-align: center;
   color: var(--text-dim);
-  font-size: 16px;
-  letter-spacing: 1px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0.5px;
 }
 
 .sprite-grid {
@@ -1195,9 +1209,10 @@
 }
 
 .type-tag {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
-  padding: 2px 4px;
+  padding: 2px 5px;
   background: var(--bg-well);
   border: 1px solid var(--border);
   color: var(--text-muted);
@@ -1210,7 +1225,8 @@
 }
 
 .eq-badge {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   padding: 2px 5px;
   background: var(--accent-light);
@@ -1269,7 +1285,8 @@
   position: absolute;
   left: 3px;
   top: 3px;
-  font-size: 14px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   padding: 2px 4px;
   background: rgba(13, 18, 16, 0.9);
@@ -1279,8 +1296,9 @@
 }
 
 .sprite-creator-tag {
-  font-size: 16px;
-  line-height: 1;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 14px;
   color: #9be0ff;
   white-space: nowrap;
   overflow: hidden;
@@ -1292,8 +1310,9 @@
 }
 
 .holder-card-credit {
-  font-size: 16px;
-  line-height: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 15px;
   color: var(--accent-light);
   white-space: nowrap;
   overflow: hidden;

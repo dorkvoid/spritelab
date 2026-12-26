@@ -15,11 +15,11 @@ export const AMBIENT_TRACKS = {
   synth: {
     id: 'synth',
     src: 'assets/audio/ambient_touch_the.mp3',
-    label: 'TOUCH THE',
-    artist: 'AXOSUN',
+    label: 'Touch The',
+    artist: 'Axosun',
     seamlessLoop: true
   },
-  astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'STARLIGHT ORBIT' }
+  astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'Starlight Orbit' }
 };
 
 const LEGACY_TRACK_IDS = {
@@ -5097,31 +5097,31 @@ export const SFX = (() => {
     resumeFromLock,
     getStatus() {
       const active = unlocked || Boolean(ctx && ctx.state === 'running');
-      if (!musicAllowed) return { playing: false, text: 'STARTS ON PLAY' };
-      if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'AMBIENT PAUSED' };
+      if (!musicAllowed) return { playing: false, text: 'Starts on play' };
+      if (!cfg.musicEnabled || cfg.musicMuted) return { playing: false, text: 'Ambient paused' };
       if (hubState.active) {
-        return { playing: true, text: 'HUB: ' + (hubState.sectionName || 'SECTOR 00') };
+        return { playing: true, text: 'Hub: ' + (hubState.sectionName || 'Sector 00') };
       }
       if (customSequencer.isPlaying()) {
         const tid = customSequencer.getTrackId() || '';
         if (tid === '__area_bgm___spritelab_hub__') {
-          return { playing: true, text: 'HUB: SECTOR 00' };
+          return { playing: true, text: 'Hub: Sector 00' };
         }
         if (tid.startsWith('__area_bgm_')) {
-          return { playing: true, text: 'PLAYING: AREA BGM' };
+          return { playing: true, text: 'Playing: Area BGM' };
         }
       }
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
       const trackTitle = tr.artist ? `${tr.label} · ${tr.artist}` : tr.label;
       if (!hasTrackFile()) {
-        if (!active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
-        const mov = synthState.sectionName ? `HORIZON: ${synthState.sectionName}` : 'PLAYING: ' + trackTitle;
-        return { playing: synthState.active, text: synthState.active ? mov : 'PLAYING: ' + trackTitle };
+        if (!active) return { playing: false, text: 'Starts on first input' };
+        const mov = synthState.sectionName ? `Horizon: ${synthState.sectionName}` : 'Playing: ' + trackTitle;
+        return { playing: synthState.active, text: synthState.active ? mov : 'Playing: ' + trackTitle };
       }
       if (fileState.playing) return { playing: true, text: trackTitle };
-      if (fileState.pendingGesture || !active) return { playing: false, text: 'AUTO-STARTS ON FIRST INPUT' };
-      if (fileState.failed && synthState.active) return { playing: true, text: 'FALLBACK SYNTH' };
-      if (fileState.loading) return { playing: false, text: 'LOADING AUDIO...' };
+      if (fileState.pendingGesture || !active) return { playing: false, text: 'Starts on first input' };
+      if (fileState.failed && synthState.active) return { playing: true, text: 'Fallback synth' };
+      if (fileState.loading) return { playing: false, text: 'Loading audio...' };
       return { playing: false, text: trackTitle };
     },
     setSfxVol(v) {

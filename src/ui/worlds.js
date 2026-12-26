@@ -6,8 +6,6 @@ import {
   exportDataBtn,
   importDataBtn,
   importFileInput,
-  importWorldBtn,
-  importWorldFileInput,
   newWorldBtn,
   openWorldsBtn,
   showToast,
@@ -94,13 +92,13 @@ export function countWorldTiles(w) {
 function formatWorldTime(ts) {
   const stamp = Number.isFinite(ts) ? ts : Date.now();
   const diffSec = Math.max(0, Math.floor((Date.now() - stamp) / 1000));
-  if (diffSec < 60) return 'JUST NOW';
+  if (diffSec < 60) return 'Just now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return diffMin + 'M AGO';
+  if (diffMin < 60) return diffMin + 'm ago';
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return diffHr + 'H AGO';
+  if (diffHr < 24) return diffHr + 'h ago';
   const dt = new Date(stamp);
-  return dt.toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase();
+  return dt.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 function parseWorldTileLayer(world, layerName) {
@@ -1065,9 +1063,9 @@ export function renderWorldsModal() {
     if (qLower) {
       worldsCountBadge.textContent = `${visible.length} / ${allRoots.length}`;
     } else if (subCount > 0) {
-      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'WORLD' : 'WORLDS'} · ${subCount} ${subCount === 1 ? 'SUBAREA' : 'SUBAREAS'}`;
+      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'world' : 'worlds'} · ${subCount} ${subCount === 1 ? 'subarea' : 'subareas'}`;
     } else {
-      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'WORLD' : 'WORLDS'}`;
+      worldsCountBadge.textContent = `${allRoots.length} ${allRoots.length === 1 ? 'world' : 'worlds'}`;
     }
   }
   if (worldSearchClearBtn) {
@@ -1080,11 +1078,11 @@ export function renderWorldsModal() {
     const empty = document.createElement('div');
     empty.className = 'worlds-empty';
     const msg = document.createElement('div');
-    msg.textContent = `NO WORLDS MATCHING "${worldSearchQuery.trim().toUpperCase()}"`;
+    msg.textContent = `No worlds matching "${worldSearchQuery.trim()}"`;
     const clrBtn = document.createElement('button');
     clrBtn.type = 'button';
     clrBtn.className = 'btn';
-    clrBtn.textContent = 'CLEAR SEARCH';
+    clrBtn.textContent = 'Clear Search';
     clrBtn.addEventListener('click', () => {
       worldSearchQuery = '';
       if (worldSearchInput) worldSearchInput.value = '';
@@ -1121,13 +1119,13 @@ export function renderWorldsModal() {
     if (isActive) {
       const activeBadge = document.createElement('span');
       activeBadge.className = 'world-badge-active';
-      activeBadge.textContent = activeSub ? `IN: ${activeSub.name.slice(0, 10)}` : 'ACTIVE';
+      activeBadge.textContent = activeSub ? `In: ${activeSub.name.slice(0, 10)}` : 'Active';
       stage.appendChild(activeBadge);
     }
 
     const openBadge = document.createElement('span');
     openBadge.className = 'world-badge-open';
-    openBadge.textContent = isDirectActive ? 'RESUME' : 'ENTER';
+    openBadge.textContent = isDirectActive ? 'Resume' : 'Enter';
     stage.appendChild(openBadge);
 
     if (bgmSp && bgmSp.type === 'MUSIC') {
@@ -1141,7 +1139,7 @@ export function renderWorldsModal() {
     tileBadge.className = 'world-badge-tiles';
     const wGrav = sanitizeWorldGravity(w.gravityScale);
     const gravTag = wGrav !== 1 ? ` · ${formatGravityLabel(wGrav)}` : '';
-    tileBadge.textContent = `${tiles} ${tiles === 1 ? 'TILE' : 'TILES'}${gravTag}`;
+    tileBadge.textContent = `${tiles} ${tiles === 1 ? 'tile' : 'tiles'}${gravTag}`;
     stage.appendChild(tileBadge);
 
     // Bottom: name, updated timestamp, and compact actions
@@ -1173,7 +1171,7 @@ export function renderWorldsModal() {
     const mapBtn = document.createElement('button');
     mapBtn.type = 'button';
     mapBtn.className = 'btn world-act-btn';
-    mapBtn.textContent = 'MAP';
+    mapBtn.textContent = 'Map';
     mapBtn.dataset.tip = 'Open interactive World Map & click-to-teleport';
     mapBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1184,7 +1182,7 @@ export function renderWorldsModal() {
     const renBtn = document.createElement('button');
     renBtn.type = 'button';
     renBtn.className = 'btn world-act-btn';
-    renBtn.textContent = 'REN';
+    renBtn.textContent = 'Ren';
     renBtn.dataset.tip = 'Rename world';
     renBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1194,7 +1192,7 @@ export function renderWorldsModal() {
     const dupBtn = document.createElement('button');
     dupBtn.type = 'button';
     dupBtn.className = 'btn world-act-btn';
-    dupBtn.textContent = 'DUP';
+    dupBtn.textContent = 'Dup';
     dupBtn.dataset.tip = 'Duplicate world (and its subareas)';
     dupBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1225,7 +1223,7 @@ export function renderWorldsModal() {
     const expBtn = document.createElement('button');
     expBtn.type = 'button';
     expBtn.className = 'btn world-act-btn';
-    expBtn.textContent = 'EXP';
+    expBtn.textContent = 'Exp';
     expBtn.dataset.tip = 'Export this world (with subareas & sprites) as JSON';
     expBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1235,7 +1233,7 @@ export function renderWorldsModal() {
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn world-act-btn';
-    delBtn.textContent = 'DEL';
+    delBtn.textContent = 'Del';
     delBtn.dataset.tip = subs.length > 0 ? `Delete world + ${subs.length} subarea(s) (click twice)` : 'Delete world (click twice)';
     if (allRoots.length <= 1) {
       delBtn.style.opacity = '0.38';
@@ -1270,12 +1268,12 @@ export function renderWorldsModal() {
       } else {
         delBtn.dataset.armed = '1';
         delBtn.classList.add('danger-confirm');
-        delBtn.textContent = subs.length > 0 ? `+${subs.length}?` : 'SURE?';
+        delBtn.textContent = subs.length > 0 ? `+${subs.length}?` : 'Sure?';
         setTimeout(() => {
           if (delBtn.isConnected && delBtn.dataset.armed === '1') {
             delBtn.dataset.armed = '';
             delBtn.classList.remove('danger-confirm');
-            delBtn.textContent = 'DEL';
+            delBtn.textContent = 'Del';
           }
         }, 2200);
       }
@@ -1299,12 +1297,12 @@ export function renderWorldsModal() {
     subHead.className = 'world-subareas-head';
     const subLbl = document.createElement('span');
     subLbl.className = 'world-subareas-lbl';
-    subLbl.textContent = subs.length > 0 ? `SUBAREAS (${subs.length})` : 'SUBAREAS';
+    subLbl.textContent = subs.length > 0 ? `Subareas (${subs.length})` : 'Subareas';
 
     const addSubBtn = document.createElement('button');
     addSubBtn.type = 'button';
     addSubBtn.className = 'btn world-add-sub-btn';
-    addSubBtn.textContent = '+ SUB';
+    addSubBtn.textContent = '+ Sub';
     addSubBtn.dataset.tip = `Create a subarea inside ${w.name} (like an interior, cave, or secret room)`;
     addSubBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1751,40 +1749,6 @@ export function initWorldsUI() {
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     showToast('EXPORTED JSON');
   });
-
-  if (importWorldBtn && importWorldFileInput) {
-    importWorldBtn.addEventListener('click', () => {
-      importWorldFileInput.value = '';
-      importWorldFileInput.click();
-    });
-
-    importWorldFileInput.addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const data = JSON.parse(String(reader.result || '{}'));
-          if (isSingleWorldExportPayload(data)) {
-            const pack = [data.world, ...(Array.isArray(data.subareas) ? data.subareas : [])];
-            await importWorldsAdditive(pack, data.sprites || []);
-          } else if (Array.isArray(data.worlds) && data.worlds.length > 0) {
-            await importWorldsAdditive(data.worlds, data.sprites || []);
-          } else if (data && typeof data === 'object' && data.layers && typeof data.layers === 'object') {
-            await importWorldsAdditive([data], []);
-          } else {
-            SFX.playError();
-            showToast('INVALID WORLD JSON FILE');
-          }
-        } catch (_) {
-          hideLoadingScreen(true);
-          SFX.playError();
-          showToast('INVALID JSON FILE');
-        }
-      };
-      reader.readAsText(file);
-    });
-  }
 
   importDataBtn.addEventListener('click', () => {
     importFileInput.value = '';

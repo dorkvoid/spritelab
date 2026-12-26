@@ -204,217 +204,217 @@ export const TYPE_DEFS = [
   // Left Column (15) | Right Column (15) interleaved for 2-column grid layout
   // All icons authored on a 16x16 integer pixel grid with true transparent cutouts (no hardcoded bg fills)
   {
-    id: 'SOLID', label: 'SOLID', layer: 'main',
+    id: 'SOLID', label: 'Solid', layer: 'main',
     subTypes: ['SOLID', 'ONE-WAY', 'STICKY'],
     desc: 'Solid blocks, jump-through ledges, or sticky surfaces.',
     icon: '<rect x="2" y="2" width="5" height="3"/><rect x="8" y="2" width="6" height="3"/><rect x="2" y="6" width="2" height="4"/><rect x="5" y="6" width="6" height="4"/><rect x="12" y="6" width="2" height="4"/><rect x="2" y="11" width="6" height="3"/><rect x="9" y="11" width="5" height="3"/>'
   },
   {
-    id: 'BODY', label: 'BODY', layer: 'gear', gear: true,
+    id: 'BODY', label: 'Body', layer: 'gear', gear: true,
     subTypes: ['BODY', 'MOTION'],
     desc: 'Draw your own playable character or pose!',
     icon: '<path fill-rule="evenodd" d="M5 1h6v5H5zM6 3h1v1H6zM9 3h1v1H9z"/><rect x="7" y="6" width="2" height="1"/><rect x="4" y="7" width="8" height="1"/><rect x="3" y="8" width="1" height="3"/><rect x="5" y="8" width="6" height="3"/><rect x="12" y="8" width="1" height="3"/><rect x="5" y="11" width="2" height="4"/><rect x="9" y="11" width="2" height="4"/>'
   },
   {
-    id: 'BACK', label: 'BACK', layer: 'bg',
+    id: 'BACK', label: 'Back', layer: 'bg',
     subTypes: ['BACK', 'WALKABLE'],
     desc: 'Background walls and walkable background floors.',
     icon: '<path fill-rule="evenodd" opacity="0.5" d="M2 2h12v12H2zM3 3h10v10H3z"/><rect x="4" y="4" width="2" height="2"/><rect x="8" y="4" width="2" height="2"/><rect x="6" y="6" width="2" height="2"/><rect x="10" y="6" width="2" height="2"/><rect x="4" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/><rect x="6" y="10" width="2" height="2"/><rect x="10" y="10" width="2" height="2"/>'
   },
   {
-    id: 'WEARABLE', label: 'WEARABLE', layer: 'gear', gear: true,
+    id: 'WEARABLE', label: 'Wearable', layer: 'gear', gear: true,
     subTypes: ['HAT', 'FACE', 'BODY OVER', 'BACK'],
     desc: 'Hats, glasses/masks, outfits, or capes — wear one in each slot at the same time!',
     icon: '<rect x="3" y="2" width="3" height="1"/><rect x="10" y="2" width="3" height="1"/><rect x="2" y="3" width="5" height="1"/><rect x="9" y="3" width="5" height="1"/><rect x="1" y="4" width="14" height="3"/><rect x="4" y="7" width="8" height="7"/>'
   },
   {
-    id: 'THING', label: 'THING', layer: 'bg',
+    id: 'THING', label: 'Thing', layer: 'bg',
     subTypes: ['BEHIND', 'IN FRONT', 'FURRY', 'DRIFTY', 'CLOTHY'],
     desc: 'Decorative prop behind or in front of you - plus player-reactive Furry, Drifty & Clothy!',
     icon: '<rect x="5" y="2" width="6" height="1"/><rect x="6" y="3" width="4" height="2"/><rect x="3" y="4" width="2" height="1"/><rect x="3" y="5" width="1" height="3"/><rect x="11" y="4" width="2" height="1"/><rect x="12" y="5" width="1" height="3"/><rect x="5" y="5" width="6" height="1"/><rect x="4" y="6" width="8" height="5"/><rect x="5" y="11" width="6" height="1"/><rect x="6" y="12" width="4" height="1"/><rect x="4" y="13" width="8" height="1"/>'
   },
   {
-    id: 'LIGHT', label: 'LIGHT', layer: 'bg',
+    id: 'LIGHT', label: 'Light', layer: 'bg',
     subTypes: ['LIGHT', 'TOP LIGHT', 'FILL LIGHT', 'SURROUND LIGHT', 'LIGHT GLOW'],
     desc: 'Tints the sky or adds a glowing light.',
     icon: '<path fill-rule="evenodd" d="M6 2h4v1h1v1h1v4h-1v2H5V8H4V4h1V3h1zM6 4h2v1H7v1H6z"/><rect x="6" y="11" width="4" height="1"/><rect x="6" y="13" width="4" height="1"/><rect x="7" y="14" width="2" height="1"/><rect x="1" y="5" width="2" height="1"/><rect x="13" y="5" width="2" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="2" y="9" width="1" height="1"/><rect x="13" y="9" width="1" height="1"/>'
   },
   {
-    id: 'CHANGING', label: 'CHANGING THING', layer: 'main',
+    id: 'CHANGING', label: 'Changing Thing', layer: 'main',
     subTypes: CHANGING_SUBTYPES.slice(),
     desc: '2-cell non-solid 19x19 prop behind you: loops, triggers on touch, lively, sparkling, or throws holdables.',
     icon: '<g opacity="0.5"><rect x="2" y="2" width="8" height="1"/><rect x="2" y="3" width="1" height="7"/><rect x="9" y="3" width="1" height="1"/><rect x="3" y="9" width="1" height="1"/></g><path fill-rule="evenodd" d="M5 5h9v9H5zM6 6h7v7H6z"/><rect x="9" y="7" width="1" height="5"/><rect x="7" y="9" width="5" height="1"/>'
   },
   {
-    id: 'ENVIRONMENT', label: 'ENVIRONMENT', layer: 'bg',
+    id: 'ENVIRONMENT', label: 'Environment', layer: 'bg',
     subTypes: ['RAIN', 'SNOW', 'VILLAGE DUST', 'RISING HEAT', 'MIST', 'STEAM', 'CLOUDS', 'STARS', 'WIND'],
     desc: 'Adds weather & ambient sounds like rain, snow, wind, mist, clouds, or stars.',
     icon: '<rect x="6" y="2" width="4" height="1"/><rect x="4" y="3" width="7" height="1"/><rect x="3" y="4" width="10" height="1"/><rect x="2" y="5" width="12" height="3"/><rect x="3" y="8" width="10" height="1"/><rect x="4" y="10" width="1" height="2"/><rect x="3" y="12" width="1" height="2"/><rect x="8" y="10" width="1" height="2"/><rect x="7" y="12" width="1" height="2"/><rect x="12" y="10" width="1" height="2"/><rect x="11" y="12" width="1" height="2"/>'
   },
   {
-    id: 'FARBACK', label: 'FARBACK', layer: 'bg',
+    id: 'FARBACK', label: 'Farback', layer: 'bg',
     subTypes: FARBACK_SUBTYPES.slice(),
     desc: 'Paintable distant sky, hills, or city backdrop. Place different ones per area!',
     icon: '<rect x="1" y="11" width="14" height="3"/><rect x="2" y="9" width="6" height="2"/><rect x="3" y="7" width="4" height="2"/><rect x="4" y="6" width="2" height="1"/><rect x="7" y="8" width="7" height="3"/><rect x="8" y="6" width="5" height="2"/><rect x="9" y="4" width="3" height="2"/><rect x="10" y="3" width="1" height="1"/><rect x="2" y="3" width="3" height="1" opacity="0.65"/><rect x="1" y="4" width="4" height="1" opacity="0.5"/>'
   },
   {
-    id: 'BIG_THING', label: 'BIG THING', layer: 'bg',
+    id: 'BIG_THING', label: 'Big Thing', layer: 'bg',
     subTypes: ['BIG THING', 'BACK + FRONT', 'TRANSFORMING', 'VERY BIG THING'],
     desc: 'Large 2x2 or 3x3 prop like trees, doors, or arches.',
     icon: '<rect x="1" y="1" width="4" height="1"/><rect x="1" y="1" width="1" height="4"/><rect x="2" y="2" width="1" height="1"/><rect x="11" y="1" width="4" height="1"/><rect x="14" y="1" width="1" height="4"/><rect x="13" y="2" width="1" height="1"/><rect x="1" y="14" width="4" height="1"/><rect x="1" y="11" width="1" height="4"/><rect x="2" y="13" width="1" height="1"/><rect x="11" y="14" width="4" height="1"/><rect x="14" y="11" width="1" height="4"/><rect x="13" y="13" width="1" height="1"/><rect x="5" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/>'
   },
   {
-    id: 'MOUNTABLE', label: 'MOUNTABLE', layer: 'main',
+    id: 'MOUNTABLE', label: 'Mountable', layer: 'main',
     subTypes: ['GROUND', 'FLYING'],
     desc: 'Rideable creature or vehicle. Press Space to hop on!',
     icon: '<rect x="11" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><path fill-rule="evenodd" d="M10 3h4v1h1v2h-5zM12 4h1v1h-1z"/><rect x="9" y="5" width="3" height="3"/><rect x="6" y="6" width="3" height="1"/><rect x="3" y="7" width="8" height="4"/><rect x="1" y="7" width="2" height="2"/><rect x="1" y="9" width="1" height="2"/><rect x="3" y="11" width="1" height="3"/><rect x="5" y="11" width="1" height="3"/><rect x="8" y="11" width="1" height="3"/><rect x="10" y="11" width="1" height="3"/>'
   },
   {
-    id: 'LIVING', label: 'LIVING', layer: 'main',
+    id: 'LIVING', label: 'Living', layer: 'main',
     subTypes: ['WANDER', 'FLIPPING', 'CHANGING', 'STILL'],
     desc: 'Cute critter or NPC that wanders around.',
     icon: '<rect x="4" y="2" width="2" height="1"/><rect x="10" y="2" width="2" height="1"/><path fill-rule="evenodd" d="M4 3h8v1h1v7h-1v1H4v-1H3V4h1zM5 6h2v2H5zM9 6h2v2H9zM7 9h2v1H7z"/><rect x="4" y="12" width="2" height="2"/><rect x="10" y="12" width="2" height="2"/>'
   },
   {
-    id: 'GATHERABLE', label: 'GATHERABLE', layer: 'main',
+    id: 'GATHERABLE', label: 'Gatherable', layer: 'main',
     subTypes: ['COLLECT'],
     desc: 'Collectible item that pops when you touch it.',
     icon: '<path fill-rule="evenodd" d="M4 3h8v1h1v1h1v2h-1v1h-1v1h-1v1h-1v1H9v2H7v-2H6v-1H5V9H4V8H3V7H2V5h1V4h1zM5 5h2v1H6v1H5z"/><rect x="13" y="1" width="1" height="3"/><rect x="12" y="2" width="3" height="1"/>'
   },
   {
-    id: 'HOLDABLE', label: 'HOLDABLE', layer: 'gear', gear: true,
+    id: 'HOLDABLE', label: 'Holdable', layer: 'gear', gear: true,
     subTypes: ['ITEM', 'EMITTER', 'LIGHT', 'CONSUMABLE', 'AIMABLE', 'SWING LINE'],
     desc: 'Handheld item, torch, potion, or grapple line.',
     icon: '<rect x="12" y="2" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/><rect x="10" y="4" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="8" y="6" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="6" y="8" width="2" height="2"/><rect x="3" y="7" width="2" height="1"/><rect x="4" y="8" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="6" y="10" width="2" height="2"/><rect x="7" y="11" width="1" height="2"/><rect x="3" y="11" width="2" height="2"/><rect x="2" y="12" width="2" height="2"/><rect x="1" y="13" width="2" height="2"/>'
   },
   {
-    id: 'PLACES', label: 'PLACES', layer: 'bg', hasText: true, textLabel: 'PLACE NAME',
+    id: 'PLACES', label: 'Places', layer: 'bg', hasText: true, textLabel: 'Place Name',
     subTypes: ['LABEL', 'POINTER'],
     desc: 'Location sign that pops up when you walk by.',
     icon: '<rect x="7" y="1" width="2" height="2"/><rect x="3" y="3" width="9" height="1"/><rect x="3" y="4" width="11" height="1"/><rect x="3" y="5" width="9" height="1"/><rect x="7" y="6" width="2" height="2"/><rect x="4" y="8" width="9" height="1"/><rect x="2" y="9" width="11" height="1"/><rect x="4" y="10" width="9" height="1"/><rect x="7" y="11" width="2" height="3"/><rect x="5" y="14" width="6" height="1"/>'
   },
   {
-    id: 'CLIMBABLE', label: 'CLIMBABLE', layer: 'main',
+    id: 'CLIMBABLE', label: 'Climbable', layer: 'main',
     subTypes: ['LADDER'],
     desc: 'Ladder, vine, or rope you can climb up and down.',
     icon: '<rect x="3" y="1" width="2" height="14"/><rect x="11" y="1" width="2" height="14"/><rect x="5" y="3" width="6" height="1"/><rect x="5" y="6" width="6" height="1"/><rect x="5" y="9" width="6" height="1"/><rect x="5" y="12" width="6" height="1"/>'
   },
   {
-    id: 'HARMFUL', label: 'HARMFUL', layer: 'main',
+    id: 'HARMFUL', label: 'Harmful', layer: 'main',
     subTypes: ['HARMFUL', 'CHANGING HARMFUL', 'DEADLY', 'CHANGING DEADLY', 'DEADLY EMERGING', 'DEADLY MOVING'],
     desc: 'Spikes, fire, or traps that hurt on touch.',
     icon: '<path fill-rule="evenodd" d="M4 2h8v1h1v1h1v5h-1v2H3V9H2V4h1V3h1zM4 5h3v3H4zM9 5h3v3H9zM7 8h2v2H7z"/><rect x="4" y="11" width="2" height="3"/><rect x="7" y="11" width="2" height="3"/><rect x="10" y="11" width="2" height="3"/>'
   },
   {
-    id: 'CRUMBLING', label: 'CRUMBLING', layer: 'main',
+    id: 'CRUMBLING', label: 'Crumbling', layer: 'main',
     subTypes: ['CRUMBLE', 'FAST', 'INSTANT', 'FLEXIBLE'],
     desc: 'Blocks that crumble under your feet, or bendy planks.',
     icon: '<rect x="2" y="2" width="5" height="3"/><rect x="2" y="5" width="4" height="3"/><rect x="2" y="8" width="5" height="2"/><rect x="8" y="2" width="6" height="2"/><rect x="7" y="4" width="7" height="3"/><rect x="8" y="7" width="6" height="2"/><rect x="3" y="12" width="2" height="2"/><rect x="7" y="11" width="2" height="2"/><rect x="11" y="10" width="2" height="2"/><rect x="10" y="13" width="2" height="2"/>'
   },
   {
-    id: 'VIEWABLE', label: 'VIEWABLE', layer: 'main', hasText: true, textLabel: 'CAPTION',
+    id: 'VIEWABLE', label: 'Viewable', layer: 'main', hasText: true, textLabel: 'Caption',
     subTypes: ['INSPECT'],
     desc: 'Artwork or picture you can zoom in to view.',
     icon: '<path fill-rule="evenodd" d="M1 2h14v12H1zM2 3h12v10H2z"/><rect x="4" y="4" width="2" height="2"/><rect x="5" y="8" width="2" height="1"/><rect x="4" y="9" width="4" height="1"/><rect x="3" y="10" width="6" height="2"/><rect x="10" y="6" width="2" height="1"/><rect x="9" y="7" width="3" height="1"/><rect x="8" y="8" width="5" height="1"/><rect x="7" y="9" width="6" height="3"/>'
   },
   {
-    id: 'PUSHING', label: 'PUSHING', layer: 'main',
+    id: 'PUSHING', label: 'Pushing', layer: 'main',
     subTypes: ['UP', 'RIGHT', 'LEFT', 'DOWN', 'CONVEYOR'],
     desc: 'Wind gusts or conveyor belts that push you along.',
     icon: '<rect x="7" y="2" width="2" height="2"/><rect x="5" y="3" width="2" height="2"/><rect x="9" y="3" width="2" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="5" y="8" width="2" height="2"/><rect x="9" y="8" width="2" height="2"/><rect x="3" y="10" width="2" height="2"/><rect x="11" y="10" width="2" height="2"/><rect x="4" y="13" width="1" height="2"/><rect x="7" y="12" width="2" height="2"/><rect x="11" y="13" width="1" height="2"/>'
   },
   {
-    id: 'TEXTUAL', label: 'TEXTUAL', layer: 'main', hasText: true, textLabel: 'READABLE TEXT',
+    id: 'TEXTUAL', label: 'Textual', layer: 'main', hasText: true, textLabel: 'Readable Text',
     subTypes: ['READABLE'],
     desc: 'Readable sign or note. Press Space to read!',
     icon: '<rect x="3" y="2" width="10" height="1"/><rect x="2" y="3" width="1" height="7"/><rect x="13" y="3" width="1" height="7"/><rect x="3" y="10" width="2" height="1"/><rect x="8" y="10" width="5" height="1"/><rect x="4" y="11" width="1" height="3"/><rect x="5" y="12" width="1" height="1"/><rect x="6" y="11" width="2" height="1"/><rect x="4" y="5" width="8" height="1"/><rect x="4" y="7" width="6" height="1"/>'
   },
   {
-    id: 'BOUNCY', label: 'BOUNCY', layer: 'main',
+    id: 'BOUNCY', label: 'Bouncy', layer: 'main',
     subTypes: ['UP', 'LEFT', 'RIGHT'],
     desc: 'Spring block that launches you into the air. Hold Up to bounce higher!',
     icon: '<rect x="2" y="2" width="12" height="2"/><rect x="5" y="4" width="2" height="1"/><rect x="7" y="5" width="2" height="1"/><rect x="9" y="6" width="2" height="1"/><rect x="7" y="7" width="2" height="1"/><rect x="5" y="8" width="2" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="9" y="10" width="2" height="1"/><rect x="7" y="11" width="2" height="1"/><rect x="3" y="12" width="10" height="2"/>'
   },
   {
-    id: 'HOLDER', label: 'HOLDER', layer: 'main', hasText: true, textLabel: 'HOLDER TITLE',
+    id: 'HOLDER', label: 'Holder', layer: 'main', hasText: true, textLabel: 'Holder Title',
     subTypes: ['DISPLAY', 'SHELF', 'CHEST', 'BOOK'],
     desc: 'Interactive pedestal, shelf, chest, or book holding up to 24 creations players can browse, equip & take!',
     icon: '<rect x="7" y="2" width="2" height="1"/><rect x="6" y="3" width="4" height="2"/><rect x="7" y="5" width="2" height="1"/><rect x="3" y="8" width="10" height="2"/><rect x="6" y="10" width="4" height="2"/><rect x="3" y="12" width="10" height="2"/>'
   },
   {
-    id: 'MOVING', label: 'MOVING', layer: 'main',
+    id: 'MOVING', label: 'Moving', layer: 'main',
     subTypes: ['HORIZ', 'VERT'],
     desc: 'Solid platform that glides back and forth.',
     icon: '<path fill-rule="evenodd" d="M5 4h6v6H5zM6 5h4v4H6z"/><rect x="7" y="6" width="2" height="2"/><rect x="3" y="4" width="1" height="6"/><rect x="2" y="5" width="1" height="4"/><rect x="1" y="6" width="1" height="2"/><rect x="12" y="4" width="1" height="6"/><rect x="13" y="5" width="1" height="4"/><rect x="14" y="6" width="1" height="2"/><rect x="2" y="12" width="12" height="1" opacity="0.55"/>'
   },
   {
-    id: 'INTERACTING', label: 'INTERACTING', layer: 'main',
+    id: 'INTERACTING', label: 'Interacting', layer: 'main',
     subTypes: INTERACT_SUBTYPES.slice(),
     desc: 'Smart living or prop that speaks, listens, trades items, tracks states & triggers Dynamics!',
     icon: '<rect x="6" y="1" width="2" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="6" y="4" width="2" height="6"/><rect x="8" y="7" width="2" height="3"/><rect x="10" y="8" width="2" height="3"/><rect x="4" y="9" width="2" height="2"/><rect x="5" y="10" width="7" height="4"/>'
   },
   {
-    id: 'SLIDEY', label: 'SLIDEY', layer: 'main',
+    id: 'SLIDEY', label: 'Slidey', layer: 'main',
     subTypes: ['ICE'],
     desc: 'Slippery ice block that lets you slide.',
     icon: '<path fill-rule="evenodd" d="M2 2h12v12H2zM4 4h8v8H4z"/><rect x="5" y="9" width="1" height="1"/><rect x="6" y="8" width="1" height="1"/><rect x="7" y="7" width="1" height="1"/><rect x="8" y="6" width="1" height="1"/><rect x="9" y="5" width="1" height="1"/><rect x="8" y="10" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="10" y="8" width="1" height="1"/>'
   },
   {
-    id: 'PHYSICS', label: 'PHYSICS PROP', layer: 'main',
+    id: 'PHYSICS', label: 'Physics Prop', layer: 'main',
     subTypes: PHYSICS_SUBTYPES.slice(),
     desc: 'Movable crate, ball, wheel, thruster, or bomb you can push, grab & toss!',
     icon: '<path fill-rule="evenodd" d="M9 3h4v1h1v4h-1v1H9V8H8V4h1zM9 4h2v1h-1v1H9z"/><rect x="2" y="7" width="1" height="2" opacity="0.6"/><rect x="3" y="9" width="2" height="2" opacity="0.75"/><rect x="5" y="10" width="2" height="1" opacity="0.75"/><rect x="7" y="8" width="1" height="2" opacity="0.6"/><rect x="1" y="13" width="14" height="1"/>'
   },
   {
-    id: 'DYNAMIC', label: 'DYNAMIC', layer: 'main',
+    id: 'DYNAMIC', label: 'Dynamic', layer: 'main',
     subTypes: DYNAMIC_SUBTYPES.slice(),
     desc: 'Layered object that moves, spins, glows, or follows you like a pet or mech!',
     icon: '<rect x="7" y="1" width="2" height="3"/><rect x="7" y="12" width="2" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="12" y="7" width="3" height="2"/><path fill-rule="evenodd" d="M5 5h6v6H5zM7 7h2v2H7z"/><rect x="3" y="3" width="2" height="2" opacity="0.65"/><rect x="11" y="11" width="2" height="2" opacity="0.65"/><rect x="11" y="3" width="2" height="2" opacity="0.45"/><rect x="3" y="11" width="2" height="2" opacity="0.45"/>'
   },
   {
-    id: 'SLOPE', label: 'SLOPE', layer: 'main',
+    id: 'SLOPE', label: 'Slope', layer: 'main',
     subTypes: ['UP-RIGHT /', 'UP-LEFT \\', 'SLIDEY /', 'SLIDEY \\'],
     desc: 'Smooth ramp or icy slide you can walk up.',
     icon: '<rect x="12" y="2" width="2" height="12"/><rect x="10" y="4" width="2" height="10"/><rect x="8" y="6" width="2" height="8"/><rect x="6" y="8" width="2" height="6"/><rect x="4" y="10" width="2" height="4"/><rect x="2" y="12" width="2" height="2"/>'
   },
   {
-    id: 'TRANSPORTING', label: 'TRANSPORTING', layer: 'main', hasText: true, textLabel: 'DESTINATION (OPTIONAL)',
+    id: 'TRANSPORTING', label: 'Transporting', layer: 'main', hasText: true, textLabel: 'Destination (Optional)',
     subTypes: ['PORTAL', 'ON TOUCH', 'DIRECTIONAL'],
     desc: 'Portal that teleports you to another portal, landmark, or subarea.',
     icon: '<rect x="2" y="3" width="2" height="1"/><rect x="1" y="4" width="1" height="8"/><rect x="4" y="4" width="1" height="8"/><rect x="2" y="12" width="2" height="1"/><rect x="12" y="3" width="2" height="1"/><rect x="11" y="4" width="1" height="8"/><rect x="14" y="4" width="1" height="8"/><rect x="12" y="12" width="2" height="1"/><rect x="6" y="7" width="2" height="2"/><rect x="8" y="6" width="1" height="4"/><rect x="9" y="7" width="1" height="2"/>'
   },
   {
-    id: 'LIQUID', label: 'LIQUID', layer: 'main',
+    id: 'LIQUID', label: 'Liquid', layer: 'main',
     subTypes: ['WATER'],
     desc: 'Water, lava, or goo you can swim through.',
     icon: '<path fill-rule="evenodd" d="M7 1h2v2h1v2h1v3h-1v1H6V8H5V5h1V3h1zM6 5h1v2H6z"/><rect x="1" y="11" width="3" height="1"/><rect x="4" y="10" width="3" height="1"/><rect x="7" y="11" width="3" height="1"/><rect x="10" y="10" width="3" height="1"/><rect x="13" y="11" width="2" height="1"/><rect x="2" y="13" width="4" height="1" opacity="0.55"/><rect x="9" y="13" width="5" height="1" opacity="0.55"/>'
   },
   {
-    id: 'ACTIVATOR', label: 'ACTIVATOR', layer: 'main',
+    id: 'ACTIVATOR', label: 'Activator', layer: 'main',
     subTypes: ['SWITCH', 'PRESSURE PLATE', 'TIMER', 'PROXIMITY', 'NOT GATE', 'AND GATE', 'OR / RELAY', 'COUNTER', 'RANDOMIZER', 'DOOR', 'PISTON', 'CHANGE', 'SPAWNER'],
     desc: 'Switches, logic gates, counters, randomizers, spawners, doors & pistons you can wire together.',
     icon: '<path fill-rule="evenodd" d="M5 9h6v2h3v3H2v-3h3zM4 12h2v1H4z"/><rect x="8" y="7" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="10" y="3" width="2" height="2"/><rect x="11" y="2" width="3" height="3"/>'
   },
   {
-    id: 'CAMERA', label: 'CAMERA', layer: 'main',
+    id: 'CAMERA', label: 'Camera', layer: 'main',
     subTypes: ['GAME CAMERA', 'MOVIE CAMERA'],
     desc: 'Camera gadget that locks & frames the shot when nearby or wired!',
     icon: '<rect x="2" y="2" width="4" height="4"/><rect x="3" y="3" width="2" height="2" opacity="0.35"/><rect x="7" y="2" width="4" height="4"/><rect x="8" y="3" width="2" height="2" opacity="0.35"/><rect x="2" y="6" width="9" height="7"/><rect x="4" y="8" width="4" height="3" opacity="0.35"/><rect x="11" y="7" width="2" height="5"/><rect x="13" y="6" width="2" height="7"/>'
   },
   {
-    id: 'SOUND', label: 'SOUND', layer: 'main',
+    id: 'SOUND', label: 'Sound', layer: 'main',
     subTypes: SOUND_SUBTYPES.slice(),
     desc: 'Custom synthesized sound effect you can place, wire up, or trigger with /plays in Interactings!',
     icon: '<rect x="2" y="6" width="3" height="4"/><rect x="5" y="4" width="2" height="8"/><rect x="7" y="2" width="2" height="12"/><rect x="10" y="5" width="1" height="6"/><rect x="11" y="4" width="1" height="2"/><rect x="11" y="10" width="1" height="2"/><rect x="13" y="3" width="1" height="10" opacity="0.7"/>'
   },
   {
-    id: 'INSTRUMENT', label: 'INSTRUMENT', layer: 'main',
+    id: 'INSTRUMENT', label: 'Instrument', layer: 'main',
     subTypes: INSTRUMENT_SUBTYPES.slice(),
     desc: 'Playable piano, guitar, harp, flute, synth, or drums you can jam on live with your keyboard!',
     icon: '<rect x="1" y="3" width="14" height="10"/><rect x="2" y="4" width="2" height="8" opacity="0.25"/><rect x="5" y="4" width="2" height="8" opacity="0.25"/><rect x="8" y="4" width="2" height="8" opacity="0.25"/><rect x="11" y="4" width="3" height="8" opacity="0.25"/><rect x="3" y="4" width="2" height="5"/><rect x="7" y="4" width="2" height="5"/><rect x="10" y="4" width="2" height="5"/>'
   },
   {
-    id: 'MUSIC', label: 'MUSIC', layer: 'main',
+    id: 'MUSIC', label: 'Music', layer: 'main',
     subTypes: MUSIC_SUBTYPES.slice(),
     desc: 'Compose your own loopable multi-track music song to play in the world, wire up, or trigger via /plays!',
     icon: '<rect x="6" y="2" width="8" height="2"/><rect x="6" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="7"/><rect x="3" y="10" width="5" height="4"/><rect x="9" y="9" width="5" height="4"/>'

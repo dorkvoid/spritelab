@@ -29,7 +29,6 @@ export const bpInvBtn = document.getElementById('bpInvBtn');
 export const bpClearAllBtn = document.getElementById('bpClearAllBtn');
 export const bpExitBtn = document.getElementById('bpExitBtn');
 export const centerCamBtn = document.getElementById('centerCamBtn');
-export const coordPill = document.getElementById('coordPill');
 export const saveDot = document.getElementById('saveDot');
 export const openHubBtn = document.getElementById('openHubBtn');
 export const openHubLabel = document.getElementById('openHubLabel');
@@ -166,6 +165,10 @@ export const audioLiveDot = document.getElementById('audioLiveDot');
 export const audioStatusText = document.getElementById('audioStatusText');
 export const pixoMenuBtn = document.getElementById('pixoMenuBtn');
 export const pixoPopover = document.getElementById('pixoPopover');
+export const openCreditsBtn = document.getElementById('openCreditsBtn');
+export const creditsModal = document.getElementById('creditsModal');
+export const closeCreditsX = document.getElementById('closeCreditsX');
+export const closeCreditsBtn = document.getElementById('closeCreditsBtn');
 export const pixoTooltipsToggleBtn = document.getElementById('pixoTooltipsToggleBtn');
 export const pixoReplayBtn = document.getElementById('pixoReplayBtn');
 export const pixoIdeaBtn = document.getElementById('pixoIdeaBtn');
@@ -259,8 +262,6 @@ export const worldSortSelect = document.getElementById('worldSortSelect');
 export const exportDataBtn = document.getElementById('exportDataBtn');
 export const importDataBtn = document.getElementById('importDataBtn');
 export const importFileInput = document.getElementById('importFileInput');
-export const importWorldBtn = document.getElementById('importWorldBtn');
-export const importWorldFileInput = document.getElementById('importWorldFileInput');
 export const worldsList = document.getElementById('worldsList');
 
 export const worldMapModal = document.getElementById('worldMapModal');
@@ -268,7 +269,6 @@ export const mapAreaBreadcrumb = document.getElementById('mapAreaBreadcrumb');
 export const mapZoomOutBtn = document.getElementById('mapZoomOutBtn');
 export const mapZoomLabel = document.getElementById('mapZoomLabel');
 export const mapZoomInBtn = document.getElementById('mapZoomInBtn');
-export const mapFitBtn = document.getElementById('mapFitBtn');
 export const mapCenterPlayerBtn = document.getElementById('mapCenterPlayerBtn');
 export const mapTogglePinsBtn = document.getElementById('mapTogglePinsBtn');
 export const closeWorldMapX = document.getElementById('closeWorldMapX');
@@ -285,7 +285,6 @@ export const mapEnterAreaBtn = document.getElementById('mapEnterAreaBtn');
 export const mapHoverHud = document.getElementById('mapHoverHud');
 export const mapHoverCoord = document.getElementById('mapHoverCoord');
 export const mapHoverDesc = document.getElementById('mapHoverDesc');
-export const mapFootStatus = document.getElementById('mapFootStatus');
 export const warpFadeOverlay = document.getElementById('warpFadeOverlay');
 export const warpFadeLabel = document.getElementById('warpFadeLabel');
 
@@ -961,7 +960,6 @@ export const sndTabClipBtn = document.getElementById('sndTabClipBtn');
 export const sndDynPane = document.getElementById('sndDynPane');
 export const sndRetroPane = document.getElementById('sndRetroPane');
 export const sndClipPane = document.getElementById('sndClipPane');
-export const sndModeNote = document.getElementById('sndModeNote');
 export const closeSndStudioX = document.getElementById('closeSndStudioX');
 export const closeSndStudioBtn = document.getElementById('closeSndStudioBtn');
 export const sndDurationEl = document.getElementById('sndDurationEl');
@@ -1177,6 +1175,7 @@ export function isAnyModalOpen() {
     typePickerModal.classList.contains('open') ||
     viewableModal.classList.contains('open') ||
     (mediaWatchModal && mediaWatchModal.classList.contains('open')) ||
-    (holderModal && holderModal.classList.contains('open'))
+    (holderModal && holderModal.classList.contains('open')) ||
+    (creditsModal && creditsModal.classList.contains('open'))
   );
 }

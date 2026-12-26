@@ -45,104 +45,104 @@ const PIXO_TALK_SRC = 'assets/pixo_talk.png';
 const TOUR_STEPS = [
   {
     id: 'move',
-    title: 'MOVE',
-    text: "HI, I'M PIXO! PRESS A AND D TO WALK, AND W TO JUMP AROUND.",
+    title: 'Move',
+    text: "Hi, I'm Pixo! Press A and D to walk, and W to jump around.",
     hint: '',
     advanceMs: 1150,
     tasks: [
-      { id: 'walk', label: 'WALK (A / D)' },
-      { id: 'jump', label: 'JUMP (W)' }
+      { id: 'walk', label: 'Walk (A / D)' },
+      { id: 'jump', label: 'Jump (W)' }
     ]
   },
   {
     id: 'build_mode',
-    title: 'BUILD',
-    text: 'GREAT! NOW CLICK BUILD UP TOP (OR PRESS B) TO START BUILDING.',
+    title: 'Build',
+    text: 'Great! Now click Build up top (or press B) to start building.',
     hint: '',
     advanceMs: 900,
     tasks: [
-      { id: 'build', label: 'CLICK BUILD' }
+      { id: 'build', label: 'Click Build' }
     ]
   },
   {
     id: 'open_create',
-    title: 'CREATE',
-    text: "LET'S MAKE YOUR FIRST BLOCK! CLICK THIS GLOWING + CREATE BUTTON.",
+    title: 'Create',
+    text: "Let's make your first block! Click this glowing + Create button.",
     hint: '',
     advanceMs: 520,
     fastOnClear: true,
     tasks: [
-      { id: 'editorOpen', label: 'CLICK + CREATE' }
+      { id: 'editorOpen', label: 'Click + Create' }
     ]
   },
   {
     id: 'draw_pixel',
-    title: 'DRAW',
-    text: 'CLICK OR DRAG ON THE GRID TO DRAW! PICK ANY COLOR ON THE RIGHT.',
+    title: 'Draw',
+    text: 'Click or drag on the grid to draw! Pick any color on the right.',
     hint: '',
     advanceMs: 900,
     tasks: [
-      { id: 'editorDraw', label: 'DRAW SOMETHING' }
+      { id: 'editorDraw', label: 'Draw something' }
     ]
   },
   {
     id: 'save_sprite',
-    title: 'SAVE',
-    text: 'LOOKING GOOD! CLICK SAVE DOWN HERE TO KEEP YOUR CREATION.',
+    title: 'Save',
+    text: 'Looking good! Click Save down here to keep your creation.',
     hint: '',
     advanceMs: 650,
     fastOnClear: true,
     tasks: [
-      { id: 'editorSave', label: 'CLICK SAVE' }
+      { id: 'editorSave', label: 'Click Save' }
     ]
   },
   {
     id: 'place_block',
-    title: 'PLACE',
-    text: 'YOUR CREATION IS READY! CLICK ANYWHERE IN THE WORLD TO PLACE IT.',
-    hint: 'RIGHT-CLICK TO TURN · CTRL+CLICK TO ERASE',
+    title: 'Place',
+    text: 'Your creation is ready! Click anywhere in the world to place it.',
+    hint: 'Right-click to turn · Ctrl+Click to erase',
     advanceMs: 1100,
     tasks: [
-      { id: 'placeTile', label: 'PLACE IN WORLD' }
+      { id: 'placeTile', label: 'Place in world' }
     ]
   },
   {
     id: 'play_mode',
-    title: 'PLAY',
-    text: 'AWESOME! NOW CLICK PLAY UP TOP (OR PRESS B) TO TEST IT OUT.',
+    title: 'Play',
+    text: 'Awesome! Now click Play up top (or press B) to test it out.',
     hint: '',
     advanceMs: 1000,
     tasks: [
-      { id: 'play', label: 'CLICK PLAY' }
+      { id: 'play', label: 'Click Play' }
     ]
   },
   {
     id: 'all_set',
-    title: 'READY!',
-    text: 'YOU DID IT! VISIT DISCOVER FOR ONLINE WORLDS, OR CLICK ? ANYTIME FOR MORE TIPS.',
-    hint: 'HOVER ANY BUTTON AND I WILL EXPLAIN IT!',
+    title: 'Ready!',
+    text: 'You did it! Visit Discover for online worlds, or click ? anytime for more tips.',
+    hint: 'Hover any button and I will explain it!',
     advanceMs: 1200,
     tasks: []
   }
 ];
 
 const PIXO_TIPS = [
-  'FRAME CINEMATIC SHOTS WITH THE CAMERA TYPE! GAME CAMERA LOCKS & ZOOMS WHEN NEARBY, MOVIE CAMERA ADDS CINEMA BARS, AND YOU CAN WIRE EITHER TO SWITCHES OR SENSORS!',
-  'SHARE SINGLE WORLDS! OPEN THE WORLD MENU UP TOP AND CLICK EXP ON ANY WORLD CARD TO EXPORT JUST THAT WORLD + ITS SPRITES, OR IMPORT WORLD TO ADD ONE SAFELY!',
-  'DOUBLE-CLICK ANY BLOCK IN PLAY OR BUILD MODE TO PICK IT UP! PRESS Q TO PUT IT AWAY.',
-  'MAKE ALIVE PROPS WITH THING SUBTYPES: FURRY BENDS & SHEDS PARTICLES ON LAND, DRIFTY FLOATS & GETS PUSHED AROUND, AND CLOTHY BILLOWS!',
-  'CHANGING THING MAKES 2-CELL PROPS: LOOP, TRIGGER WITH SOUND ON TOUCH, LIVELY, CAMERA-GLIMMERING SPARKLING, OR AN ITEM THROWER!',
-  'PAINT CUSTOM PARALLAX WORLDS WITH FARBACK! ZOOM THE CANVAS, HOLD ALT TO FILL, SHIFT TO PICK, CTRL TO MOVE, OR STAMP SAVED SPRITES.',
-  'WEATHER OBJECTS LIKE RAIN, WIND, SNOW, AND STARS RENDER IN FRONT OF FARBACKS AND PLAY LIVE AMBIENT SOUNDS NEARBY!',
-  'WIRE SWITCHES TO DOORS, PISTONS, OR CAMERAS! IN BUILD MODE, OPEN MORE -> WIRES (6) AND DRAG FROM SWITCH TO TARGET.',
-  'TURN ANY BLOCK OR PROP INTO A CHAIR OR BED! PICK SIT OR LAY UNDER SEAT IN THE DRAWING EDITOR.',
-  'MAKE YOUR OWN CHARACTER WITH THE BODY TYPE, THEN DRAW FUN POSES (MOTIONS) AND PRESS S TO USE THEM!',
-  'TOSS CRATES, BOUNCY BALLS, AND BOMBS! USE PHYSICS PROP, AND TIE THEM TOGETHER WITH ROPES (7).',
-  'TRY DYNAMIC OBJECTS FOR SPINNING SIGNS, SWAYING TREES, OR FLOATING PETS - JUST CLICK A 1-CLICK RECIPE!',
-  'WHILE BUILDING: RIGHT-CLICK TURNS OR FLIPS BLOCKS, AND CTRL+CLICK ERASES WITHOUT SWITCHING TOOLS!',
-  'WANT ZERO GRAVITY OR SLOW MOTION? OPEN THE MENU ICON AT THE TOP RIGHT TO PLAY WITH WORLD RULES!',
-  'PRESS ENTER IN PLAY MODE TO SAY SOMETHING IN A SPEECH BUBBLE - YOU CAN EVEN TRIGGER POSES BY WORDS!',
-  'PREFER A QUIET SCREEN? CLICK ? AT THE TOP RIGHT TO TOGGLE HOVER TIPS OFF OR ON ANYTIME!'
+  'Frame cinematic shots with the Camera type! Game Camera locks and zooms when nearby, Movie Camera adds cinema bars, and you can wire either to switches or sensors.',
+  'Share single worlds! Open the Worlds menu up top and click Exp on any world card to export just that world and its sprites, or Import to add one safely.',
+  'Double-click any block in Play or Build mode to pick it up! Press Q to put it away.',
+  'Make alive props with Thing subtypes: Furry bends and sheds particles on land, Drifty floats and gets pushed around, and Clothy billows!',
+  'Changing Thing makes 2-cell props: Loop, trigger with sound on touch, Lively, camera-glimmering Sparkling, or an Item Thrower.',
+  'Paint custom parallax worlds with Farback! Zoom the canvas, hold Alt to fill, Shift to pick, Ctrl to move, or stamp saved sprites.',
+  'Weather objects like Rain, Wind, Snow, and Stars render in front of Farbacks and play live ambient sounds nearby.',
+  'Wire switches to doors, pistons, or cameras! In Build mode, open More -> Wires (6) and drag from switch to target.',
+  'Turn any block or prop into a chair or bed! Pick Sit or Lay under Seat in the drawing editor.',
+  'Make your own character with the Body type, then draw fun poses (Motions) and press S to use them!',
+  'Toss crates, bouncy balls, and bombs! Use Physics Prop, and tie them together with Ropes (7).',
+  'Try Dynamic objects for spinning signs, swaying trees, or floating pets — just click a 1-click recipe!',
+  'While building: right-click turns or flips blocks, and Ctrl+Click erases without switching tools.',
+  'Want zero gravity or slow motion? Open the menu icon at the top right to play with World Rules!',
+  'Press Enter in Play mode to say something in a speech bubble — you can even trigger poses by words!',
+  'Prefer a quiet screen? Click ? at the top right to toggle hover tips off or on anytime.'
 ];
 
 const pixoState = {
@@ -203,14 +203,14 @@ function resolveStepCopy(step) {
 
   if (step.id === 'draw_pixel' && !editorOpen) {
     return {
-      text: 'CLICK + CREATE ON THE RIGHT TO OPEN THE DRAWING GRID FIRST!',
+      text: 'Click + Create on the right to open the drawing grid first!',
       hint: '',
       tasks: step.tasks
     };
   }
   if (step.id === 'save_sprite' && !editorOpen) {
     return {
-      text: 'CLICK + CREATE ON THE RIGHT TO OPEN YOUR DRAWING AND SAVE IT!',
+      text: 'Click + Create on the right to open your drawing and save it!',
       hint: '',
       tasks: step.tasks
     };
@@ -218,16 +218,16 @@ function resolveStepCopy(step) {
   if (step.id === 'place_block') {
     if (editorOpen) {
       return {
-        text: 'CLICK SAVE DOWN HERE FIRST, THEN WE CAN PLACE IT IN YOUR WORLD!',
+        text: 'Click Save down here first, then we can place it in your world!',
         hint: '',
         tasks: step.tasks
       };
     }
     if (isGearOnlyPlaceStep()) {
       return {
-        text: 'CLICK YOUR NEW CREATION ON THE RIGHT TO PUT IT ON!',
-        hint: 'CLICK ANY SAVED CREATION TO EQUIP OR SELECT IT',
-        tasks: [{ id: 'placeTile', label: 'EQUIP OR PLACE IT' }]
+        text: 'Click your new creation on the right to put it on!',
+        hint: 'Click any saved creation to equip or select it',
+        tasks: [{ id: 'placeTile', label: 'Equip or place it' }]
       };
     }
   }

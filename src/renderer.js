@@ -1280,7 +1280,7 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
         wCtx.save();
         wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
         wCtx.imageSmoothingEnabled = false;
-        wCtx.font = '14px "Pixellari", monospace';
+        wCtx.font = '12px "ArkPixel12", monospace';
         const tw = Math.ceil(wCtx.measureText(labelText).width);
         const eqW = 14;
         const padX = 7;
@@ -8334,7 +8334,7 @@ function drawLiveCreationBubble(ctx, scrX, scrY, playW, clipTopY, peer, now) {
   ctx.fillRect(bx + 6, by + 7, 4, 4);
 
   const label = (live && live.type) ? live.type.replace(/_/g, ' ').slice(0, 8) : 'CREATE';
-  ctx.font = '12px "Pixellari", monospace';
+  ctx.font = '12px "ArkPixel12", monospace';
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
   ctx.fillStyle = strokePulse > 0.25 ? '#ffe1b0' : '#cfd6e4';
@@ -9347,7 +9347,7 @@ function drawOnlinePlayerOverlays(world, alpha) {
       if (footScr.sx < -120 || footScr.sx > maxViewX + 120 || footScr.sy < -100 || headScr.sy > viewport.height + 100) continue;
 
       if (inOnlineServer) {
-        wCtx.font = '13px "Pixellari", monospace';
+        wCtx.font = '12px "ArkPixel12", monospace';
         drawPlayerNameplate(footScr.sx, footScr.sy, peer.name || 'PLAYER', pColor, maxViewX);
       }
 
@@ -9378,7 +9378,7 @@ function drawOnlinePlayerOverlays(world, alpha) {
 
   // Fading nameplates for departing remote peer ghosts (warp / leave / logoff)
   if (hasGhosts && inOnlineServer) {
-    wCtx.font = '13px "Pixellari", monospace';
+    wCtx.font = '12px "ArkPixel12", monospace';
     for (let i = 0; i < worldFX.peerTransitions.length; i++) {
       const g = worldFX.peerTransitions[i];
       if (!g || !g.showNameplate || !g.name) continue;
@@ -9414,7 +9414,7 @@ function drawOnlinePlayerOverlays(world, alpha) {
     if (selfFoot.sx >= -120 && selfFoot.sx <= maxViewX + 120) {
       wCtx.save();
       wCtx.globalAlpha = selfPlateAlpha;
-      wCtx.font = '13px "Pixellari", monospace';
+      wCtx.font = '12px "ArkPixel12", monospace';
       drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX);
       wCtx.restore();
     }

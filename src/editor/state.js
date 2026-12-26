@@ -159,10 +159,10 @@ export const editor = {
   drawButton: 0,
   startX: 0,
   startY: 0,
-  lastX: 0,
-  lastY: 0,
-  hoverX: -1,
-  hoverY: -1,
+  lastX: null,
+  lastY: null,
+  hoverX: null,
+  hoverY: null,
   strokeBase: null,
   fillDragTarget: undefined,
   fillDragChanged: false,
@@ -326,19 +326,19 @@ export function updateEditorRightsUI() {
     edRightsIco.innerHTML = remixable ? UNLOCKED_SVG : LOCKED_SVG;
   }
   if (edRightsLabel) {
-    edRightsLabel.textContent = remixable ? 'REMIXABLE' : 'LOCKED';
+    edRightsLabel.textContent = remixable ? 'Remixable' : 'Locked';
   }
   if (edCreatorStamp) {
     if (hasOriginCredit) {
-      const origCreator = String(editor.originCreatorName || 'CREATOR').toUpperCase().slice(0, 16);
-      const origName = String(editor.originName || '').toUpperCase().slice(0, 16);
-      edCreatorStamp.textContent = origName ? `REMIX OF ${origName} · BY ${origCreator}` : `REMIX · BY ${origCreator}`;
+      const origCreator = String(editor.originCreatorName || 'Creator').slice(0, 16);
+      const origName = String(editor.originName || '').slice(0, 16);
+      edCreatorStamp.textContent = origName ? `Remix of ${origName} · by ${origCreator}` : `Remix · by ${origCreator}`;
       edCreatorStamp.title = edCreatorStamp.textContent;
       edCreatorStamp.classList.add('is-foreign');
       edCreatorStamp.style.display = '';
     } else if (!isOwner) {
-      const label = (editor.creatorName || 'CREATOR').toUpperCase().slice(0, 14);
-      edCreatorStamp.textContent = `BY ${label}`;
+      const label = String(editor.creatorName || 'Creator').slice(0, 14);
+      edCreatorStamp.textContent = `by ${label}`;
       edCreatorStamp.title = edCreatorStamp.textContent;
       edCreatorStamp.classList.add('is-foreign');
       edCreatorStamp.style.display = '';
@@ -361,7 +361,7 @@ export function updateEditorLiveViewUI() {
     edLiveViewBtn.dataset.tip = liveOn ? 'Live Create View: ON' : 'Live Create View: OFF';
   }
   if (edLiveViewLabel) {
-    edLiveViewLabel.textContent = liveOn ? 'LIVE VIEW' : 'LIVE OFF';
+    edLiveViewLabel.textContent = liveOn ? 'Live View' : 'Live Off';
   }
 }
 

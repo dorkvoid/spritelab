@@ -10,8 +10,6 @@ import {
   mapCanvasStage,
   mapCenterPlayerBtn,
   mapEnterAreaBtn,
-  mapFitBtn,
-  mapFootStatus,
   mapHoverCoord,
   mapHoverDesc,
   mapOpenWorldsBtn,
@@ -642,17 +640,6 @@ function renderMapRail() {
   if (mapAddSubareaBtn) {
     mapAddSubareaBtn.style.display = readonlyArea ? 'none' : '';
   }
-  if (mapFootStatus) {
-    if (hubReadonly) {
-      mapFootStatus.textContent = 'SPRITELAB HUB · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
-    } else if (visitingReadonly) {
-      mapFootStatus.textContent = 'VISITING ROOM MAP · CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · M TO CLOSE';
-    } else {
-      mapFootStatus.textContent = world.id === activeWorld.id
-        ? 'CLICK ANY SPOT TO TELEPORT · DRAG TO PAN · SCROLL TO ZOOM · M TO CLOSE'
-        : `PREVIEWING ${world.name} · CLICK ANY SPOT TO WARP STRAIGHT THERE · DRAG TO PAN`;
-    }
-  }
 
   // 1. Areas & Subareas list
   if (mapAreaList) {
@@ -894,7 +881,6 @@ export function initWorldMapUI() {
     });
   }
   if (mapZoomLabel) mapZoomLabel.addEventListener('click', fitMapToWorld);
-  if (mapFitBtn) mapFitBtn.addEventListener('click', fitMapToWorld);
 
   if (mapCenterPlayerBtn) {
     mapCenterPlayerBtn.addEventListener('click', () => {

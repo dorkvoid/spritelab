@@ -929,13 +929,13 @@ export function renderInteractingStudioPreview() {
 
   // Action feedback bar along bottom floor
   if (sim.actionNote && state.uiTime < sim.actionNoteUntil) {
-    ctx.font = '14px "Pixellari", monospace';
+    ctx.font = '12px "ArkPixel12", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f28c38';
     ctx.fillText(sim.actionNote.slice(0, 34), w * 0.5, floorY + 11);
   } else {
-    ctx.font = '14px "Pixellari", monospace';
+    ctx.font = '12px "ArkPixel12", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(200, 194, 186, 0.45)';

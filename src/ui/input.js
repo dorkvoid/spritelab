@@ -2,6 +2,7 @@ import { SFX } from '../audio.js';
 import { getWireNodeMeta, JOINT_KINDS, KEY_EDITOR_DRAFT, PHYS, TILE } from '../constants.js';
 import { canEditWorldNow } from '../integrity.js';
 import {
+  creditsModal,
   dialogueBox,
   discoverModal,
   discoverSearchInput,
@@ -1123,6 +1124,14 @@ export function initGlobalInputEvents() {
             toggleSymmetryEnabled();
           }
         }
+      }
+      return;
+    }
+
+    if (creditsModal && creditsModal.classList.contains('open')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        creditsModal.classList.remove('open');
       }
       return;
     }

@@ -270,11 +270,24 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     tickMotionEmitter(emitter, effCanvas, sp.size, mOpts, runtime.motionEffects, cx, footY, player.facing, 0, 0);
   }
 
-  // Play optional activation sound locally (custom SOUND creation or built-in SFX) and share with same-area peers
+  // Play optional activation sound locally (custom SOUND creation or built-in SFX) and share with same-area peers.
+  // Keep single-frame world_action broadcasts compact: inline small synth/dynamic soundOpts directly,
+  // while large recorded CLIP payloads fall back to the chunked avatar sprite (motionOpts.soundSnap).
   const sndPayload = resolveMotionSoundPayload(mOpts, getSpriteById);
+  let inlineSoundOpts = null;
+  let hasLargeCustomSound = false;
   if (sndPayload) {
     if (sndPayload.kind === 'custom' && sndPayload.soundOpts) {
       SFX.playCustomSound(sndPayload.soundOpts);
+      try {
+        if (JSON.stringify(sndPayload.soundOpts).length <= 24000) {
+          inlineSoundOpts = sndPayload.soundOpts;
+        } else {
+          hasLargeCustomSound = true;
+        }
+      } catch (_) {
+        hasLargeCustomSound = true;
+      }
     } else if (sndPayload.kind === 'builtin' && sndPayload.soundName) {
       SFX.playInteractSound(sndPayload.soundName);
     }
@@ -289,7 +302,8 @@ export function triggerPlayerMotion(spriteId, opts = null) {
     facing: player.facing,
     equipAnim: Boolean(mOpts.equipAnim),
     duration: Number.isFinite(duration) ? Math.round(duration * 100) / 100 : 0,
-    ...(sndPayload && sndPayload.kind === 'custom' ? { soundOpts: sndPayload.soundOpts } : {}),
+    ...(inlineSoundOpts ? { soundOpts: inlineSoundOpts } : {}),
+    ...(hasLargeCustomSound ? { hasCustomSound: true } : {}),
     ...(sndPayload && sndPayload.kind === 'builtin' ? { soundName: sndPayload.soundName } : {})
   });
   if (state.motionBarOpen) renderMotionBar();

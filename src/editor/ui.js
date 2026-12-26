@@ -348,7 +348,7 @@ import { closeOpenCustomSelect, initCustomSelects } from '../ui/selects.js';
 import { handleCreateButtonClick } from '../ui/sidebar.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
 import { getSpriteById, state } from '../state.js';
-import { clamp, computeOverlayFollowOffsets, createEmptyPixels, createWheelStepper, hasAnyPixel, normalizeHex, normalizeWheelDelta, pixelsToCanvas, shiftPixelBuffer } from '../utils.js';
+import { clamp, computeOverlayFollowOffsets, createEmptyPixels, createWheelStepper, formatUiLabel, hasAnyPixel, normalizeHex, normalizeWheelDelta, pixelsToCanvas, shiftPixelBuffer } from '../utils.js';
 import { closeViewable, hideDialogue } from '../world.js';
 
 const TYPE_CATEGORY_MAP = {
@@ -394,9 +394,9 @@ let activeTypeCategory = 'ALL';
 
 function setTypePickerDesc(def) {
   if (!def || !tpDescBar) return;
-  const cat = TYPE_CATEGORY_MAP[def.id] || 'OBJECT';
+  const cat = formatUiLabel(TYPE_CATEGORY_MAP[def.id] || 'OBJECT');
   const subs = Array.isArray(def.subTypes) && def.subTypes.length > 0
-    ? def.subTypes.join(', ')
+    ? def.subTypes.map(s => formatUiLabel(s)).join(', ')
     : def.label;
   tpDescBar.innerHTML =
     `<span class="tp-desc-ico" aria-hidden="true"><svg class="px-ico" viewBox="0 0 16 16">${def.icon}</svg></span>` +
@@ -420,23 +420,23 @@ export function renderTypePickerGrid(filterText = '') {
     }
     if (!q) return true;
     const subs = Array.isArray(t.subTypes) ? t.subTypes.join(' ').toUpperCase() : '';
-    return t.label.includes(q) || t.id.includes(q) || t.desc.toUpperCase().includes(q) || subs.includes(q);
+    return t.label.toUpperCase().includes(q) || t.id.includes(q) || t.desc.toUpperCase().includes(q) || subs.includes(q);
   });
 
   if (tpCountBadge) {
     tpCountBadge.textContent = (q || activeTypeCategory !== 'ALL')
       ? `${list.length} / ${TYPE_DEFS.length}`
-      : `${TYPE_DEFS.length} TYPES`;
+      : `${TYPE_DEFS.length} types`;
   }
 
   if (list.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'tp-empty';
-    empty.textContent = 'NO MATCHING CREATION TYPES';
+    empty.textContent = 'No matching creation types';
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn';
-    resetBtn.textContent = 'SHOW ALL TYPES';
+    resetBtn.textContent = 'Show All Types';
     resetBtn.addEventListener('click', () => {
       activeTypeCategory = 'ALL';
       tpSearchInput.value = '';

@@ -250,12 +250,12 @@ function populateDragGhost(sp, mode = 'create') {
   carriedGhostMode = collectMode ? 'collect' : 'create';
 
   drawSpriteMiniThumb(dragRemixThumb, sp);
-  if (dragRemixName) dragRemixName.textContent = sp.name || 'ITEM';
+  if (dragRemixName) dragRemixName.textContent = sp.name || 'Item';
   if (dragRemixTag) {
     if (collectMode) {
-      dragRemixTag.textContent = alreadySaved ? 'SAVED' : 'COLLECT';
+      dragRemixTag.textContent = alreadySaved ? 'Saved' : 'Collect';
     } else {
-      dragRemixTag.textContent = owned ? 'EDIT' : (remixable ? 'REMIX' : 'LOCKED');
+      dragRemixTag.textContent = owned ? 'Edit' : (remixable ? 'Remix' : 'Locked');
     }
   }
   dragRemixGhost.classList.toggle('is-collectible', collectMode && !alreadySaved);
@@ -281,10 +281,10 @@ function setCollectDropState(sp, hovering = false) {
     collectDropOverlay.setAttribute('aria-hidden', active ? 'false' : 'true');
     if (active) {
       const by = getSpriteCreatorLabel(sp);
-      if (collectDropTitle) collectDropTitle.textContent = already ? 'ALREADY IN COLLECTION' : '+ DROP TO COLLECT';
+      if (collectDropTitle) collectDropTitle.textContent = already ? 'Already in Collection' : '+ Drop to Collect';
       if (collectDropSub) collectDropSub.textContent = already
-        ? `${sp.name || 'ITEM'} · BY ${by}`
-        : `SAVE ${sp.name || 'ITEM'} · BY ${by}`;
+        ? `${sp.name || 'Item'} · by ${by}`
+        : `Save ${sp.name || 'Item'} · by ${by}`;
     }
   }
 }
@@ -301,20 +301,20 @@ function setCreateBtnDropState(sp, hovering = false) {
   if (!openCreateBtn) return;
   openCreateBtn.classList.remove('drop-remix', 'drop-edit', 'drop-locked', 'drop-hover');
   if (!sp) {
-    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'CREATE';
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'Create';
     return;
   }
   const owned = isOwnedByCurrentUser(sp);
   const remixable = !owned && canCloneSprite(sp);
   if (owned) {
     openCreateBtn.classList.add('drop-edit');
-    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'DROP TO EDIT';
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'Drop to Edit';
   } else if (remixable) {
     openCreateBtn.classList.add('drop-remix');
-    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'DROP TO REMIX';
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'Drop to Remix';
   } else {
     openCreateBtn.classList.add('drop-locked');
-    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'LOCKED · NO REMIX';
+    if (openCreateBtnLabel) openCreateBtnLabel.textContent = 'Locked · No Remix';
   }
   if (hovering) openCreateBtn.classList.add('drop-hover');
 }
@@ -840,7 +840,7 @@ export function renderSidebar() {
     else totalOwned++;
   }
   if (collectionCountBadge) collectionCountBadge.textContent = String(totalCollected);
-  if (sidebarCountLabel) sidebarCountLabel.textContent = activeLib === 'COLLECTION' ? 'COLLECTION' : 'CREATIONS';
+  if (sidebarCountLabel) sidebarCountLabel.textContent = activeLib === 'COLLECTION' ? 'Collection' : 'Creations';
 
   const rawQuery = String(state.sidebarSearch || '').trim().toUpperCase();
   const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
@@ -889,10 +889,10 @@ export function renderSidebar() {
   if (filtered.length === 0) {
     if (activeLib === 'COLLECTION') {
       emptyState.textContent = totalCollected > 0
-        ? 'NO MATCHING COLLECTED CREATIONS'
-        : "DRAG OTHER PLAYERS' BLOCKS HERE TO COLLECT THEM!";
+        ? 'No matching collected creations'
+        : "Drag other players' blocks here to collect them!";
     } else {
-      emptyState.textContent = totalOwned > 0 ? 'NO MATCHING CREATIONS' : 'DRAW YOUR FIRST SPRITE!';
+      emptyState.textContent = totalOwned > 0 ? 'No matching creations' : 'Draw your first sprite!';
     }
     emptyState.style.display = 'flex';
     spriteGrid.style.display = 'none';
@@ -989,7 +989,7 @@ export function renderSidebar() {
     if (sp.allowClone) {
       const cl = document.createElement('span');
       cl.className = 'clone-badge';
-      cl.textContent = 'REMIX';
+      cl.textContent = 'Remix';
       cl.title = 'Remixable — others can double-click to pick up and remix with credit';
       thumbBox.appendChild(cl);
     }
@@ -1005,9 +1005,9 @@ export function renderSidebar() {
     const typeTag = document.createElement('span');
     typeTag.className = 'type-tag';
     typeTag.textContent = sp.type === 'BODY' && sp.subType === 'MOTION'
-      ? 'MOTION'
+      ? 'Motion'
       : (isDynamicCompanion(sp)
-        ? (sp.subType === 'ATTACHABLE' ? 'ATTACH' : 'FOLLOW')
+        ? (sp.subType === 'ATTACHABLE' ? 'Attach' : 'Follow')
         : getTypeDef(sp.type).label);
     tagsEl.appendChild(typeTag);
 
@@ -1022,9 +1022,9 @@ export function renderSidebar() {
     if (!isOwnedByCurrentUser(sp)) {
       const byEl = document.createElement('div');
       byEl.className = 'sprite-creator-tag';
-      byEl.textContent = `BY ${getSpriteCreatorLabel(sp)}`;
+      byEl.textContent = `by ${getSpriteCreatorLabel(sp)}`;
       byEl.title = isRemixSprite(sp)
-        ? `BY ${getSpriteCreatorLabel(sp)} · ${getRemixOriginLabel(sp)}`
+        ? `by ${getSpriteCreatorLabel(sp)} · ${getRemixOriginLabel(sp)}`
         : byEl.textContent;
       meta.appendChild(byEl);
     } else if (isRemixSprite(sp)) {

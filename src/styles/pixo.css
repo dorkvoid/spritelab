@@ -118,9 +118,10 @@
 }
 
 .pixo-pop-sub {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-muted);
-  line-height: 19px;
+  line-height: 16px;
 }
 
 .pixo-pop-toggle {
@@ -147,8 +148,9 @@
   padding: 7px 9px;
   background: var(--bg-well);
   border: 1px solid var(--border);
-  font-size: 16px;
-  line-height: 21px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-muted);
   letter-spacing: 0;
 }
@@ -156,6 +158,18 @@
 .pixo-pop-keys strong {
   color: var(--accent-light);
   font-weight: 400;
+}
+
+.pixo-pop-credits-btn {
+  width: 100%;
+  height: 26px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pixo-pop-credits-btn:hover {
+  color: var(--text-main);
 }
 
 /* =========================================================================
@@ -480,10 +494,11 @@
 }
 
 .pixo-step-badge {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-muted);
-  padding: 2px 6px;
+  padding: 3px 6px;
   background: var(--bg-well);
   border: 1px solid var(--border);
   min-width: 0;
@@ -499,7 +514,8 @@
   background: var(--bg-well);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
@@ -550,8 +566,9 @@
 }
 
 .pixo-hint-line {
-  font-size: 16px;
-  line-height: 19px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 17px;
   padding: 5px 8px;
   background: var(--bg-well);
   border: 1px solid var(--border);
@@ -580,8 +597,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 16px;
-  line-height: 1;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 14px;
   padding: 4px 8px;
   background: var(--bg-well);
   border: 1px solid var(--border);
@@ -684,11 +702,12 @@
   align-items: center;
   gap: 6px;
   width: max-content;
-  max-width: min(380px, calc(100vw - 16px));
-  padding: 6px 10px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px 9px;
   white-space: normal;
-  font-size: 16px;
-  line-height: 20px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   letter-spacing: 0;
 }
 
@@ -794,7 +813,8 @@ body.pixo-open.pixo-at-bottom-left .toast {
   .pixo-back-btn,
   .pixo-next-btn {
     padding: 0 7px;
-    font-size: 14px;
+    font-family: var(--font-px-sm);
+    font-size: 12px;
   }
   .pixo-dots {
     gap: 3px;

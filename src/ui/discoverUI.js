@@ -113,14 +113,14 @@ function formatDiscoverAge(iso) {
   const ts = Date.parse(iso || '');
   if (!Number.isFinite(ts)) return '';
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'JUST NOW';
+  if (diffSec < 60) return 'Just now';
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}M AGO`;
+  if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}H AGO`;
+  if (diffHr < 24) return `${diffHr}h ago`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 30) return `${diffDay}D AGO`;
-  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase();
+  if (diffDay < 30) return `${diffDay}d ago`;
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 function drawCreationThumb(canvas, sp, nowTime = state.uiTime) {
@@ -203,7 +203,7 @@ function updateHeaderTabsUI() {
     discoverTabAccount.setAttribute('aria-selected', on ? 'true' : 'false');
   }
   if (discoverPublishToggleBtn) {
-    discoverPublishToggleBtn.textContent = publishMode ? 'BROWSE' : '+ PUBLISH';
+    discoverPublishToggleBtn.textContent = publishMode ? 'Browse' : '+ Publish';
   }
   if (discoverToolbar) {
     discoverToolbar.style.display = (!publishMode && isBrowseTab) ? 'flex' : 'none';
@@ -249,7 +249,7 @@ function goToAccountSignIn(prompt = '', afterAuth = null) {
     ensureSupabaseClient();
     connectOnlineLobby(0, !cloudState.user);
   }
-  if (discoverCountBadge) discoverCountBadge.textContent = 'SIGN IN';
+  if (discoverCountBadge) discoverCountBadge.textContent = 'Sign In';
   if (cloudEmailInput && !cloudState.user) {
     setTimeout(() => { try { cloudEmailInput.focus(); } catch (_) {} }, 35);
   }
@@ -270,25 +270,25 @@ function openInspector(row) {
   const isOwner = Boolean(cloudState.user && cloudState.user.id === row.user_id);
 
   if (discoverInspTitle) discoverInspTitle.textContent = row.name || sp.name;
-  if (discoverInspType) discoverInspType.textContent = `${typeText} · ${sp.size || 19}PX`;
+  if (discoverInspType) discoverInspType.textContent = `${typeText} · ${sp.size || 19}px`;
   if (discoverInspClone) {
-    discoverInspClone.textContent = row.allow_clone ? 'REMIXABLE' : 'LOCKED';
+    discoverInspClone.textContent = row.allow_clone ? 'Remixable' : 'Locked';
     discoverInspClone.className = 'discover-badge ' + (row.allow_clone ? 'is-cloneable' : 'is-locked');
   }
   if (discoverInspCreator) {
-    const baseBy = `BY ${row.creator_name || 'CREATOR'}`;
+    const baseBy = `by ${row.creator_name || 'Creator'}`;
     discoverInspCreator.textContent = isRemixSprite(sp)
       ? `${baseBy} · ${getRemixOriginLabel(sp)}`
       : baseBy;
   }
   if (discoverInspDesc) {
     discoverInspDesc.textContent = row.description || (row.allow_clone
-      ? 'Free to pick up, place, and drag to +CREATE to remix with original creator credit.'
+      ? 'Free to pick up, place, and drag to + Create to remix with original creator credit.'
       : 'Protected original creation — can be placed or tried on, never remixed.');
   }
   if (discoverInspStats) {
     const age = formatDiscoverAge(row.published_at);
-    discoverInspStats.textContent = `♥ ${row.likes || 0} LIKES · ${row.collects || 0} COLLECTS${age ? ' · ' + age : ''}`;
+    discoverInspStats.textContent = `♥ ${row.likes || 0} likes · ${row.collects || 0} collects${age ? ' · ' + age : ''}`;
   }
 
   if (discoverInspActions) {
@@ -457,7 +457,7 @@ function buildWorldCard(row) {
   } else {
     const empty = document.createElement('span');
     empty.className = 'discover-world-thumb-empty';
-    empty.textContent = 'WORLD PREVIEW';
+    empty.textContent = 'World preview';
     thumb.appendChild(empty);
   }
 
@@ -505,7 +505,7 @@ function buildWorldCard(row) {
   sub.className = 'discover-card-sub';
   const creator = document.createElement('span');
   creator.className = 'discover-creator-tag';
-  creator.textContent = `BY ${row.creator_name || 'CREATOR'}`;
+  creator.textContent = `by ${row.creator_name || 'Creator'}`;
   const age = document.createElement('span');
   age.textContent = formatDiscoverAge(row.published_at);
   sub.appendChild(creator);
@@ -520,7 +520,7 @@ function buildWorldCard(row) {
 
   const stats = document.createElement('span');
   stats.className = 'discover-stats';
-  stats.textContent = `${row.visits || 0} VISITS`;
+  stats.textContent = `${row.visits || 0} visits`;
 
   const btns = document.createElement('div');
   btns.className = 'row-inline';
@@ -580,18 +580,19 @@ function buildWorldCard(row) {
     unpubBtn.className = 'btn danger';
     unpubBtn.style.height = '24px';
     unpubBtn.style.padding = '0 6px';
-    unpubBtn.style.fontSize = '11px';
-    unpubBtn.textContent = 'REMOVE';
+    unpubBtn.style.fontFamily = 'var(--font-px-sm)';
+    unpubBtn.style.fontSize = '12px';
+    unpubBtn.textContent = 'Remove';
     unpubBtn.dataset.tip = 'Take down your published world (click twice)';
     unpubBtn.addEventListener('click', async e => {
       e.stopPropagation();
       if (unpubBtn.dataset.armed !== '1') {
         unpubBtn.dataset.armed = '1';
-        unpubBtn.textContent = 'CONFIRM?';
+        unpubBtn.textContent = 'Confirm?';
         setTimeout(() => {
           if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
             unpubBtn.dataset.armed = '';
-            unpubBtn.textContent = 'REMOVE';
+            unpubBtn.textContent = 'Remove';
           }
         }, 2600);
         return;
@@ -605,7 +606,7 @@ function buildWorldCard(row) {
       } else {
         unpubBtn.disabled = false;
         unpubBtn.dataset.armed = '';
-        unpubBtn.textContent = 'REMOVE';
+        unpubBtn.textContent = 'Remove';
         showToast(res.message);
       }
     });
@@ -617,12 +618,13 @@ function buildWorldCard(row) {
   privBtn.className = 'btn';
   privBtn.style.height = '24px';
   privBtn.style.padding = '0 7px';
-  privBtn.style.fontSize = '11px';
-  privBtn.textContent = 'PRIVATE';
+  privBtn.style.fontFamily = 'var(--font-px-sm)';
+  privBtn.style.fontSize = '12px';
+  privBtn.textContent = 'Private';
   privBtn.dataset.tip = 'Open a private solo instance (can switch to Party anytime)';
   privBtn.addEventListener('click', e => {
     e.stopPropagation();
-    doVisit('private', privBtn, 'PRIVATE');
+    doVisit('private', privBtn, 'Private');
   });
   btns.appendChild(privBtn);
 
@@ -631,12 +633,13 @@ function buildWorldCard(row) {
   joinBtn.className = 'btn primary';
   joinBtn.style.height = '24px';
   joinBtn.style.padding = '0 9px';
+  joinBtn.style.fontFamily = 'var(--font-px-sm)';
   joinBtn.style.fontSize = '12px';
-  joinBtn.textContent = 'JOIN';
+  joinBtn.textContent = 'Join';
   joinBtn.dataset.tip = 'Join the shared public instance of this world';
   joinBtn.addEventListener('click', e => {
     e.stopPropagation();
-    doVisit('public', joinBtn, 'JOIN');
+    doVisit('public', joinBtn, 'Join');
   });
   btns.appendChild(joinBtn);
 
@@ -678,7 +681,7 @@ function buildCreationCard(row) {
   typeB.textContent = td ? td.label : sp.type;
   const cloneB = document.createElement('span');
   cloneB.className = 'discover-badge ' + (row.allow_clone ? 'is-cloneable' : 'is-locked');
-  cloneB.textContent = row.allow_clone ? 'REMIX' : 'LOCKED';
+  cloneB.textContent = row.allow_clone ? 'Remix' : 'Locked';
   badges.appendChild(typeB);
   badges.appendChild(cloneB);
   stage.appendChild(badges);
@@ -694,7 +697,7 @@ function buildCreationCard(row) {
 
   const creator = document.createElement('div');
   creator.className = 'discover-creator-tag';
-  creator.textContent = `BY ${row.creator_name || 'CREATOR'}`;
+  creator.textContent = `by ${row.creator_name || 'Creator'}`;
 
   const foot = document.createElement('div');
   foot.className = 'discover-card-foot';
@@ -728,18 +731,19 @@ function buildCreationCard(row) {
     unpubBtn.className = 'btn danger';
     unpubBtn.style.height = '24px';
     unpubBtn.style.padding = '0 6px';
-    unpubBtn.style.fontSize = '11px';
-    unpubBtn.textContent = 'REMOVE';
+    unpubBtn.style.fontFamily = 'var(--font-px-sm)';
+    unpubBtn.style.fontSize = '12px';
+    unpubBtn.textContent = 'Remove';
     unpubBtn.dataset.tip = 'Take down your published creation (click twice)';
     unpubBtn.addEventListener('click', async e => {
       e.stopPropagation();
       if (unpubBtn.dataset.armed !== '1') {
         unpubBtn.dataset.armed = '1';
-        unpubBtn.textContent = 'CONFIRM?';
+        unpubBtn.textContent = 'Confirm?';
         setTimeout(() => {
           if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
             unpubBtn.dataset.armed = '';
-            unpubBtn.textContent = 'REMOVE';
+            unpubBtn.textContent = 'Remove';
           }
         }, 2600);
         return;
@@ -754,7 +758,7 @@ function buildCreationCard(row) {
       } else {
         unpubBtn.disabled = false;
         unpubBtn.dataset.armed = '';
-        unpubBtn.textContent = 'REMOVE';
+        unpubBtn.textContent = 'Remove';
         showToast(res.message);
       }
     });
@@ -765,8 +769,9 @@ function buildCreationCard(row) {
     colBtn.className = 'btn primary';
     colBtn.style.height = '24px';
     colBtn.style.padding = '0 7px';
-    colBtn.style.fontSize = '11px';
-    colBtn.textContent = 'COLLECT';
+    colBtn.style.fontFamily = 'var(--font-px-sm)';
+    colBtn.style.fontSize = '12px';
+    colBtn.textContent = 'Collect';
     colBtn.addEventListener('click', async e => {
       e.stopPropagation();
       colBtn.disabled = true;
@@ -781,8 +786,9 @@ function buildCreationCard(row) {
     tryBtn.className = 'btn';
     tryBtn.style.height = '24px';
     tryBtn.style.padding = '0 7px';
-    tryBtn.style.fontSize = '11px';
-    tryBtn.textContent = 'TRY ON';
+    tryBtn.style.fontFamily = 'var(--font-px-sm)';
+    tryBtn.style.fontSize = '12px';
+    tryBtn.textContent = 'Try On';
     tryBtn.addEventListener('click', e => {
       e.stopPropagation();
       const res = tryOnPublishedCreation(row);
@@ -796,8 +802,9 @@ function buildCreationCard(row) {
     viewBtn.className = 'btn';
     viewBtn.style.height = '24px';
     viewBtn.style.padding = '0 7px';
-    viewBtn.style.fontSize = '11px';
-    viewBtn.textContent = 'VIEW';
+    viewBtn.style.fontFamily = 'var(--font-px-sm)';
+    viewBtn.style.fontSize = '12px';
+    viewBtn.textContent = 'View';
     viewBtn.addEventListener('click', e => {
       e.stopPropagation();
       openInspector(row);
@@ -984,7 +991,7 @@ function renderMyPublishedSection() {
   discoverMyPublishedWrap.style.display = signedIn ? 'flex' : 'none';
   discoverMyPublishedGrid.innerHTML = '';
   if (!signedIn) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'SIGN IN';
+    if (discoverCountBadge) discoverCountBadge.textContent = 'Sign In';
     return;
   }
   if (!isBrowserOnline()) {
@@ -1185,7 +1192,7 @@ function renderPublishList() {
       title.textContent = w.name || 'WORLD';
       const info = document.createElement('div');
       info.className = 'discover-creator-tag';
-      info.textContent = `${countWorldTiles(w)} TILES${existing ? ' · ONLINE' : ''}`;
+      info.textContent = `${countWorldTiles(w)} tiles${existing ? ' · Online' : ''}`;
       meta.appendChild(title);
       meta.appendChild(info);
 
@@ -1197,17 +1204,18 @@ function renderPublishList() {
         unpubBtn.className = 'btn danger';
         unpubBtn.style.height = '26px';
         unpubBtn.style.padding = '0 8px';
-        unpubBtn.style.fontSize = '11px';
-        unpubBtn.textContent = 'REMOVE';
+        unpubBtn.style.fontFamily = 'var(--font-px-sm)';
+        unpubBtn.style.fontSize = '12px';
+        unpubBtn.textContent = 'Remove';
         unpubBtn.disabled = !signedIn;
         unpubBtn.addEventListener('click', async () => {
           if (unpubBtn.dataset.armed !== '1') {
             unpubBtn.dataset.armed = '1';
-            unpubBtn.textContent = 'CONFIRM?';
+            unpubBtn.textContent = 'Confirm?';
             setTimeout(() => {
               if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
                 unpubBtn.dataset.armed = '';
-                unpubBtn.textContent = 'REMOVE';
+                unpubBtn.textContent = 'Remove';
               }
             }, 2600);
             return;
@@ -1221,7 +1229,7 @@ function renderPublishList() {
           } else {
             unpubBtn.disabled = false;
             unpubBtn.dataset.armed = '';
-            unpubBtn.textContent = 'REMOVE';
+            unpubBtn.textContent = 'Remove';
             SFX.playError();
             showToast(res.message);
           }
@@ -1232,11 +1240,11 @@ function renderPublishList() {
       btn.type = 'button';
       btn.className = 'btn primary';
       btn.style.height = '26px';
-      btn.textContent = existing ? 'UPDATE' : 'PUBLISH';
+      btn.textContent = existing ? 'Update' : 'Publish';
       btn.disabled = !signedIn;
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        btn.textContent = 'SAVING...';
+        btn.textContent = 'Saving...';
         const desc = (discoverPublishDesc && discoverPublishDesc.value) || (existing && existing.description) || '';
         const res = await publishWorldToDiscover(w, desc);
         if (res.ok) {
@@ -1247,7 +1255,7 @@ function renderPublishList() {
           loadDiscoverData();
         } else {
           btn.disabled = false;
-          btn.textContent = existing ? 'UPDATE' : 'PUBLISH';
+          btn.textContent = existing ? 'Update' : 'Publish';
           SFX.playError();
           showToast(res.message);
         }
@@ -1304,7 +1312,7 @@ function renderPublishList() {
     cloneToggle.style.cursor = 'pointer';
     cloneToggle.title = 'Click to toggle whether other players can pick up and remix this creation';
     const syncCloneLabel = () => {
-      cloneToggle.textContent = cloneChoice ? 'REMIXABLE' : 'LOCKED';
+      cloneToggle.textContent = cloneChoice ? 'Remixable' : 'Locked';
       cloneToggle.className = 'discover-badge ' + (cloneChoice ? 'is-cloneable' : 'is-locked');
     };
     syncCloneLabel();
@@ -1321,17 +1329,18 @@ function renderPublishList() {
       unpubBtn.className = 'btn danger';
       unpubBtn.style.height = '24px';
       unpubBtn.style.padding = '0 7px';
-      unpubBtn.style.fontSize = '11px';
-      unpubBtn.textContent = 'REMOVE';
+      unpubBtn.style.fontFamily = 'var(--font-px-sm)';
+      unpubBtn.style.fontSize = '12px';
+      unpubBtn.textContent = 'Remove';
       unpubBtn.disabled = !signedIn;
       unpubBtn.addEventListener('click', async () => {
         if (unpubBtn.dataset.armed !== '1') {
           unpubBtn.dataset.armed = '1';
-          unpubBtn.textContent = 'CONFIRM?';
+          unpubBtn.textContent = 'Confirm?';
           setTimeout(() => {
             if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
               unpubBtn.dataset.armed = '';
-              unpubBtn.textContent = 'REMOVE';
+              unpubBtn.textContent = 'Remove';
             }
           }, 2600);
           return;
@@ -1345,7 +1354,7 @@ function renderPublishList() {
         } else {
           unpubBtn.disabled = false;
           unpubBtn.dataset.armed = '';
-          unpubBtn.textContent = 'REMOVE';
+          unpubBtn.textContent = 'Remove';
           SFX.playError();
           showToast(res.message);
         }
@@ -1357,12 +1366,13 @@ function renderPublishList() {
     btn.type = 'button';
     btn.className = 'btn primary';
     btn.style.height = '24px';
-    btn.style.fontSize = '11px';
-    btn.textContent = existing ? 'UPDATE' : 'PUBLISH';
+    btn.style.fontFamily = 'var(--font-px-sm)';
+    btn.style.fontSize = '12px';
+    btn.textContent = existing ? 'Update' : 'Publish';
     btn.disabled = !signedIn;
     btn.addEventListener('click', async () => {
       btn.disabled = true;
-      btn.textContent = 'SAVING...';
+      btn.textContent = 'Saving...';
       const desc = (discoverPublishDesc && discoverPublishDesc.value) || (existing && existing.description) || '';
       const res = await publishCreationToDiscover(sp, desc, cloneChoice);
       if (res.ok) {
@@ -1373,7 +1383,7 @@ function renderPublishList() {
         loadDiscoverData();
       } else {
         btn.disabled = false;
-        btn.textContent = existing ? 'UPDATE' : 'PUBLISH';
+        btn.textContent = existing ? 'Update' : 'Publish';
         SFX.playError();
         showToast(res.message);
       }

@@ -3068,6 +3068,32 @@ function applyIncomingAvatarPayload(payload) {
   const allResolved = equippedList.every(id => Boolean(getSpriteById(id)));
   peer.hydratedAvatarRev = allResolved ? peer.avatarRev : 0;
 
+  // Play deferred large-CLIP Motion activation sound once the chunked peer Motion sprite finishes hydrating
+  if (peer.pendingMotionSoundId) {
+    const pendingAge = Date.now() - (peer.pendingMotionSoundAt || 0);
+    if (pendingAge > 4500) {
+      peer.pendingMotionSoundId = null;
+      peer.pendingMotionSoundAt = 0;
+    } else {
+      const mSp = getSpriteById(peer.pendingMotionSoundId);
+      if (mSp) {
+        peer.pendingMotionSoundId = null;
+        peer.pendingMotionSoundAt = 0;
+        if (canSpawnRemoteCosmeticFx() && peer.areaName === getCurrentAreaKey() && mSp.motionOpts && mSp.motionOpts.sound) {
+          const soundDist = Math.hypot((peer.x + TILE * 0.5) - player.x, (peer.y + TILE) - player.y);
+          if (soundDist < TILE * 36) {
+            const fbSnd = resolveMotionSoundPayload(mSp.motionOpts, getSpriteById);
+            if (fbSnd && fbSnd.kind === 'custom' && fbSnd.soundOpts) {
+              SFX.playCustomSound(fbSnd.soundOpts);
+            } else if (fbSnd && fbSnd.kind === 'builtin' && fbSnd.soundName) {
+              SFX.playInteractSound(fbSnd.soundName);
+            }
+          }
+        }
+      }
+    }
+  }
+
   // Subtle visual transform poof when a visible peer changes Body or Mount right in front of you
   if (wasHydrated && canSpawnRemoteCosmeticFx() && peer.areaName === getCurrentAreaKey() && (prevBodyId !== peer.bodyId || prevMountId !== peer.mountId)) {
     const newSp = (peer.bodyId && getSpriteById(peer.bodyId)) || (peer.mountId && getSpriteById(peer.mountId)) || null;
@@ -3470,7 +3496,7 @@ function applyRemoteWorldAction(payload) {
       const dist = Math.hypot(mx - player.x, my - player.y);
       if (dist < TILE * 26) SFX.playBodyEquip('equip');
     }
-    // Same-area peer Motion activation sound (custom inline soundOpts, built-in soundName, or sprite fallback)
+    // Same-area peer Motion activation sound (custom inline soundOpts, built-in soundName, or chunked avatar fallback)
     const soundDist = Math.hypot(mx - player.x, my - player.y);
     if (soundDist < TILE * 36) {
       if (payload.soundOpts && typeof payload.soundOpts === 'object') {
@@ -3484,6 +3510,10 @@ function applyRemoteWorldAction(payload) {
         } else if (fbSnd && fbSnd.kind === 'builtin' && fbSnd.soundName) {
           SFX.playInteractSound(fbSnd.soundName);
         }
+      } else if (payload.hasCustomSound && peer && sid && !mSp) {
+        peer.pendingMotionSoundId = sid;
+        peer.pendingMotionSoundAt = Date.now();
+        requestPeerAvatar(peer.id);
       }
     }
     return;

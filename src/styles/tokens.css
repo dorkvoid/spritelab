@@ -10,6 +10,14 @@
   font-display: block;
 }
 
+@font-face {
+  font-family: 'ArkPixel12';
+  src: url('../../assets/fonts/ArkPixel12px.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -40,6 +48,7 @@
   --topbar-h: 42px;
   --sidebar-w: 312px;
   --font-px: 'Pixellari', monospace;
+  --font-px-sm: 'ArkPixel12', monospace;
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.8);
 }
 
@@ -146,18 +155,22 @@ img.px-art {
 }
 
 .loading-pct {
-  min-width: 44px;
-  font-size: 16px;
+  min-width: 40px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--accent-light);
   letter-spacing: 0;
   text-align: right;
 }
 
 .loading-status {
-  min-height: 18px;
-  font-size: 16px;
+  min-height: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-dim);
-  letter-spacing: 1px;
+  letter-spacing: 0;
 }
 
 /* Top-Left Brand Lockup (60x10 scaled 2x -> 120x20px integer pixel scale) */

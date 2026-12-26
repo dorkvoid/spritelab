@@ -49,7 +49,6 @@ import {
   sndFreqVal,
   sndHidePlayCheck,
   sndImportBtn,
-  sndModeNote,
   sndMutateBtn,
   sndPlayBtn,
   sndPresetGrid,
@@ -652,16 +651,6 @@ export function updateSoundOptionsUI() {
   if (sndDynPane) sndDynPane.classList.toggle('active', activeTab === 'DYNAMIC');
   if (sndRetroPane) sndRetroPane.classList.toggle('active', activeTab === 'RETRO');
   if (sndClipPane) sndClipPane.classList.toggle('active', activeTab === 'CLIP');
-
-  if (sndModeNote) {
-    if (o.mode === 'CLIP' && o.clip) {
-      sndModeNote.textContent = 'Using your custom recorded/imported audio clip with real-time pitch & FX!';
-    } else if (o.mode === 'RETRO') {
-      sndModeNote.textContent = 'Classic chiptune oscillator mode — switch to DYNAMIC anytime for acoustic & cartoon SFX!';
-    } else {
-      sndModeNote.textContent = 'Multi-layer acoustic engine (formants, foley, strings) — pick in any Interacting via /plays!';
-    }
-  }
 
   // Dynamic tab sliders
   if (sndDynPitchSlider) sndDynPitchSlider.value = String(o.pitch);

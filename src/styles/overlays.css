@@ -5,8 +5,9 @@
   background: var(--bg-well);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
-  padding: 2px 8px;
-  font-size: 16px;
+  padding: 3px 8px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
   white-space: nowrap;
@@ -45,7 +46,6 @@
   font-family: var(--font-px);
   font-size: 16px;
   letter-spacing: 0;
-  text-transform: uppercase;
   padding: 0 28px 0 25px;
   outline: none;
   transition: border-color 0.1s ease, background-color 0.1s ease;
@@ -160,10 +160,11 @@
   left: 6px;
   background: var(--accent);
   color: #111215;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
-  padding: 2px 6px;
+  padding: 3px 6px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
@@ -175,10 +176,11 @@
   background: rgba(16, 18, 23, 0.9);
   border: 1px solid var(--accent);
   color: var(--accent-light);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
-  padding: 2px 6px;
+  padding: 3px 6px;
   opacity: 0;
   transform: translateY(-2px);
   transition: opacity 0.1s ease, transform 0.1s ease;
@@ -197,10 +199,11 @@
   background: rgba(13, 14, 17, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: var(--text-muted);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   letter-spacing: 0;
-  padding: 2px 6px;
+  padding: 3px 6px;
   pointer-events: none;
 }
 
@@ -236,7 +239,8 @@
 }
 
 .world-card-time {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
   letter-spacing: 0;
@@ -252,7 +256,8 @@
 .world-act-btn {
   flex: 1;
   height: 26px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   padding: 0 6px;
   justify-content: center;
 }
@@ -279,7 +284,6 @@
   font-family: var(--font-px);
   padding: 0 6px;
   font-size: 16px;
-  text-transform: uppercase;
   outline: none;
   min-width: 0;
   flex: 1;
@@ -367,9 +371,11 @@
 
 .audio-vol-val {
   flex: 0 0 auto;
-  min-width: 52px;
+  min-width: 44px;
   text-align: right;
   white-space: nowrap;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -431,15 +437,18 @@
 .audio-track-tag {
   flex-shrink: 0;
   white-space: nowrap;
-  opacity: 0.65;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  opacity: 0.72;
 }
 
 .audio-status-bar {
   padding: 6px 8px;
   background: var(--bg-well);
   border: 1px solid var(--border);
-  font-size: 16px;
-  line-height: 18px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -545,6 +554,8 @@
 
 .build-more-key {
   margin-left: auto;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -580,9 +591,10 @@
 }
 
 .phys-hint {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-dim);
-  line-height: 20px;
+  line-height: 17px;
   letter-spacing: 0;
   border-top: 1px solid var(--border);
   padding-top: 7px;
@@ -775,13 +787,15 @@
 }
 
 .session-lock-status-pill {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--accent-light);
   letter-spacing: 0;
 }
 
 .session-lock-tag {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-dim);
   letter-spacing: 0;
   white-space: nowrap;
@@ -811,8 +825,9 @@
 }
 
 .session-lock-note {
-  font-size: 16px;
-  line-height: 20px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 17px;
   color: var(--warn);
   min-height: 0;
   letter-spacing: 0;
@@ -972,9 +987,10 @@
   background: var(--accent-dim);
   border: 1px solid var(--accent);
   color: var(--accent-light);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
 }
 
 .mobile-gate-title {
@@ -986,8 +1002,9 @@
 }
 
 .mobile-gate-msg {
-  font-size: 16px;
-  line-height: 22px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-muted);
 }
 
@@ -995,8 +1012,9 @@
   width: 100%;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-  font-size: 16px;
-  line-height: 18px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-dim);
 }
 
@@ -1083,7 +1101,8 @@
 
 .bp-stats {
   color: #a9daf5;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -1110,7 +1129,8 @@
 
 .bp-hint {
   color: #7eb6d8;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   white-space: nowrap;
   padding-left: 6px;
   border-left: 1px solid rgba(73, 184, 255, 0.22);
@@ -1250,8 +1270,9 @@
   height: 26px;
   padding: 0 9px;
   gap: 5px;
-  font-size: 13px;
-  letter-spacing: 0.4px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  letter-spacing: 0.3px;
   background: rgba(17, 19, 24, 0.86);
   border: 1px solid var(--border-strong);
   color: var(--text-muted);
@@ -1273,11 +1294,12 @@
   align-items: center;
   justify-content: center;
   min-width: 16px;
-  height: 15px;
+  height: 16px;
   padding: 0 4px;
   background: var(--accent);
   color: #14161a;
-  font-size: 11px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -1313,8 +1335,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  font-family: var(--font-px-sm);
   font-size: 12px;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.4px;
   color: var(--accent-light);
 }
 
@@ -1327,8 +1350,9 @@
 .speech-log-mini {
   height: 20px;
   padding: 0 6px;
-  font-size: 11px;
-  letter-spacing: 0.3px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  letter-spacing: 0.2px;
   color: var(--text-muted);
 }
 
@@ -1353,6 +1377,7 @@
 .speech-log-empty {
   padding: 12px 4px;
   text-align: center;
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 16px;
   color: var(--text-dim);
@@ -1362,7 +1387,8 @@
   padding: 3px 6px;
   border-left: 2px solid var(--border-strong);
   background: rgba(255, 255, 255, 0.025);
-  font-size: 13px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 17px;
   color: var(--text-main);
   word-break: break-word;
@@ -1378,7 +1404,8 @@
 
 .speech-log-time {
   color: var(--text-dim);
-  font-size: 11px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   margin-right: 5px;
 }
 
@@ -1447,7 +1474,7 @@
 }
 
 .audio-media-source {
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1;
   color: var(--text-main);
   letter-spacing: 0.4px;
@@ -1458,8 +1485,9 @@
 }
 
 .audio-media-provider {
-  font-size: 11px;
-  line-height: 13px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 14px;
   padding: 1px 5px;
   background: rgba(242, 140, 56, 0.18);
   border: 1px solid rgba(242, 140, 56, 0.55);
@@ -1482,8 +1510,9 @@
 }
 
 .audio-media-label {
+  font-family: var(--font-px-sm);
   font-size: 12px;
-  line-height: 14px;
+  line-height: 15px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1503,6 +1532,7 @@
 .audio-media-btn {
   height: 24px;
   padding: 0 8px;
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
   text-decoration: none;
@@ -1579,7 +1609,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -1595,6 +1626,7 @@
   color: var(--text-dim);
   white-space: nowrap;
   flex-shrink: 0;
+  font-family: var(--font-px-sm);
   font-size: 12px;
 }
 
@@ -1644,7 +1676,8 @@
 .media-ctrl-btn {
   height: 22px;
   padding: 0 7px;
-  font-size: 11px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   flex-shrink: 0;
 }
 
@@ -1664,7 +1697,8 @@
 }
 
 .media-time {
-  font-size: 11px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-dim);
   white-space: nowrap;
   flex-shrink: 0;
@@ -1740,7 +1774,8 @@
 }
 
 .motion-bar-hint {
-  font-size: 13px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
   white-space: nowrap;
@@ -1808,7 +1843,8 @@
   position: absolute;
   left: 3px;
   top: 2px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
   pointer-events: none;
@@ -1931,7 +1967,8 @@
 }
 
 .world-subareas-lbl {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
 }
@@ -1951,8 +1988,8 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  font-family: var(--font-px);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   max-width: 100%;
   transition: border-color 0.1s ease, background-color 0.1s ease, color 0.1s ease;
@@ -2015,9 +2052,10 @@
   background: rgba(13, 14, 17, 0.86);
   border: 1px solid rgba(242, 140, 56, 0.42);
   color: var(--accent-light);
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
-  padding: 2px 6px;
+  padding: 3px 6px;
   pointer-events: none;
   max-width: 132px;
   overflow: hidden;
@@ -2028,7 +2066,8 @@
 .world-add-sub-btn {
   height: 22px;
   padding: 0 6px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
 }
 
 /* =========================================================================
@@ -2078,7 +2117,8 @@
 .map-mini-btn {
   height: 22px;
   padding: 0 7px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
 }
 
 .map-area-list {
@@ -2136,6 +2176,8 @@
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   color: var(--text-dim);
 }
 
@@ -2210,7 +2252,8 @@
 }
 
 .map-wp-sub {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
   overflow: hidden;
@@ -2221,14 +2264,16 @@
 .map-wp-go {
   height: 22px;
   padding: 0 7px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   flex-shrink: 0;
 }
 
 .map-wp-empty {
   color: var(--text-dim);
-  font-size: 16px;
-  line-height: 1.25;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   padding: 6px 2px;
 }
 
@@ -2287,6 +2332,8 @@
   background: rgba(13, 14, 17, 0.92);
   border: 1px solid var(--border-strong);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   pointer-events: none;
   max-width: calc(100% - 20px);
 }
@@ -2314,6 +2361,8 @@
   justify-content: center;
   height: 26px;
   padding: 0 6px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
 }
 
 .map-area-crumb {
@@ -2365,8 +2414,7 @@
   line-height: 1;
   padding-bottom: 6px;
   color: rgba(255, 255, 255, 0.72);
-  letter-spacing: 1.4px;
-  text-transform: uppercase;
+  letter-spacing: 0.6px;
   white-space: nowrap;
   max-width: min(320px, calc(100vw - 120px));
   overflow: hidden;
@@ -2520,7 +2568,8 @@
 }
 
 .holder-card-type {
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
 }
@@ -2591,8 +2640,9 @@
 }
 
 .holder-ed-empty {
-  font-size: 16px;
-  line-height: 1.2;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-dim);
   padding: 6px 4px;
   text-align: center;
@@ -2678,7 +2728,8 @@
   position: absolute;
   top: 2px;
   left: 3px;
-  font-size: 16px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   color: var(--text-dim);
   pointer-events: none;
@@ -2738,6 +2789,7 @@
   position: absolute;
   left: 1px;
   bottom: 0;
+  font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
   color: var(--accent-light);
@@ -2786,9 +2838,10 @@
 }
 
 .cloud-caps-strip {
-  font-size: 14px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 16px;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   color: var(--text-dim);
   text-align: center;
   padding-top: 2px;
@@ -2913,8 +2966,9 @@
 }
 
 .cloud-note {
-  font-size: 16px;
-  line-height: 18px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  line-height: 16px;
   color: var(--text-dim);
 }
 
@@ -2945,7 +2999,6 @@
   text-transform: none;
 }
 
-#cloudDisplayNameInput,
 #cloudRoomInput {
   text-transform: uppercase;
 }
@@ -3158,7 +3211,8 @@
 .cloud-peer-btn {
   height: 20px;
   padding: 0 6px;
-  font-size: 13px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -3187,7 +3241,8 @@
   background: rgba(110, 224, 154, 0.10);
   border: 1px solid rgba(110, 224, 154, 0.42);
   color: #9ff0bf;
-  font-size: 14px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
 }
 
@@ -3196,8 +3251,8 @@
   background: transparent;
   border: none;
   color: #9ff0bf;
-  font-family: inherit;
-  font-size: 15px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   padding: 0 2px;

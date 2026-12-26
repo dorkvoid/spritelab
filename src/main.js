@@ -321,6 +321,7 @@ async function waitForBootAssets() {
   if (document.fonts) {
     if (typeof document.fonts.load === 'function') {
       tasks.push(document.fonts.load('16px "Pixellari"').catch(() => {}));
+      tasks.push(document.fonts.load('12px "ArkPixel12"').catch(() => {}));
     }
     if (document.fonts.ready) {
       tasks.push(document.fonts.ready.catch(() => {}));

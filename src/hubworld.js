@@ -32,32 +32,39 @@ export function isBuiltinHubSpriteId(id) {
   return typeof id === 'string' && id.startsWith('__hub_');
 }
 
-/* Cohesive studio-white, charcoal ink, pale Scandinavian birch, slate-linen, muted sage & warm amber palette */
+/* Refined studio-white, soft slate, pale Scandinavian birch, slate-linen, muted eucalyptus & clay palette
+   Each material family carries its own hue-shifted dark outline color so internal details never rely on harsh black boxes. */
 const PAL = {
-  K: '#252932', // Crisp charcoal ink outline
-  S: '#4e5668', // Dark slate / inner detail
-  G: '#8993a6', // Cool drafting grey
+  K: '#262b36', // Crisp dark silhouette ink & contact shadows
+  S: '#4a5366', // Soft slate ink (architectural outline & fine detail)
+  G: '#848fa4', // Cool drafting grey
+  D: '#b9c3d4', // Soft architectural stone shadow
+  M: '#d8e0ec', // Light paper bevel
+  P: '#f0f3f8', // Soft studio paper
   W: '#ffffff', // Pure highlight white
-  P: '#f2f4f8', // Soft studio paper
-  M: '#dce2ec', // Light architectural stone shade
-  D: '#bcc5d4', // Deep architectural stone shade
-  w: '#f5e6d0', // Pale birch highlight
-  u: '#dfc3a0', // Warm Scandinavian birch midtone
-  b: '#bc9972', // Toasted wood shade
-  d: '#806042', // Deep walnut shadow
-  l: '#c4d4e8', // Soft slate-blue linen highlight
-  c: '#96acc7', // Slate-blue knit midtone
-  n: '#6c829f', // Slate-blue fold shade
-  g: '#a9cba9', // Botanical sage highlight
-  e: '#75a37e', // Muted sage midtone
-  f: '#4a7458', // Deep botanical leaf shade
-  r: '#e4a886', // Soft muted clay / terracotta highlight
-  t: '#c98562', // Warm clay midtone
-  v: '#9f6144', // Deep clay shade
-  A: '#ffd18a', // Bright amber glint
+  w: '#f7ead6', // Sunlit pale birch highlight
+  u: '#e4c69e', // Warm Scandinavian birch midtone
+  b: '#c0986c', // Toasted oak shade
+  d: '#8c6642', // Deep oak recess
+  z: '#593e28', // Warm walnut wood outline
+  L: '#dde8f6', // Pale slate-linen sheen
+  l: '#b6cbe4', // Soft slate-blue highlight
+  c: '#86a2c4', // Linen knit midtone
+  n: '#5b7598', // Deep linen fold
+  N: '#3a4d69', // Deep slate-blue outline
+  h: '#cbe3be', // Sunlit botanical leaf tip
+  g: '#99c496', // Soft botanical sage
+  e: '#659872', // Muted sage midtone
+  f: '#3f6e56', // Shaded foliage
+  F: '#26493c', // Deep forest leaf outline
+  r: '#eab79b', // Sunlit clay rim highlight
+  t: '#cc8664', // Warm matte terracotta
+  v: '#9f5e43', // Clay shade
+  V: '#6b3b2a', // Deep sienna clay outline
+  Y: '#fff8e3', // Soft cream lamp/transom light
+  A: '#ffd58c', // Warm gold glow
   O: '#f28c38', // Signature SpriteLab amber
-  R: '#c2611a', // Deep brass / amber shade
-  Y: '#fff7e3'  // Soft warm lamp/transom glow
+  R: '#bd611e'  // Deep warm brass
 };
 
 function createCanvasPainter(w, h, px) {
@@ -264,11 +271,12 @@ function buildSimpleLogo() {
 
 /* =========================================================================
    HAND-CRAFTED PIXEL-BY-PIXEL HUB SPRITE MATRICES
-   Every freestanding prop uses THING / BEHIND (never BACK), so no misplaced
-   backdrop drop-shadows ever fragment furniture, foliage, or stage trim.
+   Uses material-tinted sel-out outlines and clean internal shading (no heavy
+   box-in-box black line clutter). Every prop uses THING / BEHIND (never BACK)
+   so no misplaced backdrop drop-shadows ever fragment furniture or foliage.
    ========================================================================= */
 
-// Low self-contained architectural corner bollard post (19x19, flush at y = 18)
+// Minimalist architectural stone corner light-bollard (19x19, flush at y = 18)
 const ART_BOLLARD_L = [
   '...................',
   '...................',
@@ -278,27 +286,27 @@ const ART_BOLLARD_L = [
   '...................',
   '...................',
   '...................',
-  '...KKKKKKK.........',
-  '..KwwwuuuuK........',
-  '..KuuubbbdK........',
-  '...KKKKKKK.........',
-  '....KWWPK..........',
-  '....KWPMK..........',
-  '....KWPMK..........',
-  '....KWPMK..........',
-  '...KKWPMKK.........',
-  '...KPPPMDK.........',
-  '...KKKKKKK.........'
+  '....SSSSS..........',
+  '...SWWWWPS.........',
+  '...SPAAOPS.........',
+  '...SMDDDDK.........',
+  '...SWPPPMK.........',
+  '...SWPPPMK.........',
+  '...SWPPPMK.........',
+  '...SWPMMDK.........',
+  '..SSWPMMDKK........',
+  '..SPPMMMMDK........',
+  '..KKKKKKKKK........'
 ];
 
-// Clean 45-degree chamfered underside stage corbel (19x19, sits directly beneath floor cap at ty = 2)
+// Sleek flush underside stage corner bracket (19x19, sits cleanly under floor at ty = 2 without double seam)
 const ART_UNDER_CORBEL_L = [
-  '..KKKKKKKKKKKKKKKKK',
-  '...KWWWWWWWWWWWWPKK',
-  '....KPPPPPPPPPPPMKK',
-  '.....KMMMMMMMMMMDK.',
-  '......KDDDDDDDDDK..',
-  '.......KKKKKKKKK...',
+  '.SMMMMMMMMMMMMMMMK.',
+  '..SPPPPPPPPPPPPPDK.',
+  '...SMMMMMMMMMMMDK..',
+  '....SDDDDDDDDDDK...',
+  '.....KKKKKKKKKK....',
+  '...................',
   '...................',
   '...................',
   '...................',
@@ -314,13 +322,13 @@ const ART_UNDER_CORBEL_L = [
   '...................'
 ];
 
-// Clean flush underside architectural support rib (19x19, ty = 2)
+// Sleek flush underside architectural deck cleat (19x19, ty = 2)
 const ART_UNDER_RIB = [
-  '..KKKKKKKKKKKKKKK..',
-  '..KWWWWWWWWWWWWPK..',
-  '...KPPPPPPPPPPPK...',
-  '....KMMMMMMMMMK....',
-  '.....KKKKKKKKK.....',
+  '..SMMMMMMMMMMMMDS..',
+  '...SPPPPPPPPPPMDK..',
+  '....SDDDDDDDDDDK...',
+  '.....KKKKKKKKKK....',
+  '...................',
   '...................',
   '...................',
   '...................',
@@ -337,7 +345,7 @@ const ART_UNDER_RIB = [
   '...................'
 ];
 
-// Compact birch & linen drafting stool (19x19, SIT — cushion top at y = 10)
+// Airy Scandinavian birch & white-linen drafting stool (19x19, SIT — cushion top at y = 10)
 const ART_STOOL = [
   '...................',
   '...................',
@@ -349,18 +357,18 @@ const ART_STOOL = [
   '...................',
   '...................',
   '...................',
-  '....KKKKKKKKKKK....',
-  '...KWWWWWWWWWWPK...',
-  '...KPPPPPPPPPMMK...',
-  '....KKKKKKKKKKK....',
-  '....KuuKKKKKuuK....',
-  '....KubK...KubK....',
-  '....KubKKKKKubK....',
-  '....KbdKbbdbbdK....',
-  '....KKKK...KKKK....'
+  '....SSSSSSSSSSS....',
+  '...SWWWWWWWWWWPS...',
+  '...SPPPPPPPPPPMK...',
+  '....zwwwwwwwwuz....',
+  '....zbbbbbbbbdz....',
+  '....zuz.....zuz....',
+  '....zubuuuuubdz....',
+  '....zbz.....zbz....',
+  '....zzz.....zzz....'
 ];
 
-// Plump slate-blue & cream meditation floor pouf cushion (19x19, SIT)
+// Cozy tufted slate-linen floor zabuton cushion (19x19, SIT — top at y = 11)
 const ART_CUSHION = [
   '...................',
   '...................',
@@ -373,71 +381,74 @@ const ART_CUSHION = [
   '...................',
   '...................',
   '...................',
-  '....KKKKKKKKKKK....',
-  '...KlllWWWWWlllK...',
-  '..KllllllWllllllK..',
-  '..KllcccccccccllK..',
-  '..KcccnccnccncccK..',
-  '..KnnnnnnnnnnnnnK..',
-  '...KnnnnnnnnnnnK...',
+  '....NNNNNNNNNNN....',
+  '...NLLlllllllLLN...',
+  '..NLLlllLWLlllclN..',
+  '..NLlllcncnclccnN..',
+  '..NllcccccccccnnN..',
+  '..NccnnnnnnnnnnnN..',
+  '...NnnnnnnnnnnnN...',
   '....KKKKKKKKKKK....'
 ];
 
-// Low birch side table with ceramic mug (19x19, 4-frame smooth rising steam)
+// Sleek birch side table with petite ceramic tea mug (19x19, 4-frame airy rising steam)
 const makeTableCupRows = frame => {
   const steam = [
     [
       '...................',
       '...................',
       '...................',
+      '...................',
       '.........M.........',
-      '........G..........',
-      '.........G.........'
+      '........D..........',
+      '.........M.........'
     ],
     [
       '...................',
       '...................',
+      '...................',
       '........M..........',
-      '.........G.........',
-      '........G..........',
+      '.........D.........',
+      '........M..........',
       '...................'
     ],
     [
       '...................',
       '...................',
+      '...................',
       '.........M.........',
-      '........G..........',
-      '.........G.........',
-      '........M..........'
+      '........D..........',
+      '.........M.........',
+      '........D..........'
     ],
     [
       '...................',
       '...................',
       '...................',
+      '...................',
       '........M..........',
-      '.........G.........',
-      '........G..........'
+      '.........D.........',
+      '........M..........'
     ]
   ][frame];
   return [
     ...steam,
-    '......KKKKKK.......',
-    '......KWWWWKK......',
-    '......KWPPPK.K.....',
-    '......KPPPMKK......',
-    '......KMMMMK.......',
-    '..KKKKKKKKKKKKKKK..',
-    '.KwwwwwwwwwwwwwwuK.',
-    '.KuuuuuuuuuuuuuubK.',
-    '..KKKKKKKKKKKKKKK..',
-    '...KubK.....KubK...',
-    '...KubKKKKKKKubK...',
-    '...KbdKbbbbbKbdK...',
-    '...KKKK.....KKKK...'
+    '.......SSSS........',
+    '......SWWWPSS......',
+    '......SWWPP.S......',
+    '......SWPPMSS......',
+    '......SPMMMS.......',
+    '..zzzzzzzzzzzzzzz..',
+    '.zwwwwwwwwwwwwwwwz.',
+    '.zuuuuuuuuuuuuuubz.',
+    '..zddbbbbbbbbbbdz..',
+    '...zubz.....zubz...',
+    '...zubbuuuuubbdz...',
+    '...zzzz.....zzzz...'
   ];
 };
 
-// Tidy stack of studio sketchbooks & ceramic pencil cup (19x19)
+// Stacked studio artbooks & sleek ceramic pen cup (19x19)
 const ART_BOOKS = [
   '...................',
   '...................',
@@ -446,67 +457,67 @@ const ART_BOOKS = [
   '...................',
   '...................',
   '...................',
-  '.............K.....',
-  '............KOK.K..',
-  '............KwKKeK.',
-  '............KuKKuK.',
-  '...KKKKKKKKKKKKKKK.',
-  '..KlllllllllKWWPPK.',
-  '..KllcccccclKWWPMK.',
-  '..KWWWWOWWWWKPPPMK.',
-  '.KKKKKKKKKKKKPPMMK.',
-  '.KwwwwwwwwwwKPMMDK.',
-  '.KuuWWWWWWWWKMMMMK.',
+  '.............z.....',
+  '.............O.S...',
+  '.............O.G...',
+  '............SSSSSS.',
+  '..NNNNNNNNN.SWWWPK.',
+  '.NLLllllllclSWPPPK.',
+  '.NccWWWPWWcnSWPPPK.',
+  '.VVVVVVVVVVVSWPPMK.',
+  '.VrrrttttttvSWPPMK.',
+  '.VttWWWWWPPvSWPMDK.',
+  '.VvvPPPPPMMvSPMDDK.',
   '.KKKKKKKKKKKKKKKKK.'
 ];
 
-// Lush potted terracotta desk plant (19x19, subtle unbroken 2-frame top-leaf shimmer)
+// Organic asymmetric terracotta potted plant (19x19, subtle 2-frame top-leaf sway)
 const makeSmallPlantRows = frame => [
   '...................',
   '...................',
   '...................',
-  frame === 0 ? '........KKK........' : '.......KKK.........',
-  frame === 0 ? '.......KggfK.......' : '......KggfK........',
-  '....KKKKeefKKK.....',
-  '...KgggeKefKggK....',
-  '...KgeefKefKeefK...',
-  '...KefeeKKfeeefK...',
-  '....KKffKKffKKK....',
-  '......KKffKK.......',
-  '....KKKKKKKKKKK....',
-  '....KrrrrrrrrtK....',
-  '....KKKKKKKKKKK....',
-  '.....KrtrrttvK.....',
-  '.....KrrrrttvK.....',
-  '.....KrrtttvvK.....',
-  '.....KtttvvvvK.....',
-  '......KKKKKKK......'
+  frame === 0 ? '........FFF........' : '.......FFF.........',
+  frame === 0 ? '.......FhggF.......' : '......FhggF........',
+  '....FFF.ggeF..FF...',
+  '...FhhgfgeeFfhgF...',
+  '...FggeefeeffefF...',
+  '....FeefffffeffF...',
+  '.....FFFfffffFF....',
+  '.......FFefFF......',
+  '....VVVVVVVVVVV....',
+  '....VrrrrrrtttV....',
+  '.....VvvttttvvV....',
+  '.....VrrrttttvV....',
+  '.....VrrttttvvV....',
+  '.....VrrtttvvvV....',
+  '.....VtttvvvvvV....',
+  '......KKKKKKKK.....'
 ];
 
-// Cozy Japanese-style studio paper lantern on grounded birch plinth (19x19, 2-frame warm pulse)
+// Akari-inspired tall ribbed rice-paper studio lantern on slender hairpin tripod legs (19x19, 2-frame warm breathing glow)
 const makeLanternRows = frame => [
   '...................',
   '...................',
-  '...................',
-  '...................',
-  '.......KKKKK.......',
-  '......KwwuuK.......',
-  '.....KKKKKKKK......',
-  frame === 0 ? '....KWYYYYYYPK.....' : '....KYYAAAAYYK.....',
-  frame === 0 ? '....KYYAAAAYYK.....' : '....KYAAOOAAYK.....',
-  frame === 0 ? '....KYAAOOAAYK.....' : '....KYAOOOOAYK.....',
-  frame === 0 ? '....KYYAAAAYYK.....' : '....KYAAOOAAYK.....',
-  frame === 0 ? '....KWYYYYYYPK.....' : '....KYYAAAAYYK.....',
-  '.....KKKKKKKK......',
-  '....KwwwwuuuuK.....',
-  '....KKKKKKKKKK.....',
-  '....KPPWWWWPMK.....',
-  '....KPPPPPPDMK.....',
-  '....KMMMMMMDDK.....',
-  '....KKKKKKKKKK.....'
+  '.......SSSSS.......',
+  '.....SSWWWWWSS.....',
+  '....SWWYYYYYPPS....',
+  '....SPPMMMMPPMS....',
+  frame === 0 ? '...SWWYYYYYYPPPS...' : '...SWWYYAAYYPPPS...',
+  frame === 0 ? '...SWYYYYYYYYPPS...' : '...SWYAAAAAAYPPS...',
+  '...SPPMMMMMMPPMS...',
+  frame === 0 ? '...SWYYYYAAYYPPS...' : '...SWYAAOOAAYPPS...',
+  frame === 0 ? '...SWYYYYYYYYPPS...' : '...SWYAAAAAAYPPS...',
+  '....SPPMMMMPPMS....',
+  '....SPPPYYYYMMS....',
+  '.....SSPPPMMSS.....',
+  '.......SSSSS.......',
+  '......S..S..S......',
+  '.....S...S...S.....',
+  '.....S...S...S.....',
+  '....SS...S...SS....'
 ];
 
-// Scandinavian birch & white-linen gallery bench (29x29, SIT — cushion top at y = 20)
+// Mid-century Scandinavian birch & cream-linen gallery bench (29x29, SIT — cushion top at y = 20)
 const ART_BENCH = [
   '.............................',
   '.............................',
@@ -520,92 +531,92 @@ const ART_BENCH = [
   '.............................',
   '.............................',
   '.............................',
-  '...KKKKKKKKKKKKKKKKKKKKKKK...',
-  '..KwwwwwwwwwwwwwwwwwwwwwwwK..',
-  '..KuuuuuuuuuuuuuuuuuuuuuubK..',
-  '..KbbbbbbbbbbbbbbbbbbbbbbdK..',
-  '...KKKKKK...........KKKKKK...',
-  '....KuuK.............KuuK....',
-  '..KKKubK.............KubKKK..',
-  '.KwwKubKKKKKKKKKKKKKKKubKwwK.',
-  '.KuuKWWWWWWWWWWWWWWWWWWWKuuK.',
-  '.KubKPPPPPPPPPPPPPPPPPPMKubK.',
-  '.KbdKMMMMMMMMMMMMMMMMMMDKbdK.',
-  '..KKKuuuuuuuuuuuuuuuuuuuKKK..',
-  '...KbbbbbbbbbbbbbbbbbbbbbK...',
-  '...KKuuKKKKKKKKKKKKKKKuuKK...',
-  '....KubK.............KubK....',
-  '....KbdK.............KbdK....',
-  '....KKKK.............KKKK....'
+  '...zzzzzzzzzzzzzzzzzzzzzzz...',
+  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
+  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
+  '..zbbbbbbbbbbbbbbbbbbbbbbdz..',
+  '...zzubz.............zubzz...',
+  '....zubz.............zubz....',
+  '...zzubz.............zubzz...',
+  '..zwwubSSSSSSSSSSSSSSSbuwwz..',
+  '..zuuudWWWWWWWWWWWWWWWduubz..',
+  '..zbbbdPPPPPPPPPPPPPPPdubdz..',
+  '..zddbdMMMMMMMMMMMMMMMdbddz..',
+  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
+  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
+  '...zzubdddddddddddddddubzz...',
+  '....zubz.............zubz....',
+  '....zbdz.............zbdz....',
+  '....zzzz.............zzzz....'
 ];
 
-// Architectural Scandinavian doorway home (29x29, TRANSPORTING -> HOME WORLD, 2 frames)
+// Serene architectural birch & white portal doorway (29x29, TRANSPORTING -> HOME WORLD, 2-frame calm transom light)
 const makeHomeDoorRows = frame => [
   '.............................',
-  '....KKKKKKKKKKKKKKKKKKKKK....',
-  '...KwwwwwwwwwwwwwwwwwwwwwK...',
-  '...KwKKKKKKKKKKKKKKKKKKKuK...',
-  frame === 0 ? '...KwKWWPPPPPPKWWPPPPPMKuK...' : '...KwKYYYYAAAAKYYYAAAAYKuK...',
-  frame === 0 ? '...KwKPPPPPPPPKPPPPPPPMKuK...' : '...KwKYYYAAOOAKYYAAOOAYKuK...',
-  frame === 0 ? '...KwKMMMMMMMMKMMMMMMMMKuK...' : '...KwKYYYYYYYYKYYYYYYYYKuK...',
-  '...KwKKKKKKKKKKKKKKKKKKKuK...',
-  '...KwKWWWWWWWWWWWWWWWWPKuK...',
-  '...KwKWKKKKKKKKKKKKKKWPKuK...',
-  '...KwKWKPPPPPPPPPPPPKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPMMMMMMMMMDKWPKuK...',
-  '...KwKWKKKKKKKKKKKKKKWPKuK...',
-  '...KwKWPPPPPPPPPPPPPPWPKuK...',
-  '...KwKWPPPPPPPPPPPPOOWPKuK...',
-  '...KwKWKKKKKKKKKKKPRRWPKuK...',
-  '...KwKWKPPPPPPPPPPPPKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPWWWWWWWWPMKWPKuK...',
-  '...KwKWKPPMMMMMMMMMDKWPKuK...',
-  '...KwKWKKKKKKKKKKKKKKWPKuK...',
-  '...KwKPPPPPPPPPPPPPPPPMKuK...',
-  '..KKKKKKKKKKKKKKKKKKKKKKKKK..',
-  '..KWWWWWWWWWWWWWWWWWWWWWWPK..',
+  '....zzzzzzzzzzzzzzzzzzzzz....',
+  '...zwwwwwwwwwwwwwwwwwwwwuz...',
+  '...zwuddddddddddddddddduuz...',
+  frame === 0 ? '...zwuSWWWWWWWSWWWWWWWSuuz...' : '...zwuSYYYYYYYSYYYYYYYSuuz...',
+  frame === 0 ? '...zwuSWLLLLLLSLLLLLLMSuuz...' : '...zwuSYYAAAAASYYAAAAMSuuz...',
+  frame === 0 ? '...zwuSLLLLLLMSLLLLLLDSuuz...' : '...zwuSYYYYYYMSYYYYYYDSuuz...',
+  '...zwudbbbbbbbbbbbbbbbbuuz...',
+  '...zwuMWWWWWWWWWWWWWWWSuuz...',
+  '...zwuMWWWWWWWWWWWWWWPduuz...',
+  '...zwuMWPDDDDDDDDDDMPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPMWWWWWWWWWWPPduuz...',
+  '...zwuMWPPPPPPPPPPPPPPduuz...',
+  '...zwuMWPPPPPPPPPPPAOPduuz...',
+  '...zwuMWPPPPPPPPPPPDDPduuz...',
+  '...zwuMWPDDDDDDDDDDMPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPDPPPPPPPPPWPPduuz...',
+  '...zwuMWPMWWWWWWWWWWPPduuz...',
+  '...zwuMWPPPPPPPPPPPPPPduuz...',
+  '...zwuMMMMMMMMMMMMMMMMduuz...',
+  '..SSzuddddddddddddddddduzSS..',
+  '..SWWWWWWWWWWWWWWWWWWWWWPPS..',
   '..KKKKKKKKKKKKKKKKKKKKKKKKK..'
 ];
 
-// Hand-crafted Scandinavian birch upright studio piano (29x29, INSTRUMENT FELT_PIANO)
+// Hand-crafted Scandinavian birch upright studio piano with real 2-3-2 black key grouping (29x29, INSTRUMENT FELT_PIANO)
 const ART_PIANO = [
   '.............................',
-  '.........KKKKKKKKKKK.........',
-  '........KWWWWPKWWWWPK........',
-  '........KWGGWPKWGGWPK........',
-  '........KWWWWPKWWWWPK........',
-  '........KWGGWPKWGGWPK........',
-  '...KKKKKKKKKKKKKKKKKKKKKKK...',
-  '..KwwwwwwwwwwwwwwwwwwwwwwwK..',
-  '..KuwKKKKKKKKKKKKKKKKKKKuuK..',
-  '..KuuKwwwwwwwwwwwwwwwwwKuuK..',
-  '..KuuKuuuuuuuuuuuuuuuubKuuK..',
-  '..KuuKuuuuuuuuuuuuuuuubKuuK..',
-  '..KuuKbbbbbbbbbbbbbbbbdKuuK..',
-  '..KuuKKKKKKKKKKKKKKKKKKKuuK..',
-  '.KKKKKKKKKKKKKKKKKKKKKKKKKKK.',
-  'KwKWWKWWKWWWKWWKWWKWWKWWKWWwK',
-  'KuKWWKWWKWWWKWWKWWKWWKWWKWWuK',
-  'KuKWWWWWWWWWWWWWWWWWWWWWWWWuK',
-  'KbKPPPPPPPPPPPPPPPPPPPPPPPPbK',
-  '.KKKKKKKKKKKKKKKKKKKKKKKKKKK.',
-  '...KuuKwwwwwwwwwwwwwwwKuuK...',
-  '...KuuKuuuuuuuuuuuuuubKuuK...',
-  '...KuuKuuuuuuuuuuuuuubKuuK...',
-  '...KuuKuuuuuuuuuuuuuubKuuK...',
-  '...KuuKbbbbbbbbbbbbbbdKuuK...',
-  '...KuuKbbbbbKORKORKbbbKuuK...',
-  '...KuuKbbbbbKOAKOAKbbbKuuK...',
-  '...KbdKdddddKKKKKKddddKbdK...',
+  '.........SSSSSSSSSSS.........',
+  '........SWWWWPWWWWWPS........',
+  '........SWGGWPWGGWWPS........',
+  '........SWWWWPWWWWWPS........',
+  '........SWGGWPWGGWWPS........',
+  '...zzzzzzzzzzzzzzzzzzzzzzz...',
+  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
+  '..zuubbbbbbbbbbbbbbbbbbbddz..',
+  '...zwwdwwwwwwwwwwwwwwwbuuz...',
+  '...zuuduuuuuuuuuuuuuuubbbz...',
+  '...zuuduuuuuuuuuuuuuuubbbz...',
+  '...zuudbbbbbbbbbbbbbbbddbz...',
+  '.zzzzzzzzzzzzzzzzzzzzzzzzzzz.',
+  '.zwWWKWKWWWKWKWKWWWKWKWWWWbz.',
+  '.zuWWKWKWWWKWKWKWWWKWKWWWWbz.',
+  '.zuWWWWWWWWWWWWWWWWWWWWWWPbz.',
+  '.zbPPPPPPPPPPPPPPPPPPPPPPDbz.',
+  '.zbbbbbbbbbbbbbbbbbbbbbbbbdz.',
+  '..zzdddddddddddddddddddddzz..',
+  '...zuuwuuuuuuuuuuuuuuubbbz...',
+  '...zuuuuuuuuuuuuuuuuuubbbz...',
+  '...zuuuuuuuuuuuuuuuuuubbbz...',
+  '...zubbbbbbbbbbbbbbbbbddbz...',
+  '...zubbbbbbbbbbbbbbbbbddbz...',
+  '...zbddddddddddddddddddddz...',
+  '...zbddddddzAzdzAzdddddddz...',
+  '...zdddddddzRzdzRzdddddddz...',
   '...KKKKKKKKKKKKKKKKKKKKKKK...'
 ];
 
-// Clean tabletop studio celesta / marimba stand (29x29, INSTRUMENT KALIMBA)
+// Tabletop studio vibraphone / celesta with graduated resonator tubes & angled mallets (29x29, INSTRUMENT KALIMBA)
 const ART_KALIMBA = [
   '.............................',
   '.............................',
@@ -615,63 +626,63 @@ const ART_KALIMBA = [
   '.............................',
   '.............................',
   '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '....KKKKKKKKKKKKKKKKKKKKK....',
-  '...KWWKllKWWKAAKWWKllKWWK....',
-  '...KPPKccKPPKOOKPPKccKPPK....',
-  '...KKKKKKKKKKKKKKKKKKKKKKK...',
-  '...KwwwwwwwwwwwwwwwwwwwwwK...',
-  '...KuuuuuuuuuuuuuuuuuuuubK...',
-  '...KuuuuuuKKKKKKKKKuuuuubK...',
-  '...KbbbbbbKdddddddKbbbbbdK...',
-  '....KKKKKKKKKKKKKKKKKKKKK....',
-  '.....KuuK...........KuuK.....',
-  '.....KubK...........KubK.....',
-  '.....KubK...........KubK.....',
-  '.....KubKKKKKKKKKKKKKubK.....',
-  '.....KubKbbbbbbbbbbbKubK.....',
-  '.....KbdKKKKKKKKKKKKKbdK.....',
-  '.....KbdK...........KbdK.....',
-  '.....KbdK...........KbdK.....',
-  '....KKKKKK.........KKKKKK....'
+  '........OO.........OO........',
+  '.........z.........z.........',
+  '..........z.......z..........',
+  '....SSSSSSSSSSSSSSSSSSSSS....',
+  '...SWWMWLLMWWMWAAWMWLLMWWS...',
+  '...SPPMMccMPPMMOOMMPPMMccS...',
+  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
+  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
+  '..zbbbbbbbbbbbbbbbbbbbbbbdz..',
+  '...zzubz.GM.GM.GM.GM.zubzz...',
+  '....zubz.GD.GD.GD.GD.zubz....',
+  '....zubz.GM.GM.GM.SS.zubz....',
+  '....zubz.GD.GD.SS....zubz....',
+  '....zubz.GM.SS.......zubz....',
+  '....zubz.SS..........zubz....',
+  '....zubbuuuuuuuuuuuuubbdz....',
+  '....zbdz.............zbdz....',
+  '....zbdz.............zbdz....',
+  '....zbdz.............zbdz....',
+  '....zbdz.............zbdz....',
+  '...zzzzz.............zzzzz...'
 ];
 
-// Sturdy birch wood artist's drafting easel with clean mini-landscape canvas (29x29)
+// Classic wooden A-frame artist's drafting easel with clean pastel pixel study (29x29)
 const ART_EASEL = [
   '.............................',
-  '.............KKK.............',
-  '............KwuK.............',
-  '.....KKKKKKKKKKKKKKKKKKK.....',
-  '....KwwwwwwwwwwwwwwwwwwwK....',
-  '....KwKKKKKKKKKKKKKKKKKuK....',
-  '....KwKlllllllllllllllKuK....',
-  '....KwKllllllllllAAlllKuK....',
-  '....KwKlllllllllAOAAllKuK....',
-  '....KwKllllllllllOOlllKuK....',
-  '....KwKllgglllllllggllKuK....',
-  '....KwKlggggglllggggglKuK....',
-  '....KwKggeeeegggggeeggKuK....',
-  '....KwKeeffeeeeeeefeeeKuK....',
-  '....KwKfffffffffffffffKuK....',
-  '....KwKKKKKKKKKKKKKKKKKuK....',
-  '....KwKOO.ee.cc.......KuK....',
-  '...KKKKKKKKKKKKKKKKKKKKKKK...',
-  '...KwwwwwwwwwwwwwwwwwwwwwK...',
-  '...KbbbbbbbbbbbbbbbbbbbbdK...',
-  '....KKKKKK.........KKKKKK....',
-  '......KuuK...KbdK...KuuK.....',
-  '......KubK...KbdK...KubK.....',
-  '.....KuuK....KbdK....KuuK....',
-  '.....KubKKKKKKKKKKKKKKubK....',
-  '.....KubKbbbbbbbbbbbbKubK....',
-  '....KbdK.....KbdK.....KbdK...',
-  '....KbdK.....KbdK.....KbdK...',
-  '...KKKKKK....KKKK....KKKKKK..'
+  '.............zzz.............',
+  '............zwubz............',
+  '.....SSSSSSSSSSSSSSSSSSS.....',
+  '....SWWWWWWWWWWWWWWWWWWPS....',
+  '....SWLLLLLLLLLLLLLLLLLPS....',
+  '....SWLLLLLLLLLLAAALLLLPS....',
+  '....SWLLLLLLLLLAAOALLLLPS....',
+  '....SWLLLLLLLLllAAllllLPS....',
+  '....SWlllhhlllllllhllllPS....',
+  '....SWllhhhgglllhggglllPS....',
+  '....SWlggeeeeeggggeeeggPS....',
+  '....SWleeeffeeeeeeefeeePS....',
+  '....SWfffffffffffffffffPS....',
+  '....SPPPPPPPPPPPPPPPPPPMS....',
+  '...zzzzzzzzzzzzzzzzzzzzzzz...',
+  '...zwwwwwwwwwwwwwwwwwwwwuz...',
+  '...zbbbbbbbbbbbbbbbbbbbbdz...',
+  '......zubz...zdz...zubz......',
+  '......zubz...zdz...zubz......',
+  '.....zubz....zdz....zubz.....',
+  '.....zubz....zdz....zubz.....',
+  '.....zubbuuuubdbuuuubbdz.....',
+  '....zubz.....zdz.....zubz....',
+  '....zubz.....zdz.....zubz....',
+  '....zbdz.....zdz.....zbdz....',
+  '...zbdz......zdz......zbdz...',
+  '...zbdz......zdz......zbdz...',
+  '...zzzz......zzz......zzzz...'
 ];
 
-// Cozy minimalist studio daybed (29x29, THING BEHIND, LAY — mattress top at y = 21)
+// Cozy minimalist Muji-style studio daybed with curved cloud pillow & draped linen throw (29x29, LAY — mattress at y = 21)
 const ART_DAYBED = [
   '.............................',
   '.............................',
@@ -689,84 +700,84 @@ const ART_DAYBED = [
   '.............................',
   '.............................',
   '.............................',
-  '.KKKK........................',
-  'KwwuuK.......................',
-  'KuuubK..KKKKKKKK.............',
-  'KuuubK.KWWWWWWWWK............',
-  'KuuubKKWPPPPPPPPMK...........',
-  'KuuubKKKKKKKKKKKKKKKKKKKKKKK.',
-  'KuuubKWWWWWWWWWWKllllllllKwwK',
-  'KuuubKPPPPPPPPPPKllccccccKuuK',
-  'KuuubKMMMMMMMMMMKccnnnnnnKubK',
-  'KbbbdKKKKKKKKKKKKnnnnnnnnKbdK',
-  '.KKKKwwwwwwwwwwwwwwwwwwwwKKKK',
-  '..KubKbbbbbbbbbbbbbbbbbbKubK.',
-  '..KKKK..................KKKK.'
+  '.zzz.........................',
+  'zwwuz........................',
+  'zuubz..SSSSSSSS..............',
+  'zuubz.SWWWWWWWPS.............',
+  'zuubzSWPPPPPPPPMMNNNNNNNNNN..',
+  'zuubzSWWWWWWWWWWWLLLllllllLN.',
+  'zuubzSPPPPPPPPPPMLlllccccccN.',
+  'zubdzSMMMMMMMMMMMllccccccnnN.',
+  'zbbdzwwwwwwwwwwwwcccnnnnnnnN.',
+  '.zzzuuuuuuuuuuuuuunnnnnnnnNN.',
+  '..zbbbbbbbbbbbbbbbbbbbbbbbz..',
+  '..zubz.................zubz..',
+  '..zzzz.................zzzz..'
 ];
 
-// Tall sculpted fiddle-leaf fig in warm ceramic floor planter on birch stand (29x29, 2 frames)
+// Organically asymmetric indoor olive / fiddle-leaf fig tree in matte terracotta planter on birch stand (29x29, 2 frames)
 const makeTallPlantRows = frame => [
   '.............................',
-  '.............................',
-  frame === 0 ? '...........KKKKKK............' : '..........KKKKKK.............',
-  frame === 0 ? '..........KgggggeK...........' : '.........KgggggeK............',
-  frame === 0 ? '.........KgggeeeefK..........' : '........KgggeeeefK...........',
-  '.....KKKKKgeeefffKKKKKK......',
-  '....KggggKeefKffKgggggeK.....',
-  '...KgggeeKffKddKgggeeeefK....',
-  '...KgeeeefKKKddKgeeeefffK....',
-  '....KeeefffKbddKeeeffffK.....',
-  '.....KKKKKKKbddKKKKKKKK......',
-  '......KKKKK.KddK.KKKKK.......',
-  '.....KggggeKKddKKggggeK......',
-  '.....KgeeefKKddKKgeeefK......',
-  '......KffffKKddKKffffK.......',
-  '.......KKKK.KddK.KKKK........',
-  '............KbdK.............',
-  '............KbdK.............',
-  '.......KKKKKKKKKKKKKKK.......',
-  '.......KrrrrrrrrrrrrtK.......',
-  '.......KKKKKKKKKKKKKKK.......',
-  '........KrrtrrrrrrttvK.......',
-  '........KrrrrrrrrtttvK.......',
-  '........KrrrrrrtttvvvK.......',
-  '........KrrrrtttvvvvvK.......',
-  '........KKKKKKKKKKKKKK.......',
-  '.........KuuK....KuuK........',
-  '.........KubKKKKKKubK........',
-  '.........KKKK....KKKK........'
+  frame === 0 ? '...........FFFFF.............' : '..........FFFFF..............',
+  frame === 0 ? '.........FFhhgggFF...........' : '........FFhhgggFF............',
+  frame === 0 ? '........FhhggggeeeF..FFFF....' : '.......FhhggggeeeF..FFFF.....',
+  '....FFFFFgggeeeefffFFhgggF...',
+  '...FhhgggfeeefffffFggeeeefF..',
+  '..FhhgggeeeffhgggeeeeeefffF..',
+  '..FggeeeefffhhgggeeeeffffF...',
+  '...FeeeffffFggeeeeffffFFF....',
+  '....FFFFFffFfzuzffffFF.......',
+  '.....FFFF....zuz.FFFF........',
+  '....FhhggF..zduz.............',
+  '....FgeeffFzbdz...FFFFF......',
+  '.....FffffFzbdz..FhgggeF.....',
+  '......FFFF..zbdzFggeefffF....',
+  '............zbdz.FfffffF.....',
+  '............zubz..FFFFF......',
+  '............zbdz.............',
+  '.......VVVVVVVVVVVVVVV.......',
+  '.......VrrrrrrrrrrrrtV.......',
+  '.......VvvttttttttvvvV.......',
+  '.......VrrrrtttttttvvV.......',
+  '.......VrrrtttttttvvvV.......',
+  '.......VrrtttttttvvvvV.......',
+  '.......VrrtttttvvvvvvV.......',
+  '........VttvvvvvvvvvV........',
+  '.......zwwwwwwwwwwwwwz.......',
+  '........zubz.....zubz........',
+  '........zzzz.....zzzz........'
 ];
 
-// Clean architectural studio floor lamp with warm cream drum shade (29x29, 2-frame warm glow)
+// Sleek minimalist Nordic tapered drum floor lamp with delicate pull-chain (29x29, 2-frame warm interior glow)
 const makeFloorLampRows = frame => [
   '.............................',
   '.............................',
   '.............................',
-  '..........KKKKKKKKK..........',
-  '.........KWWYYYYYPPK.........',
-  '........KWWYYYYYYPPPK........',
-  '........KWYYYYYYYYPPK........',
-  '.......KWYYYYYYYYYPPPK.......',
-  '.......KYYYYYYYYYYPPPK.......',
-  '.......KYYYYYYYYYYMMMK.......',
-  '.......KKKKKKKKKKKKKKK.......',
-  frame === 0 ? '.........YYAAOOAAYY..........' : '........YYAAOOOOAAYY.........',
-  frame === 0 ? '..........YYAAYY.............' : '.........YYAAAAYY............',
-  '.............KSK.............',
-  '.............KGK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.............KSK.............',
-  '.........KKKKKKKKKKK.........',
-  '........KwwwwuuuuuuuK........',
-  '........KbbbbbbbbbbdK........',
+  '..........SSSSSSSSS..........',
+  '.........SWWWYYYYPPS.........',
+  '........SWWWYYYYYPPPS........',
+  '........SWWYYYYYYPPPS........',
+  '.......SWWYYYYYYYYPPPS.......',
+  frame === 0 ? '.......SWYYYYYYYYYYPMS.......' : '.......SWYYAAAAAAYYPMS.......',
+  frame === 0 ? '.......SYYYYYYYYYYYMMS.......' : '.......SYAAAAOOAAAAYMS.......',
+  frame === 0 ? '.......SSYYYYAAYYYYMSS.......' : '.......SSYAAAOOAAAYMSS.......',
+  '.........SSSSSSSSSSS.........',
+  '.............SAS..G..........',
+  '..............K...A..........',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '..............K..............',
+  '.............zAz.............',
+  '.........zzzzzzzzzzz.........',
+  '........zwwwwuuuuubbz........',
   '........KKKKKKKKKKKKK........'
 ];
 
@@ -790,12 +801,12 @@ function buildHubSpritesOnce() {
       g.hline(0, 15, TILE, PAL.P);
       g.hline(0, 16, TILE, PAL.M);
       g.hline(0, 17, TILE, PAL.D);
-      // Subtle expansion joint seam every 4 tiles
+      // Subtle whisper-quiet architectural expansion joint every 4 tiles
       if (seam) {
         g.vline(9, 2, 12, PAL.P);
         g.vline(9, 14, 2, PAL.M);
-        g.put(9, 16, PAL.D);
-        g.put(9, 17, PAL.G);
+        g.put(9, 16, PAL.M);
+        g.put(9, 17, PAL.D);
       }
       // Crisp top & bottom charcoal rims
       g.hline(0, 0, TILE, PAL.K);
@@ -881,18 +892,20 @@ function buildHubSpritesOnce() {
       const x0 = leftEnd ? 2 : 0;
       const x1 = rightEnd ? 16 : 18;
       const w = x1 - x0 + 1;
-      g.hline(x0, 16, w, PAL.K);
-      g.hline(x0, 17, w, PAL.l);
+      g.hline(x0, 16, w, PAL.N);
+      g.hline(x0, 17, w, PAL.L);
       g.hline(x0, 18, w, PAL.c);
       if (leftEnd) {
-        g.vline(2, 16, 3, PAL.K);
+        g.vline(2, 16, 3, PAL.N);
         g.put(3, 17, PAL.W);
         g.put(3, 18, PAL.P);
+        g.put(1, 18, PAL.D);
       }
       if (rightEnd) {
-        g.vline(16, 16, 3, PAL.K);
+        g.vline(16, 16, 3, PAL.N);
         g.put(15, 17, PAL.W);
         g.put(15, 18, PAL.P);
+        g.put(17, 18, PAL.D);
       }
     })
   });
@@ -914,21 +927,23 @@ function buildHubSpritesOnce() {
       g.hline(0, 2, TILE, PAL.P);
       g.hline(0, 3, TILE, PAL.w);
       g.hline(0, 4, TILE, PAL.u);
-      g.hline(0, 5, TILE, PAL.K);
+      g.hline(0, 5, TILE, PAL.z);
       if (capLeft) {
-        g.vline(0, 1, 4, PAL.K);
+        g.vline(0, 1, 2, PAL.K);
+        g.vline(0, 3, 2, PAL.z);
         g.put(0, 0, null);
         g.put(0, 5, null);
         g.put(1, 0, PAL.K);
-        g.put(1, 5, PAL.K);
+        g.put(1, 5, PAL.z);
         g.put(1, 4, PAL.b);
       }
       if (capRight) {
-        g.vline(18, 1, 4, PAL.K);
+        g.vline(18, 1, 2, PAL.K);
+        g.vline(18, 3, 2, PAL.z);
         g.put(18, 0, null);
         g.put(18, 5, null);
         g.put(17, 0, PAL.K);
-        g.put(17, 5, PAL.K);
+        g.put(17, 5, PAL.z);
         g.put(17, 4, PAL.b);
       }
     })
@@ -1181,8 +1196,8 @@ export function getHubWorld() {
       setMain(tx, ty, id);
     }
   };
-  buildPlat(-13, -7, -1);   // Mid-left studio nook
-  buildPlat(7, 13, -1);     // Mid-right music nook
+  buildPlat(-12, -7, -1);   // Mid-left studio nook
+  buildPlat(7, 12, -1);     // Mid-right music nook
   buildPlat(-5, 5, -3);     // Upper-center lounge loft
   buildPlat(-17, -15, -3);  // Left high lookout perch
   buildPlat(15, 17, -3);    // Right high lookout perch
@@ -1192,24 +1207,24 @@ export function getHubWorld() {
 
   // Main Floor — Left arrival doorway, tall planter & seating
   setMain(-15, 0, '__hub_portal_home__');
-  setBg(-12, 0, '__hub_tall_plant__');
-  setBg(-7, 0, '__hub_bench__');
+  setBg(-13, 0, '__hub_tall_plant__');
+  setBg(-8, 0, '__hub_bench__');
   setBg(-4, 0, '__hub_table_cup__');
 
   // Main Floor — Right studio seating, upright piano & warm floor lamp
   setBg(4, 0, '__hub_books__');
-  setBg(7, 0, '__hub_bench__');
+  setBg(8, 0, '__hub_bench__');
   setBg(11, 0, '__hub_stool__');
-  setMain(13, 0, '__hub_piano__');
-  setBg(16, 0, '__hub_lamp__');
+  setMain(14, 0, '__hub_piano__');
+  setBg(17, 0, '__hub_lamp__');
 
   // Mid-Left Studio Deck — Drafting easel & stool
-  setBg(-11, -2, '__hub_easel__');
-  setBg(-9, -2, '__hub_stool__');
+  setBg(-10, -2, '__hub_easel__');
+  setBg(-8, -2, '__hub_stool__');
 
   // Mid-Right Music Deck — Playable kalimba stand & desk plant
-  setMain(10, -2, '__hub_kalimba__');
-  setBg(12, -2, '__hub_plant__');
+  setMain(9, -2, '__hub_kalimba__');
+  setBg(11, -2, '__hub_plant__');
 
   // Upper-Center Loft — Tall planter, lounge daybed & warm floor lamp
   setBg(-3, -4, '__hub_tall_plant__');

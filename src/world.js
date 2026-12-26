@@ -32,7 +32,6 @@ import {
   TILE
 } from './constants.js';
 import {
-  coordPill,
   dialogueBox,
   dialogueText,
   dialogueTitle,
@@ -2202,17 +2201,7 @@ export function updateCamera(dt) {
 }
 
 export function updateCoordReadout() {
-  if (!coordPill) return;
-  if (pointer.action === 'rect' || pointer.action === 'eraseBox') {
-    const w = Math.abs(pointer.tileX - pointer.dragStartTx) + 1;
-    const h = Math.abs(pointer.tileY - pointer.dragStartTy) + 1;
-    coordPill.textContent = `${w}x${h}`;
-  } else if (pointer.action === 'line') {
-    const len = Math.max(Math.abs(pointer.tileX - pointer.dragStartTx), Math.abs(pointer.tileY - pointer.dragStartTy)) + 1;
-    coordPill.textContent = `L:${len}`;
-  } else {
-    coordPill.textContent = `${pointer.tileX}, ${pointer.tileY}`;
-  }
+  // Coordinate readout pill was removed in the calm topbar layout; kept as a no-op hook.
 }
 
 let lastEditGuardToastAt = -10;
