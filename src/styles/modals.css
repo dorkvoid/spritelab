@@ -55,10 +55,29 @@
   overflow: hidden;
 }
 
+.world-map-backdrop {
+  perspective: 1800px;
+  perspective-origin: 50% 48%;
+  transition: opacity 0.13s ease;
+}
+
+.world-map-backdrop.is-closing {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease 0.18s;
+}
+
 .world-map-modal {
   max-width: 1180px;
   width: min(1180px, calc(100vw - 24px));
   height: min(740px, calc(100vh - 24px));
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow: visible;
+  transform: none !important;
+  transition: none;
+  transform-style: preserve-3d;
 }
 
 .holder-modal {

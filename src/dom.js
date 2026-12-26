@@ -265,6 +265,10 @@ export const importFileInput = document.getElementById('importFileInput');
 export const worldsList = document.getElementById('worldsList');
 
 export const worldMapModal = document.getElementById('worldMapModal');
+export const worldMapBox = document.getElementById('worldMapBox');
+export const mapFoldCenterCanvas = document.getElementById('mapFoldCenterCanvas');
+export const mapFoldRightCanvas = document.getElementById('mapFoldRightCanvas');
+export const mapCoverWorldName = document.getElementById('mapCoverWorldName');
 export const mapAreaBreadcrumb = document.getElementById('mapAreaBreadcrumb');
 export const mapZoomOutBtn = document.getElementById('mapZoomOutBtn');
 export const mapZoomLabel = document.getElementById('mapZoomLabel');

@@ -523,7 +523,7 @@ function triggerSlotSprite(sp) {
   if (!sp) return false;
   if (sp.type === 'BODY' && sp.subType === 'MOTION') {
     const ok = triggerPlayerMotion(sp.id, { toggleIfActive: true });
-    closeMotionBar();
+    closeMotionBar(true);
     return ok;
   }
   if (isDynamicCompanion(sp)) {
@@ -541,7 +541,7 @@ function triggerSlotSprite(sp) {
     emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? sp : null });
     updateTopUI();
     renderSidebar();
-    closeMotionBar();
+    closeMotionBar(true);
     return true;
   }
   return false;
@@ -555,7 +555,7 @@ export function openMotionBar() {
   renderMotionBar();
   motionBar.classList.add('open');
   emitWorldEvent('pocket:sync');
-  SFX.playMenuSwipe(false);
+  SFX.playMotionBar(true);
   return true;
 }
 
@@ -566,7 +566,7 @@ export function closeMotionBar(silent = false) {
   state.motionBarOpen = false;
   motionBar.classList.remove('open');
   if (wasOpen) emitWorldEvent('pocket:sync');
-  if (wasOpen && !silent) SFX.playMenuSwipe(true);
+  if (wasOpen && !silent) SFX.playMotionBar(false);
   return wasOpen;
 }
 
@@ -649,7 +649,7 @@ export function initMotionBarUI() {
       return;
     }
     if (state.motionBarOpen && worldCanvas && e.target === worldCanvas && !motionBar.contains(e.target)) {
-      closeMotionBar(true);
+      closeMotionBar(false);
     }
   });
 

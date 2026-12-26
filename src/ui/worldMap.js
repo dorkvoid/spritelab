@@ -9,7 +9,10 @@ import {
   mapBgmSelect,
   mapCanvasStage,
   mapCenterPlayerBtn,
+  mapCoverWorldName,
   mapEnterAreaBtn,
+  mapFoldCenterCanvas,
+  mapFoldRightCanvas,
   mapHoverCoord,
   mapHoverDesc,
   mapOpenWorldsBtn,
@@ -21,6 +24,7 @@ import {
   mapZoomOutBtn,
   openMapBtn,
   showToast,
+  worldMapBox,
   worldMapCanvas,
   worldMapModal
 } from '../dom.js';
@@ -59,6 +63,12 @@ let cachedSnap = null;
 let hoverTile = null;
 let focusPulse = null; // { tx, ty, startUiTime }
 let dragState = null;
+let foldState = 'closed'; // 'closed' | 'opening' | 'open' | 'closing'
+let foldAnimTimer = 0;
+let foldOpenRaf = 0;
+
+const TRIFOLD_OPEN_MS = 540;
+const TRIFOLD_CLOSE_MS = 360;
 
 const view = {
   camTx: 0,
@@ -208,15 +218,62 @@ function buildMapSnapshot(world) {
 
 function resizeMapCanvas() {
   if (!mapCanvasStage || !worldMapCanvas) return;
-  const rect = mapCanvasStage.getBoundingClientRect();
-  view.width = Math.max(120, Math.floor(rect.width));
-  view.height = Math.max(120, Math.floor(rect.height));
+  const cw = mapCanvasStage.clientWidth;
+  const ch = mapCanvasStage.clientHeight;
+  const rect = (!cw || !ch) ? mapCanvasStage.getBoundingClientRect() : null;
+  view.width = Math.max(120, Math.floor(cw || (rect ? rect.width : 640)));
+  view.height = Math.max(120, Math.floor(ch || (rect ? rect.height : 460)));
   view.dpr = Math.min(window.devicePixelRatio || 1, 2);
   const nextW = Math.floor(view.width * view.dpr);
   const nextH = Math.floor(view.height * view.dpr);
   if (worldMapCanvas.width !== nextW || worldMapCanvas.height !== nextH) {
     worldMapCanvas.width = nextW;
     worldMapCanvas.height = nextH;
+  }
+}
+
+/* Copies the live rendered map 1:1 onto the 3D-folding Center & Right leaves */
+function syncTrifoldSlices() {
+  if (!worldMapCanvas || !mapFoldCenterCanvas || !mapFoldRightCanvas) return;
+  const fullW = worldMapCanvas.width;
+  const fullH = worldMapCanvas.height;
+  if (fullW < 2 || fullH < 2) return;
+  const halfW = Math.floor(fullW * 0.5);
+  const rightW = Math.max(1, fullW - halfW);
+
+  if (mapFoldCenterCanvas.width !== halfW || mapFoldCenterCanvas.height !== fullH) {
+    mapFoldCenterCanvas.width = halfW;
+    mapFoldCenterCanvas.height = fullH;
+  }
+  if (mapFoldRightCanvas.width !== rightW || mapFoldRightCanvas.height !== fullH) {
+    mapFoldRightCanvas.width = rightW;
+    mapFoldRightCanvas.height = fullH;
+  }
+
+  const cCtx = mapFoldCenterCanvas.getContext('2d');
+  if (cCtx) {
+    cCtx.imageSmoothingEnabled = false;
+    cCtx.clearRect(0, 0, halfW, fullH);
+    cCtx.drawImage(worldMapCanvas, 0, 0, halfW, fullH, 0, 0, halfW, fullH);
+    // Crisp valley shadow along center-right hinge edge
+    const g = cCtx.createLinearGradient(halfW - Math.round(10 * view.dpr), 0, halfW, 0);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
+    cCtx.fillStyle = g;
+    cCtx.fillRect(halfW - Math.round(10 * view.dpr), 0, Math.round(10 * view.dpr), fullH);
+  }
+
+  const rCtx = mapFoldRightCanvas.getContext('2d');
+  if (rCtx) {
+    rCtx.imageSmoothingEnabled = false;
+    rCtx.clearRect(0, 0, rightW, fullH);
+    rCtx.drawImage(worldMapCanvas, halfW, 0, rightW, fullH, 0, 0, rightW, fullH);
+    // Subtle paper highlight bevel along right leaf's hinge edge
+    const g = rCtx.createLinearGradient(0, 0, Math.round(10 * view.dpr), 0);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    rCtx.fillStyle = g;
+    rCtx.fillRect(0, 0, Math.round(10 * view.dpr), fullH);
   }
 }
 
@@ -290,6 +347,11 @@ function drawOrientedTile(ctx, img, dx, dy, dw, dh, orient, alpha = 1) {
     ctx.drawImage(img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
   }
   ctx.restore();
+
+  // Keep the 3D-folding paper wings live-synced while unfolding
+  if (foldState === 'opening') {
+    syncTrifoldSlices();
+  }
 }
 
 function drawMapPill(ctx, cx, y, text, borderCol, bgCol, textCol, placedRects = null) {
@@ -325,6 +387,11 @@ function drawMapPill(ctx, cx, y, text, borderCol, bgCol, textCol, placedRects = 
   ctx.fillStyle = textCol;
   ctx.fillText(text, rx + pw * 0.5, ry + ph * 0.5 + 1);
   ctx.restore();
+
+  // Keep the 3D-folding paper wings live-synced while unfolding
+  if (foldState === 'opening') {
+    syncTrifoldSlices();
+  }
 }
 
 export function renderWorldMapCanvas() {
@@ -598,6 +665,11 @@ export function renderWorldMapCanvas() {
   }
 
   ctx.restore();
+
+  // Keep the 3D-folding paper wings live-synced while unfolding
+  if (foldState === 'opening') {
+    syncTrifoldSlices();
+  }
 }
 
 function updateHoverHud() {
@@ -623,6 +695,9 @@ function renderMapRail() {
 
   if (mapAreaBreadcrumb) {
     mapAreaBreadcrumb.textContent = getWorldDisplayName(world);
+  }
+  if (mapCoverWorldName) {
+    mapCoverWorldName.textContent = getWorldDisplayName(world);
   }
   if (mapEnterAreaBtn) {
     const isDifferent = world.id !== activeWorld.id;
@@ -779,7 +854,7 @@ function renderMapRail() {
 
 function teleportFromMapTo(world, tx, ty, customToast = null) {
   if (!world) return;
-  closeWorldMap();
+  closeWorldMap({ immediate: true });
   if (world.id === state.activeWorldId) {
     const label = customToast || `WARPED TO (${tx}, ${ty})`;
     teleportPlayerToTile(world, tx, ty, { toast: label });
@@ -806,37 +881,112 @@ export function selectMapWorld(worldId) {
 }
 
 export function isWorldMapOpen() {
-  return Boolean(worldMapModal && worldMapModal.classList.contains('open'));
+  return Boolean(worldMapModal && worldMapModal.classList.contains('open') && foldState !== 'closing');
+}
+
+function clearFoldTimers() {
+  if (foldAnimTimer) {
+    clearTimeout(foldAnimTimer);
+    foldAnimTimer = 0;
+  }
+  if (foldOpenRaf) {
+    cancelAnimationFrame(foldOpenRaf);
+    foldOpenRaf = 0;
+  }
 }
 
 export function openWorldMap(worldId = null) {
   if (!worldMapModal) return;
+  clearFoldTimers();
   const target = (worldId ? getWorldById(worldId) : null) || getActiveWorld();
   previewWorldId = target.id;
   cachedSnap = buildMapSnapshot(target);
   hoverTile = null;
   focusPulse = null;
   dragState = null;
+  foldState = 'opening';
+
+  worldMapModal.classList.remove('is-closing');
   worldMapModal.classList.add('open');
+  if (worldMapBox) {
+    worldMapBox.classList.remove('is-closing', 'is-flat');
+    worldMapBox.classList.add('is-folding', 'is-folded-start');
+  }
   if (mapTogglePinsBtn) mapTogglePinsBtn.classList.toggle('active', showPins);
+
   resizeMapCanvas();
   renderMapRail();
   fitMapToWorld();
   updateHoverHud();
-  requestAnimationFrame(() => {
+  syncTrifoldSlices();
+
+  // Commit frame 0 in folded pocket-map cover pose before unfolding
+  if (worldMapBox) void worldMapBox.offsetWidth;
+  SFX.playMapFold(true);
+
+  foldOpenRaf = requestAnimationFrame(() => {
+    foldOpenRaf = 0;
+    if (foldState !== 'opening') return;
     resizeMapCanvas();
     fitMapToWorld();
+    syncTrifoldSlices();
+    if (worldMapBox) {
+      worldMapBox.classList.remove('is-folded-start');
+    }
+    foldAnimTimer = setTimeout(() => {
+      foldAnimTimer = 0;
+      if (foldState !== 'opening') return;
+      foldState = 'open';
+      if (worldMapBox) {
+        worldMapBox.classList.remove('is-folding');
+        worldMapBox.classList.add('is-flat');
+      }
+      resizeMapCanvas();
+      renderWorldMapCanvas();
+    }, TRIFOLD_OPEN_MS);
   });
 }
 
-export function closeWorldMap() {
+export function closeWorldMap(opts = null) {
   if (!worldMapModal) return false;
   if (!worldMapModal.classList.contains('open')) return false;
+  const immediate = Boolean(opts && typeof opts === 'object' && opts.immediate);
+  if (!immediate && foldState === 'closing') return false;
+
+  clearFoldTimers();
   closeOpenCustomSelect(false);
-  worldMapModal.classList.remove('open');
   dragState = null;
   hoverTile = null;
   if (mapCanvasStage) mapCanvasStage.classList.remove('dragging');
+
+  if (immediate || !worldMapBox) {
+    foldState = 'closed';
+    worldMapModal.classList.remove('open', 'is-closing');
+    if (worldMapBox) {
+      worldMapBox.classList.remove('is-folding', 'is-folded-start', 'is-closing', 'is-flat');
+    }
+    return true;
+  }
+
+  // Snapshot the current pan/zoom onto the 3D leaves and fold back into pocket cover
+  foldState = 'closing';
+  renderWorldMapCanvas();
+  syncTrifoldSlices();
+  worldMapBox.classList.remove('is-flat', 'is-folded-start');
+  worldMapBox.classList.add('is-folding');
+  void worldMapBox.offsetWidth;
+
+  SFX.playMapFold(false);
+  worldMapBox.classList.add('is-closing');
+  worldMapModal.classList.add('is-closing');
+
+  foldAnimTimer = setTimeout(() => {
+    foldAnimTimer = 0;
+    if (foldState !== 'closing') return;
+    foldState = 'closed';
+    worldMapModal.classList.remove('open', 'is-closing');
+    worldMapBox.classList.remove('is-folding', 'is-folded-start', 'is-closing', 'is-flat');
+  }, TRIFOLD_CLOSE_MS);
   return true;
 }
 
@@ -937,14 +1087,14 @@ export function initWorldMapUI() {
     mapEnterAreaBtn.addEventListener('click', () => {
       const w = getPreviewWorld();
       if (!w || w.id === state.activeWorldId) return;
-      closeWorldMap();
+      closeWorldMap({ immediate: true });
       warpToWorld(w.id, { useSpawn: true });
     });
   }
 
   if (mapOpenWorldsBtn) {
     mapOpenWorldsBtn.addEventListener('click', () => {
-      closeWorldMap();
+      closeWorldMap({ immediate: true });
       openWorldsModal();
     });
   }

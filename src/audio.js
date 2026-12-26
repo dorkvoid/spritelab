@@ -3740,6 +3740,45 @@ export const SFX = (() => {
     playWoodBar(hiding ? 440 : 523.25, st, 0.112, 0.075, 0.18, 0, hiding ? 0.72 : 1.18);
   }
 
+  // 10c. Trifold World Map Unfold / Refold Foley (real recorded paper/atlas flips synced to 3D leaves)
+  function playMapFold(opening = true) {
+    if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
+    if (opening) {
+      // Right cover unfolds first, then left inside flap opens smoothly across the stereo field
+      const a = playSfxSample('map_unfold', { vol: 0.42, rate: 0.96, rateJitter: 0.03, delay: 0.045, pan: 0.14, wet: 0.24 });
+      const b = playSfxSample('map_fold_leaf', { vol: 0.30, rate: 1.08, rateJitter: 0.03, delay: 0.175, pan: -0.14, wet: 0.22 });
+      if (a || b) return;
+    } else {
+      // Left inside flap tucks in first, then right cover folds shut over it
+      const a = playSfxSample('map_fold_leaf', { vol: 0.28, rate: 0.94, rateJitter: 0.03, delay: 0.0, pan: -0.14, wet: 0.20 });
+      const b = playSfxSample('map_refold', { vol: 0.40, rate: 0.92, rateJitter: 0.03, delay: 0.095, pan: 0.14, wet: 0.22 });
+      if (a || b) return;
+    }
+    const t = safeStartTime(ctx.currentTime);
+    playFilteredNoise(true, t, 0.13, opening ? 900 : 1400, opening ? 1900 : 620, 1.4, 0.085, 0.16, 'bandpass', opening ? 0.12 : -0.12, 0.02);
+    playFilteredNoise(true, t + 0.10, 0.11, opening ? 1100 : 1200, opening ? 2100 : 520, 1.5, 0.07, 0.14, 'bandpass', opening ? -0.12 : 0.12, 0.02);
+  }
+
+  // 10d. Motions Bar Appear / Hide Sound (light crisp drawer pop-up & gentle downward tuck)
+  function playMotionBar(opening = true) {
+    if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
+    if (opening) {
+      const a = playSfxSample('fx_pop_clean', { vol: 0.24, rate: 1.18, rateJitter: 0.03, wet: 0.20, echo: 0.04 });
+      const b = playSfxSample('ui_click_soft', { vol: 0.15, rate: 1.14, rateJitter: 0.02, delay: 0.022, wet: 0.16, echo: 0.03 });
+      if (a || b) return;
+    } else {
+      const a = playSfxSample('fx_pop_clean', { vol: 0.20, rate: 0.84, rateJitter: 0.03, wet: 0.18, echo: 0.03 });
+      const b = playSfxSample('ui_click_soft', { vol: 0.13, rate: 0.86, rateJitter: 0.02, delay: 0.015, wet: 0.14, echo: 0.02 });
+      if (a || b) return;
+    }
+    const t = safeStartTime(ctx.currentTime);
+    playWoodBar(opening ? 587.33 : 440, t, 0.085, 0.065, 0.16, 0, opening ? 1.14 : 0.86);
+  }
+
   // 10b. PLAY <-> BUILD Mode Switch Sounds (BUILD = equipping a toolbelt; PLAY = crisp ready-to-play chime)
   function playModeSwitch(nextMode = 'PLAY') {
     if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
@@ -5246,6 +5285,8 @@ export const SFX = (() => {
     playButton,
     playError,
     playMenuSwipe,
+    playMapFold,
+    playMotionBar,
     playModeSwitch,
     playBodyEquip,
     playGearEquip,

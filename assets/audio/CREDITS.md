@@ -47,6 +47,9 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
 - **Wind Whoosh Loop** — SketchMan3 (OpenGameArt)
   - https://opengameart.org/content/wind-whoosh-loop
   - Files: `fx_fall_wind.ogg`
+- **10 Book Page Flips** — StarNinjas (OpenGameArt)
+  - https://opengameart.org/content/10-book-page-flips
+  - Files: `map_unfold.ogg`, `map_refold.ogg`, `map_fold_leaf.ogg`
 
 ## Ambient Music (User-Provided Track)
 

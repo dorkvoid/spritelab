@@ -883,77 +883,142 @@
 </div>
 
 <!-- =========================================================================
-     INTERACTIVE WORLD MAP MODAL (WORLD PREVIEW & TELEPORT)
+     INTERACTIVE WORLD MAP MODAL (TRIFOLD FOLD-OUT ATLAS & TELEPORT)
      ========================================================================= -->
-<div class="modal-backdrop" id="worldMapModal" role="dialog" aria-modal="true" aria-label="World Map">
-  <div class="modal-box world-map-modal">
-    <div class="modal-header">
-      <div class="row-inline" style="gap:8px;min-width:0;">
-        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#1e2128"/><rect x="5" y="5" width="2" height="2" fill="#1e2128"/><rect x="9" y="3" width="1" height="4" fill="#1e2128"/></svg>
-        <span class="modal-title">World Map</span>
-        <span class="worlds-count-pill map-area-crumb" id="mapAreaBreadcrumb">World 1</span>
-      </div>
-      <div class="row-inline" style="gap:5px;">
-        <div class="seg-group" aria-label="Map Zoom">
-          <button type="button" class="btn btn-icon" id="mapZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
-          <button type="button" class="btn map-zoom-readout" id="mapZoomLabel" data-tip="Fit View">Fit</button>
-          <button type="button" class="btn btn-icon" id="mapZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
-        </div>
-        <button type="button" class="btn" id="mapCenterPlayerBtn" data-tip="Center on Player" style="height:26px;padding:0 8px;">Me</button>
-        <button type="button" class="btn active" id="mapTogglePinsBtn" data-tip="Toggle Pins" style="height:26px;padding:0 8px;">Pins</button>
-        <button type="button" class="btn btn-icon" id="closeWorldMapX" title="Close (M / Esc)">
-          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="world-map-layout">
-      <aside class="world-map-rail">
-        <div class="map-rail-section">
-          <div class="map-rail-head">
-            <span class="lbl">Areas &amp; Subareas</span>
-            <button type="button" class="btn map-mini-btn" id="mapAddSubareaBtn" data-tip="Create a new subarea linked under this world">+ Sub</button>
+<div class="modal-backdrop world-map-backdrop" id="worldMapModal" role="dialog" aria-modal="true" aria-label="World Map">
+  <div class="modal-box world-map-modal" id="worldMapBox">
+    <div class="map-trifold-deck" id="mapTrifoldDeck">
+      <!-- LEFT LEAF (Tuck-in flap: Title, Areas, Area BGM, Places & Portals) -->
+      <div class="map-leaf map-leaf-left" id="mapLeafLeft">
+        <div class="map-leaf-face map-leaf-front">
+          <div class="map-leaf-header map-leaf-header-left">
+            <div class="row-inline" style="gap:7px;min-width:0;flex:1;">
+              <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="1" y="2" width="3" height="8"/><rect x="4" y="3" width="4" height="8"/><rect x="8" y="1" width="3" height="8"/><rect x="2" y="4" width="1" height="4" fill="#1e2128"/><rect x="5" y="5" width="2" height="2" fill="#1e2128"/><rect x="9" y="3" width="1" height="4" fill="#1e2128"/></svg>
+              <span class="modal-title" style="white-space:nowrap;">World Map</span>
+              <span class="worlds-count-pill map-area-crumb" id="mapAreaBreadcrumb">World 1</span>
+            </div>
           </div>
-          <div class="map-area-list" id="mapAreaList"></div>
+
+          <aside class="world-map-rail">
+            <div class="map-rail-section">
+              <div class="map-rail-head">
+                <span class="lbl">Areas &amp; Subareas</span>
+                <button type="button" class="btn map-mini-btn" id="mapAddSubareaBtn" data-tip="Create a new subarea linked under this world">+ Sub</button>
+              </div>
+              <div class="map-area-list" id="mapAreaList"></div>
+            </div>
+
+            <div class="map-rail-section map-bgm-section">
+              <div class="map-rail-head">
+                <span class="lbl">Area BGM</span>
+              </div>
+              <select class="light-opt-select" id="mapBgmSelect" data-tip="Pick a custom MUSIC song to auto-play in this area">
+                <option value="">Default Ambient</option>
+              </select>
+            </div>
+
+            <div class="map-rail-section map-waypoints-section">
+              <div class="map-rail-head">
+                <span class="lbl">Places &amp; Portals</span>
+                <span class="lbl" id="mapWaypointCount">0</span>
+              </div>
+              <div class="map-waypoint-list" id="mapWaypointList"></div>
+            </div>
+
+            <div class="map-rail-foot">
+              <button type="button" class="btn" id="mapOpenWorldsBtn" style="width:100%;justify-content:center;height:28px;">All Worlds...</button>
+            </div>
+          </aside>
+          <div class="map-leaf-shade" aria-hidden="true"></div>
         </div>
 
-        <div class="map-rail-section map-bgm-section">
-          <div class="map-rail-head">
-            <span class="lbl">Area BGM</span>
+        <div class="map-leaf-face map-leaf-back map-leaf-back-left" aria-hidden="true">
+          <div class="map-cover-frame map-back-frame">
+            <div class="map-cover-grid"></div>
+            <div class="map-back-mark">AREA INDEX</div>
           </div>
-          <select class="light-opt-select" id="mapBgmSelect" data-tip="Pick a custom MUSIC song to auto-play in this area">
-            <option value="">Default Ambient</option>
-          </select>
-        </div>
-
-        <div class="map-rail-section map-waypoints-section">
-          <div class="map-rail-head">
-            <span class="lbl">Places &amp; Portals</span>
-            <span class="lbl" id="mapWaypointCount">0</span>
-          </div>
-          <div class="map-waypoint-list" id="mapWaypointList"></div>
-        </div>
-
-        <div class="map-rail-foot">
-          <button type="button" class="btn" id="mapOpenWorldsBtn" style="width:100%;justify-content:center;height:28px;">All Worlds...</button>
-        </div>
-      </aside>
-
-      <div class="world-map-stage" id="mapCanvasStage">
-        <canvas class="world-map-canvas" id="worldMapCanvas"></canvas>
-        <div class="map-stage-top-right">
-          <button type="button" class="btn primary map-enter-area-btn" id="mapEnterAreaBtn" style="display:none;">Enter Area</button>
-        </div>
-        <div class="map-hover-hud" id="mapHoverHud">
-          <span class="map-hover-coord" id="mapHoverCoord">X:0 Y:0</span>
-          <span class="map-hover-sep">·</span>
-          <span class="map-hover-desc" id="mapHoverDesc">Click to teleport</span>
         </div>
       </div>
-    </div>
 
-    <div class="modal-footer" style="justify-content:flex-end;">
-      <button type="button" class="btn" id="closeWorldMapBtn">Close</button>
+      <!-- CENTER + RIGHT FOLDING SPREAD (72% width split evenly into two 36% leaves) -->
+      <div class="map-trifold-spread" id="mapTrifoldSpread">
+        <!-- CENTER LEAF (Stationary spine: Zoom / Me / Pins + Left Map Half) -->
+        <div class="map-leaf map-leaf-center" id="mapLeafCenter">
+          <div class="map-leaf-face map-leaf-front">
+            <div class="map-leaf-header map-leaf-header-center">
+              <div class="seg-group" aria-label="Map Zoom">
+                <button type="button" class="btn btn-icon" id="mapZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
+                <button type="button" class="btn map-zoom-readout" id="mapZoomLabel" data-tip="Fit View">Fit</button>
+                <button type="button" class="btn btn-icon" id="mapZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
+              </div>
+              <button type="button" class="btn" id="mapCenterPlayerBtn" data-tip="Center on Player" style="height:26px;padding:0 8px;">Me</button>
+              <button type="button" class="btn active" id="mapTogglePinsBtn" data-tip="Toggle Pins" style="height:26px;padding:0 8px;">Pins</button>
+            </div>
+            <div class="map-leaf-canvas-slot">
+              <canvas class="map-fold-slice" id="mapFoldCenterCanvas"></canvas>
+            </div>
+            <div class="map-leaf-footer map-leaf-footer-center"></div>
+            <div class="map-leaf-shade" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT LEAF (Outer cover flap: Enter Area / Close + Right Map Half + Folded Front Cover) -->
+        <div class="map-leaf map-leaf-right" id="mapLeafRight">
+          <div class="map-leaf-face map-leaf-front">
+            <div class="map-leaf-header map-leaf-header-right">
+              <button type="button" class="btn primary map-enter-area-btn" id="mapEnterAreaBtn" style="display:none;">Enter Area</button>
+              <button type="button" class="btn btn-icon" id="closeWorldMapX" title="Close (M / Esc)">
+                <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+              </button>
+            </div>
+            <div class="map-leaf-canvas-slot">
+              <canvas class="map-fold-slice" id="mapFoldRightCanvas"></canvas>
+            </div>
+            <div class="map-leaf-footer map-leaf-footer-right">
+              <button type="button" class="btn" id="closeWorldMapBtn">Close</button>
+            </div>
+            <div class="map-leaf-shade" aria-hidden="true"></div>
+          </div>
+
+          <!-- FRONT COVER OF FOLDED POCKET MAP (visible while closed/unfolding) -->
+          <div class="map-leaf-face map-leaf-back map-leaf-cover" aria-hidden="true">
+            <div class="map-cover-frame">
+              <div class="map-cover-grid"></div>
+              <div class="map-cover-top-stripe"></div>
+              <div class="map-cover-center">
+                <svg class="map-cover-emblem" viewBox="0 0 18 18" shape-rendering="crispEdges">
+                  <rect x="1" y="3" width="5" height="12" fill="#f28c38"/>
+                  <rect x="6" y="4" width="6" height="12" fill="#d97729"/>
+                  <rect x="12" y="2" width="5" height="12" fill="#f28c38"/>
+                  <rect x="2" y="5" width="3" height="8" fill="#171a22"/>
+                  <rect x="7" y="6" width="4" height="8" fill="#171a22"/>
+                  <rect x="13" y="4" width="3" height="8" fill="#171a22"/>
+                  <rect x="3" y="7" width="1" height="4" fill="#f28c38"/>
+                  <rect x="8" y="9" width="2" height="2" fill="#ffd58c"/>
+                  <rect x="14" y="6" width="1" height="3" fill="#7be098"/>
+                </svg>
+                <div class="map-cover-title">World Map</div>
+                <div class="map-cover-world" id="mapCoverWorldName">World 1</div>
+              </div>
+              <div class="map-cover-foot">Fold-Out Atlas</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- UNIFIED LIVE INTERACTIVE MAP STAGE (exact pixel overlay once flat) -->
+        <div class="world-map-stage" id="mapCanvasStage">
+          <canvas class="world-map-canvas" id="worldMapCanvas"></canvas>
+          <div class="map-crease-overlay" aria-hidden="true">
+            <span class="map-crease-seam map-crease-seam-left"></span>
+            <span class="map-crease-seam map-crease-seam-mid"></span>
+          </div>
+          <div class="map-hover-hud" id="mapHoverHud">
+            <span class="map-hover-coord" id="mapHoverCoord">X:0 Y:0</span>
+            <span class="map-hover-sep">·</span>
+            <span class="map-hover-desc" id="mapHoverDesc">Click to teleport</span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -4187,6 +4252,13 @@
               <span class="credits-sub">Wind whoosh loop (falling wind)</span>
             </div>
             <a class="credits-link" href="https://opengameart.org/content/wind-whoosh-loop" target="_blank" rel="noopener noreferrer">OGA &#8599;</a>
+          </div>
+          <div class="credits-row">
+            <div class="credits-item-main">
+              <span class="credits-name">StarNinjas</span>
+              <span class="credits-sub">10 book page flips (world map unfold &amp; refold)</span>
+            </div>
+            <a class="credits-link" href="https://opengameart.org/content/10-book-page-flips" target="_blank" rel="noopener noreferrer">OGA &#8599;</a>
           </div>
           <div class="credits-row">
             <div class="credits-item-main">
