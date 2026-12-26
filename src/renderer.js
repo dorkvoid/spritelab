@@ -9288,35 +9288,66 @@ function drawRemotePeers(world) {
   }
 }
 
-const _nameplateWidthCache = new Map();
+const _nameplateCanvasCache = new Map();
 const _gridMinorXs = [];
 const _gridMajorXs = [];
 const _gridMinorYs = [];
 const _gridMajorYs = [];
 
-function drawPlayerNameplate(footSx, footSy, rawName, accentColor, maxViewX) {
-  const label = String(rawName || 'PLAYER').trim().toUpperCase().slice(0, 20);
-  if (!label) return;
-  let tw = _nameplateWidthCache.get(label);
-  if (tw === undefined) {
-    tw = Math.ceil(wCtx.measureText(label).width);
-    if (_nameplateWidthCache.size >= 128) _nameplateWidthCache.clear();
-    _nameplateWidthCache.set(label, tw);
-  }
-  const bw = tw + 14;
-  const bh = 16;
-  const bx = Math.round(clamp(footSx - bw * 0.5, 6, maxViewX - bw - 6));
-  const by = Math.round(footSy + 5);
-  if (by > viewport.height + 24 || by + bh < -24) return;
+const NAMEPLATE_FONT = '16px "Pixellari", monospace';
+const NAMEPLATE_ALPHA = 0.82;
 
-  wCtx.fillStyle = 'rgba(11, 13, 18, 0.78)';
-  wCtx.fillRect(bx, by, bw, bh);
-  wCtx.fillStyle = accentColor || '#7be098';
-  wCtx.fillRect(bx + 4, Math.round(by + bh * 0.5 - 1.5), 3, 3);
-  wCtx.fillStyle = '#090a0d';
-  wCtx.fillText(label, bx + 11, Math.round(by + bh * 0.5 + 1));
-  wCtx.fillStyle = '#f2f4f8';
-  wCtx.fillText(label, bx + 10, Math.round(by + bh * 0.5));
+function getNameplateSprite(label, dpr) {
+  const fontReady = !(document.fonts && typeof document.fonts.check === 'function') || document.fonts.check(NAMEPLATE_FONT);
+  const key = `${label}|${dpr}|${fontReady ? 1 : 0}`;
+  let entry = _nameplateCanvasCache.get(key);
+  if (entry) return entry;
+
+  wCtx.font = NAMEPLATE_FONT;
+  const tw = Math.max(1, Math.ceil(wCtx.measureText(label).width));
+  const padX = 6;
+  const padY = 5;
+  const cssW = tw + padX * 2;
+  const cssH = 18 + padY * 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.ceil(cssW * dpr));
+  canvas.height = Math.max(1, Math.ceil(cssH * dpr));
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.font = NAMEPLATE_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#000000';
+    ctx.strokeText(label, cssW * 0.5, cssH * 0.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(label, cssW * 0.5, cssH * 0.5);
+  }
+
+  entry = { canvas, cssW, cssH, padY };
+  if (_nameplateCanvasCache.size >= 96) _nameplateCanvasCache.clear();
+  _nameplateCanvasCache.set(key, entry);
+  return entry;
+}
+
+function drawPlayerNameplate(footSx, footSy, rawName, _accentColor, maxViewX) {
+  const label = String(rawName || 'PLAYER').trim().slice(0, 20);
+  if (!label) return;
+  const dpr = viewport.dpr || 1;
+  const sprite = getNameplateSprite(label, dpr);
+  const bx = Math.round(clamp(footSx - sprite.cssW * 0.5, 4, maxViewX - sprite.cssW - 4));
+  const by = Math.round(footSy + 5 - sprite.padY);
+  if (by > viewport.height + 28 || by + sprite.cssH < -28) return;
+
+  const prevAlpha = wCtx.globalAlpha;
+  wCtx.globalAlpha = prevAlpha * NAMEPLATE_ALPHA;
+  wCtx.drawImage(sprite.canvas, 0, 0, sprite.canvas.width, sprite.canvas.height, bx, by, sprite.cssW, sprite.cssH);
+  wCtx.globalAlpha = prevAlpha;
 }
 
 function drawOnlinePlayerOverlays(world, alpha) {
@@ -9347,7 +9378,6 @@ function drawOnlinePlayerOverlays(world, alpha) {
       if (footScr.sx < -120 || footScr.sx > maxViewX + 120 || footScr.sy < -100 || headScr.sy > viewport.height + 100) continue;
 
       if (inOnlineServer) {
-        wCtx.font = '12px "ArkPixel12", monospace';
         drawPlayerNameplate(footScr.sx, footScr.sy, peer.name || 'PLAYER', pColor, maxViewX);
       }
 
@@ -9378,7 +9408,6 @@ function drawOnlinePlayerOverlays(world, alpha) {
 
   // Fading nameplates for departing remote peer ghosts (warp / leave / logoff)
   if (hasGhosts && inOnlineServer) {
-    wCtx.font = '12px "ArkPixel12", monospace';
     for (let i = 0; i < worldFX.peerTransitions.length; i++) {
       const g = worldFX.peerTransitions[i];
       if (!g || !g.showNameplate || !g.name) continue;
@@ -9414,7 +9443,6 @@ function drawOnlinePlayerOverlays(world, alpha) {
     if (selfFoot.sx >= -120 && selfFoot.sx <= maxViewX + 120) {
       wCtx.save();
       wCtx.globalAlpha = selfPlateAlpha;
-      wCtx.font = '12px "ArkPixel12", monospace';
       drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX);
       wCtx.restore();
     }

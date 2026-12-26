@@ -24,6 +24,7 @@ import { initEditorStaticUI } from './editor/ui.js';
 import { envSys } from './environment.js';
 import { onWorldEvent } from './events.js';
 import { updateWorldFX } from './fx.js';
+import { preloadHubItemImages } from './hubworld.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
 import { renderWorld, triggerPlayerTransition } from './renderer.js';
@@ -334,10 +335,11 @@ async function waitForBootAssets() {
       logoImg.addEventListener('error', resolve, { once: true });
     }));
   }
+  tasks.push(preloadHubItemImages().catch(() => {}));
   if (!tasks.length) return;
   await Promise.race([
     Promise.all(tasks),
-    new Promise(resolve => setTimeout(resolve, 450))
+    new Promise(resolve => setTimeout(resolve, 900))
   ]);
 }
 

@@ -10,9 +10,10 @@ import { createEmptyPixels, pixelsToCanvas } from './utils.js';
    SPRITELAB BUILT-IN HUBWORLD
    A quiet, hollow, crisp ink-and-paper white space suspended over a subtle
    drafting grid — sculpted floating stage deck, multi-level platforms,
-   the classic SPRITELAB wordmark, and hand-crafted pixel-by-pixel minimalist
-   studio hangout pieces (Scandinavian birch furniture, doorway home, upright
-   piano, tabletop celesta, easel, lush potted plants, floor lamp & lanterns).
+   the classic SPRITELAB wordmark, and pixelated real-world studio objects
+   (wooden home door, upright piano, ukulele, vintage daybed, retro TV,
+   boombox, wooden benches & stools, lounge chair, easel, potted plants,
+   orange studio lamp, alarm clock & stone cat statue).
    ========================================================================= */
 export const HUB_WORLD_ID = '__spritelab_hub__';
 export const HUB_ROOM_CODE = 'HUBWORLD';
@@ -20,6 +21,7 @@ export const HUB_HOME_DEST_TOKEN = '__HOME_WORLD__';
 
 const builtinHubSprites = new Map();
 const multiTileRegistry = new Map();
+const hubImagePromises = [];
 let hubWorldSingleton = null;
 
 export function isHubWorld(worldOrId) {
@@ -132,10 +134,50 @@ function mirrorRows(rows) {
   return rows.map(r => r.split('').reverse().join(''));
 }
 
+function createBlankSpriteCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  return c;
+}
+
+function loadHubSpriteImage(canvas, size, imageSrc) {
+  const p = new Promise(resolve => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+      }
+      resolve(true);
+    };
+    img.onerror = () => resolve(false);
+    img.src = imageSrc;
+  });
+  hubImagePromises.push(p);
+  return p;
+}
+
+export function preloadHubItemImages() {
+  buildHubSpritesOnce();
+  if (!hubImagePromises.length) return Promise.resolve();
+  return Promise.all(hubImagePromises).then(() => undefined);
+}
+
 function registerHubSprite(def) {
   const size = def.size || TILE;
-  const framePxList = Array.isArray(def.framePixels) ? def.framePixels : [def.pixels || createEmptyPixels(size)];
-  const canvases = framePxList.map(px => pixelsToCanvas(px, size));
+  let canvases;
+  if (def.imageSrc) {
+    const canvas = createBlankSpriteCanvas(size);
+    loadHubSpriteImage(canvas, size, def.imageSrc);
+    canvases = [canvas];
+  } else {
+    const framePxList = Array.isArray(def.framePixels) ? def.framePixels : [def.pixels || createEmptyPixels(size)];
+    canvases = framePxList.map(px => pixelsToCanvas(px, size));
+  }
   const sp = {
     id: def.id,
     createdAt: 1,
@@ -345,442 +387,6 @@ const ART_UNDER_RIB = [
   '...................'
 ];
 
-// Airy Scandinavian birch & white-linen drafting stool (19x19, SIT — cushion top at y = 10)
-const ART_STOOL = [
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '....SSSSSSSSSSS....',
-  '...SWWWWWWWWWWPS...',
-  '...SPPPPPPPPPPMK...',
-  '....zwwwwwwwwuz....',
-  '....zbbbbbbbbdz....',
-  '....zuz.....zuz....',
-  '....zubuuuuubdz....',
-  '....zbz.....zbz....',
-  '....zzz.....zzz....'
-];
-
-// Cozy tufted slate-linen floor zabuton cushion (19x19, SIT — top at y = 11)
-const ART_CUSHION = [
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '....NNNNNNNNNNN....',
-  '...NLLlllllllLLN...',
-  '..NLLlllLWLlllclN..',
-  '..NLlllcncnclccnN..',
-  '..NllcccccccccnnN..',
-  '..NccnnnnnnnnnnnN..',
-  '...NnnnnnnnnnnnN...',
-  '....KKKKKKKKKKK....'
-];
-
-// Sleek birch side table with petite ceramic tea mug (19x19, 4-frame airy rising steam)
-const makeTableCupRows = frame => {
-  const steam = [
-    [
-      '...................',
-      '...................',
-      '...................',
-      '...................',
-      '.........M.........',
-      '........D..........',
-      '.........M.........'
-    ],
-    [
-      '...................',
-      '...................',
-      '...................',
-      '........M..........',
-      '.........D.........',
-      '........M..........',
-      '...................'
-    ],
-    [
-      '...................',
-      '...................',
-      '...................',
-      '.........M.........',
-      '........D..........',
-      '.........M.........',
-      '........D..........'
-    ],
-    [
-      '...................',
-      '...................',
-      '...................',
-      '...................',
-      '........M..........',
-      '.........D.........',
-      '........M..........'
-    ]
-  ][frame];
-  return [
-    ...steam,
-    '.......SSSS........',
-    '......SWWWPSS......',
-    '......SWWPP.S......',
-    '......SWPPMSS......',
-    '......SPMMMS.......',
-    '..zzzzzzzzzzzzzzz..',
-    '.zwwwwwwwwwwwwwwwz.',
-    '.zuuuuuuuuuuuuuubz.',
-    '..zddbbbbbbbbbbdz..',
-    '...zubz.....zubz...',
-    '...zubbuuuuubbdz...',
-    '...zzzz.....zzzz...'
-  ];
-};
-
-// Stacked studio artbooks & sleek ceramic pen cup (19x19)
-const ART_BOOKS = [
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '...................',
-  '.............z.....',
-  '.............O.S...',
-  '.............O.G...',
-  '............SSSSSS.',
-  '..NNNNNNNNN.SWWWPK.',
-  '.NLLllllllclSWPPPK.',
-  '.NccWWWPWWcnSWPPPK.',
-  '.VVVVVVVVVVVSWPPMK.',
-  '.VrrrttttttvSWPPMK.',
-  '.VttWWWWWPPvSWPMDK.',
-  '.VvvPPPPPMMvSPMDDK.',
-  '.KKKKKKKKKKKKKKKKK.'
-];
-
-// Organic asymmetric terracotta potted plant (19x19, subtle 2-frame top-leaf sway)
-const makeSmallPlantRows = frame => [
-  '...................',
-  '...................',
-  '...................',
-  frame === 0 ? '........FFF........' : '.......FFF.........',
-  frame === 0 ? '.......FhggF.......' : '......FhggF........',
-  '....FFF.ggeF..FF...',
-  '...FhhgfgeeFfhgF...',
-  '...FggeefeeffefF...',
-  '....FeefffffeffF...',
-  '.....FFFfffffFF....',
-  '.......FFefFF......',
-  '....VVVVVVVVVVV....',
-  '....VrrrrrrtttV....',
-  '.....VvvttttvvV....',
-  '.....VrrrttttvV....',
-  '.....VrrttttvvV....',
-  '.....VrrtttvvvV....',
-  '.....VtttvvvvvV....',
-  '......KKKKKKKK.....'
-];
-
-// Akari-inspired tall ribbed rice-paper studio lantern on slender hairpin tripod legs (19x19, 2-frame warm breathing glow)
-const makeLanternRows = frame => [
-  '...................',
-  '...................',
-  '.......SSSSS.......',
-  '.....SSWWWWWSS.....',
-  '....SWWYYYYYPPS....',
-  '....SPPMMMMPPMS....',
-  frame === 0 ? '...SWWYYYYYYPPPS...' : '...SWWYYAAYYPPPS...',
-  frame === 0 ? '...SWYYYYYYYYPPS...' : '...SWYAAAAAAYPPS...',
-  '...SPPMMMMMMPPMS...',
-  frame === 0 ? '...SWYYYYAAYYPPS...' : '...SWYAAOOAAYPPS...',
-  frame === 0 ? '...SWYYYYYYYYPPS...' : '...SWYAAAAAAYPPS...',
-  '....SPPMMMMPPMS....',
-  '....SPPPYYYYMMS....',
-  '.....SSPPPMMSS.....',
-  '.......SSSSS.......',
-  '......S..S..S......',
-  '.....S...S...S.....',
-  '.....S...S...S.....',
-  '....SS...S...SS....'
-];
-
-// Mid-century Scandinavian birch & cream-linen gallery bench (29x29, SIT — cushion top at y = 20)
-const ART_BENCH = [
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '...zzzzzzzzzzzzzzzzzzzzzzz...',
-  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
-  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
-  '..zbbbbbbbbbbbbbbbbbbbbbbdz..',
-  '...zzubz.............zubzz...',
-  '....zubz.............zubz....',
-  '...zzubz.............zubzz...',
-  '..zwwubSSSSSSSSSSSSSSSbuwwz..',
-  '..zuuudWWWWWWWWWWWWWWWduubz..',
-  '..zbbbdPPPPPPPPPPPPPPPdubdz..',
-  '..zddbdMMMMMMMMMMMMMMMdbddz..',
-  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
-  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
-  '...zzubdddddddddddddddubzz...',
-  '....zubz.............zubz....',
-  '....zbdz.............zbdz....',
-  '....zzzz.............zzzz....'
-];
-
-// Serene architectural birch & white portal doorway (29x29, TRANSPORTING -> HOME WORLD, 2-frame calm transom light)
-const makeHomeDoorRows = frame => [
-  '.............................',
-  '....zzzzzzzzzzzzzzzzzzzzz....',
-  '...zwwwwwwwwwwwwwwwwwwwwuz...',
-  '...zwuddddddddddddddddduuz...',
-  frame === 0 ? '...zwuSWWWWWWWSWWWWWWWSuuz...' : '...zwuSYYYYYYYSYYYYYYYSuuz...',
-  frame === 0 ? '...zwuSWLLLLLLSLLLLLLMSuuz...' : '...zwuSYYAAAAASYYAAAAMSuuz...',
-  frame === 0 ? '...zwuSLLLLLLMSLLLLLLDSuuz...' : '...zwuSYYYYYYMSYYYYYYDSuuz...',
-  '...zwudbbbbbbbbbbbbbbbbuuz...',
-  '...zwuMWWWWWWWWWWWWWWWSuuz...',
-  '...zwuMWWWWWWWWWWWWWWPduuz...',
-  '...zwuMWPDDDDDDDDDDMPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPMWWWWWWWWWWPPduuz...',
-  '...zwuMWPPPPPPPPPPPPPPduuz...',
-  '...zwuMWPPPPPPPPPPPAOPduuz...',
-  '...zwuMWPPPPPPPPPPPDDPduuz...',
-  '...zwuMWPDDDDDDDDDDMPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPDPPPPPPPPPWPPduuz...',
-  '...zwuMWPMWWWWWWWWWWPPduuz...',
-  '...zwuMWPPPPPPPPPPPPPPduuz...',
-  '...zwuMMMMMMMMMMMMMMMMduuz...',
-  '..SSzuddddddddddddddddduzSS..',
-  '..SWWWWWWWWWWWWWWWWWWWWWPPS..',
-  '..KKKKKKKKKKKKKKKKKKKKKKKKK..'
-];
-
-// Hand-crafted Scandinavian birch upright studio piano with real 2-3-2 black key grouping (29x29, INSTRUMENT FELT_PIANO)
-const ART_PIANO = [
-  '.............................',
-  '.........SSSSSSSSSSS.........',
-  '........SWWWWPWWWWWPS........',
-  '........SWGGWPWGGWWPS........',
-  '........SWWWWPWWWWWPS........',
-  '........SWGGWPWGGWWPS........',
-  '...zzzzzzzzzzzzzzzzzzzzzzz...',
-  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
-  '..zuubbbbbbbbbbbbbbbbbbbddz..',
-  '...zwwdwwwwwwwwwwwwwwwbuuz...',
-  '...zuuduuuuuuuuuuuuuuubbbz...',
-  '...zuuduuuuuuuuuuuuuuubbbz...',
-  '...zuudbbbbbbbbbbbbbbbddbz...',
-  '.zzzzzzzzzzzzzzzzzzzzzzzzzzz.',
-  '.zwWWKWKWWWKWKWKWWWKWKWWWWbz.',
-  '.zuWWKWKWWWKWKWKWWWKWKWWWWbz.',
-  '.zuWWWWWWWWWWWWWWWWWWWWWWPbz.',
-  '.zbPPPPPPPPPPPPPPPPPPPPPPDbz.',
-  '.zbbbbbbbbbbbbbbbbbbbbbbbbdz.',
-  '..zzdddddddddddddddddddddzz..',
-  '...zuuwuuuuuuuuuuuuuuubbbz...',
-  '...zuuuuuuuuuuuuuuuuuubbbz...',
-  '...zuuuuuuuuuuuuuuuuuubbbz...',
-  '...zubbbbbbbbbbbbbbbbbddbz...',
-  '...zubbbbbbbbbbbbbbbbbddbz...',
-  '...zbddddddddddddddddddddz...',
-  '...zbddddddzAzdzAzdddddddz...',
-  '...zdddddddzRzdzRzdddddddz...',
-  '...KKKKKKKKKKKKKKKKKKKKKKK...'
-];
-
-// Tabletop studio vibraphone / celesta with graduated resonator tubes & angled mallets (29x29, INSTRUMENT KALIMBA)
-const ART_KALIMBA = [
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '........OO.........OO........',
-  '.........z.........z.........',
-  '..........z.......z..........',
-  '....SSSSSSSSSSSSSSSSSSSSS....',
-  '...SWWMWLLMWWMWAAWMWLLMWWS...',
-  '...SPPMMccMPPMMOOMMPPMMccS...',
-  '..zwwwwwwwwwwwwwwwwwwwwwwwz..',
-  '..zuuuuuuuuuuuuuuuuuuuuuubz..',
-  '..zbbbbbbbbbbbbbbbbbbbbbbdz..',
-  '...zzubz.GM.GM.GM.GM.zubzz...',
-  '....zubz.GD.GD.GD.GD.zubz....',
-  '....zubz.GM.GM.GM.SS.zubz....',
-  '....zubz.GD.GD.SS....zubz....',
-  '....zubz.GM.SS.......zubz....',
-  '....zubz.SS..........zubz....',
-  '....zubbuuuuuuuuuuuuubbdz....',
-  '....zbdz.............zbdz....',
-  '....zbdz.............zbdz....',
-  '....zbdz.............zbdz....',
-  '....zbdz.............zbdz....',
-  '...zzzzz.............zzzzz...'
-];
-
-// Classic wooden A-frame artist's drafting easel with clean pastel pixel study (29x29)
-const ART_EASEL = [
-  '.............................',
-  '.............zzz.............',
-  '............zwubz............',
-  '.....SSSSSSSSSSSSSSSSSSS.....',
-  '....SWWWWWWWWWWWWWWWWWWPS....',
-  '....SWLLLLLLLLLLLLLLLLLPS....',
-  '....SWLLLLLLLLLLAAALLLLPS....',
-  '....SWLLLLLLLLLAAOALLLLPS....',
-  '....SWLLLLLLLLllAAllllLPS....',
-  '....SWlllhhlllllllhllllPS....',
-  '....SWllhhhgglllhggglllPS....',
-  '....SWlggeeeeeggggeeeggPS....',
-  '....SWleeeffeeeeeeefeeePS....',
-  '....SWfffffffffffffffffPS....',
-  '....SPPPPPPPPPPPPPPPPPPMS....',
-  '...zzzzzzzzzzzzzzzzzzzzzzz...',
-  '...zwwwwwwwwwwwwwwwwwwwwuz...',
-  '...zbbbbbbbbbbbbbbbbbbbbdz...',
-  '......zubz...zdz...zubz......',
-  '......zubz...zdz...zubz......',
-  '.....zubz....zdz....zubz.....',
-  '.....zubz....zdz....zubz.....',
-  '.....zubbuuuubdbuuuubbdz.....',
-  '....zubz.....zdz.....zubz....',
-  '....zubz.....zdz.....zubz....',
-  '....zbdz.....zdz.....zbdz....',
-  '...zbdz......zdz......zbdz...',
-  '...zbdz......zdz......zbdz...',
-  '...zzzz......zzz......zzzz...'
-];
-
-// Cozy minimalist Muji-style studio daybed with curved cloud pillow & draped linen throw (29x29, LAY — mattress at y = 21)
-const ART_DAYBED = [
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.............................',
-  '.zzz.........................',
-  'zwwuz........................',
-  'zuubz..SSSSSSSS..............',
-  'zuubz.SWWWWWWWPS.............',
-  'zuubzSWPPPPPPPPMMNNNNNNNNNN..',
-  'zuubzSWWWWWWWWWWWLLLllllllLN.',
-  'zuubzSPPPPPPPPPPMLlllccccccN.',
-  'zubdzSMMMMMMMMMMMllccccccnnN.',
-  'zbbdzwwwwwwwwwwwwcccnnnnnnnN.',
-  '.zzzuuuuuuuuuuuuuunnnnnnnnNN.',
-  '..zbbbbbbbbbbbbbbbbbbbbbbbz..',
-  '..zubz.................zubz..',
-  '..zzzz.................zzzz..'
-];
-
-// Organically asymmetric indoor olive / fiddle-leaf fig tree in matte terracotta planter on birch stand (29x29, 2 frames)
-const makeTallPlantRows = frame => [
-  '.............................',
-  frame === 0 ? '...........FFFFF.............' : '..........FFFFF..............',
-  frame === 0 ? '.........FFhhgggFF...........' : '........FFhhgggFF............',
-  frame === 0 ? '........FhhggggeeeF..FFFF....' : '.......FhhggggeeeF..FFFF.....',
-  '....FFFFFgggeeeefffFFhgggF...',
-  '...FhhgggfeeefffffFggeeeefF..',
-  '..FhhgggeeeffhgggeeeeeefffF..',
-  '..FggeeeefffhhgggeeeeffffF...',
-  '...FeeeffffFggeeeeffffFFF....',
-  '....FFFFFffFfzuzffffFF.......',
-  '.....FFFF....zuz.FFFF........',
-  '....FhhggF..zduz.............',
-  '....FgeeffFzbdz...FFFFF......',
-  '.....FffffFzbdz..FhgggeF.....',
-  '......FFFF..zbdzFggeefffF....',
-  '............zbdz.FfffffF.....',
-  '............zubz..FFFFF......',
-  '............zbdz.............',
-  '.......VVVVVVVVVVVVVVV.......',
-  '.......VrrrrrrrrrrrrtV.......',
-  '.......VvvttttttttvvvV.......',
-  '.......VrrrrtttttttvvV.......',
-  '.......VrrrtttttttvvvV.......',
-  '.......VrrtttttttvvvvV.......',
-  '.......VrrtttttvvvvvvV.......',
-  '........VttvvvvvvvvvV........',
-  '.......zwwwwwwwwwwwwwz.......',
-  '........zubz.....zubz........',
-  '........zzzz.....zzzz........'
-];
-
-// Sleek minimalist Nordic tapered drum floor lamp with delicate pull-chain (29x29, 2-frame warm interior glow)
-const makeFloorLampRows = frame => [
-  '.............................',
-  '.............................',
-  '.............................',
-  '..........SSSSSSSSS..........',
-  '.........SWWWYYYYPPS.........',
-  '........SWWWYYYYYPPPS........',
-  '........SWWYYYYYYPPPS........',
-  '.......SWWYYYYYYYYPPPS.......',
-  frame === 0 ? '.......SWYYYYYYYYYYPMS.......' : '.......SWYYAAAAAAYYPMS.......',
-  frame === 0 ? '.......SYYYYYYYYYYYMMS.......' : '.......SYAAAAOOAAAAYMS.......',
-  frame === 0 ? '.......SSYYYYAAYYYYMSS.......' : '.......SSYAAAOOAAAYMSS.......',
-  '.........SSSSSSSSSSS.........',
-  '.............SAS..G..........',
-  '..............K...A..........',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '..............K..............',
-  '.............zAz.............',
-  '.........zzzzzzzzzzz.........',
-  '........zwwwwuuuuubbz........',
-  '........KKKKKKKKKKKKK........'
-];
-
 function buildHubSpritesOnce() {
   if (builtinHubSprites.size > 0) return;
 
@@ -952,168 +558,179 @@ function buildHubSpritesOnce() {
   makePlatTile('__hub_plat_l__', true, false);
   makePlatTile('__hub_plat_r__', false, true);
 
-  // 6. Scandinavian Birch & Linen Studio Bench (29x29 THING BEHIND, SIT)
+  // 6. Real-World Pixelated Studio Bench (32x32 THING BEHIND, SIT)
   registerHubSprite({
     id: '__hub_bench__',
-    name: 'STUDIO BENCH',
+    name: 'WOODEN BENCH',
     type: 'THING',
     subType: 'BEHIND',
     poseAction: 'SIT',
-    size: 29,
+    size: 32,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(29, ART_BENCH)
+    imageSrc: 'assets/hub/bench.png'
   });
 
-  // 7. Compact Birch Drafting Stool (19x19 THING BEHIND, SIT)
+  // 7. Real-World Pixelated Wooden Stool (20x20 THING BEHIND, SIT)
   registerHubSprite({
     id: '__hub_stool__',
-    name: 'STUDIO STOOL',
+    name: 'WOODEN STOOL',
     type: 'THING',
     subType: 'BEHIND',
     poseAction: 'SIT',
+    size: 20,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(TILE, ART_STOOL)
+    imageSrc: 'assets/hub/stool.png'
   });
 
-  // 8. Plump High-Perch Floor Cushion (19x19 THING BEHIND, SIT)
+  // 8. Mid-Century Swivel Lounge Chair (28x28 THING BEHIND, SIT)
   registerHubSprite({
     id: '__hub_cushion__',
-    name: 'FLOOR CUSHION',
+    name: 'LOUNGE CHAIR',
     type: 'THING',
     subType: 'BEHIND',
     poseAction: 'SIT',
+    size: 28,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(TILE, ART_CUSHION)
+    imageSrc: 'assets/hub/lounge_chair.png'
   });
 
-  // 9. Birch Side Table + Steaming Mug (19x19 THING BEHIND, 4 frames)
+  // 9. Retro CRT Television (26x26 THING BEHIND)
   registerHubSprite({
     id: '__hub_table_cup__',
-    name: 'SIDE TABLE',
+    name: 'RETRO TV',
     type: 'THING',
     subType: 'BEHIND',
-    fps: 2.2,
+    size: 26,
     thingOpts: { ...defaultThingOpts() },
-    framePixels: [0, 1, 2, 3].map(f => matrixPixels(TILE, makeTableCupRows(f)))
+    imageSrc: 'assets/hub/crt_tv.png'
   });
 
-  // 10. Sketchbook Stack & Ceramic Pencil Cup (19x19 THING BEHIND)
+  // 10. Vintage Boombox (26x26 THING BEHIND)
   registerHubSprite({
     id: '__hub_books__',
-    name: 'SKETCHBOOKS',
+    name: 'BOOMBOX',
     type: 'THING',
     subType: 'BEHIND',
+    size: 26,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(TILE, ART_BOOKS)
+    imageSrc: 'assets/hub/boombox.png'
   });
 
-  // 11. Lush Potted Ceramic Desk Plant (19x19 THING BEHIND, 2 frames)
+  // 11. Leafy Terracotta Houseplant (24x24 THING BEHIND)
   registerHubSprite({
     id: '__hub_plant__',
     name: 'POTTED PLANT',
     type: 'THING',
     subType: 'BEHIND',
-    fps: 0.9,
+    size: 24,
     thingOpts: { ...defaultThingOpts() },
-    framePixels: [0, 1].map(f => matrixPixels(TILE, makeSmallPlantRows(f)))
+    imageSrc: 'assets/hub/small_plant.png'
   });
 
-  // 12. Tall Sculpted Fiddle-Leaf Fig Planter (29x29 THING BEHIND, 2 frames)
+  // 12. Tall Potted Tree Planter (34x34 THING BEHIND)
   registerHubSprite({
     id: '__hub_tall_plant__',
-    name: 'STUDIO PLANTER',
+    name: 'POTTED TREE',
     type: 'THING',
     subType: 'BEHIND',
-    size: 29,
-    fps: 0.9,
+    size: 34,
     thingOpts: { ...defaultThingOpts() },
-    framePixels: [0, 1].map(f => matrixPixels(29, makeTallPlantRows(f)))
+    imageSrc: 'assets/hub/tall_plant.png'
   });
 
-  // 13. Architectural Studio Floor Lamp (29x29 THING BEHIND, 2 frames)
+  // 13. Orange Articulated Studio Lamp (34x34 THING BEHIND)
   registerHubSprite({
     id: '__hub_lamp__',
     name: 'STUDIO LAMP',
     type: 'THING',
     subType: 'BEHIND',
-    size: 29,
-    fps: 1.4,
+    size: 34,
     thingOpts: { ...defaultThingOpts() },
-    framePixels: [0, 1].map(f => matrixPixels(29, makeFloorLampRows(f)))
+    imageSrc: 'assets/hub/studio_lamp.png'
   });
 
-  // 14. Scandinavian Home Doorway (29x29 TRANSPORTING -> HOME WORLD, 2 frames)
+  // 14. Arched Wooden Home Doorway (36x36 TRANSPORTING -> HOME WORLD)
   registerHubSprite({
     id: '__hub_portal_home__',
     name: 'HOME DOOR',
     type: 'TRANSPORTING',
     subType: 'ON TOUCH',
-    size: 29,
-    fps: 1.2,
+    size: 36,
     customText: HUB_HOME_DEST_TOKEN,
-    fxColors: { main: PAL.w, light: PAL.Y, secondary: PAL.K },
-    framePixels: [0, 1].map(f => matrixPixels(29, makeHomeDoorRows(f)))
+    fxColors: { main: '#7a583d', light: '#d6b48b', secondary: PAL.K },
+    imageSrc: 'assets/hub/home_door.png'
   });
 
-  // 15. Birch Studio Upright Piano (29x29 INSTRUMENT -> FELT PIANO)
+  // 15. Glossy Upright Piano (36x36 INSTRUMENT -> FELT PIANO)
   registerHubSprite({
     id: '__hub_piano__',
     name: 'UPRIGHT PIANO',
     type: 'INSTRUMENT',
     subType: 'KEYBOARD',
-    size: 29,
+    size: 36,
     instrumentOpts: { ...defaultInstrumentOpts(), voice: 'FELT_PIANO', octave: 4 },
-    fxColors: { main: PAL.u, light: PAL.W, secondary: PAL.K },
-    pixels: matrixPixels(29, ART_PIANO)
+    fxColors: { main: '#242220', light: '#f6f4ef', secondary: '#c89e48' },
+    imageSrc: 'assets/hub/piano.png'
   });
 
-  // 16. Tabletop Studio Celesta / Kalimba Stand (29x29 INSTRUMENT -> KALIMBA)
+  // 16. Acoustic Ukulele (28x28 INSTRUMENT -> GUITAR, OCTAVE 5)
   registerHubSprite({
     id: '__hub_kalimba__',
-    name: 'STUDIO KALIMBA',
+    name: 'UKULELE',
     type: 'INSTRUMENT',
     subType: 'KEYBOARD',
-    size: 29,
-    instrumentOpts: { ...defaultInstrumentOpts(), voice: 'KALIMBA', octave: 5 },
-    fxColors: { main: PAL.l, light: PAL.W, secondary: PAL.K },
-    pixels: matrixPixels(29, ART_KALIMBA)
+    size: 28,
+    instrumentOpts: { ...defaultInstrumentOpts(), voice: 'GUITAR', octave: 5 },
+    fxColors: { main: '#b57b45', light: '#ebd0a4', secondary: '#452b18' },
+    imageSrc: 'assets/hub/ukulele.png'
   });
 
-  // 17. Artist's Drafting Easel (29x29 THING BEHIND)
+  // 17. Standing Wooden Chalkboard Easel (32x32 THING BEHIND)
   registerHubSprite({
     id: '__hub_easel__',
-    name: 'DRAFTING EASEL',
+    name: 'CHALKBOARD EASEL',
     type: 'THING',
     subType: 'BEHIND',
-    size: 29,
+    size: 32,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(29, ART_EASEL)
+    imageSrc: 'assets/hub/easel.png'
   });
 
-  // 18. Minimalist Lounge Daybed (29x29 THING BEHIND, LAY)
+  // 18. Vintage Floral Daybed (36x36 THING BEHIND, LAY)
   registerHubSprite({
     id: '__hub_bed__',
-    name: 'LOUNGE DAYBED',
+    name: 'VINTAGE DAYBED',
     type: 'THING',
     subType: 'BEHIND',
     poseAction: 'LAY',
-    size: 29,
+    size: 36,
     thingOpts: { ...defaultThingOpts() },
-    pixels: matrixPixels(29, ART_DAYBED)
+    imageSrc: 'assets/hub/daybed.png'
   });
 
-  // 19. Cozy Paper Studio Lantern on Plinth (19x19 THING BEHIND, 2 frames)
+  // 19. Concrete Cat Statue (24x24 THING BEHIND)
   registerHubSprite({
     id: '__hub_lantern__',
-    name: 'STUDIO LANTERN',
+    name: 'CAT STATUE',
     type: 'THING',
     subType: 'BEHIND',
-    fps: 1.3,
+    size: 24,
     thingOpts: { ...defaultThingOpts() },
-    framePixels: [0, 1].map(f => matrixPixels(TILE, makeLanternRows(f)))
+    imageSrc: 'assets/hub/cat_statue.png'
   });
 
-  // 20. Built-in Hub Ambient-Techno Soundtrack Marker (audio engine untouched!)
+  // 20. Twin-Bell Desk Alarm Clock (19x19 THING BEHIND)
+  registerHubSprite({
+    id: '__hub_alarm_clock__',
+    name: 'ALARM CLOCK',
+    type: 'THING',
+    subType: 'BEHIND',
+    size: TILE,
+    thingOpts: { ...defaultThingOpts() },
+    imageSrc: 'assets/hub/alarm_clock.png'
+  });
+
+  // 21. Built-in Hub Ambient-Techno Soundtrack Marker (audio engine untouched!)
   registerHubSprite({
     id: '__hub_theme__',
     name: 'HUB THEME',
@@ -1205,33 +822,34 @@ export function getHubWorld() {
   // Classic crisp SPRITELAB logo floating above the loft
   placeMultiTile(setBg, '__hub_logo', -3, -8);
 
-  // Main Floor — Left arrival doorway, tall planter & seating
-  setMain(-15, 0, '__hub_portal_home__');
-  setBg(-13, 0, '__hub_tall_plant__');
+  // Main Floor — Left arrival doorway, potted tree, wooden bench & retro TV
+  setMain(-16, 0, '__hub_portal_home__');
+  setBg(-14, 0, '__hub_tall_plant__');
   setBg(-8, 0, '__hub_bench__');
   setBg(-4, 0, '__hub_table_cup__');
 
-  // Main Floor — Right studio seating, upright piano & warm floor lamp
+  // Main Floor — Right boombox, studio seating, upright piano & orange studio lamp
   setBg(4, 0, '__hub_books__');
   setBg(8, 0, '__hub_bench__');
   setBg(11, 0, '__hub_stool__');
   setMain(14, 0, '__hub_piano__');
   setBg(17, 0, '__hub_lamp__');
 
-  // Mid-Left Studio Deck — Drafting easel & stool
+  // Mid-Left Studio Deck — Alarm clock, chalkboard easel & wooden stool
+  setBg(-12, -2, '__hub_alarm_clock__');
   setBg(-10, -2, '__hub_easel__');
   setBg(-8, -2, '__hub_stool__');
 
-  // Mid-Right Music Deck — Playable kalimba stand & desk plant
+  // Mid-Right Music Deck — Playable ukulele & leafy houseplant
   setMain(9, -2, '__hub_kalimba__');
   setBg(11, -2, '__hub_plant__');
 
-  // Upper-Center Loft — Tall planter, lounge daybed & warm floor lamp
-  setBg(-3, -4, '__hub_tall_plant__');
+  // Upper-Center Loft — Potted tree, vintage floral daybed & orange studio lamp
+  setBg(-4, -4, '__hub_tall_plant__');
   setBg(0, -4, '__hub_bed__');
-  setBg(3, -4, '__hub_lamp__');
+  setBg(4, -4, '__hub_lamp__');
 
-  // High Outer Perches — Plush floor cushion (left) & glowing studio lantern (right)
+  // High Outer Perches — Mid-century lounge chair (left) & stone cat statue (right)
   setBg(-16, -4, '__hub_cushion__');
   setBg(16, -4, '__hub_lantern__');
 
