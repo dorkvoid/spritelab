@@ -2099,12 +2099,6 @@
   pointer-events: none;
 }
 
-.world-map-modal.is-flat .map-trifold-deck,
-.world-map-modal.is-flat .map-leaf {
-  transform: none;
-  will-change: auto;
-}
-
 .map-trifold-spread {
   flex: 1;
   min-width: 0;
@@ -2190,10 +2184,6 @@
 
 .map-leaf-right > .map-leaf-front {
   border-right: 1px solid var(--border-strong);
-}
-
-.world-map-modal.is-flat .map-trifold-deck {
-  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
 }
 
 .map-leaf-back {
@@ -2404,24 +2394,32 @@
   overflow: hidden;
 }
 
+.map-leaf-center .map-leaf-canvas-slot::before,
 .map-leaf-center .map-leaf-canvas-slot::after,
 .map-leaf-right .map-leaf-canvas-slot::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 10px;
   pointer-events: none;
+}
+
+.map-leaf-center .map-leaf-canvas-slot::before {
+  left: 0;
+  width: 10px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.34) 0%, rgba(255, 255, 255, 0.045) 2px, transparent 100%);
 }
 
 .map-leaf-center .map-leaf-canvas-slot::after {
   right: 0;
-  background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.34) 100%);
+  width: 8px;
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.14) 55%, rgba(0, 0, 0, 0.38) 100%);
 }
 
 .map-leaf-right .map-leaf-canvas-slot::after {
   left: 0;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.075) 0%, transparent 100%);
+  width: 8px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.025) 35%, transparent 100%);
 }
 
 .map-fold-slice {
@@ -2673,11 +2671,13 @@
   top: 45px;
   bottom: 45px;
   z-index: 6;
-  background: var(--bg-abyss);
+  background: transparent;
   overflow: hidden;
   cursor: crosshair;
   opacity: 1;
   pointer-events: none;
+  transform: translateZ(0.5px);
+  transition: opacity 0.07s linear;
 }
 
 .world-map-backdrop.open:not(.is-closing) .world-map-modal.is-flat .world-map-stage {
@@ -2687,6 +2687,7 @@
 .world-map-modal.is-folding .world-map-stage {
   opacity: 0;
   pointer-events: none;
+  transition: none;
 }
 
 .world-map-stage.dragging {

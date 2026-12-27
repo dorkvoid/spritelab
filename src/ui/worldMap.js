@@ -233,41 +233,37 @@ function resizeMapCanvas() {
   }
 }
 
-/* Copies the live rendered map ONCE at 1x CSS resolution onto the 3D-folding Center & Right leaves
-   so the GPU composites lightweight cached textures at full refresh rate with zero per-frame re-uploads */
+/* Copies the live rendered map ONCE at exact 1:1 DPR onto the 3D-folding Center & Right leaves
+   so the GPU composites pixel-identical textures during the fold with zero handoff sharpness pop */
 function syncTrifoldSlices() {
   if (!worldMapCanvas || !mapFoldCenterCanvas || !mapFoldRightCanvas) return;
-  const srcW = worldMapCanvas.width;
-  const srcH = worldMapCanvas.height;
-  if (srcW < 2 || srcH < 2) return;
-  const srcHalfW = Math.floor(srcW * 0.5);
-  const srcRightW = Math.max(1, srcW - srcHalfW);
-  const dstW = Math.max(2, Math.floor(view.width));
-  const dstH = Math.max(2, Math.floor(view.height));
-  const dstHalfW = Math.floor(dstW * 0.5);
-  const dstRightW = Math.max(1, dstW - dstHalfW);
+  const fullW = worldMapCanvas.width;
+  const fullH = worldMapCanvas.height;
+  if (fullW < 2 || fullH < 2) return;
+  const halfW = Math.floor(fullW * 0.5);
+  const rightW = Math.max(1, fullW - halfW);
 
-  if (mapFoldCenterCanvas.width !== dstHalfW || mapFoldCenterCanvas.height !== dstH) {
-    mapFoldCenterCanvas.width = dstHalfW;
-    mapFoldCenterCanvas.height = dstH;
+  if (mapFoldCenterCanvas.width !== halfW || mapFoldCenterCanvas.height !== fullH) {
+    mapFoldCenterCanvas.width = halfW;
+    mapFoldCenterCanvas.height = fullH;
   }
-  if (mapFoldRightCanvas.width !== dstRightW || mapFoldRightCanvas.height !== dstH) {
-    mapFoldRightCanvas.width = dstRightW;
-    mapFoldRightCanvas.height = dstH;
+  if (mapFoldRightCanvas.width !== rightW || mapFoldRightCanvas.height !== fullH) {
+    mapFoldRightCanvas.width = rightW;
+    mapFoldRightCanvas.height = fullH;
   }
 
   const cCtx = mapFoldCenterCanvas.getContext('2d');
   if (cCtx) {
     cCtx.imageSmoothingEnabled = false;
-    cCtx.clearRect(0, 0, dstHalfW, dstH);
-    cCtx.drawImage(worldMapCanvas, 0, 0, srcHalfW, srcH, 0, 0, dstHalfW, dstH);
+    cCtx.clearRect(0, 0, halfW, fullH);
+    cCtx.drawImage(worldMapCanvas, 0, 0, halfW, fullH, 0, 0, halfW, fullH);
   }
 
   const rCtx = mapFoldRightCanvas.getContext('2d');
   if (rCtx) {
     rCtx.imageSmoothingEnabled = false;
-    rCtx.clearRect(0, 0, dstRightW, dstH);
-    rCtx.drawImage(worldMapCanvas, srcHalfW, 0, srcRightW, srcH, 0, 0, dstRightW, dstH);
+    rCtx.clearRect(0, 0, rightW, fullH);
+    rCtx.drawImage(worldMapCanvas, halfW, 0, rightW, fullH, 0, 0, rightW, fullH);
   }
 }
 
@@ -929,8 +925,9 @@ export function openWorldMap(worldId = null) {
         worldMapBox.classList.remove('is-folding');
         worldMapBox.classList.add('is-flat');
       }
-      lastPulseDrawTime = state.uiTime;
-      renderWorldMapCanvas();
+      // worldMapCanvas already holds the exact pixel-identical frame shown on the fold slices;
+      // let the 70ms crossfade finish seamlessly before resuming ambient beacon ring updates
+      lastPulseDrawTime = state.uiTime + 0.08;
     }, TRIFOLD_OPEN_MS);
   });
 }
@@ -944,6 +941,7 @@ export function closeWorldMap(opts = null) {
   clearFoldTimers();
   closeOpenCustomSelect(false);
   dragState = null;
+  const hadHover = Boolean(hoverTile);
   hoverTile = null;
   if (mapCanvasStage) mapCanvasStage.classList.remove('dragging');
 
@@ -957,8 +955,9 @@ export function closeWorldMap(opts = null) {
     return true;
   }
 
-  // Snapshot the current pan/zoom ONCE onto the 1x 3D leaves and fold cleanly back shut
+  // Snapshot the current pan/zoom ONCE at exact DPR onto the 3D leaves and fold cleanly back shut
   foldState = 'closing';
+  if (hadHover) renderWorldMapCanvas();
   syncTrifoldSlices();
   worldMapModal.classList.remove('is-opening');
   worldMapBox.classList.remove('is-flat', 'is-folded-start');
