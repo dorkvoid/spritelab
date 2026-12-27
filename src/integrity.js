@@ -10,8 +10,31 @@ import { isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
    ========================================================================= */
 const LOCAL_CREATOR_ID_KEY = 'spritelab_creator_id_v1';
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
+const SUPABASE_AUTH_STORAGE_KEY = 'spritelab_supabase_auth_v1';
 
-let activeCloudUserId = '';
+function readStoredCloudUserId() {
+  try {
+    const raw = localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    let id = (parsed && parsed.user && parsed.user.id)
+      || (parsed && parsed.currentSession && parsed.currentSession.user && parsed.currentSession.user.id)
+      || '';
+    if (!id && parsed && typeof parsed.access_token === 'string') {
+      const parts = parsed.access_token.split('.');
+      if (parts.length >= 2) {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64));
+        if (payload && typeof payload.sub === 'string') id = payload.sub;
+      }
+    }
+    return typeof id === 'string' ? id.trim() : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+let activeCloudUserId = readStoredCloudUserId();
 let activeDisplayName = '';
 let activeRoomEditGuard = null; // (world) => { ok, reason }
 
@@ -29,9 +52,15 @@ function getOrCreateLocalCreatorId() {
 
 const localCreatorId = getOrCreateLocalCreatorId();
 
+export function getStoredCloudUserId() {
+  return readStoredCloudUserId();
+}
+
 export function setIntegrityIdentity(cloudUserId = '', displayName = '') {
+  const prevUid = activeCloudUserId;
   activeCloudUserId = typeof cloudUserId === 'string' ? cloudUserId.trim() : '';
   activeDisplayName = typeof displayName === 'string' ? displayName.trim().toUpperCase().slice(0, 20) : '';
+  return prevUid !== activeCloudUserId;
 }
 
 export function setRoomEditGuard(fn) {

@@ -57,14 +57,56 @@
   transition: transform 0.22s ease, opacity 0.22s ease;
 }
 
+.welcome-cube-wrap.hover-toy::before {
+  transform: scale(1.07);
+  opacity: 0.94;
+}
+
 .welcome-cube-wrap.active-toy::before {
-  transform: scale(1.12);
+  transform: scale(1.14);
   opacity: 1;
 }
 
 .welcome-overlay.boot-cube .welcome-cube-wrap {
   opacity: 1;
   transform: translateY(0) scale(1);
+}
+
+/* Wordless pixel 3D-orbit affordance beneath the cube shadow (fades away once discovered) */
+.welcome-cube-orbit-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  width: 88px;
+  height: 20px;
+  transform: translateX(-50%) translateY(4px);
+  fill: #fb9d5e;
+  opacity: 0;
+  pointer-events: none;
+  image-rendering: pixelated;
+  transition: opacity 0.42s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.welcome-overlay.boot-play .welcome-cube-wrap:not(.cube-touched) .welcome-cube-orbit-cue {
+  opacity: 0.44;
+  transform: translateX(-50%) translateY(0);
+  animation: welcomeOrbitCuePulse 2.8s ease-in-out infinite;
+}
+
+.welcome-overlay.boot-play .welcome-cube-wrap.hover-toy:not(.cube-touched) .welcome-cube-orbit-cue {
+  opacity: 0.85;
+  animation: none;
+}
+
+.welcome-cube-wrap.cube-touched .welcome-cube-orbit-cue {
+  opacity: 0 !important;
+  transform: translateX(-50%) translateY(6px);
+  animation: none;
+}
+
+@keyframes welcomeOrbitCuePulse {
+  0%, 100% { opacity: 0.30; transform: translateX(-50%) scaleX(0.96); }
+  50% { opacity: 0.62; transform: translateX(-50%) scaleX(1.04); }
 }
 
 #welcomeCubeCanvas {
@@ -75,12 +117,12 @@
   display: block;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  cursor: grab;
+  cursor: var(--cur-grab, grab);
   touch-action: none;
 }
 
 #welcomeCubeCanvas.grabbing {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing, grabbing);
 }
 
 /* Crisp Pixel SPRITELAB Wordmark (60x10 scaled 4x -> 240x40px exact integer) */
@@ -261,6 +303,11 @@
   #welcomeCubeCanvas {
     width: 192px;
     height: 192px;
+  }
+  .welcome-cube-orbit-cue {
+    width: 72px;
+    height: 16px;
+    bottom: 6px;
   }
   .welcome-hero-logo {
     width: 180px;

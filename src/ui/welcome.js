@@ -187,11 +187,16 @@ const cube = {
   hopVel: 0,
   // Arrival settle into iconic favicon pose
   arrivalT: 0,
-  // Subtle hover lean toward mouse cursor across the start screen
+  // Responsive hover lean toward mouse cursor across the start screen
   cursorNx: 0,
   cursorNy: 0,
   leanX: 0,
   leanY: 0,
+  hovering: false,
+  // Discovery / playful attention state (zero text bloat)
+  hasInteracted: false,
+  nextIdleNudgeTime: 2.6,
+  lastPlayTeaseAt: 0,
   // Toy combo & sound pacing
   pokeCombo: 0,
   lastPokeTime: 0,
@@ -201,6 +206,12 @@ const cube = {
   // Crisp pixel sparks
   sparks: []
 };
+
+function markCubeInteracted() {
+  if (cube.hasInteracted) return;
+  cube.hasInteracted = true;
+  if (welcomeCubeWrap) welcomeCubeWrap.classList.add('cube-touched');
+}
 
 function clearBootTimers() {
   while (bootTimers.length) clearTimeout(bootTimers.pop());
@@ -488,13 +499,26 @@ function renderCubeFrame() {
 function stepCubePhysics(dt) {
   cube.time += dt;
 
-  // Smooth boot arrival settle into the iconic favicon pose (yields immediately on touch)
+  // Smooth boot arrival tumble-spin settling into the iconic favicon pose (yields immediately on touch)
   if (cube.arrivalT > 0 && !cube.dragging) {
     cube.arrivalT = Math.max(0, cube.arrivalT - dt);
-    const settle = 1 - Math.exp(-8.5 * dt);
-    cube.q = qSlerpStep(cube.q, HOME_Q, settle);
+    const speed = Math.hypot(cube.angVelX, cube.angVelY, cube.angVelZ);
+    if (speed > 0.05) {
+      const dqX = qFromAxisAngle(1, 0, 0, cube.angVelX * dt);
+      const dqY = qFromAxisAngle(0, 1, 0, cube.angVelY * dt);
+      cube.q = qNormalize(qMul(dqX, qMul(dqY, cube.q)));
+      const arrivalDamp = Math.exp(-4.6 * dt);
+      cube.angVelX *= arrivalDamp;
+      cube.angVelY *= arrivalDamp;
+    }
+    // Gently pull into HOME_Q over the second half of the arrival so the 3D spin is clearly visible first
+    if (cube.arrivalT < 0.56) {
+      const settle = 1 - Math.exp(-6.8 * dt);
+      cube.q = qSlerpStep(cube.q, HOME_Q, settle);
+    }
     if (cube.arrivalT <= 0.001) {
       cube.q = HOME_Q.slice();
+      cube.angVelX = cube.angVelY = cube.angVelZ = 0;
     }
   } else if (!cube.dragging) {
     // Free 3D inertial spin & gentle damping
@@ -510,6 +534,17 @@ function stepCubePhysics(dt) {
       cube.angVelZ *= damp;
     } else {
       cube.angVelX = cube.angVelY = cube.angVelZ = 0;
+    }
+
+    // Playful living idle curiosity nudge if untouched (invites a poke without any text banner)
+    if (!cube.hasInteracted && !isLaunching && cube.time >= cube.nextIdleNudgeTime && speed < 0.15) {
+      cube.nextIdleNudgeTime = cube.time + 3.4;
+      const dir = (Math.floor(cube.time) % 2 === 0) ? 1 : -1;
+      cube.hopVel = Math.max(cube.hopVel, 11.5);
+      cube.squashVel = Math.max(-3.0, cube.squashVel - 2.1);
+      cube.angVelY = dir * 3.1;
+      cube.angVelX = -0.9;
+      spawnSparks(4, 0.65, -1);
     }
   }
 
@@ -549,10 +584,11 @@ function stepCubePhysics(dt) {
     }
   }
 
-  // Subtle hover lean toward cursor across start screen
-  const targetLeanX = cube.dragging ? 0 : cube.cursorNy * 0.14;
-  const targetLeanY = cube.dragging ? 0 : cube.cursorNx * 0.16;
-  const leanLerp = 1 - Math.exp(-7 * dt);
+  // Responsive 3D cursor tracking across the start screen (visibly turns to watch the mouse move!)
+  const leanMult = cube.hovering ? 1.25 : 1.0;
+  const targetLeanX = cube.dragging ? 0 : clamp(cube.cursorNy * 0.34 * leanMult, -0.45, 0.45);
+  const targetLeanY = cube.dragging ? 0 : clamp(cube.cursorNx * 0.42 * leanMult, -0.55, 0.55);
+  const leanLerp = 1 - Math.exp(-8.5 * dt);
   cube.leanX += (targetLeanX - cube.leanX) * leanLerp;
   cube.leanY += (targetLeanY - cube.leanY) * leanLerp;
 
@@ -641,9 +677,29 @@ function pokeCube(isDouble = false) {
 function bindCubeToyInteractions() {
   if (!welcomeCubeCanvas) return;
 
+  welcomeCubeCanvas.addEventListener('pointerenter', () => {
+    if (isLaunching) return;
+    cube.hovering = true;
+    if (welcomeCubeWrap) welcomeCubeWrap.classList.add('hover-toy');
+    if (!cube.dragging) {
+      // Tactile spring perk-up on hover so it immediately feels physical & grabbable
+      cube.squashVel = Math.min(3.4, cube.squashVel + 1.8);
+      if (cube.hop <= 0.1) cube.hopVel = Math.max(cube.hopVel, 7.5);
+      if (!cube.hasInteracted) {
+        cube.angVelY += (cube.cursorNx >= 0 ? 1 : -1) * 1.4;
+      }
+    }
+  });
+
+  welcomeCubeCanvas.addEventListener('pointerleave', () => {
+    cube.hovering = false;
+    if (welcomeCubeWrap) welcomeCubeWrap.classList.remove('hover-toy');
+  });
+
   welcomeCubeCanvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || isLaunching) return;
     e.preventDefault();
+    markCubeInteracted();
     cube.dragging = true;
     cube.arrivalT = 0;
     cube.pointerId = e.pointerId;
@@ -734,6 +790,7 @@ function bindCubeToyInteractions() {
   welcomeCubeCanvas.addEventListener('wheel', e => {
     if (!welcomeOverlay || !welcomeOverlay.classList.contains('open') || isLaunching) return;
     e.preventDefault();
+    markCubeInteracted();
     cube.arrivalT = 0;
     const { dx, dy } = normalizeWheelDelta(e);
     cube.angVelY += clamp(dy * 0.045, -5.2, 5.2);
@@ -780,39 +837,47 @@ export function openFirstTimeStartScreen() {
     appRoot.classList.add('ui-building');
   }
 
-  // Arrival settle into iconic spritelab_favicon.png resting pose
+  // Lively 3D tumble-spin entrance settling into iconic spritelab_favicon.png pose
   cube.q = qNormalize(
     qMul(
-      qFromAxisAngle(1, 0, 0, 0.68),
-      qFromAxisAngle(0, 1, 0, -1.25)
+      qFromAxisAngle(1, 0, 0, 0.72),
+      qFromAxisAngle(0, 1, 0, -1.65)
     )
   );
-  cube.angVelX = 0;
-  cube.angVelY = 0;
+  cube.angVelX = 2.1;
+  cube.angVelY = 7.4;
   cube.angVelZ = 0;
   cube.pullX = cube.pullY = cube.pullVelX = cube.pullVelY = 0;
-  cube.hop = 4.5;
-  cube.hopVel = 8;
+  cube.hop = 4.2;
+  cube.hopVel = 9;
   cube.squash = 0.14;
   cube.squashVel = -1.2;
-  cube.arrivalT = 0.58;
+  cube.arrivalT = 0.96;
+  cube.hasInteracted = false;
+  cube.hovering = false;
+  cube.time = 0;
+  cube.nextIdleNudgeTime = 2.6;
+  cube.lastPlayTeaseAt = 0;
   cube.sparks.length = 0;
 
+  if (welcomeCubeWrap) {
+    welcomeCubeWrap.classList.remove('cube-touched', 'hover-toy', 'active-toy');
+  }
   welcomeOverlay.classList.remove('boot-cube', 'boot-logo', 'boot-play');
   welcomeOverlay.classList.add('open');
   startCubeLoop();
 
-  // Staged Switch-2-style build-in: 3D Cube -> SPRITELAB Logo -> PLAY Button
+  // Staged entrance giving the live tumbling 3D cube a crisp spotlight beat before PLAY appears
   bootTimers.push(setTimeout(() => {
     welcomeOverlay.classList.add('boot-cube');
-    spawnSparks(8, 0.75, 0);
-  }, 45));
+    spawnSparks(10, 0.85, 0);
+  }, 40));
   bootTimers.push(setTimeout(() => {
     welcomeOverlay.classList.add('boot-logo');
-  }, 240));
+  }, 420));
   bootTimers.push(setTimeout(() => {
     welcomeOverlay.classList.add('boot-play');
-  }, 410));
+  }, 720));
 }
 
 function launchGame() {
@@ -903,6 +968,19 @@ export function initWelcomeUI() {
   bindCubeToyInteractions();
 
   if (welcomePlayBtn) {
+    welcomePlayBtn.addEventListener('pointerenter', () => {
+      if (!welcomeOverlay.classList.contains('open') || isLaunching || cube.hasInteracted || cube.dragging) return;
+      const now = performance.now();
+      if (now - cube.lastPlayTeaseAt < 1600) return;
+      cube.lastPlayTeaseAt = now;
+      // Playful eager spin-hop & sparkle burst above the logo to catch the eye of players heading straight for Play
+      cube.arrivalT = 0;
+      cube.hopVel = Math.max(cube.hopVel, 15.5);
+      cube.squashVel = Math.max(-3.6, cube.squashVel - 2.6);
+      cube.angVelY = (Math.random() < 0.5 ? 1 : -1) * 5.8;
+      cube.angVelX = -1.8;
+      spawnSparks(6, 0.85, -1);
+    });
     welcomePlayBtn.addEventListener('click', () => launchGame());
   }
 

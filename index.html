@@ -4330,6 +4330,16 @@
   <div class="welcome-stage-center">
     <div class="welcome-cube-wrap" id="welcomeCubeWrap">
       <canvas id="welcomeCubeCanvas" width="64" height="64" aria-label="Interactive 3D SpriteLab Cube"></canvas>
+      <!-- Minimal wordless pixel 3D-orbit cue under shadow; fades out permanently on first touch -->
+      <svg class="welcome-cube-orbit-cue" viewBox="0 0 44 10" shape-rendering="crispEdges" aria-hidden="true">
+        <!-- Left pixel arrowhead -->
+        <rect x="2" y="4" width="1" height="1"/><rect x="3" y="3" width="1" height="3"/><rect x="4" y="2" width="1" height="5"/>
+        <!-- Subtle dotted curved pixel orbit arc -->
+        <rect x="7" y="5" width="2" height="1"/><rect x="11" y="6" width="3" height="1"/><rect x="16" y="7" width="4" height="1"/>
+        <rect x="24" y="7" width="4" height="1"/><rect x="30" y="6" width="3" height="1"/><rect x="35" y="5" width="2" height="1"/>
+        <!-- Right pixel arrowhead -->
+        <rect x="39" y="2" width="1" height="5"/><rect x="40" y="3" width="1" height="3"/><rect x="41" y="4" width="1" height="1"/>
+      </svg>
     </div>
     <img class="px-art welcome-hero-logo" id="welcomeHeroLogo" src="spritelab_logo.png" alt="SPRITELAB">
     <button type="button" class="welcome-play-btn" id="welcomePlayBtn">

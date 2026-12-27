@@ -11,7 +11,7 @@ import {
   triggerTileAnim
 } from './fx.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
-import { getCurrentCreatorId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
+import { getCurrentCreatorId, getStoredCloudUserId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { isSameMediaPlaying, parseMediaLink, playMediaLink, stopMediaPlayer } from './mediaPlayer.js';
 import { detonateExplosive, loadWorldPlayerPos } from './physics.js';
 import {
@@ -316,7 +316,16 @@ function isPeerAuthorizedToBuild(senderPeerId) {
   return false;
 }
 
-setIntegrityIdentity('', cloudState.displayName);
+function applyCloudIdentity(userId, displayName) {
+  const uidChanged = setIntegrityIdentity(userId || '', displayName);
+  if (uidChanged) {
+    renderSidebar();
+    updateTopUI();
+    emitWorldEvent('pocket:sync');
+  }
+}
+
+setIntegrityIdentity(getStoredCloudUserId(), cloudState.displayName);
 setRoomEditGuard(world => {
   if (isVisitingWorld(world)) {
     if (world.isPublishedVisit) {
@@ -853,7 +862,7 @@ export async function ensureSupabaseClient() {
         }
         cloudState.user = nextUser;
         syncIdentitiesFromUser(nextUser);
-        setIntegrityIdentity(nextUser ? nextUser.id : '', cloudState.displayName);
+        applyCloudIdentity(nextUser ? nextUser.id : '', cloudState.displayName);
         if (nextUser) {
           cloudState.pendingConfirmEmail = '';
           if ((pendingUrlAuthCallback || peekPendingOAuth()) && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED')) {
@@ -895,7 +904,7 @@ export async function ensureSupabaseClient() {
         if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
           cloudState.displayName = suggested;
         }
-        setIntegrityIdentity(data.session.user.id, cloudState.displayName);
+        applyCloudIdentity(data.session.user.id, cloudState.displayName);
         if (pendingUrlAuthCallback || peekPendingOAuth()) {
           completeUrlAuthCallback(data.session.user, supabaseClient);
           await syncCloudNow({ silent: true });
@@ -916,7 +925,7 @@ export async function ensureSupabaseClient() {
           cleanAuthUrlParams();
         }
         cloudState.identities = [];
-        setIntegrityIdentity('', cloudState.displayName);
+        applyCloudIdentity('', cloudState.displayName);
         setCloudStatus('local', 'SAVED LOCALLY');
         if (peekPendingJoinLink()) {
           setTimeout(() => promptSignInForPendingJoin(), 360);
@@ -1378,7 +1387,7 @@ export async function cloudSignIn(email, password) {
     if (data.session && data.session.access_token && sb.realtime && typeof sb.realtime.setAuth === 'function') {
       try { sb.realtime.setAuth(data.session.access_token); } catch (_) {}
     }
-    setIntegrityIdentity(data.user ? data.user.id : '', cloudState.displayName);
+    applyCloudIdentity(data.user ? data.user.id : '', cloudState.displayName);
     await syncCloudNow({ silent: true });
     connectOnlineLobby();
     loadFriendsList(true);
@@ -1417,7 +1426,7 @@ export async function cloudSignUp(email, password) {
       if (data.session.access_token && sb.realtime && typeof sb.realtime.setAuth === 'function') {
         try { sb.realtime.setAuth(data.session.access_token); } catch (_) {}
       }
-      setIntegrityIdentity(data.user.id, cloudState.displayName);
+      applyCloudIdentity(data.user.id, cloudState.displayName);
       await syncCloudNow({ silent: true });
       connectOnlineLobby();
       loadFriendsList(true);
@@ -1488,7 +1497,7 @@ export async function cloudSignOut() {
   cloudState.identities = [];
   cloudState.lastSyncedAt = 0;
   clearFriendsState();
-  setIntegrityIdentity('', cloudState.displayName);
+  applyCloudIdentity('', cloudState.displayName);
   setCloudStatus('local', 'SAVED LOCALLY');
   showToast('SIGNED OUT — LOCAL SAVES KEPT');
   if (wasOnlineWorld) {
@@ -1662,7 +1671,7 @@ export async function cloudUpdateDisplayName(rawName) {
   const clean = String(rawName || '').trim().toUpperCase().slice(0, 20);
   if (!clean) return false;
   cloudState.displayName = clean;
-  setIntegrityIdentity(cloudState.user ? cloudState.user.id : '', clean);
+  applyCloudIdentity(cloudState.user ? cloudState.user.id : getStoredCloudUserId(), clean);
   saveLocalGuestName(clean);
   if (cloudState.user) {
     dirtyPrefs = true;
