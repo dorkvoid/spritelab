@@ -52,6 +52,10 @@ function getOrCreateLocalCreatorId() {
 
 const localCreatorId = getOrCreateLocalCreatorId();
 
+export function getLocalCreatorId() {
+  return localCreatorId;
+}
+
 export function getStoredCloudUserId() {
   return readStoredCloudUserId();
 }

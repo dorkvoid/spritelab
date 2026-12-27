@@ -7,9 +7,9 @@ import { clamp } from './utils.js';
 
 /* =========================================================================
    IMMERSIVE SOUND ENGINE (TACTILE ACOUSTIC/FOLEY WEB AUDIO + AMBIENT MUSIC)
-   Dual-bus stereo studio & hall reverbs, warm tape echo, wooden-marimba &
-   felt-key synthesis, expressive foley SFX, and local MP3 ambient music
-   (seamless Web Audio crossfade loop for "TOUCH THE" by Axosun, with synth fallback).
+   Studio & hall reverbs, warm tape echo, wooden-marimba & felt-key synthesis,
+   expressive foley SFX, Hub ambient-techno soundtrack, and local MP3 ambient
+   music (seamless Web Audio crossfade loop for "TOUCH THE" by Axosun).
    ========================================================================= */
 export const AMBIENT_TRACKS = {
   synth: {
@@ -45,17 +45,12 @@ export const SFX = (() => {
   let sfxReverb = null;
   let sfxReverbGain = null;
   let sfxEchoIn = null;
-  let musicReverb = null;
-  let musicReverbGain = null;
   let areaBgmReverb = null;
   let areaBgmReverbGain = null;
   let hubBusGain = null;
   let hubHallReverb = null;
   let hubHallReverbGain = null;
   let hubDelayIn = null;
-  let musicDelayL = null;
-  let musicDelayR = null;
-  let musicDelayIn = null;
   let customMusicDuck = false;
   let externalMediaDuck = false;
   let externalSuspendedBuiltIn = false;
@@ -92,30 +87,6 @@ export const SFX = (() => {
   };
 
   let stepFootToggle = 0;
-
-  // Built-in Modern Wide-Space Sandbox Ambient Soundtrack ("OPEN HORIZON")
-  // 54 BPM in luminous Eb Lydian / C Minor 9 / Ab Maj9#11 — 48-bar 6-movement
-  // evolving atmospheric arc (~3m33s per cycle, organic per-cycle variation):
-  // 4-voice tape-drifting cloud pad, resonant harmonic air halo, silk sub-horizon,
-  // watery FM glass blooms, sparse warm analog drift wisps, and a subtle
-  // submerged pulse that blooms and dissolves into vast 4.4s hall reverb.
-  const synthState = {
-    active: false,
-    timer: null,
-    barIdx: 0,
-    nextBarTime: 0,
-    sectionName: 'OPEN SKY',
-    padOscs: [],
-    padGain: null,
-    padFilter: null,
-    padLfo: null,
-    padLfoGain: null,
-    padDriftLfo: null,
-    padDriftGain: null,
-    airSrc: null,
-    airFilter: null,
-    airGain: null
-  };
 
   // Dedicated Modernistic Ambient-Techno Hub Terminal Soundtrack ("SECTOR 00")
   // 96 BPM in cool-luminous D Dorian / F Lydian — 56-bar 7-movement liminal arc (~2m20s):
@@ -300,14 +271,6 @@ export const SFX = (() => {
     sfxEchoOutL.connect(sfxReverb);
     sfxEchoOutR.connect(sfxReverb);
 
-    // Vast 4.4s silky ambient stereo hall reverb dedicated to OPEN HORIZON
-    musicReverb = ctx.createConvolver();
-    musicReverb.buffer = buildImpulseResponse(4.4, 1.85, 0.36, 0.08, 0.024);
-    musicReverbGain = ctx.createGain();
-    musicReverbGain.gain.value = 0.58;
-    musicReverb.connect(musicReverbGain);
-    musicReverbGain.connect(musicGain);
-
     // Warm studio hall reverb dedicated to Area BGM
     areaBgmReverb = ctx.createConvolver();
     areaBgmReverb.buffer = buildImpulseResponse(1.85, 2.5, 0.3, 0.09, 0.012);
@@ -360,41 +323,6 @@ export const SFX = (() => {
     hOutR.connect(hubBusGain);
     hOutL.connect(hubHallReverb);
     hOutR.connect(hubHallReverb);
-
-    // Tempo-synced warm stereo ping-pong tape echo (54 BPM -> 8th = 0.556s, dotted-8th = 0.833s)
-    musicDelayIn = ctx.createGain();
-    musicDelayIn.gain.value = 0.28;
-    const delayTone = ctx.createBiquadFilter();
-    delayTone.type = 'lowpass';
-    delayTone.frequency.value = 1950;
-    musicDelayL = ctx.createDelay(1.5);
-    musicDelayR = ctx.createDelay(1.5);
-    musicDelayL.delayTime.value = (60 / 54) * 0.5;
-    musicDelayR.delayTime.value = (60 / 54) * 0.75;
-    const fbL = ctx.createGain();
-    const fbR = ctx.createGain();
-    fbL.gain.value = 0.36;
-    fbR.gain.value = 0.33;
-    const outL = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    const outR = hasStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    if (hasStereoPanner) {
-      outL.pan.value = -0.58;
-      outR.pan.value = 0.58;
-    }
-
-    musicDelayIn.connect(delayTone);
-    delayTone.connect(musicDelayL);
-    delayTone.connect(musicDelayR);
-    musicDelayL.connect(fbL);
-    fbL.connect(musicDelayR);
-    musicDelayR.connect(fbR);
-    fbR.connect(musicDelayL);
-    musicDelayL.connect(outL);
-    musicDelayR.connect(outR);
-    outL.connect(musicGain);
-    outR.connect(musicGain);
-    outL.connect(musicReverb);
-    outR.connect(musicReverb);
 
     // Pre-build 3-second seamless-loop White and Pink noise buffers for clickless foley & weather beds
     const bufLen = ctx.sampleRate * 3;
@@ -643,593 +571,8 @@ export const SFX = (() => {
     syncFileVolume(immediateFile);
   }
 
-  /* =====================================================================
-     BUILT-IN MODERN SANDBOX AMBIENT SOUNDTRACK ("OPEN HORIZON")
-     54 BPM in luminous Eb Lydian / C Minor 9 / Ab Maj9#11 — 48-bar 6-movement
-     spacious atmospheric arc (~3m33s per cycle, evolving across cycles):
-       - 4-voice detuned tape-drifting cloud pad with dual LFO breath & wow
-       - Resonant harmonic air halo (pink noise tuned gently to each chord)
-       - Deep silk sub-horizon drone foundation (slow velvety swell)
-       - Watery bowed-glass FM blooms drifting across 54 BPM stereo tape echo
-       - Sparse warm analog drift wisps with wide open breathing space
-       - Subtle submerged deep-water pulse & air droplets in middle movements
-     ===================================================================== */
-  const HORIZON_BPM = 54;
-  const HORIZON_BEAT = 60 / HORIZON_BPM; // ~1.1111s per beat (unhurried, spacious)
-  const HORIZON_BAR = HORIZON_BEAT * 4;  // ~4.4444s per 4/4 bar
-
   function midiHz(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
-  }
-
-  // 4 modern suspended modal 8-bar chapters (Eb Major / Eb Lydian / C Minor 9 / Ab Maj9#11):
-  // Each bar: { b: sub root, p: cloud pad[4], g: glass bloom tones[5], air: resonant air midi }
-  // Melody bars: [[beatOffset, midiNote, durBeats, vel], ...] — sparse, weightless, breathing!
-  const HORIZON_THEMES = {
-    // Theme A: Open Sky (Luminous EbMaj9 -> AbMaj9#11 -> Cm11 -> Bb6/9sus — expansive, weightless)
-    A: {
-      chords: [
-        { b: 39, p: [51, 58, 62, 65], g: [67, 70, 74, 77, 82], air: 70 }, // Ebmaj9
-        { b: 39, p: [51, 58, 63, 67], g: [70, 74, 79, 82, 86], air: 74 }, // Ebmaj7(add9)
-        { b: 44, p: [51, 56, 63, 67], g: [68, 74, 75, 79, 82], air: 75 }, // Abmaj9(#11)
-        { b: 44, p: [51, 56, 62, 67], g: [67, 72, 74, 79, 84], air: 74 }, // Abmaj9(#11) airy lift
-        { b: 36, p: [48, 55, 62, 65], g: [67, 70, 74, 77, 79], air: 72 }, // Cm11
-        { b: 41, p: [53, 56, 63, 67], g: [68, 72, 75, 79, 82], air: 75 }, // Fm9
-        { b: 44, p: [51, 56, 62, 67], g: [70, 74, 75, 79, 86], air: 74 }, // Abmaj9(#11)
-        { b: 46, p: [53, 58, 63, 65], g: [67, 70, 74, 77, 82], air: 70 }  // Bb9sus4
-      ],
-      melody: [
-        [[1.0, 74, 2.8, 0.044]],                                          // D5 (open fifth glow)
-        [[2.0, 79, 2.2, 0.042]],                                          // G5 (floating high)
-        [[0.5, 77, 2.6, 0.044], [3.25, 75, 1.4, 0.036]],                  // F5 -> Eb5
-        [[1.25, 74, 2.9, 0.040]],                                         // D5 (calm hover)
-        [[0.75, 72, 2.6, 0.042]],                                         // C5
-        [[1.5, 75, 2.4, 0.044], [3.5, 79, 1.4, 0.038]],                   // Eb5 -> G5
-        [[0.75, 82, 2.8, 0.044]],                                         // Bb5 (sunlit crest)
-        [[1.25, 77, 2.8, 0.040]]                                          // F5 (soft suspension)
-      ]
-    },
-
-    // Theme B: Solar Drift (Radiant Ab Lydian -> Gm11 -> Fm9 -> EbMaj9 — wide sunlit expanse)
-    B: {
-      chords: [
-        { b: 44, p: [51, 56, 62, 67], g: [67, 74, 75, 79, 84], air: 74 }, // Abmaj9(#11)
-        { b: 46, p: [53, 58, 62, 67], g: [70, 74, 77, 79, 86], air: 77 }, // Bb6/9
-        { b: 43, p: [50, 55, 62, 65], g: [67, 70, 74, 77, 82], air: 74 }, // Gm11
-        { b: 36, p: [48, 55, 62, 63], g: [67, 70, 74, 79, 82], air: 72 }, // Cm9
-        { b: 41, p: [53, 56, 63, 67], g: [68, 72, 75, 79, 84], air: 75 }, // Fm9
-        { b: 44, p: [51, 58, 63, 67], g: [70, 74, 75, 79, 86], air: 74 }, // Abmaj9/Eb
-        { b: 39, p: [51, 58, 62, 67], g: [67, 74, 77, 79, 82], air: 77 }, // Ebmaj9
-        { b: 43, p: [50, 55, 62, 67], g: [70, 74, 79, 82, 86], air: 74 }  // Ebmaj9/G (luminous lift)
-      ],
-      melody: [
-        [[0.5, 79, 2.8, 0.046], [3.25, 82, 1.5, 0.042]],                  // G5 -> Bb5
-        [[1.0, 86, 2.8, 0.046]],                                          // D6 (high horizon)
-        [[0.75, 82, 2.4, 0.044], [3.0, 79, 1.6, 0.040]],                  // Bb5 -> G5
-        [[1.25, 74, 2.9, 0.042]],                                         // D5 (open breath)
-        [[0.75, 75, 2.4, 0.044], [3.0, 79, 1.6, 0.040]],                  // Eb5 -> G5
-        [[1.0, 81, 2.6, 0.042]],                                          // A5 (Lydian glint!)
-        [[0.5, 82, 2.8, 0.046]],                                          // Bb5
-        [[1.5, 79, 2.6, 0.040]]                                           // G5 (gentle release)
-      ]
-    },
-
-    // Theme C: Quiet Pulse (Deep contemplative Cm9 -> AbMaj9 -> Fm11 -> Bb13sus4 — creative flow)
-    C: {
-      chords: [
-        { b: 36, p: [48, 55, 62, 63], g: [67, 70, 74, 75, 79], air: 72 }, // Cm9
-        { b: 44, p: [51, 56, 63, 67], g: [68, 74, 75, 79, 82], air: 75 }, // Abmaj9(#11)
-        { b: 41, p: [53, 58, 63, 68], g: [70, 72, 75, 79, 82], air: 75 }, // Fm11
-        { b: 39, p: [51, 58, 62, 65], g: [67, 70, 74, 77, 82], air: 70 }, // Ebmaj9
-        { b: 43, p: [50, 55, 62, 65], g: [67, 70, 74, 77, 81], air: 74 }, // Gm11
-        { b: 44, p: [51, 56, 62, 67], g: [70, 74, 75, 79, 84], air: 74 }, // Abmaj9(#11)
-        { b: 41, p: [53, 56, 63, 67], g: [68, 72, 75, 79, 82], air: 72 }, // Fm9
-        { b: 46, p: [53, 58, 63, 67], g: [67, 70, 74, 77, 82], air: 74 }  // Bb13sus4
-      ],
-      melody: [
-        [[0.75, 75, 2.5, 0.044], [3.25, 74, 1.4, 0.038]],                 // Eb5 -> D5
-        [[1.0, 79, 2.8, 0.044]],                                          // G5
-        [[0.5, 77, 2.4, 0.042], [2.75, 75, 1.8, 0.040]],                  // F5 -> Eb5
-        [[1.25, 74, 2.8, 0.042]],                                         // D5
-        [[0.75, 77, 2.5, 0.044], [3.25, 79, 1.5, 0.042]],                 // F5 -> G5
-        [[1.0, 82, 2.8, 0.044]],                                          // Bb5
-        [[0.75, 79, 2.4, 0.042], [3.0, 77, 1.6, 0.038]],                  // G5 -> F5
-        [[1.5, 74, 2.6, 0.040]]                                           // D5 (opens cleanly)
-      ]
-    },
-
-    // Theme D: Still Air (Weightless twilight drift — ultra-calm open fifths dissolving back to Open Sky)
-    D: {
-      chords: [
-        { b: 39, p: [51, 58, 63, 65], g: [70, 74, 77, 79, 82], air: 70 }, // Eb(add9)
-        { b: 44, p: [51, 56, 63, 65], g: [68, 72, 75, 79, 82], air: 75 }, // Ab(add9)
-        { b: 36, p: [48, 55, 62, 65], g: [67, 70, 74, 77, 82], air: 72 }, // Cm11
-        { b: 44, p: [51, 56, 62, 67], g: [70, 74, 75, 79, 84], air: 74 }, // Abmaj9(#11)
-        { b: 41, p: [53, 56, 63, 67], g: [68, 72, 75, 79, 82], air: 72 }, // Fm9
-        { b: 39, p: [51, 58, 62, 67], g: [67, 74, 77, 82, 86], air: 74 }, // Ebmaj9
-        { b: 44, p: [51, 58, 63, 67], g: [70, 74, 79, 82, 86], air: 75 }, // Abmaj9/Eb
-        { b: 39, p: [51, 58, 62, 65], g: [67, 70, 74, 79, 82], air: 70 }  // Ebmaj9 (pure stillness)
-      ],
-      melody: [
-        [[1.5, 79, 2.8, 0.036]],
-        [],
-        [[1.25, 74, 3.0, 0.036]],
-        [],
-        [[1.5, 75, 2.8, 0.036]],
-        [[2.0, 82, 2.5, 0.038]],
-        [],
-        [[1.5, 74, 3.0, 0.034]]
-      ]
-    }
-  };
-
-  // 48-bar (6 x 8-bar) spacious modern ambient journey (~3m33s per full pass):
-  const HORIZON_ARRANGEMENT = [
-    { theme: 'A', name: 'OPEN SKY',      sub: false, glass: 'sparse', lead: false, pulse: 'none', droplets: false, padCutoff: 360, padVol: 0.088, airVol: 0.016 },
-    { theme: 'A', name: 'GLASS HORIZON', sub: true,  glass: 'drift',  lead: true,  pulse: 'none', droplets: true,  padCutoff: 470, padVol: 0.098, airVol: 0.020 },
-    { theme: 'B', name: 'SOLAR DRIFT',   sub: true,  glass: 'lush',   lead: true,  pulse: 'soft', droplets: true,  padCutoff: 610, padVol: 0.112, airVol: 0.024 },
-    { theme: 'C', name: 'QUIET PULSE',   sub: true,  glass: 'drift',  lead: true,  pulse: 'flow', droplets: true,  padCutoff: 540, padVol: 0.104, airVol: 0.022 },
-    { theme: 'B', name: 'HIGH ALTITUDE', sub: true,  glass: 'lush',   lead: false, pulse: 'soft', droplets: true,  padCutoff: 660, padVol: 0.116, airVol: 0.026 },
-    { theme: 'D', name: 'STILL AIR',     sub: false, glass: 'sparse', lead: true,  pulse: 'none', droplets: false, padCutoff: 340, padVol: 0.084, airVol: 0.015 }
-  ];
-
-  /* Deep Silk Sub-Horizon Drone (velvety slow-attack sub foundation — never bouncy) */
-  function playHorizonSub(freq, startT, dur, peakGain) {
-    if (!ctx || !musicGain) return;
-    const o1 = ctx.createOscillator();
-    o1.type = 'sine';
-    o1.frequency.setValueAtTime(freq, startT);
-
-    const o2 = ctx.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.setValueAtTime(freq * 2.0, startT);
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.10;
-
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(215, startT);
-    lp.frequency.exponentialRampToValueAtTime(125, startT + dur);
-
-    const env = ctx.createGain();
-    const atk = Math.min(0.46, dur * 0.20);
-    const rel = Math.min(1.1, dur * 0.34);
-    env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
-    env.gain.setValueAtTime(peakGain * 0.84, startT + Math.max(atk + 0.05, dur - rel));
-    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
-
-    o1.connect(lp);
-    o2.connect(g2);
-    g2.connect(lp);
-    lp.connect(env);
-    routeOut(env, musicGain, musicReverb, 0.24, 0);
-
-    o1.start(startT);
-    o2.start(startT);
-    o1.stop(startT + dur + 0.1);
-    o2.stop(startT + dur + 0.1);
-  }
-
-  /* Watery Bowed-Glass FM Swell (slow lush bloom dissolving into wide hall & tape echo) */
-  function playHorizonGlassBloom(freq, startT, dur, peakGain, pan = 0, harmonicRatio = 2.0) {
-    if (!ctx || !musicGain) return;
-    const car = ctx.createOscillator();
-    car.type = 'sine';
-    car.frequency.setValueAtTime(freq, startT);
-    car.detune.setValueAtTime(rand(-3.2, 3.2), startT);
-
-    const mod = ctx.createOscillator();
-    mod.type = 'sine';
-    mod.frequency.setValueAtTime(freq * harmonicRatio, startT);
-    const modG = ctx.createGain();
-    const atk = Math.min(0.42, dur * 0.24);
-    modG.gain.setValueAtTime(0.0001, startT);
-    modG.gain.linearRampToValueAtTime(freq * 0.34, startT + atk * 1.15);
-    modG.gain.exponentialRampToValueAtTime(0.0001, startT + dur * 0.82);
-    mod.connect(modG);
-    modG.connect(car.frequency);
-
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(2600, freq * 3.1), startT);
-    lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.15), startT + dur);
-
-    const env = ctx.createGain();
-    const rel = Math.min(1.4, dur * 0.48);
-    env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
-    env.gain.setValueAtTime(peakGain * 0.72, startT + Math.max(atk + 0.04, dur - rel));
-    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
-
-    car.connect(lp);
-    lp.connect(env);
-    routeOut(env, musicGain, musicReverb, 0.76, pan);
-    if (musicDelayIn) {
-      const dSend = ctx.createGain();
-      dSend.gain.value = 0.42;
-      env.connect(dSend);
-      dSend.connect(musicDelayIn);
-    }
-
-    car.start(startT);
-    mod.start(startT);
-    car.stop(startT + dur + 0.1);
-    mod.stop(startT + dur + 0.1);
-  }
-
-  /* Warm Analog Tape Drift Wisp (weightless slow-swell floating lead — zero piano/chip attack) */
-  function playHorizonDriftLead(freq, startT, dur, peakGain, pan = 0) {
-    if (!ctx || !musicGain) return;
-    const o1 = ctx.createOscillator();
-    o1.type = 'sine';
-    o1.frequency.setValueAtTime(freq, startT);
-    o1.detune.setValueAtTime(-3.6, startT);
-
-    const o2 = ctx.createOscillator();
-    o2.type = 'triangle';
-    o2.frequency.setValueAtTime(freq, startT);
-    o2.detune.setValueAtTime(3.6, startT);
-    const g2 = ctx.createGain();
-    g2.gain.value = 0.24;
-
-    const drift = ctx.createOscillator();
-    drift.type = 'sine';
-    drift.frequency.setValueAtTime(0.38, startT);
-    const driftG = ctx.createGain();
-    driftG.gain.value = freq * 0.0026;
-    drift.connect(driftG);
-    driftG.connect(o1.frequency);
-    driftG.connect(o2.frequency);
-
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(1850, freq * 2.4), startT);
-    lp.frequency.exponentialRampToValueAtTime(Math.max(460, freq * 1.05), startT + dur);
-
-    const env = ctx.createGain();
-    const atk = Math.min(0.48, dur * 0.28);
-    const rel = Math.min(1.15, dur * 0.45);
-    env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + atk);
-    env.gain.setValueAtTime(peakGain * 0.78, startT + Math.max(atk + 0.04, dur - rel));
-    env.gain.exponentialRampToValueAtTime(0.0001, startT + dur);
-
-    o1.connect(lp);
-    o2.connect(g2);
-    g2.connect(lp);
-    lp.connect(env);
-    routeOut(env, musicGain, musicReverb, 0.80, pan);
-    if (musicDelayIn) {
-      const dSend = ctx.createGain();
-      dSend.gain.value = 0.34;
-      env.connect(dSend);
-      dSend.connect(musicDelayIn);
-    }
-
-    o1.start(startT);
-    o2.start(startT);
-    drift.start(startT);
-    o1.stop(startT + dur + 0.12);
-    o2.stop(startT + dur + 0.12);
-    drift.stop(startT + dur + 0.12);
-  }
-
-  /* Submerged Deep-Water Pulse (pillowy muted sub-breath felt softly underneath the pad) */
-  function playHorizonPulse(startT, peakGain = 0.068) {
-    if (!ctx || !musicGain) return;
-    const o = ctx.createOscillator();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(78, startT);
-    o.frequency.exponentialRampToValueAtTime(42, startT + 0.16);
-
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(160, startT);
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + 0.022);
-    env.gain.exponentialRampToValueAtTime(0.0001, startT + 0.28);
-
-    o.connect(lp);
-    lp.connect(env);
-    routeOut(env, musicGain, musicReverb, 0.26, 0);
-
-    o.start(startT);
-    o.stop(startT + 0.32);
-  }
-
-  /* Soft Filtered Atmospheric Air Droplet (delicate organic stereo mist shimmer) */
-  function playHorizonAirDroplet(startT, peakGain, pan = 0, brightHz = 3600) {
-    if (!ctx || !musicGain || !whiteBuf) return;
-    const src = makeNoise(false);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(brightHz, startT);
-    bp.Q.value = 3.2;
-
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, startT);
-    env.gain.linearRampToValueAtTime(peakGain, startT + 0.018);
-    env.gain.exponentialRampToValueAtTime(0.0001, startT + 0.11);
-
-    src.connect(bp);
-    bp.connect(env);
-    routeOut(env, musicGain, musicReverb, 0.56, pan);
-    if (musicDelayIn) {
-      const dSend = ctx.createGain();
-      dSend.gain.value = 0.24;
-      env.connect(dSend);
-      dSend.connect(musicDelayIn);
-    }
-
-    src.start(startT, rand(0, 2.0), 0.14);
-  }
-
-  function scheduleAmbientPhrase() {
-    if (!synthState.active || !ctx || externalMediaDuck) return;
-    const nowCtx = ctx.currentTime;
-    if (!synthState.nextBarTime || synthState.nextBarTime < nowCtx + 0.04) {
-      synthState.nextBarTime = nowCtx + 0.08;
-    }
-    const barStart = synthState.nextBarTime;
-    synthState.nextBarTime = barStart + HORIZON_BAR;
-
-    const barNum = synthState.barIdx++;
-    const formLen = HORIZON_ARRANGEMENT.length * 8; // 48 bars (~3m33s full arc)
-    const formBar = barNum % formLen;
-    const cycleNum = Math.floor(barNum / formLen);
-    const segIdx = Math.floor(formBar / 8);
-    const barInSec = formBar % 8;
-    const arr = HORIZON_ARRANGEMENT[segIdx];
-    const theme = HORIZON_THEMES[arr.theme];
-    const chord = theme.chords[barInSec];
-    const bt = HORIZON_BEAT;
-
-    const prevSection = synthState.sectionName;
-    synthState.sectionName = arr.name;
-    if (prevSection !== arr.name) notifyUI();
-
-    // 1. Glacially glide the 4-voice tape-drifting cloud pad into the new suspended harmony
-    if (synthState.padOscs.length === 4) {
-      chord.p.forEach((m, idx) => {
-        try {
-          synthState.padOscs[idx].frequency.setTargetAtTime(midiHz(m), barStart, 1.15);
-        } catch (_) {}
-      });
-    }
-    if (synthState.padFilter) {
-      try {
-        const cycleTint = (cycleNum % 2 === 1) ? 45 : 0;
-        synthState.padFilter.frequency.setTargetAtTime(arr.padCutoff + cycleTint, barStart, 1.45);
-      } catch (_) {}
-    }
-    if (synthState.padGain) {
-      try {
-        synthState.padGain.gain.setTargetAtTime(arr.padVol, barStart, 1.35);
-      } catch (_) {}
-    }
-    if (synthState.airFilter && synthState.airGain) {
-      try {
-        synthState.airFilter.frequency.setTargetAtTime(midiHz(chord.air) * 2.0, barStart, 1.25);
-        synthState.airGain.gain.setTargetAtTime(arr.airVol, barStart, 1.35);
-      } catch (_) {}
-    }
-
-    // 2. Deep Silk Sub-Horizon foundation (slow blooming pedal anchoring the world)
-    if (arr.sub) {
-      playHorizonSub(midiHz(chord.b), barStart + 0.04, bt * 3.92, 0.118);
-    }
-
-    // 3. Watery Bowed-Glass FM Blooms drifting across stereo tape echo
-    const gNotes = chord.g;
-    const fmRatio = (cycleNum % 2 === 0) ? 2.0 : 3.0;
-    if (arr.glass === 'sparse') {
-      if (barInSec % 2 === 0) {
-        const pick = gNotes[(barInSec + cycleNum) % gNotes.length];
-        playHorizonGlassBloom(midiHz(pick), barStart + bt * 0.5, bt * 3.2, 0.028, barInSec % 4 === 0 ? -0.34 : 0.34, fmRatio);
-      }
-    } else if (arr.glass === 'drift') {
-      const n1 = gNotes[(barInSec + cycleNum) % gNotes.length];
-      const n2 = gNotes[(barInSec + 2 + cycleNum) % gNotes.length];
-      playHorizonGlassBloom(midiHz(n1), barStart + bt * 0.25, bt * 2.8, 0.032, -0.38, fmRatio);
-      playHorizonGlassBloom(midiHz(n2), barStart + bt * 2.25, bt * 2.6, 0.026, 0.38, 2.0);
-    } else {
-      // 'lush': layered wide-horizon glass swells + distant high octave reflection
-      const n1 = gNotes[barInSec % gNotes.length];
-      const n2 = gNotes[(barInSec + 2) % gNotes.length];
-      const n3 = gNotes[(barInSec + 4) % gNotes.length];
-      playHorizonGlassBloom(midiHz(n1), barStart + bt * 0.0, bt * 2.9, 0.034, -0.44, fmRatio);
-      playHorizonGlassBloom(midiHz(n2), barStart + bt * 1.5, bt * 2.7, 0.028, 0.42, 2.0);
-      playHorizonGlassBloom(midiHz(n3), barStart + bt * 2.75, bt * 2.6, 0.024, -0.22, 3.0);
-      if (barInSec === 3 || barInSec === 7) {
-        playHorizonGlassBloom(midiHz(gNotes[gNotes.length - 1] + 12), barStart + bt * 2.0, bt * 3.1, 0.016, 0.48, 2.0);
-      }
-    }
-
-    // 4. Sparse Warm Analog Drift Wisps (unhurried melodic breath suspended in hall reverb)
-    if (arr.lead) {
-      const melBar = theme.melody[barInSec] || [];
-      melBar.forEach(([bOff, midi, durB, vel], idx) => {
-        const tNote = barStart + bt * bOff + rand(-0.02, 0.02);
-        const pan = (idx % 2 === 0 ? -0.22 : 0.22) + rand(-0.08, 0.08);
-        playHorizonDriftLead(midiHz(midi), tNote, bt * Math.max(1.5, durB), vel, pan);
-      });
-    }
-
-    // 5. Subtle Submerged Pulse & Filtered Air Droplets (only in middle creative-flow chapters)
-    if (arr.pulse === 'soft') {
-      playHorizonPulse(barStart, 0.062);
-      playHorizonPulse(barStart + bt * 2.0, 0.048);
-    } else if (arr.pulse === 'flow') {
-      playHorizonPulse(barStart, 0.068);
-      playHorizonPulse(barStart + bt * 1.5, 0.044);
-      playHorizonPulse(barStart + bt * 2.5, 0.056);
-    }
-
-    if (arr.droplets) {
-      playHorizonAirDroplet(barStart + bt * 1.0, 0.011, -0.36, 3200 + (barInSec % 3) * 380);
-      if (barInSec % 2 === 1 || arr.pulse === 'flow') {
-        playHorizonAirDroplet(barStart + bt * 3.0, 0.010, 0.38, 3850 + (barInSec % 2) * 420);
-      }
-    }
-
-    // Drift-free audio-clock lookahead (~200ms)
-    const delayMs = Math.max(90, Math.round((synthState.nextBarTime - ctx.currentTime - 0.20) * 1000));
-    synthState.timer = setTimeout(scheduleAmbientPhrase, delayMs);
-  }
-
-  function startAmbientSynth() {
-    if (externalMediaDuck) {
-      externalSuspendedBuiltIn = true;
-      return;
-    }
-    if (synthState.active) return;
-    if (!ensureContext()) return;
-    synthState.active = true;
-    synthState.nextBarTime = 0;
-    const now = ctx.currentTime;
-    const formLen = HORIZON_ARRANGEMENT.length * 8;
-    const formBar = synthState.barIdx % formLen;
-    const arr = HORIZON_ARRANGEMENT[Math.floor(formBar / 8)];
-    const first = HORIZON_THEMES[arr.theme].chords[formBar % 8];
-
-    // Breathing 4-voice warm tape-drifting cloud pad with dual glacial LFOs
-    const padFilt = ctx.createBiquadFilter();
-    padFilt.type = 'lowpass';
-    padFilt.frequency.value = arr.padCutoff || 360;
-    padFilt.Q.value = 0.65;
-
-    const lfo = ctx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.065;
-    const lfoG = ctx.createGain();
-    lfoG.gain.value = 95;
-    lfo.connect(lfoG);
-    lfoG.connect(padFilt.frequency);
-    lfo.start(now);
-
-    const driftLfo = ctx.createOscillator();
-    driftLfo.type = 'sine';
-    driftLfo.frequency.value = 0.21;
-    const driftG = ctx.createGain();
-    driftG.gain.value = 4.2; // Gentle ±4.2 cent analog tape wow
-    driftLfo.connect(driftG);
-    driftLfo.start(now);
-
-    const padG = ctx.createGain();
-    padG.gain.setValueAtTime(0.0001, now);
-    padG.gain.linearRampToValueAtTime(arr.padVol || 0.088, now + 3.2);
-    padFilt.connect(padG);
-    padG.connect(musicGain);
-    if (musicReverb) {
-      const rv = ctx.createGain();
-      rv.gain.value = 0.64;
-      padG.connect(rv);
-      rv.connect(musicReverb);
-    }
-
-    const detunes = [-7.0, -2.2, 2.2, 7.0];
-    synthState.padOscs = first.p.map((m, i) => {
-      const o = ctx.createOscillator();
-      o.type = i % 2 === 0 ? 'sine' : 'triangle';
-      o.frequency.value = midiHz(m);
-      o.detune.value = detunes[i] || 0;
-      driftG.connect(o.detune);
-      o.connect(padFilt);
-      o.start(now);
-      return o;
-    });
-
-    // Subtle harmonic air halo (pink noise softly resonating at the chord's upper fifth)
-    if (pinkBuf) {
-      const airSrc = makeNoise(true);
-      const airFilt = ctx.createBiquadFilter();
-      airFilt.type = 'bandpass';
-      airFilt.frequency.value = midiHz(first.air) * 2.0;
-      airFilt.Q.value = 5.5;
-      const airG = ctx.createGain();
-      airG.gain.setValueAtTime(0.0001, now);
-      airG.gain.linearRampToValueAtTime(arr.airVol || 0.016, now + 3.6);
-      airSrc.connect(airFilt);
-      airFilt.connect(airG);
-      airG.connect(musicGain);
-      if (musicReverb) {
-        const airRv = ctx.createGain();
-        airRv.gain.value = 0.72;
-        airG.connect(airRv);
-        airRv.connect(musicReverb);
-      }
-      airSrc.start(now, rand(0, 1.5));
-      synthState.airSrc = airSrc;
-      synthState.airFilter = airFilt;
-      synthState.airGain = airG;
-    }
-
-    synthState.padGain = padG;
-    synthState.padFilter = padFilt;
-    synthState.padLfo = lfo;
-    synthState.padLfoGain = lfoG;
-    synthState.padDriftLfo = driftLfo;
-    synthState.padDriftGain = driftG;
-
-    scheduleAmbientPhrase();
-    notifyUI();
-  }
-
-  function stopAmbientSynth() {
-    if (!synthState.active) return;
-    synthState.active = false;
-    synthState.nextBarTime = 0;
-    clearTimeout(synthState.timer);
-    synthState.timer = null;
-    if (ctx && (synthState.padGain || synthState.airGain)) {
-      const now = ctx.currentTime;
-      const oldGain = synthState.padGain;
-      const oldFilter = synthState.padFilter;
-      const oldOscs = synthState.padOscs.slice();
-      const oldLfo = synthState.padLfo;
-      const oldLfoG = synthState.padLfoGain;
-      const oldDriftLfo = synthState.padDriftLfo;
-      const oldDriftG = synthState.padDriftGain;
-      const oldAirSrc = synthState.airSrc;
-      const oldAirFilt = synthState.airFilter;
-      const oldAirGain = synthState.airGain;
-      try {
-        if (oldGain) {
-          oldGain.gain.cancelScheduledValues(now);
-          oldGain.gain.setTargetAtTime(0.0001, now, 0.25);
-        }
-        if (oldAirGain) {
-          oldAirGain.gain.cancelScheduledValues(now);
-          oldAirGain.gain.setTargetAtTime(0.0001, now, 0.22);
-        }
-      } catch (_) {}
-      setTimeout(() => {
-        oldOscs.forEach(o => { try { o.stop(); o.disconnect(); } catch (_) {} });
-        if (oldLfo) { try { oldLfo.stop(); oldLfo.disconnect(); } catch (_) {} }
-        if (oldLfoG) { try { oldLfoG.disconnect(); } catch (_) {} }
-        if (oldDriftLfo) { try { oldDriftLfo.stop(); oldDriftLfo.disconnect(); } catch (_) {} }
-        if (oldDriftG) { try { oldDriftG.disconnect(); } catch (_) {} }
-        if (oldFilter) { try { oldFilter.disconnect(); } catch (_) {} }
-        if (oldGain) { try { oldGain.disconnect(); } catch (_) {} }
-        if (oldAirSrc) { try { oldAirSrc.stop(); oldAirSrc.disconnect(); } catch (_) {} }
-        if (oldAirFilt) { try { oldAirFilt.disconnect(); } catch (_) {} }
-        if (oldAirGain) { try { oldAirGain.disconnect(); } catch (_) {} }
-      }, 950);
-    }
-    synthState.padOscs = [];
-    synthState.padGain = null;
-    synthState.padFilter = null;
-    synthState.padLfo = null;
-    synthState.padLfoGain = null;
-    synthState.padDriftLfo = null;
-    synthState.padDriftGain = null;
-    synthState.airSrc = null;
-    synthState.airFilter = null;
-    synthState.airGain = null;
-    notifyUI();
   }
 
   /* =====================================================================
@@ -2209,7 +1552,6 @@ export const SFX = (() => {
     fileState.loading = false;
     fileState.failed = false;
     fileState.pendingGesture = false;
-    stopAmbientSynth();
     syncGains(true);
     notifyUI();
   }
@@ -2267,7 +1609,6 @@ export const SFX = (() => {
         fileState.playing = false;
         fileState.loading = false;
         fileState.failed = true;
-        if (cfg.musicEnabled && hasTrackFile()) startAmbientSynth();
         notifyUI();
       });
   }
@@ -2305,7 +1646,6 @@ export const SFX = (() => {
       fileState.loading = false;
       fileState.failed = false;
       fileState.pendingGesture = false;
-      stopAmbientSynth();
       syncFileVolume(false);
       notifyUI();
     });
@@ -2325,9 +1665,6 @@ export const SFX = (() => {
       fileState.loading = false;
       fileState.failed = true;
       fileState.pendingGesture = false;
-      if (cfg.musicEnabled && hasTrackFile()) {
-        startAmbientSynth();
-      }
       notifyUI();
     });
 
@@ -2374,7 +1711,6 @@ export const SFX = (() => {
           fileState.loading = false;
           fileState.failed = false;
           fileState.pendingGesture = false;
-          stopAmbientSynth();
           syncFileVolume(false);
           notifyUI();
         }).catch(err => {
@@ -2389,9 +1725,6 @@ export const SFX = (() => {
           }
           if (err && err.name === 'AbortError') return;
           fileState.failed = true;
-          if (cfg.musicEnabled && hasTrackFile()) {
-            startAmbientSynth();
-          }
           notifyUI();
         });
       }
@@ -2399,7 +1732,6 @@ export const SFX = (() => {
       fileState.playing = false;
       fileState.loading = false;
       fileState.failed = true;
-      if (cfg.musicEnabled && hasTrackFile()) startAmbientSynth();
       notifyUI();
     }
   }
@@ -2442,11 +1774,9 @@ export const SFX = (() => {
     ensureContext();
     musicBooted = true;
     if (hasTrackFile()) {
-      stopAmbientSynth();
       playCurrentFileTrack();
     } else {
       stopFileMusic();
-      startAmbientSynth();
     }
     notifyUI();
   }
@@ -2454,7 +1784,7 @@ export const SFX = (() => {
   function startGameMusic() {
     musicAllowed = true;
     unlock();
-    if (cfg.musicEnabled && !cfg.musicMuted && !synthState.active && !fileState.playing && !fileState.loading) {
+    if (cfg.musicEnabled && !cfg.musicMuted && !fileState.playing && !fileState.loading) {
       startMusic();
     }
     notifyUI();
@@ -2545,7 +1875,6 @@ export const SFX = (() => {
 
   function suspendForLock() {
     stopFileMusic();
-    stopAmbientSynth();
     stopHubSanctuaryMusic();
     stopEnvironmentAudio();
     notifyUI();
@@ -5046,11 +4375,10 @@ export const SFX = (() => {
     externalMediaDuck = next;
 
     if (next) {
-      // Suspend built-in synth, file audio & custom area sequencers so external media runs with 0 double-audio CPU overhead
-      if (synthState.active || fileState.playing || fileState.loading) {
+      // Suspend file audio, Hub soundtrack & custom area sequencers so external media runs with 0 double-audio CPU overhead
+      if (fileState.playing || fileState.loading) {
         externalSuspendedBuiltIn = true;
       }
-      if (synthState.active) stopAmbientSynth();
       if (loopState.active || (fileState.audio && !fileState.audio.paused)) {
         stopFileMusic();
       }
@@ -5064,7 +4392,7 @@ export const SFX = (() => {
 
     applyCustomMusicDuck(customMusicDuck);
     if (prev && !(opts && opts.suppressResume)) {
-      if (cfg.musicEnabled && !cfg.musicMuted && musicAllowed && (externalSuspendedBuiltIn || (!synthState.active && !fileState.playing && !fileState.loading))) {
+      if (cfg.musicEnabled && !cfg.musicMuted && musicAllowed && (externalSuspendedBuiltIn || (!fileState.playing && !fileState.loading))) {
         externalSuspendedBuiltIn = false;
         startMusic();
       }
@@ -5152,14 +4480,9 @@ export const SFX = (() => {
       }
       const tr = AMBIENT_TRACKS[cfg.trackId] || AMBIENT_TRACKS.synth;
       const trackTitle = tr.artist ? `${tr.label} · ${tr.artist}` : tr.label;
-      if (!hasTrackFile()) {
-        if (!active) return { playing: false, text: 'Starts on first input' };
-        const mov = synthState.sectionName ? `Horizon: ${synthState.sectionName}` : 'Playing: ' + trackTitle;
-        return { playing: synthState.active, text: synthState.active ? mov : 'Playing: ' + trackTitle };
-      }
       if (fileState.playing) return { playing: true, text: trackTitle };
       if (fileState.pendingGesture || !active) return { playing: false, text: 'Starts on first input' };
-      if (fileState.failed && synthState.active) return { playing: true, text: 'Fallback synth' };
+      if (fileState.failed) return { playing: false, text: 'Audio unavailable' };
       if (fileState.loading) return { playing: false, text: 'Loading audio...' };
       return { playing: false, text: trackTitle };
     },
@@ -5173,7 +4496,7 @@ export const SFX = (() => {
       cfg.musicVol = clamp(v, 0, 1);
       if (cfg.musicVol > 0) cfg.musicMuted = false;
       syncGains(true);
-      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !synthState.active && !fileState.playing && !fileState.loading) {
+      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !fileState.playing && !fileState.loading) {
         startMusic();
       }
       notifyUI();
@@ -5186,7 +4509,7 @@ export const SFX = (() => {
     toggleMusicMute() {
       cfg.musicMuted = !cfg.musicMuted;
       syncGains();
-      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !synthState.active && !fileState.playing && !fileState.loading) {
+      if (!cfg.musicMuted && cfg.musicEnabled && musicAllowed && !fileState.playing && !fileState.loading) {
         startMusic();
       }
       notifyUI();
@@ -5201,7 +4524,6 @@ export const SFX = (() => {
         startMusic();
       } else {
         stopFileMusic();
-        stopAmbientSynth();
       }
       syncGains();
       notifyUI();
@@ -5217,11 +4539,9 @@ export const SFX = (() => {
       musicBooted = true;
       unlock(false);
       if (hasTrackFile(resolved)) {
-        stopAmbientSynth();
         playCurrentFileTrack();
       } else {
         stopFileMusic();
-        startAmbientSynth();
       }
       syncGains();
       notifyUI();
@@ -5238,7 +4558,7 @@ export const SFX = (() => {
         cfg.trackId = savedTrack;
         cfg.userPickedTrack = true;
       } else {
-        // Default gently to quiet Open Horizon unless user explicitly chose a track
+        // Default gently to quiet Touch The ambient loop unless user explicitly chose a track
         cfg.trackId = 'synth';
         if (!p.userPickedTrack && Number.isFinite(p.musicVol) && Math.abs(p.musicVol - 0.28) < 0.005) {
           cfg.musicVol = 0.16;

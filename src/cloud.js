@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { formatGravityLabel, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { formatGravityLabel, MOTION_BAR_SLOTS, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -11,7 +11,7 @@ import {
   triggerTileAnim
 } from './fx.js';
 import { HUB_ROOM_CODE, HUB_WORLD_ID, isBuiltinHubSpriteId, isHubWorld } from './hubworld.js';
-import { getCurrentCreatorId, getStoredCloudUserId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
+import { getCurrentCreatorId, getLocalCreatorId, getStoredCloudUserId, isBrowserOnline, setIntegrityIdentity, setRoomEditGuard } from './integrity.js';
 import { isSameMediaPlaying, parseMediaLink, playMediaLink, stopMediaPlayer } from './mediaPlayer.js';
 import { detonateExplosive, loadWorldPlayerPos } from './physics.js';
 import {
@@ -51,6 +51,7 @@ import {
   serializeSprite
 } from './storage.js';
 import { getMotionEffectCanvas, resolveMotionSoundPayload, tickMotionEmitter } from './motionEngine.js';
+import { renderMotionBar } from './ui/motionBar.js';
 import { renderSidebar } from './ui/sidebar.js';
 import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
@@ -1014,11 +1015,30 @@ async function ensureUserProfile(sb, user) {
   return { display_name: fallbackName, prefs: buildCloudPrefsPayload() };
 }
 
+function shouldClaimPreSignInOwnership(sp, userId) {
+  if (!sp || !userId) return false;
+  if (sp._builtinHub || sp._remoteLocked || sp.collected) return false;
+  const cid = typeof sp.creatorId === 'string' ? sp.creatorId.trim() : '';
+  if (cid === userId) return false;
+  const localCid = getLocalCreatorId();
+  return !cid || cid === localCid || (cid.startsWith('cr_') && !cid.startsWith('cr_ext_'));
+}
+
+function claimPreSignInOwnership(sp, userId) {
+  if (!shouldClaimPreSignInOwnership(sp, userId)) return false;
+  sp.creatorId = userId;
+  if (!sp.creatorName || sp.creatorName === 'PLAYER') {
+    sp.creatorName = cloudState.displayName || sp.creatorName || 'PLAYER';
+  }
+  return true;
+}
+
 async function upsertSpritesBatch(sb, userId, spritesList) {
   if (!spritesList || spritesList.length === 0) return;
   const CHUNK = 25;
   for (let i = 0; i < spritesList.length; i += CHUNK) {
     const batch = spritesList.slice(i, i + CHUNK).map(sp => {
+      claimPreSignInOwnership(sp, userId);
       const ser = serializeSprite(sp);
       return {
         user_id: userId,
@@ -1086,6 +1106,14 @@ async function runSyncCloudNow(opts = null) {
     await flushPendingDeletes(sb, user.id);
 
     if (forcePush) {
+      let claimedLocal = false;
+      for (let i = 0; i < state.sprites.length; i++) {
+        if (claimPreSignInOwnership(state.sprites[i], user.id)) claimedLocal = true;
+      }
+      if (claimedLocal) {
+        isApplyingCloud = true;
+        try { saveSpritesNow(); } finally { isApplyingCloud = false; }
+      }
       await upsertSpritesBatch(sb, user.id, state.sprites);
       await upsertWorldsBatch(sb, user.id, state.worlds);
       await sb.from('profiles').upsert({
@@ -1123,6 +1151,7 @@ async function runSyncCloudNow(opts = null) {
     const localSpMap = new Map(state.sprites.map(s => [s.id, s]));
     const cloudSpMap = new Map(cloudSprites.map(r => [r.sprite_id, r]));
     const spritesToPush = [];
+    const migratedSpriteIds = new Set();
     let localChanged = false;
 
     for (let i = 0; i < cloudSprites.length; i++) {
@@ -1135,6 +1164,10 @@ async function runSyncCloudNow(opts = null) {
         const sp = sanitizeSprite(row.data);
         if (sp) {
           sp.updatedAt = cloudTs || sp.createdAt;
+          if (claimPreSignInOwnership(sp, user.id)) {
+            sp.updatedAt = Math.max(Number(sp.updatedAt) || 0, Date.now());
+            migratedSpriteIds.add(sp.id);
+          }
           if (local) {
             const idx = state.sprites.findIndex(s => s.id === sp.id);
             if (idx !== -1) state.sprites[idx] = sp;
@@ -1149,10 +1182,22 @@ async function runSyncCloudNow(opts = null) {
 
     for (let i = 0; i < state.sprites.length; i++) {
       const sp = state.sprites[i];
+      if (claimPreSignInOwnership(sp, user.id)) {
+        sp.updatedAt = Math.max(Number(sp.updatedAt || sp.createdAt) || 0, Date.now());
+        localChanged = true;
+        migratedSpriteIds.add(sp.id);
+      }
       const cRow = cloudSpMap.get(sp.id);
       const localTs = Number(sp.updatedAt || sp.createdAt) || 0;
       const cloudTs = cRow ? (Number(cRow.client_updated_at) || 0) : -1;
-      if (!cRow || localTs > cloudTs) {
+      const cloudDataCid = cRow && cRow.data && typeof cRow.data.creatorId === 'string'
+        ? cRow.data.creatorId.trim()
+        : '';
+      const cloudNeedsOwnershipRepair = Boolean(
+        cRow && !sp.collected && cloudDataCid !== user.id
+        && (!cloudDataCid || (cloudDataCid.startsWith('cr_') && !cloudDataCid.startsWith('cr_ext_')))
+      );
+      if (!cRow || localTs > cloudTs || migratedSpriteIds.has(sp.id) || cloudNeedsOwnershipRepair) {
         spritesToPush.push(sp);
       }
     }
@@ -1218,24 +1263,62 @@ async function runSyncCloudNow(opts = null) {
       }
     }
 
+    let prefsChanged = false;
     // Apply cloud equipped gear on fresh device if nothing equipped locally
     if (wasFreshLocal && profile && profile.prefs) {
       const p = profile.prefs;
-      if (p.equippedBodyId && getSpriteById(p.equippedBodyId)) state.equippedBodyId = p.equippedBodyId;
-      if (p.equippedHoldableId && getSpriteById(p.equippedHoldableId)) state.equippedHoldableId = p.equippedHoldableId;
-      if (p.equippedDynamicId && getSpriteById(p.equippedDynamicId)) state.equippedDynamicId = p.equippedDynamicId;
+      if (p.equippedBodyId && getSpriteById(p.equippedBodyId)) {
+        state.equippedBodyId = p.equippedBodyId;
+        prefsChanged = true;
+      }
+      if (p.equippedHoldableId && getSpriteById(p.equippedHoldableId)) {
+        state.equippedHoldableId = p.equippedHoldableId;
+        prefsChanged = true;
+      }
+      if (p.equippedDynamicId && getSpriteById(p.equippedDynamicId)) {
+        state.equippedDynamicId = p.equippedDynamicId;
+        prefsChanged = true;
+      }
       if (p.equippedWearables && typeof p.equippedWearables === 'object') {
         clearAllWearables();
         for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
           const wid = p.equippedWearables[WEARABLE_SLOTS[i]];
           const wsp = wid ? getSpriteById(wid) : null;
-          if (wsp && wsp.type === 'WEARABLE') equipWearableSprite(wsp);
+          if (wsp && wsp.type === 'WEARABLE') {
+            equipWearableSprite(wsp);
+            prefsChanged = true;
+          }
         }
       }
     }
 
+    // Restore cloud motion bar assignments on fresh devices or when local motion bars are empty
+    const hasLocalMotionBars = Boolean(
+      state.bodyMotionBars
+      && typeof state.bodyMotionBars === 'object'
+      && Object.values(state.bodyMotionBars).some(arr => Array.isArray(arr) && arr.some(Boolean))
+    );
+    if ((wasFreshLocal || !hasLocalMotionBars) && profile && profile.prefs && profile.prefs.bodyMotionBars && typeof profile.prefs.bodyMotionBars === 'object') {
+      const cleanBars = {};
+      for (const [bKey, arr] of Object.entries(profile.prefs.bodyMotionBars)) {
+        if (!Array.isArray(arr)) continue;
+        const slots = new Array(MOTION_BAR_SLOTS).fill(null);
+        for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
+          const sid = arr[i];
+          if (typeof sid === 'string' && getSpriteById(sid)) {
+            slots[i] = sid;
+          }
+        }
+        if (slots.some(Boolean)) cleanBars[bKey] = slots;
+      }
+      if (Object.keys(cleanBars).length > 0) {
+        state.bodyMotionBars = cleanBars;
+        prefsChanged = true;
+      }
+    }
+
     // Persist any cloud-pulled changes straight to localStorage without bouncing back
-    if (localChanged || worldsChanged) {
+    if (localChanged || worldsChanged || prefsChanged) {
       isApplyingCloud = true;
       try {
         if (localChanged) saveSpritesNow();
@@ -1249,6 +1332,7 @@ async function runSyncCloudNow(opts = null) {
         isApplyingCloud = false;
       }
       renderSidebar();
+      if (state.motionBarOpen) renderMotionBar();
       updateTopUI();
       renderWorld(1);
       renderWorldsModal();

@@ -415,6 +415,7 @@ export const edZoomFitBtn = document.getElementById('edZoomFitBtn');
 export const edGridBtn = document.getElementById('edGridBtn');
 export const bodyGhostBtn = document.getElementById('bodyGhostBtn');
 export const fitPasteCheck = document.getElementById('fitPasteCheck');
+export const removeBgPasteCheck = document.getElementById('removeBgPasteCheck');
 
 export const addSwatchBtn = document.getElementById('addSwatchBtn');
 export const resetPaletteBtn = document.getElementById('resetPaletteBtn');

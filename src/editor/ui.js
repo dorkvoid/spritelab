@@ -93,6 +93,7 @@ import {
   farbackMiniWrap,
   fitPasteCheck,
   fitStripBtn,
+  removeBgPasteCheck,
   flipHBtn,
   sceneryModal,
   flipVBtn,
@@ -2085,8 +2086,9 @@ export function initEditorStaticUI() {
     const maxSlice = policy.single ? 1 : policy.max;
     const count = clamp(Math.floor(w / fw), 1, maxSlice);
     const sliced = [];
+    const removeBg = Boolean(removeBgPasteCheck && removeBgPasteCheck.checked);
     for (let i = 0; i < count; i++) {
-      sliced.push(extractPixelsFromImageRect(img, i * fw, 0, fw, h, editor.size, fitPasteCheck.checked));
+      sliced.push(extractPixelsFromImageRect(img, i * fw, 0, fw, h, editor.size, fitPasteCheck.checked, removeBg));
     }
     clearEditorSelection(false);
     pushUndo();
@@ -2116,10 +2118,11 @@ export function initEditorStaticUI() {
     if (isEditorFxOpen()) cancelEditorFx(true);
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
-    const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked);
+    const removeBg = Boolean(removeBgPasteCheck && removeBgPasteCheck.checked);
+    const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked, removeBg);
     editor.pendingStripImg = null;
     stripBar.classList.remove('visible');
-    pastePixelsAsFloatingSelection(extracted, `FITTED ${w}x${h} (MOVE OR ESC)`);
+    pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'FITTED'} ${w}x${h} (MOVE OR ESC)`);
   });
 
   dismissStripBtn.addEventListener('click', () => {

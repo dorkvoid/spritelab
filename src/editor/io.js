@@ -59,6 +59,7 @@ import {
   editorStageScroll,
   fitPasteCheck,
   onionBtn,
+  removeBgPasteCheck,
   showToast,
   spriteNameInput,
   stripBar,
@@ -226,7 +227,288 @@ function measureOpaqueBounds(img, sx, sy, sw, sh) {
   return { x: sx + minX, y: sy + minY, w: maxX - minX + 1, h: maxY - minY + 1 };
 }
 
-export function extractPixelsFromImageRect(img, sx, sy, sw, sh, targetSize, fitScale = true) {
+function extractPhotoCutoutPixels(img, sx, sy, sw, sh, targetSize, fitScale) {
+  const MAX_WORK = 384;
+  const maxDim = Math.max(sw, sh, 1);
+  const workScale = maxDim > MAX_WORK ? (MAX_WORK / maxDim) : 1;
+  const ww = Math.max(1, Math.round(sw * workScale));
+  const wh = Math.max(1, Math.round(sh * workScale));
+
+  const work = document.createElement('canvas');
+  work.width = ww;
+  work.height = wh;
+  const wCtx = work.getContext('2d');
+  wCtx.imageSmoothingEnabled = workScale < 1;
+  if (workScale < 1) wCtx.imageSmoothingQuality = 'high';
+  wCtx.clearRect(0, 0, ww, wh);
+  wCtx.drawImage(img, sx, sy, sw, sh, 0, 0, ww, wh);
+
+  const imgData = wCtx.getImageData(0, 0, ww, wh);
+  const data = imgData.data;
+  const totalPx = ww * wh;
+
+  // 1. Inspect outer border to detect solid/studio backgrounds (skip if already transparent PNG)
+  const borderIndices = [];
+  let borderTrans = 0;
+  for (let x = 0; x < ww; x++) {
+    borderIndices.push(x);
+    if (wh > 1) borderIndices.push((wh - 1) * ww + x);
+  }
+  for (let y = 1; y < wh - 1; y++) {
+    borderIndices.push(y * ww);
+    if (ww > 1) borderIndices.push(y * ww + (ww - 1));
+  }
+  for (let i = 0; i < borderIndices.length; i++) {
+    if (data[borderIndices[i] * 4 + 3] < 32) borderTrans++;
+  }
+
+  if (borderIndices.length > 0 && borderTrans / borderIndices.length < 0.35) {
+    // Quantize border pixels to find dominant background color (extra weight on 4 corners)
+    const buckets = new Map();
+    const cornerSet = new Set([0, ww - 1, (wh - 1) * ww, totalPx - 1]);
+    for (let i = 0; i < borderIndices.length; i++) {
+      const idx = borderIndices[i];
+      const o = idx * 4;
+      if (data[o + 3] < 32) continue;
+      const key = ((data[o] >> 4) << 8) | ((data[o + 1] >> 4) << 4) | (data[o + 2] >> 4);
+      const weight = cornerSet.has(idx) ? 4 : 1;
+      buckets.set(key, (buckets.get(key) || 0) + weight);
+    }
+
+    let bestKey = -1;
+    let bestWeight = -1;
+    buckets.forEach((wgt, k) => {
+      if (wgt > bestWeight) {
+        bestWeight = wgt;
+        bestKey = k;
+      }
+    });
+
+    if (bestKey >= 0) {
+      const seedR = ((bestKey >> 8) & 15) * 16 + 8;
+      const seedG = ((bestKey >> 4) & 15) * 16 + 8;
+      const seedB = (bestKey & 15) * 16 + 8;
+      let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+      for (let i = 0; i < borderIndices.length; i++) {
+        const o = borderIndices[i] * 4;
+        if (data[o + 3] < 32) continue;
+        const d = Math.hypot(data[o] - seedR, data[o + 1] - seedG, data[o + 2] - seedB);
+        if (d <= 36) {
+          sumR += data[o];
+          sumG += data[o + 1];
+          sumB += data[o + 2];
+          cnt++;
+        }
+      }
+      const bgR = cnt > 0 ? sumR / cnt : seedR;
+      const bgG = cnt > 0 ? sumG / cnt : seedG;
+      const bgB = cnt > 0 ? sumB / cnt : seedB;
+
+      // Measure border backdrop variance so softly lit studio gradients clear cleanly
+      let spreadSum = 0;
+      let spreadCnt = 0;
+      for (let i = 0; i < borderIndices.length; i++) {
+        const o = borderIndices[i] * 4;
+        if (data[o + 3] < 32) continue;
+        const d = Math.hypot(data[o] - bgR, data[o + 1] - bgG, data[o + 2] - bgB);
+        if (d <= 56) {
+          spreadSum += d;
+          spreadCnt++;
+        }
+      }
+      const borderSpread = spreadCnt > 0 ? (spreadSum / spreadCnt) : 6;
+      const tol = clamp(34 + borderSpread * 1.45, 36, 66);
+      const gradMaxTol = tol * 1.55;
+
+      // 4-neighbor outer-edge BFS flood fill (preserves enclosed inner pixels like eyes/keys)
+      const bgMask = new Uint8Array(totalPx);
+      const queue = new Int32Array(totalPx);
+      let qHead = 0;
+      let qTail = 0;
+
+      for (let i = 0; i < borderIndices.length; i++) {
+        const idx = borderIndices[i];
+        if (bgMask[idx]) continue;
+        const o = idx * 4;
+        const a = data[o + 3];
+        if (a < 24 || Math.hypot(data[o] - bgR, data[o + 1] - bgG, data[o + 2] - bgB) <= tol) {
+          bgMask[idx] = 1;
+          queue[qTail++] = idx;
+        }
+      }
+
+      let removedCount = qTail;
+      while (qHead < qTail) {
+        const cur = queue[qHead++];
+        const cx = cur % ww;
+        const cy = (cur - cx) / ww;
+        const co = cur * 4;
+        const cr = data[co], cg = data[co + 1], cb = data[co + 2];
+
+        const tryPush = (nx, ny) => {
+          const nIdx = ny * ww + nx;
+          if (bgMask[nIdx]) return;
+          const no = nIdx * 4;
+          const na = data[no + 3];
+          if (na < 24) {
+            bgMask[nIdx] = 1;
+            queue[qTail++] = nIdx;
+            removedCount++;
+            return;
+          }
+          const dBg = Math.hypot(data[no] - bgR, data[no + 1] - bgG, data[no + 2] - bgB);
+          if (dBg <= tol || (dBg <= gradMaxTol && Math.hypot(data[no] - cr, data[no + 1] - cg, data[no + 2] - cb) <= 18)) {
+            bgMask[nIdx] = 1;
+            queue[qTail++] = nIdx;
+            removedCount++;
+          }
+        };
+
+        if (cx > 0) tryPush(cx - 1, cy);
+        if (cx + 1 < ww) tryPush(cx + 1, cy);
+        if (cy > 0) tryPush(cx, cy - 1);
+        if (cy + 1 < wh) tryPush(cx, cy + 1);
+      }
+
+      // Safety guard: only commit cutout if a meaningful foreground subject remains
+      if (removedCount > 0 && removedCount < totalPx * 0.98) {
+        for (let i = 0; i < totalPx; i++) {
+          if (bgMask[i]) data[i * 4 + 3] = 0;
+        }
+        // 1px anti-aliased halo cleanup along the outer cutout boundary
+        const fringeTol = tol * 1.25;
+        for (let y = 0; y < wh; y++) {
+          const row = y * ww;
+          for (let x = 0; x < ww; x++) {
+            const idx = row + x;
+            if (bgMask[idx]) continue;
+            const touchesBg = (x > 0 && bgMask[idx - 1])
+              || (x + 1 < ww && bgMask[idx + 1])
+              || (y > 0 && bgMask[idx - ww])
+              || (y + 1 < wh && bgMask[idx + ww]);
+            if (!touchesBg) continue;
+            const o = idx * 4;
+            const dBg = Math.hypot(data[o] - bgR, data[o + 1] - bgG, data[o + 2] - bgB);
+            if (dBg <= fringeTol) {
+              data[o + 3] = 0;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Measure tight foreground bounding box
+  let minX = ww, maxX = -1, minY = wh, maxY = -1;
+  for (let y = 0; y < wh; y++) {
+    const row = y * ww;
+    for (let x = 0; x < ww; x++) {
+      if (data[(row + x) * 4 + 3] >= 36) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    minX = 0; minY = 0; maxX = ww - 1; maxY = wh - 1;
+  }
+  const boxW = maxX - minX + 1;
+  const boxH = maxY - minY + 1;
+
+  // 3. Preserve native 1:1 pixels if the cutout already fits inside targetSize
+  const fitsNatively = boxW <= targetSize && boxH <= targetSize && workScale === 1;
+  const out = createEmptyPixels(targetSize);
+
+  if (fitsNatively || !fitScale) {
+    const dx = Math.floor((targetSize - boxW) * 0.5);
+    const dy = Math.floor((targetSize - boxH) * 0.5);
+    for (let y = 0; y < boxH; y++) {
+      const ty = dy + y;
+      if (ty < 0 || ty >= targetSize) continue;
+      for (let x = 0; x < boxW; x++) {
+        const tx = dx + x;
+        if (tx < 0 || tx >= targetSize) continue;
+        const o = ((minY + y) * ww + (minX + x)) * 4;
+        const a = data[o + 3];
+        if (a >= 112) {
+          out[ty * targetSize + tx] = rgbaToHex(data[o], data[o + 1], data[o + 2], 1);
+        }
+      }
+    }
+    return out;
+  }
+
+  // 4. Exact alpha-weighted area downscale into targetSize x targetSize (zero halo fringes!)
+  const scale = Math.min(targetSize / boxW, targetSize / boxH);
+  const dw = Math.max(1, Math.round(boxW * scale));
+  const dh = Math.max(1, Math.round(boxH * scale));
+  const dx = Math.floor((targetSize - dw) * 0.5);
+  const dy = Math.floor((targetSize - dh) * 0.5);
+
+  for (let oy = 0; oy < dh; oy++) {
+    const fy0 = (oy * boxH) / dh;
+    const fy1 = ((oy + 1) * boxH) / dh;
+    const iy0 = Math.floor(fy0);
+    const iy1 = Math.min(boxH - 1, Math.ceil(fy1) - 1);
+    for (let ox = 0; ox < dw; ox++) {
+      const fx0 = (ox * boxW) / dw;
+      const fx1 = ((ox + 1) * boxW) / dw;
+      const ix0 = Math.floor(fx0);
+      const ix1 = Math.min(boxW - 1, Math.ceil(fx1) - 1);
+
+      let totalArea = 0;
+      let alphaAcc = 0;
+      let rAcc = 0, gAcc = 0, bAcc = 0, wAcc = 0;
+
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const wy = Math.min(fy1, iy + 1) - Math.max(fy0, iy);
+        if (wy <= 0) continue;
+        const rowOff = (minY + iy) * ww + minX;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const wx = Math.min(fx1, ix + 1) - Math.max(fx0, ix);
+          if (wx <= 0) continue;
+          const area = wx * wy;
+          totalArea += area;
+          const o = (rowOff + ix) * 4;
+          const a = data[o + 3] / 255;
+          alphaAcc += a * area;
+          if (a >= 0.12) {
+            const w = a * area;
+            rAcc += data[o] * w;
+            gAcc += data[o + 1] * w;
+            bAcc += data[o + 2] * w;
+            wAcc += w;
+          }
+        }
+      }
+
+      const coverage = totalArea > 0 ? (alphaAcc / totalArea) : 0;
+      if (coverage >= 0.42 && wAcc > 0) {
+        let r = rAcc / wAcc;
+        let g = gAcc / wAcc;
+        let b = bAcc / wAcc;
+        // Gentle contrast + saturation lift so tiny pixelated photo cutouts stay crisp & readable
+        r = (r - 128) * 1.07 + 128;
+        g = (g - 128) * 1.07 + 128;
+        b = (b - 128) * 1.07 + 128;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = clamp(Math.round(lum + (r - lum) * 1.10), 0, 255);
+        g = clamp(Math.round(lum + (g - lum) * 1.10), 0, 255);
+        b = clamp(Math.round(lum + (b - lum) * 1.10), 0, 255);
+        out[(dy + oy) * targetSize + (dx + ox)] = rgbaToHex(r, g, b, 1);
+      }
+    }
+  }
+
+  return out;
+}
+
+export function extractPixelsFromImageRect(img, sx, sy, sw, sh, targetSize, fitScale = true, removeBg = false) {
+  if (removeBg) {
+    return extractPhotoCutoutPixels(img, sx, sy, sw, sh, targetSize, fitScale);
+  }
   const tmp = document.createElement('canvas');
   tmp.width = targetSize;
   tmp.height = targetSize;
@@ -332,8 +614,9 @@ export function importImageIntoEditor(img) {
   const h = img.naturalHeight || img.height;
   if (!w || !h) return false;
 
-  // Detect horizontal spritesheet strip only for multi-cel creation types
-  const looksLikeStrip = !isEditorSingleCelMode() && !isLightGlowMode() && w >= h * 2 && h >= 8 && w >= 24 && (w % h === 0 || w >= h * 3);
+  const removeBg = Boolean(removeBgPasteCheck && removeBgPasteCheck.checked);
+  // Detect horizontal spritesheet strip only for multi-cel creation types (skip when cutting out a photo)
+  const looksLikeStrip = !removeBg && !isEditorSingleCelMode() && !isLightGlowMode() && w >= h * 2 && h >= 8 && w >= 24 && (w % h === 0 || w >= h * 3);
   if (looksLikeStrip) {
     editor.pendingStripImg = img;
     const guessW = h;
@@ -347,8 +630,8 @@ export function importImageIntoEditor(img) {
 
   stripBar.classList.remove('visible');
   editor.pendingStripImg = null;
-  const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked);
-  return pastePixelsAsFloatingSelection(extracted, `PASTED ${w}x${h} (MOVE OR ESC)`);
+  const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked, removeBg);
+  return pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'PASTED'} ${w}x${h} (MOVE OR ESC)`);
 }
 
 export function loadImageSource(srcUrl) {
