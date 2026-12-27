@@ -58,13 +58,19 @@
 .world-map-backdrop {
   perspective: 1800px;
   perspective-origin: 50% 48%;
-  transition: opacity 0.13s ease;
+  visibility: hidden;
+  transition: opacity 0.13s ease, visibility 0s linear 0.13s;
+}
+
+.world-map-backdrop.open {
+  visibility: visible;
+  transition: opacity 0.13s ease, visibility 0s linear 0s;
 }
 
 .world-map-backdrop.is-closing {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.16s ease 0.18s;
+  transition: opacity 0.16s ease 0.18s, visibility 0s linear 0.35s;
 }
 
 .world-map-modal {

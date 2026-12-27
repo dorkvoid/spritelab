@@ -42,34 +42,75 @@ export const envSys = (() => {
      PRE-BAKED PIXEL-ART ATMOSPHERE SPRITES (BUILT ONCE AT STARTUP)
      ----------------------------------------------------------------------- */
 
-  /* 1. Sculpted volumetric pixel-art cumulus & high-cirrus cloud sprites */
+  /* 1. Sculpted volumetric pixel-art cumulus & high-cirrus cloud sprites
+        Uses true 3D puff-by-puff spherical lighting (top-left sunlight, rounded
+        self-shadow pockets beneath overlapping crowns, crisp flat stratified base,
+        and restrained 2x2 Bayer dithering along tone boundaries). */
   function bakeCloudSprite(spec) {
-    const { w, h, lobes, wispy } = spec;
-    const mask = new Uint8Array(w * h);
+    const { w, h, lobes, wispy, baseY: specBaseY } = spec;
+    const nPx = w * h;
+    const mask = new Uint8Array(nPx);
+    const normX = new Float32Array(nPx);
+    const normY = new Float32Array(nPx);
+    const normZ = new Float32Array(nPx);
+    const puffDepth = new Float32Array(nPx).fill(-99);
+    const edgeDist = new Float32Array(nPx);
+
+    // Light from upper-left-front for sculptural cumulus volume
+    const lx = -0.36;
+    const ly = -0.84;
+    const lz = 0.41;
 
     for (let li = 0; li < lobes.length; li++) {
-      const [cx, cy, rx, ry] = lobes[li];
+      const lobe = lobes[li];
+      const cx = lobe[0];
+      const cy = lobe[1];
+      const rx = lobe[2];
+      const ry = lobe[3];
+      const zBias = lobe.length > 4 ? lobe[4] : 0;
       const x0 = Math.max(0, Math.floor(cx - rx - 1));
       const x1 = Math.min(w - 1, Math.ceil(cx + rx + 1));
       const y0 = Math.max(0, Math.floor(cy - ry - 1));
       const y1 = Math.min(h - 1, Math.ceil(cy + ry + 1));
       for (let y = y0; y <= y1; y++) {
-        const ny = (y + 0.5 - cy) / Math.max(0.5, ry);
-        const flatBoost = ny > 0.35 ? (ny - 0.35) * 0.55 : 0;
-        const nyAdj = ny + flatBoost;
+        const nyRaw = (y + 0.5 - cy) / Math.max(0.5, ry);
+        // Subtle cumulus underside flattening below puff equator
+        const ny = nyRaw > 0.28 ? nyRaw + (nyRaw - 0.28) * (wispy ? 0.22 : 0.62) : nyRaw;
         for (let x = x0; x <= x1; x++) {
           const nx = (x + 0.5 - cx) / Math.max(0.5, rx);
-          if (nx * nx + nyAdj * nyAdj <= 1.0) {
-            mask[y * w + x] = 1;
+          const r2 = nx * nx + ny * ny;
+          if (r2 > 1.0) continue;
+          const idx = y * w + x;
+          const nz = Math.sqrt(Math.max(0, 1.0 - r2));
+          const surfZ = nz + zBias;
+          mask[idx] = 1;
+          if (nz > edgeDist[idx]) edgeDist[idx] = nz;
+          if (surfZ > puffDepth[idx]) {
+            puffDepth[idx] = surfZ;
+            normX[idx] = nx;
+            normY[idx] = ny;
+            normZ[idx] = nz;
           }
         }
       }
     }
 
-    const baseY = h - 2;
-    for (let x = 2; x < w - 2; x++) {
-      if (mask[(baseY - 1) * w + x] && mask[(baseY - 1) * w + x - 1] && mask[(baseY - 1) * w + x + 1]) {
-        if ((x * 7 + lobes.length) % 5 !== 0) mask[baseY * w + x] = 1;
+    // Crisp stratified flat cloud base for cumulus clouds
+    const baseLine = Number.isFinite(specBaseY) ? specBaseY : (h - 3);
+    if (!wispy) {
+      for (let y = baseLine + 1; y < h; y++) {
+        for (let x = 0; x < w; x++) mask[y * w + x] = 0;
+      }
+      // Smooth tiny 1px bottom gaps along the main cloud belly so the base reads cleanly stratified
+      for (let x = 3; x < w - 3; x++) {
+        const idx = baseLine * w + x;
+        if (!mask[idx] && mask[(baseLine - 1) * w + x] && mask[idx - 1] && mask[idx + 1]) {
+          mask[idx] = 1;
+          normX[idx] = 0;
+          normY[idx] = 0.82;
+          normZ[idx] = 0.45;
+          edgeDist[idx] = 0.35;
+        }
       }
     }
 
@@ -90,33 +131,74 @@ export const envSys = (() => {
       }
     }
 
+    // 5-tone luminous sky-cloud palette (bright cream-white sunlit crown -> cool periwinkle base)
+    const palCumulus = ['#ffffff', '#f0f6ff', '#d4e4f7', '#a9c1e0', '#839ec4'];
+    const palWispy = ['#ffffff', '#edf5ff', '#d3e5fa', '#aec8e8'];
+
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        if (!mask[y * w + x]) continue;
+        const idx = y * w + x;
+        if (!mask[idx]) continue;
+
         const topY = colTop[x];
         const botY = colBot[x];
         const colH = Math.max(1, botY - topY + 1);
         const topDist = y - topY;
         const botDist = botY - y;
         const vFrac = topDist / colH;
-        const dither = BAYER2[((y & 1) << 1) | (x & 1)] / 4;
+        const bayer = (BAYER2[((y & 1) << 1) | (x & 1)] - 1.5) * 0.055; // subtle centered dither
 
-        const hasLeft = x > 0 && mask[y * w + (x - 1)];
-        const hasRight = x < w - 1 && mask[y * w + (x + 1)];
-        const isTip = !hasLeft || !hasRight;
+        const hasL = x > 0 && mask[idx - 1];
+        const hasR = x < w - 1 && mask[idx + 1];
+        const hasU = y > 0 && mask[idx - w];
+        const hasD = y < h - 1 && mask[idx + w];
+        const isTip = !hasL || !hasR;
 
-        if (wispy && isTip && ((x + y) & 1) === 1) continue;
+        // Delicate tapered pixel-feathered tips on high-altitude cirrus streaks
+        if (wispy) {
+          if (edgeDist[idx] < 0.26 && ((x + y) & 1) === 1) continue;
+          if (isTip && !hasU && ((x ^ y) & 1) === 1) continue;
+          const wLit = (1 - vFrac) * 0.62 + edgeDist[idx] * 0.38 + bayer;
+          let col;
+          if (wLit > 0.78) col = palWispy[0];
+          else if (wLit > 0.56) col = palWispy[1];
+          else if (wLit > 0.34) col = palWispy[2];
+          else col = palWispy[3];
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, 1, 1);
+          continue;
+        }
+
+        // True spherical puff normal illumination blended with global sky height gradient
+        const nDotL = normX[idx] * lx + normY[idx] * ly + normZ[idx] * lz; // roughly -0.7..+1.0
+        const sphereLit = clamp((nDotL + 0.55) / 1.48, 0, 1);
+
+        // Local crown occlusion: check if another taller puff looms directly above this pixel
+        const upperOcc = (y >= 2 && mask[idx - w * 2] && topDist >= 3) ? 0.10 : 0;
+        const baseShadow = botDist === 0 ? 0.32 : (botDist === 1 ? 0.18 : (botDist === 2 ? 0.08 : 0));
+        const topRim = (!hasU && (!hasL || topDist === 0)) ? 0.18 : (topDist <= 1 ? 0.12 : 0);
+
+        const lum = clamp(
+          sphereLit * 0.62 + (1 - vFrac) * 0.38 + topRim - baseShadow - upperOcc + bayer,
+          0,
+          1
+        );
 
         let col;
-        if (topDist === 0 || (topDist === 1 && vFrac < 0.22 + dither * 0.14 && !isTip)) {
-          col = wispy ? '#e4eefc' : '#f4f8ff';
-        } else if (vFrac < 0.42 + dither * 0.16) {
-          col = wispy ? '#c8d7ec' : '#d5e2f4';
-        } else if (botDist <= 0 || vFrac > 0.74 + dither * 0.14) {
-          col = wispy ? '#7c8ea8' : '#7a8da9';
+        if (lum >= 0.80 || (topDist === 0 && !isTip && lum >= 0.64)) {
+          col = palCumulus[0];
+        } else if (lum >= 0.60) {
+          col = palCumulus[1];
+        } else if (lum >= 0.41) {
+          col = palCumulus[2];
+        } else if (lum >= 0.23 && botDist > 0) {
+          col = palCumulus[3];
         } else {
-          col = wispy ? '#9fb2cc' : '#a9bdd8';
+          col = palCumulus[4];
         }
+
+        // Crisp subtle bottom-edge rim softening at outer cloud tips
+        if (!hasD && isTip && lum < 0.32 && ((x + y) & 1) === 1) continue;
 
         ctx.fillStyle = col;
         ctx.fillRect(x, y, 1, 1);
@@ -125,14 +207,122 @@ export const envSys = (() => {
     return c;
   }
 
+  /* 8 richly sculpted cloud forms across 3 sky altitudes:
+     [0..1] High feathery cirrus streaks
+     [2..4] Mid-sky sculpted fair-weather cumulus + satellite wisps
+     [5..7] Grand layered foreground cumulus banks with towering sunlit crowns */
   const CLOUD_SPECS = [
-    { w: 38, h: 11, wispy: true, lobes: [[9, 7, 7, 2.6], [19, 5.5, 11, 3.6], [29, 7, 7.5, 2.5]] },
-    { w: 46, h: 12, wispy: true, lobes: [[10, 7.5, 8, 2.6], [21, 5.5, 10, 3.8], [32, 6.2, 9, 3.2], [39, 8, 5, 2]] },
-    { w: 48, h: 19, wispy: false, lobes: [[11, 13, 9, 4.5], [20, 9.5, 10, 6.8], [30, 10.5, 9.5, 6], [38, 13.5, 7.5, 4]] },
-    { w: 56, h: 21, wispy: false, lobes: [[11, 15, 9.5, 4.5], [21, 11.5, 10.5, 6.5], [31, 9, 11, 7.8], [42, 12.5, 9, 5.5], [48, 15.5, 6, 3.5]] },
-    { w: 42, h: 17, wispy: false, lobes: [[10, 12, 8, 4], [20, 8.5, 10, 6.5], [31, 11.5, 8.5, 4.5]] },
-    { w: 66, h: 25, wispy: false, lobes: [[12, 18, 10.5, 5], [23, 13.5, 12, 8], [35, 10.5, 13, 9.2], [47, 14, 11, 7.2], [56, 18.5, 8, 4.2]] },
-    { w: 58, h: 23, wispy: false, lobes: [[11, 16.5, 9.5, 4.8], [22, 11.5, 11.5, 8], [34, 12.5, 11.5, 7.2], [45, 15.5, 9.5, 5.2], [51, 18, 5.5, 3.2]] }
+    // Tier 0: High wind-swept feathery cirrus streaks
+    {
+      w: 76, h: 15, wispy: true,
+      lobes: [
+        [14, 9.5, 11, 2.2, 0.0],
+        [30, 7.2, 16, 3.2, 0.2],
+        [48, 6.2, 15, 2.8, 0.15],
+        [63, 8.2, 10, 2.0, 0.0],
+        [24, 10.5, 10, 1.8, 0.25],
+        [55, 9.5, 9, 1.8, 0.2]
+      ]
+    },
+    {
+      w: 88, h: 16, wispy: true,
+      lobes: [
+        [15, 10.5, 12, 2.1, 0.0],
+        [33, 8.0, 17, 3.4, 0.15],
+        [52, 6.4, 18, 3.5, 0.25],
+        [71, 8.0, 13, 2.5, 0.1],
+        [42, 10.6, 15, 2.0, 0.3],
+        [64, 10.8, 10, 1.8, 0.2]
+      ]
+    },
+    // Tier 1: Sculpted mid-sky cumulus with stepped crowns & trailing wisp
+    {
+      w: 68, h: 27, wispy: false, baseY: 23,
+      lobes: [
+        [11, 21.5, 7, 3.2, 0.0],
+        [20, 17.5, 10, 7.0, 0.10],
+        [31, 12.2, 11.5, 9.8, 0.25],
+        [43, 15.2, 10.5, 8.2, 0.15],
+        [53, 19.5, 8.5, 5.0, 0.05],
+        [25, 19.5, 9, 5.2, 0.38],
+        [38, 19.8, 9.5, 5.2, 0.40],
+        [62, 21.2, 4.2, 2.2, 0.0]
+      ]
+    },
+    {
+      w: 80, h: 30, wispy: false, baseY: 26,
+      lobes: [
+        [11, 23.8, 7.5, 3.4, 0.0],
+        [21, 19.5, 10.5, 7.4, 0.10],
+        [33, 15.0, 11.5, 9.5, 0.18],
+        [46, 11.8, 13, 11.2, 0.28],
+        [58, 16.8, 11, 8.5, 0.16],
+        [68, 22.0, 8.5, 4.8, 0.05],
+        [29, 21.8, 10, 5.4, 0.42],
+        [43, 21.5, 11, 6.0, 0.46],
+        [56, 22.4, 9.5, 4.8, 0.38]
+      ]
+    },
+    {
+      w: 60, h: 24, wispy: false, baseY: 20,
+      lobes: [
+        [10, 18.5, 6.5, 3.0, 0.0],
+        [19, 14.2, 9.5, 6.8, 0.15],
+        [30, 10.8, 11, 8.6, 0.28],
+        [41, 14.8, 9.5, 6.4, 0.16],
+        [49, 18.2, 7.2, 3.6, 0.06],
+        [26, 17.2, 9, 4.6, 0.40],
+        [37, 17.8, 8.5, 4.2, 0.36]
+      ]
+    },
+    // Tier 2: Grand hero foreground cumulus banks with billowing layered crowns
+    {
+      w: 98, h: 37, wispy: false, baseY: 32,
+      lobes: [
+        [12, 29.5, 8.5, 4.2, 0.0],
+        [23, 24.0, 12.5, 9.2, 0.10],
+        [36, 17.5, 14, 12.2, 0.20],
+        [51, 13.8, 15.5, 13.8, 0.28],
+        [66, 18.2, 13.5, 11.4, 0.20],
+        [79, 23.8, 11.5, 8.2, 0.10],
+        [88, 29.2, 7.5, 4.2, 0.02],
+        [30, 26.8, 12, 6.8, 0.42],
+        [46, 25.5, 14, 7.8, 0.48],
+        [62, 26.4, 12.5, 7.0, 0.44],
+        [75, 28.0, 9.5, 5.2, 0.36]
+      ]
+    },
+    {
+      w: 110, h: 40, wispy: false, baseY: 35,
+      lobes: [
+        [13, 32.0, 9.5, 4.4, 0.0],
+        [26, 26.0, 13.5, 9.8, 0.10],
+        [41, 18.5, 15.5, 13.5, 0.24],
+        [56, 14.5, 16.5, 14.8, 0.30],
+        [72, 19.2, 15, 12.4, 0.20],
+        [86, 25.5, 12.5, 8.8, 0.10],
+        [98, 31.2, 9, 4.8, 0.02],
+        [34, 29.2, 13.5, 7.2, 0.44],
+        [51, 27.6, 15.5, 8.5, 0.50],
+        [68, 28.4, 14, 7.6, 0.46],
+        [84, 30.2, 11, 5.6, 0.38]
+      ]
+    },
+    {
+      w: 86, h: 33, wispy: false, baseY: 29,
+      lobes: [
+        [11, 26.2, 8, 3.8, 0.0],
+        [22, 20.8, 11.5, 8.4, 0.12],
+        [35, 14.5, 13.5, 11.8, 0.28],
+        [49, 16.5, 13, 10.6, 0.20],
+        [62, 21.2, 11.5, 8.0, 0.12],
+        [73, 25.8, 9, 4.8, 0.04],
+        [28, 23.6, 11, 6.2, 0.42],
+        [43, 23.4, 12.5, 6.6, 0.46],
+        [58, 24.4, 10.5, 5.6, 0.40],
+        [81, 26.8, 4.0, 2.2, 0.0]
+      ]
+    }
   ];
   const cloudSprites = CLOUD_SPECS.map(bakeCloudSprite);
 
@@ -279,8 +469,9 @@ export const envSys = (() => {
   const snowHeroSprite = bakeSnowSprite('hero');
   const snowMidSprite = bakeSnowSprite('mid');
 
-  /* 5. Pre-baked undulating translucent RISING HEAT shimmer ribbon sprites */
-  function bakeHeatRibbon(phaseSeed, bw, bh) {
+  /* 5. Pre-baked delicate tall S-wave RISING HEAT thermal shimmer wisps (slender translucent rising air,
+        evenly distributed across the entire area — never thick smudges or single-tile columns) */
+  function bakeHeatWisp(phaseSeed, bw, bh) {
     const c = document.createElement('canvas');
     c.width = bw;
     c.height = bh;
@@ -289,21 +480,21 @@ export const envSys = (() => {
 
     for (let y = 0; y < bh; y++) {
       const v = y / Math.max(1, bh - 1);
-      // Taper smoothly to zero at both top and bottom ends
-      const env = Math.sin(v * Math.PI);
-      const center = bw * 0.5 + Math.sin(v * Math.PI * 2.4 + phaseSeed) * (bw * 0.22);
-      const halfW = Math.max(0.75, 1.35 * env);
+      const env = Math.pow(Math.sin(v * Math.PI), 1.15);
+      // Graceful slender 2-cycle vertical S-wave thermal shimmer
+      const center = bw * 0.5 + Math.sin(v * Math.PI * 3.6 + phaseSeed) * (bw * 0.18);
+      const halfW = Math.max(0.7, 1.35 * (0.55 + 0.45 * env));
       for (let x = 0; x < bw; x++) {
         const dist = Math.abs(x + 0.5 - center) / halfW;
-        if (dist > 1.15) continue;
+        if (dist > 1.25) continue;
         const bayer = BAYER2[((y & 1) << 1) | (x & 1)] / 4;
         const core = clamp(1 - dist, 0, 1);
-        const a = env * (0.16 + core * 0.34);
-        if (a < 0.08 + bayer * 0.04) continue;
-        // Warmer amber near lower base, shimmering pale peach-gold higher up
+        const a = env * (0.08 + core * core * 0.24);
+        if (a < 0.055 + bayer * 0.03) continue;
+        // Soft sunlit warm gold-cream air shimmer
         const r = 255;
-        const g = Math.round(146 + (1 - v) * 76);
-        const b = Math.round(62 + (1 - v) * 96);
+        const g = Math.round(188 + (1 - v) * 48);
+        const b = Math.round(118 + (1 - v) * 84);
         ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
         ctx.fillRect(x, y, 1, 1);
       }
@@ -312,9 +503,9 @@ export const envSys = (() => {
   }
 
   const heatRibbonSprites = [
-    bakeHeatRibbon(0.0, 7, 16),
-    bakeHeatRibbon(2.1, 7, 18),
-    bakeHeatRibbon(4.2, 9, 20)
+    bakeHeatWisp(0.0, 7, 24),
+    bakeHeatWisp(2.1, 7, 28),
+    bakeHeatWisp(4.2, 9, 30)
   ];
 
   /* 6. Pre-baked VILLAGE DUST glowing sunlit mote & dandelion fluff sprites */
@@ -512,7 +703,6 @@ export const envSys = (() => {
     WIND: 0
   };
   const _steamSources = [];
-  const _heatSources = [];
 
   function update(world, dt) {
     if (!world || dt <= 0) return;
@@ -546,9 +736,7 @@ export const envSys = (() => {
     let targetWindY = 0;
     let windWeightSum = 0;
     const steamSources = _steamSources;
-    const heatSources = _heatSources;
     steamSources.length = 0;
-    heatSources.length = 0;
 
     const topLeft = screenToWorld(0, 0);
     const botRight = screenToWorld(viewport.width, viewport.height);
@@ -585,8 +773,6 @@ export const envSys = (() => {
         if (val > (target[sub] || 0)) target[sub] = val;
         if (sub === 'STEAM') {
           steamSources.push({ wx: tx * TILE + TILE * 0.5, wy: ty * TILE + 4, w: w * mult });
-        } else if (sub === 'RISING HEAT') {
-          heatSources.push({ wx: tx * TILE + TILE * 0.5, wy: ty * TILE + TILE * 0.4, w: w * mult });
         }
       }
     };
@@ -705,34 +891,43 @@ export const envSys = (() => {
       }
     }
 
-    // 4. RISING HEAT — undulating translucent heat-shimmer ribbons + white-hot/amber ember cinders
+    // 4. RISING HEAT — area-wide shimmering thermal air plumes & rising ember motes across the entire viewport
+    //    (never clustered at the placed ENVIRONMENT tile; naturally lifts off exposed floors & lower air evenly)
     if (levels['RISING HEAT'] > 0.01) {
-      const n = emitCount(28 * levels['RISING HEAT']);
+      const n = emitCount(26 * levels['RISING HEAT']);
+      const minVisTy = Math.floor(topLeft.wy / TILE);
+      const maxVisTy = Math.ceil(botRight.wy / TILE);
       for (let i = 0; i < n; i++) {
-        const fromTile = heatSources.length > 0 && Math.random() < 0.58;
-        let sx, sy;
-        if (fromTile) {
-          const src = heatSources[Math.floor(Math.random() * heatSources.length)];
-          sx = src.wx + (Math.random() - 0.5) * TILE * 2.4;
-          sy = src.wy + (Math.random() - 0.5) * TILE * 0.7;
-        } else {
-          sx = topLeft.wx - 16 + Math.random() * (viewW + 32);
-          sy = topLeft.wy + viewH * (0.48 + Math.random() * 0.58);
+        const sx = topLeft.wx - 20 + Math.random() * (viewW + 40);
+        let sy = topLeft.wy + viewH * (0.34 + Math.random() * 0.70);
+
+        // ~40% of spawns sample exposed sunlit ground/floor tops across the entire visible screen
+        if (Math.random() < 0.42) {
+          const tx = Math.floor(sx / TILE);
+          const scanTop = Math.max(minVisTy, Math.floor((topLeft.wy + viewH * 0.25) / TILE));
+          const scanBot = Math.min(maxVisTy + 1, scanTop + 26);
+          for (let ty = scanTop; ty <= scanBot; ty++) {
+            if ((isFullSolidAt(world, tx, ty) || isOneWayAt(world, tx, ty)) && !isFullSolidAt(world, tx, ty - 1)) {
+              sy = ty * TILE - 1 - Math.random() * 2;
+              break;
+            }
+          }
         }
-        const isSpark = Math.random() < 0.56;
-        const maxL = isSpark ? (1.15 + Math.random() * 1.05) : (1.35 + Math.random() * 0.95);
+
+        const isSpark = Math.random() < 0.48;
+        const maxL = isSpark ? (1.45 + Math.random() * 1.25) : (1.6 + Math.random() * 1.15);
         spawnEnvParticle({
           kind: 'RISING HEAT',
           isSpark,
           spriteIdx: Math.floor(Math.random() * heatRibbonSprites.length),
           x: sx,
           y: sy,
-          vx: windX * 0.45 + (Math.random() - 0.5) * 14,
-          vy: isSpark ? -(28 + Math.random() * 30) : -(16 + Math.random() * 14),
+          vx: windX * 0.48 + (Math.random() - 0.5) * 12,
+          vy: isSpark ? -(22 + Math.random() * 24) : -(13 + Math.random() * 11),
           life: maxL,
           maxLife: maxL,
-          size: isSpark ? (Math.random() < 0.35 ? 1.35 : 0.95) : (3.6 + Math.random() * 2.2),
-          alpha: isSpark ? 0.95 : (0.56 + Math.random() * 0.26),
+          size: isSpark ? (Math.random() < 0.35 ? 1.25 : 0.9) : (4.2 + Math.random() * 2.4),
+          alpha: isSpark ? (0.78 + Math.random() * 0.20) : (0.58 + Math.random() * 0.24),
           phase: Math.random() * 6.28
         });
       }
@@ -1016,14 +1211,14 @@ export const envSys = (() => {
 
     const tier = t < 0.20 ? 0 : (t < 0.65 ? 1 : 2);
     const totalSlots = Math.max(1, slotCount | 0);
-    const perBand = totalSlots <= 2 ? 5 : (totalSlots <= 4 ? 4 : 3);
+    const perBand = totalSlots <= 2 ? 4 : (totalSlots <= 4 ? 4 : 3);
     // Zoom-invariant wrap span wide enough to cover the viewport cleanly even at 1.0X zoom
     const invRef = 1 / Math.max(1, refUnit);
-    const bandSpanUnits = Math.max(540, Math.ceil(vpW * invRef * 2.4 + 140));
+    const bandSpanUnits = Math.max(600, Math.ceil(vpW * invRef * 2.45 + 180));
     const halfSpanUnits = bandSpanUnits * 0.5;
     const camUnitX = camX * (depth * 0.50);
     const camUnitY = camY * (depth * 0.24 * 0.35);
-    const bandAlpha = clamp(cloudA * (0.24 + t * 0.28), 0, 0.78);
+    const bandAlpha = clamp(cloudA * (tier === 0 ? 0.58 : (0.64 + t * 0.24)), 0, 0.90);
     const slotOffset = ((slotIdx * 0.371) + 0.11) % 1;
     const scaleBias = hasExplicitUnit ? clamp(refUnit / 3.4, 0.5, 1.0) : 1.0;
 
@@ -1035,24 +1230,25 @@ export const envSys = (() => {
       const seed = cloudBandSeeds[(slotIdx * 7 + j * 3) % cloudBandSeeds.length];
       const spriteIdx = tier === 0
         ? (seed.v % 2)
-        : (tier === 1 ? (2 + (seed.v % 3)) : (5 + (seed.v % 2)));
+        : (tier === 1 ? (2 + (seed.v % 3)) : (5 + (seed.v % 3)));
       const sp = cloudSprites[spriteIdx];
-      const basePx = tier === 0 ? 2 : (tier === 1 ? 3 : (((j + slotIdx) & 1) === 0 ? 3 : 4));
+      // Finer sculpted cloud sprites (60-110px) render crisply at balanced pixel scale
+      const basePx = tier === 0 ? 1.65 : (tier === 1 ? 2.0 : (((j + slotIdx) & 1) === 0 ? 2.2 : 2.6));
       const pxScale = Math.max(1, basePx * scaleBias * layerZoomMult);
-      const drawW = Math.max(4, Math.round(sp.width * pxScale));
-      const drawH = Math.max(2, Math.round(sp.height * pxScale));
+      const drawW = Math.max(8, Math.round(sp.width * pxScale));
+      const drawH = Math.max(4, Math.round(sp.height * pxScale));
 
       const baseUnitX = ((j + slotOffset + seed.xJitter) / perBand) * bandSpanUnits;
-      const speedMult = 0.28 + t * 0.78 + seed.speedJitter;
+      const speedMult = 0.26 + t * 0.74 + seed.speedJitter;
       const rawUnitX = baseUnitX + cloudScroll * speedMult * invRef - camUnitX;
       const relUnitX = (((rawUnitX % bandSpanUnits) + bandSpanUnits) % bandSpanUnits) - halfSpanUnits;
       const sx = Math.round(cx + relUnitX * layerScale - drawW * 0.5);
       if (sx + drawW < -24 || sx > vpW + 24) continue;
 
-      const bandSpan = (j / Math.max(1, perBand)) * 0.26;
-      const yFrac = clamp(0.05 + t * 0.16 + bandSpan + seed.yJitter * 0.65, 0.04, 0.56);
+      const bandSpan = (j / Math.max(1, perBand)) * 0.24;
+      const yFrac = clamp(0.06 + t * 0.14 + bandSpan + seed.yJitter * 0.65, 0.05, 0.50);
       const baseUnitY = (yFrac - 0.5) * vpH * invRef;
-      const bob = Math.sin(envTime * (0.28 + t * 0.16) + seed.phase) * (1.4 + t * 1.8);
+      const bob = Math.sin(envTime * (0.24 + t * 0.14) + seed.phase) * (1.2 + t * 1.4);
       const sy = Math.round(cy + (baseUnitY - camUnitY) * layerScale + bob - drawH * 0.5);
       if (sy < -drawH - 20 || sy > vpH + 20) continue;
       ctx.drawImage(sp, sx, sy, drawW, drawH);
@@ -1232,15 +1428,32 @@ export const envSys = (() => {
       wCtx.fillRect(0, 0, viewport.width, viewport.height);
     }
 
-    // Warm pulsing furnace/mirage lower underglow when RISING HEAT is active
+    // Warm pulsing area-wide furnace/desert mirage glow + horizontal rising thermal shimmer bands
     if (heatA > 0.06) {
-      const pulse = 0.85 + 0.15 * Math.sin(envTime * 2.8);
-      const hGrad = wCtx.createLinearGradient(0, viewport.height * 0.56, 0, viewport.height);
-      hGrad.addColorStop(0, 'rgba(242, 118, 42, 0)');
-      hGrad.addColorStop(0.6, `rgba(242, 118, 42, ${(heatA * 0.065 * pulse).toFixed(4)})`);
-      hGrad.addColorStop(1, `rgba(255, 146, 58, ${(heatA * 0.16 * pulse).toFixed(4)})`);
+      const pulse = 0.86 + 0.14 * Math.sin(envTime * 2.4);
+      const hGrad = wCtx.createLinearGradient(0, viewport.height * 0.52, 0, viewport.height);
+      hGrad.addColorStop(0, 'rgba(242, 128, 48, 0)');
+      hGrad.addColorStop(0.58, `rgba(246, 138, 56, ${(heatA * 0.06 * pulse).toFixed(4)})`);
+      hGrad.addColorStop(1, `rgba(255, 158, 72, ${(heatA * 0.14 * pulse).toFixed(4)})`);
       wCtx.fillStyle = hGrad;
-      wCtx.fillRect(0, viewport.height * 0.56, viewport.width, viewport.height * 0.44);
+      wCtx.fillRect(0, viewport.height * 0.52, viewport.width, viewport.height * 0.48);
+
+      // Soft full-width rising mirage shimmer bands across the lower viewport (area-wide, zero single-tile clustering)
+      const bandCount = 3;
+      for (let b = 0; b < bandCount; b++) {
+        const prog = ((envTime * (0.20 + b * 0.04) + b / bandCount) % 1);
+        const by = Math.round(viewport.height * (0.98 - prog * 0.44));
+        const bh = 28 + b * 10;
+        const env = Math.sin(prog * Math.PI);
+        const shimmerA = heatA * env * 0.055;
+        if (shimmerA <= 0.002) continue;
+        const sGrad = wCtx.createLinearGradient(0, by - bh, 0, by + bh);
+        sGrad.addColorStop(0, 'rgba(255, 212, 136, 0)');
+        sGrad.addColorStop(0.5, `rgba(255, 206, 128, ${shimmerA.toFixed(4)})`);
+        sGrad.addColorStop(1, 'rgba(255, 174, 92, 0)');
+        wCtx.fillStyle = sGrad;
+        wCtx.fillRect(0, by - bh, viewport.width, bh * 2);
+      }
     }
 
     // Layered organic feathered pixel-art MIST banks
@@ -1382,12 +1595,12 @@ export const envSys = (() => {
           wCtx.fillStyle = age < 0.35 ? '#fff4cf' : (age < 0.7 ? '#ffc462' : '#e85b24');
           wCtx.fillRect(p.x - s * 0.5, p.y - s * 0.5, s, s);
         } else {
-          // Pre-baked undulating translucent thermal shimmer ribbon
+          // Delicate slender rising S-wave thermal shimmer wisp
           const sp = heatRibbonSprites[p.spriteIdx % heatRibbonSprites.length];
           const rw = p.size;
           const rh = rw * (sp.height / sp.width);
-          const sway = Math.sin(envTime * 6.5 + p.phase) * 0.7;
-          wCtx.globalAlpha = p.alpha * Math.sin(age * Math.PI) * 0.75;
+          const sway = Math.sin(envTime * 5.2 + p.phase) * 0.85;
+          wCtx.globalAlpha = p.alpha * Math.sin(age * Math.PI) * 0.85;
           wCtx.drawImage(sp, p.x - rw * 0.5 + sway, p.y - rh * 0.5, rw, rh);
         }
       } else if (p.kind === 'STEAM') {
@@ -1541,27 +1754,29 @@ export const envSys = (() => {
       }
     } else if (sub === 'RISING HEAT') {
       const hGrad = ctx.createLinearGradient(0, dim * 0.45, 0, dim);
-      hGrad.addColorStop(0, 'rgba(242, 118, 42, 0)');
-      hGrad.addColorStop(1, 'rgba(255, 146, 58, 0.24)');
+      hGrad.addColorStop(0, 'rgba(242, 128, 48, 0)');
+      hGrad.addColorStop(1, 'rgba(255, 158, 72, 0.22)');
       ctx.fillStyle = hGrad;
       ctx.fillRect(0, dim * 0.45, dim, dim * 0.55);
 
-      // Shimmering heat ribbons
+      // Delicate rising S-wave thermal shimmer wisps
       for (let r = 0; r < 5; r++) {
         const sp = heatRibbonSprites[r % heatRibbonSprites.length];
-        const prog = ((tNow * 0.42 + r * 0.21) % 1);
-        const x = 14 + ((r * 23) % (dim - 28)) + Math.sin(tNow * 5 + r * 2) * 3;
-        const y = dim * 0.92 - prog * dim * 0.78;
-        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.65;
-        ctx.drawImage(sp, Math.round(x - 5), Math.round(y - 12), 10, 24);
+        const prog = ((tNow * 0.36 + r * 0.21) % 1);
+        const x = 10 + ((r * 21) % Math.max(16, dim - 20)) + Math.sin(tNow * 4.4 + r * 2) * 2.5;
+        const y = dim * 0.94 - prog * dim * 0.78;
+        const pw = 8;
+        const ph = Math.round(pw * (sp.height / sp.width));
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.80;
+        ctx.drawImage(sp, Math.round(x - pw * 0.5), Math.round(y - ph * 0.5), pw, ph);
       }
-      // Rising glowing ember sparks
-      const n = Math.round(14 * countScale);
+      // Rising glowing ember sparks across entire frame
+      const n = Math.round(12 * countScale);
       for (let i = 0; i < n; i++) {
-        const prog = ((tNow * (0.55 + (i % 3) * 0.14) + i / n) % 1);
-        const x = ((i * 19 + Math.sin(tNow * 4.5 + i) * 6) % dim + dim) % dim;
+        const prog = ((tNow * (0.48 + (i % 3) * 0.14) + i / n) % 1);
+        const x = ((i * 19 + Math.sin(tNow * 4.0 + i) * 6) % dim + dim) % dim;
         const y = dim - prog * (dim + 8);
-        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.92;
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.88;
         ctx.fillStyle = prog < 0.4 ? '#ff9a36' : '#d94d1e';
         ctx.fillRect(Math.round(x) - 1, Math.round(y), 3, 1);
         ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 3);
@@ -1599,17 +1814,17 @@ export const envSys = (() => {
       }
     } else if (sub === 'CLOUDS') {
       const previewClouds = [
-        { sp: cloudSprites[0], y: 12, spd: 8, a: 0.36, sc: 1 },
-        { sp: cloudSprites[2], y: 28, spd: 13, a: 0.56, sc: 1 },
-        { sp: cloudSprites[5], y: 48, spd: 18, a: 0.72, sc: 1 }
+        { sp: cloudSprites[0], y: 10, spd: 7, a: 0.52, sc: 0.75 },
+        { sp: cloudSprites[2], y: 26, spd: 12, a: 0.78, sc: 0.85 },
+        { sp: cloudSprites[5], y: 48, spd: 17, a: 0.90, sc: 0.80 }
       ];
       for (let i = 0; i < previewClouds.length; i++) {
         const pc = previewClouds[i];
-        const cw = pc.sp.width * pc.sc;
-        const ch = pc.sp.height * pc.sc;
+        const cw = Math.round(pc.sp.width * pc.sc);
+        const ch = Math.round(pc.sp.height * pc.sc);
         const span = dim + cw + 14;
         const x = Math.round((((i * 46 + tNow * pc.spd) % span) + span) % span - cw);
-        ctx.globalAlpha = clamp(pc.a * mult, 0.22, 0.9);
+        ctx.globalAlpha = clamp(pc.a * mult, 0.30, 0.95);
         ctx.drawImage(pc.sp, x, pc.y, cw, ch);
       }
       ctx.globalAlpha = 1;

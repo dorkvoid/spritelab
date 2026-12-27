@@ -2656,6 +2656,10 @@
   overflow: hidden;
   cursor: crosshair;
   opacity: 1;
+  pointer-events: none;
+}
+
+.world-map-backdrop.open:not(.is-closing) .world-map-modal:not(.is-folding) .world-map-stage {
   pointer-events: auto;
 }
 
