@@ -56,21 +56,30 @@
 }
 
 .world-map-backdrop {
+  display: none;
   perspective: 1800px;
   perspective-origin: 50% 48%;
-  visibility: hidden;
-  transition: opacity 0.13s ease, visibility 0s linear 0.13s;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
 }
 
 .world-map-backdrop.open {
-  visibility: visible;
-  transition: opacity 0.13s ease, visibility 0s linear 0s;
+  display: flex;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.world-map-backdrop.is-opening {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
 }
 
 .world-map-backdrop.is-closing {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.16s ease 0.18s, visibility 0s linear 0.35s;
+  transition: opacity 0.14s ease 0.15s;
 }
 
 .world-map-modal {

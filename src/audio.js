@@ -3747,13 +3747,13 @@ export const SFX = (() => {
     if (!ensureContext()) return;
     if (opening) {
       // Right cover unfolds first, then left inside flap opens smoothly across the stereo field
-      const a = playSfxSample('map_unfold', { vol: 0.42, rate: 0.96, rateJitter: 0.03, delay: 0.045, pan: 0.14, wet: 0.24 });
-      const b = playSfxSample('map_fold_leaf', { vol: 0.30, rate: 1.08, rateJitter: 0.03, delay: 0.175, pan: -0.14, wet: 0.22 });
+      const a = playSfxSample('map_unfold', { vol: 0.42, rate: 0.98, rateJitter: 0.03, delay: 0.03, pan: 0.14, wet: 0.24 });
+      const b = playSfxSample('map_fold_leaf', { vol: 0.30, rate: 1.08, rateJitter: 0.03, delay: 0.13, pan: -0.14, wet: 0.22 });
       if (a || b) return;
     } else {
       // Left inside flap tucks in first, then right cover folds shut over it
       const a = playSfxSample('map_fold_leaf', { vol: 0.28, rate: 0.94, rateJitter: 0.03, delay: 0.0, pan: -0.14, wet: 0.20 });
-      const b = playSfxSample('map_refold', { vol: 0.40, rate: 0.92, rateJitter: 0.03, delay: 0.095, pan: 0.14, wet: 0.22 });
+      const b = playSfxSample('map_refold', { vol: 0.40, rate: 0.92, rateJitter: 0.03, delay: 0.08, pan: 0.14, wet: 0.22 });
       if (a || b) return;
     }
     const t = safeStartTime(ctx.currentTime);

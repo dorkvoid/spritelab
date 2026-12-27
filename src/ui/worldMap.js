@@ -66,9 +66,10 @@ let dragState = null;
 let foldState = 'closed'; // 'closed' | 'opening' | 'open' | 'closing'
 let foldAnimTimer = 0;
 let foldOpenRaf = 0;
+let lastPulseDrawTime = 0;
 
-const TRIFOLD_OPEN_MS = 540;
-const TRIFOLD_CLOSE_MS = 360;
+const TRIFOLD_OPEN_MS = 440;
+const TRIFOLD_CLOSE_MS = 310;
 
 const view = {
   camTx: 0,
@@ -232,48 +233,52 @@ function resizeMapCanvas() {
   }
 }
 
-/* Copies the live rendered map 1:1 onto the 3D-folding Center & Right leaves */
+/* Copies the live rendered map ONCE at 1x CSS resolution onto the 3D-folding Center & Right leaves
+   so the GPU composites lightweight cached textures at full refresh rate with zero per-frame re-uploads */
 function syncTrifoldSlices() {
   if (!worldMapCanvas || !mapFoldCenterCanvas || !mapFoldRightCanvas) return;
-  const fullW = worldMapCanvas.width;
-  const fullH = worldMapCanvas.height;
-  if (fullW < 2 || fullH < 2) return;
-  const halfW = Math.floor(fullW * 0.5);
-  const rightW = Math.max(1, fullW - halfW);
+  const srcW = worldMapCanvas.width;
+  const srcH = worldMapCanvas.height;
+  if (srcW < 2 || srcH < 2) return;
+  const srcHalfW = Math.floor(srcW * 0.5);
+  const srcRightW = Math.max(1, srcW - srcHalfW);
+  const dstW = Math.max(2, Math.floor(view.width));
+  const dstH = Math.max(2, Math.floor(view.height));
+  const dstHalfW = Math.floor(dstW * 0.5);
+  const dstRightW = Math.max(1, dstW - dstHalfW);
 
-  if (mapFoldCenterCanvas.width !== halfW || mapFoldCenterCanvas.height !== fullH) {
-    mapFoldCenterCanvas.width = halfW;
-    mapFoldCenterCanvas.height = fullH;
+  if (mapFoldCenterCanvas.width !== dstHalfW || mapFoldCenterCanvas.height !== dstH) {
+    mapFoldCenterCanvas.width = dstHalfW;
+    mapFoldCenterCanvas.height = dstH;
   }
-  if (mapFoldRightCanvas.width !== rightW || mapFoldRightCanvas.height !== fullH) {
-    mapFoldRightCanvas.width = rightW;
-    mapFoldRightCanvas.height = fullH;
+  if (mapFoldRightCanvas.width !== dstRightW || mapFoldRightCanvas.height !== dstH) {
+    mapFoldRightCanvas.width = dstRightW;
+    mapFoldRightCanvas.height = dstH;
   }
 
   const cCtx = mapFoldCenterCanvas.getContext('2d');
   if (cCtx) {
     cCtx.imageSmoothingEnabled = false;
-    cCtx.clearRect(0, 0, halfW, fullH);
-    cCtx.drawImage(worldMapCanvas, 0, 0, halfW, fullH, 0, 0, halfW, fullH);
-    // Crisp valley shadow along center-right hinge edge
-    const g = cCtx.createLinearGradient(halfW - Math.round(10 * view.dpr), 0, halfW, 0);
-    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
-    cCtx.fillStyle = g;
-    cCtx.fillRect(halfW - Math.round(10 * view.dpr), 0, Math.round(10 * view.dpr), fullH);
+    cCtx.clearRect(0, 0, dstHalfW, dstH);
+    cCtx.drawImage(worldMapCanvas, 0, 0, srcHalfW, srcH, 0, 0, dstHalfW, dstH);
   }
 
   const rCtx = mapFoldRightCanvas.getContext('2d');
   if (rCtx) {
     rCtx.imageSmoothingEnabled = false;
-    rCtx.clearRect(0, 0, rightW, fullH);
-    rCtx.drawImage(worldMapCanvas, halfW, 0, rightW, fullH, 0, 0, rightW, fullH);
-    // Subtle paper highlight bevel along right leaf's hinge edge
-    const g = rCtx.createLinearGradient(0, 0, Math.round(10 * view.dpr), 0);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    rCtx.fillStyle = g;
-    rCtx.fillRect(0, 0, Math.round(10 * view.dpr), fullH);
+    rCtx.clearRect(0, 0, dstRightW, dstH);
+    rCtx.drawImage(worldMapCanvas, srcHalfW, 0, srcRightW, srcH, 0, 0, dstRightW, dstH);
+  }
+}
+
+function releaseTrifoldSliceBuffers() {
+  if (mapFoldCenterCanvas && (mapFoldCenterCanvas.width > 1 || mapFoldCenterCanvas.height > 1)) {
+    mapFoldCenterCanvas.width = 1;
+    mapFoldCenterCanvas.height = 1;
+  }
+  if (mapFoldRightCanvas && (mapFoldRightCanvas.width > 1 || mapFoldRightCanvas.height > 1)) {
+    mapFoldRightCanvas.width = 1;
+    mapFoldRightCanvas.height = 1;
   }
 }
 
@@ -347,11 +352,6 @@ function drawOrientedTile(ctx, img, dx, dy, dw, dh, orient, alpha = 1) {
     ctx.drawImage(img, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
   }
   ctx.restore();
-
-  // Keep the 3D-folding paper wings live-synced while unfolding
-  if (foldState === 'opening') {
-    syncTrifoldSlices();
-  }
 }
 
 function drawMapPill(ctx, cx, y, text, borderCol, bgCol, textCol, placedRects = null) {
@@ -387,11 +387,6 @@ function drawMapPill(ctx, cx, y, text, borderCol, bgCol, textCol, placedRects = 
   ctx.fillStyle = textCol;
   ctx.fillText(text, rx + pw * 0.5, ry + ph * 0.5 + 1);
   ctx.restore();
-
-  // Keep the 3D-folding paper wings live-synced while unfolding
-  if (foldState === 'opening') {
-    syncTrifoldSlices();
-  }
 }
 
 export function renderWorldMapCanvas() {
@@ -665,11 +660,6 @@ export function renderWorldMapCanvas() {
   }
 
   ctx.restore();
-
-  // Keep the 3D-folding paper wings live-synced while unfolding
-  if (foldState === 'opening') {
-    syncTrifoldSlices();
-  }
 }
 
 function updateHoverHud() {
@@ -907,32 +897,30 @@ export function openWorldMap(worldId = null) {
   foldState = 'opening';
 
   worldMapModal.classList.remove('is-closing');
-  worldMapModal.classList.add('open');
+  worldMapModal.classList.add('open', 'is-opening');
   if (worldMapBox) {
     worldMapBox.classList.remove('is-closing', 'is-flat');
     worldMapBox.classList.add('is-folding', 'is-folded-start');
   }
   if (mapTogglePinsBtn) mapTogglePinsBtn.classList.toggle('active', showPins);
 
+  // Measure, render, and snapshot the static 1x fold slices ONCE before the 3D transition starts
   resizeMapCanvas();
   renderMapRail();
   fitMapToWorld();
   updateHoverHud();
   syncTrifoldSlices();
-
-  // Commit frame 0 in folded pocket-map cover pose before unfolding
   if (worldMapBox) void worldMapBox.offsetWidth;
-  SFX.playMapFold(true);
 
+  // Start the pure GPU 3D fold on the next clean frame (zero canvas redraws during the fold!)
   foldOpenRaf = requestAnimationFrame(() => {
     foldOpenRaf = 0;
     if (foldState !== 'opening') return;
-    resizeMapCanvas();
-    fitMapToWorld();
-    syncTrifoldSlices();
+    worldMapModal.classList.remove('is-opening');
     if (worldMapBox) {
       worldMapBox.classList.remove('is-folded-start');
     }
+    SFX.playMapFold(true);
     foldAnimTimer = setTimeout(() => {
       foldAnimTimer = 0;
       if (foldState !== 'opening') return;
@@ -941,7 +929,7 @@ export function openWorldMap(worldId = null) {
         worldMapBox.classList.remove('is-folding');
         worldMapBox.classList.add('is-flat');
       }
-      resizeMapCanvas();
+      lastPulseDrawTime = state.uiTime;
       renderWorldMapCanvas();
     }, TRIFOLD_OPEN_MS);
   });
@@ -961,17 +949,18 @@ export function closeWorldMap(opts = null) {
 
   if (immediate || !worldMapBox) {
     foldState = 'closed';
-    worldMapModal.classList.remove('open', 'is-closing');
+    worldMapModal.classList.remove('open', 'is-opening', 'is-closing');
     if (worldMapBox) {
       worldMapBox.classList.remove('is-folding', 'is-folded-start', 'is-closing', 'is-flat');
     }
+    releaseTrifoldSliceBuffers();
     return true;
   }
 
-  // Snapshot the current pan/zoom onto the 3D leaves and fold back into pocket cover
+  // Snapshot the current pan/zoom ONCE onto the 1x 3D leaves and fold cleanly back shut
   foldState = 'closing';
-  renderWorldMapCanvas();
   syncTrifoldSlices();
+  worldMapModal.classList.remove('is-opening');
   worldMapBox.classList.remove('is-flat', 'is-folded-start');
   worldMapBox.classList.add('is-folding');
   void worldMapBox.offsetWidth;
@@ -984,8 +973,9 @@ export function closeWorldMap(opts = null) {
     foldAnimTimer = 0;
     if (foldState !== 'closing') return;
     foldState = 'closed';
-    worldMapModal.classList.remove('open', 'is-closing');
+    worldMapModal.classList.remove('open', 'is-opening', 'is-closing');
     worldMapBox.classList.remove('is-folding', 'is-folded-start', 'is-closing', 'is-flat');
+    releaseTrifoldSliceBuffers();
   }, TRIFOLD_CLOSE_MS);
   return true;
 }
@@ -996,7 +986,13 @@ export function toggleWorldMap() {
 }
 
 export function tickWorldMap() {
-  if (!isWorldMapOpen()) return;
+  // Never re-render canvas or upload GPU textures during 3D fold/unfold transitions!
+  if (foldState !== 'open' || !isWorldMapOpen()) return;
+  const world = getPreviewWorld();
+  const hasLiveAnim = Boolean(focusPulse || (world && world.id === state.activeWorldId));
+  if (!hasLiveAnim) return;
+  if (state.uiTime - lastPulseDrawTime < 0.05) return;
+  lastPulseDrawTime = state.uiTime;
   renderWorldMapCanvas();
 }
 
@@ -1101,6 +1097,7 @@ export function initWorldMapUI() {
 
   if (worldMapCanvas) {
     worldMapCanvas.addEventListener('pointerdown', e => {
+      if (foldState !== 'open' || !isWorldMapOpen()) return;
       if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
       e.preventDefault();
       worldMapCanvas.setPointerCapture(e.pointerId);
@@ -1117,6 +1114,7 @@ export function initWorldMapUI() {
     });
 
     worldMapCanvas.addEventListener('pointermove', e => {
+      if (foldState !== 'open' || !isWorldMapOpen()) return;
       const rect = worldMapCanvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -1149,6 +1147,7 @@ export function initWorldMapUI() {
       dragState = null;
       if (mapCanvasStage) mapCanvasStage.classList.remove('dragging');
       try { worldMapCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (foldState !== 'open' || !isWorldMapOpen()) return;
 
       if (!wasMoved && btn === 0) {
         const rect = worldMapCanvas.getBoundingClientRect();
@@ -1171,7 +1170,7 @@ export function initWorldMapUI() {
     worldMapCanvas.addEventListener('pointerup', finishDrag);
     worldMapCanvas.addEventListener('pointercancel', finishDrag);
     worldMapCanvas.addEventListener('pointerleave', () => {
-      if (!dragState) {
+      if (!dragState && foldState === 'open') {
         hoverTile = null;
         updateHoverHud();
         renderWorldMapCanvas();
@@ -1180,6 +1179,7 @@ export function initWorldMapUI() {
     worldMapCanvas.addEventListener('contextmenu', e => e.preventDefault());
 
     worldMapCanvas.addEventListener('wheel', e => {
+      if (foldState !== 'open' || !isWorldMapOpen()) return;
       e.preventDefault();
       const rect = worldMapCanvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;

@@ -2080,18 +2080,23 @@
   display: flex;
   transform-style: preserve-3d;
   transform: translateX(0%) translateY(0px) rotateX(0deg) scale(1);
-  transition: transform 0.46s cubic-bezier(0.20, 0.94, 0.30, 1) 0.06s;
+  transition: transform 0.36s cubic-bezier(0.20, 0.94, 0.30, 1) 0.04s;
   will-change: transform;
 }
 
 .world-map-modal.is-folded-start .map-trifold-deck {
-  transform: translateX(4%) translateY(18px) rotateX(9deg) scale(0.90);
+  transform: translateX(4%) translateY(14px) rotateX(7deg) scale(0.92);
   transition: none;
 }
 
 .world-map-modal.is-closing .map-trifold-deck {
-  transform: translateX(4%) translateY(18px) rotateX(9deg) scale(0.88);
-  transition: transform 0.31s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.04s;
+  transform: translateX(4%) translateY(14px) rotateX(7deg) scale(0.90);
+  transition: transform 0.26s cubic-bezier(0.45, 0.05, 0.55, 0.95) 0.03s;
+}
+
+.world-map-modal.is-folding,
+.world-map-modal.is-closing {
+  pointer-events: none;
 }
 
 .world-map-modal.is-flat .map-trifold-deck,
@@ -2123,7 +2128,7 @@
   transform-origin: right center;
   z-index: 2;
   transform: translateZ(0px) rotateY(0deg);
-  transition: transform 0.35s cubic-bezier(0.20, 0.96, 0.30, 1) 0.175s;
+  transition: transform 0.29s cubic-bezier(0.20, 0.96, 0.30, 1) 0.13s;
 }
 
 .world-map-modal.is-folded-start .map-leaf-left {
@@ -2133,7 +2138,7 @@
 
 .world-map-modal.is-closing .map-leaf-left {
   transform: translateZ(1px) rotateY(179deg);
-  transition: transform 0.22s cubic-bezier(0.50, 0.04, 0.72, 0.96) 0s;
+  transition: transform 0.19s cubic-bezier(0.50, 0.04, 0.72, 0.96) 0s;
 }
 
 .map-leaf-center {
@@ -2149,7 +2154,7 @@
   transform-origin: left center;
   z-index: 3;
   transform: translateZ(0px) rotateY(0deg);
-  transition: transform 0.34s cubic-bezier(0.22, 0.96, 0.32, 1) 0.075s;
+  transition: transform 0.28s cubic-bezier(0.22, 0.96, 0.32, 1) 0.04s;
 }
 
 .world-map-modal.is-folded-start .map-leaf-right {
@@ -2159,7 +2164,7 @@
 
 .world-map-modal.is-closing .map-leaf-right {
   transform: translateZ(8px) rotateY(-177deg);
-  transition: transform 0.24s cubic-bezier(0.50, 0.04, 0.72, 0.96) 0.095s;
+  transition: transform 0.20s cubic-bezier(0.50, 0.04, 0.72, 0.96) 0.08s;
 }
 
 .map-leaf-face {
@@ -2181,23 +2186,20 @@
 .map-leaf-left > .map-leaf-front {
   border-left: 1px solid var(--border-strong);
   border-right: 1px solid var(--border);
-  box-shadow: -8px 18px 40px rgba(0, 0, 0, 0.45);
-}
-
-.map-leaf-center > .map-leaf-front {
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.52);
 }
 
 .map-leaf-right > .map-leaf-front {
   border-right: 1px solid var(--border-strong);
-  box-shadow: 8px 18px 40px rgba(0, 0, 0, 0.45);
+}
+
+.world-map-modal.is-flat .map-trifold-deck {
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
 }
 
 .map-leaf-back {
   transform: rotateY(180deg);
   background: #151820;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.68);
 }
 
 /* Folded Pocket-Map Cover (back face of Right Leaf) & Left Back Face */
@@ -2271,7 +2273,6 @@
   width: 64px;
   height: 64px;
   image-rendering: pixelated;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
 }
 
 .map-cover-title {
@@ -2329,17 +2330,17 @@
 
 .map-leaf-left .map-leaf-shade {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0%, rgba(0, 0, 0, 0.62) 100%);
-  transition: opacity 0.34s ease 0.175s;
+  transition: opacity 0.28s ease 0.13s;
 }
 
 .map-leaf-center .map-leaf-shade {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.28) 50%, rgba(0, 0, 0, 0.64) 100%);
-  transition: opacity 0.33s ease 0.095s;
+  transition: opacity 0.27s ease 0.06s;
 }
 
 .map-leaf-right .map-leaf-shade {
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.60) 0%, rgba(0, 0, 0, 0.14) 100%);
-  transition: opacity 0.33s ease 0.075s;
+  transition: opacity 0.27s ease 0.04s;
 }
 
 .world-map-modal.is-folded-start .map-leaf-shade {
@@ -2352,7 +2353,7 @@
 }
 
 .world-map-modal.is-closing .map-leaf-left .map-leaf-shade {
-  transition: opacity 0.21s ease 0s;
+  transition: opacity 0.18s ease 0s;
 }
 
 .world-map-modal.is-folded-start .map-leaf-center .map-leaf-shade,
@@ -2361,7 +2362,7 @@
 }
 
 .world-map-modal.is-closing .map-leaf-center .map-leaf-shade {
-  transition: opacity 0.24s ease 0.06s;
+  transition: opacity 0.20s ease 0.04s;
 }
 
 .world-map-modal.is-folded-start .map-leaf-right .map-leaf-shade,
@@ -2370,7 +2371,7 @@
 }
 
 .world-map-modal.is-closing .map-leaf-right .map-leaf-shade {
-  transition: opacity 0.22s ease 0.095s;
+  transition: opacity 0.19s ease 0.08s;
 }
 
 /* Aligned Leaf Headers & Footers (exact 44px height across all 3 leaves) */
@@ -2401,6 +2402,26 @@
   position: relative;
   background: var(--bg-abyss);
   overflow: hidden;
+}
+
+.map-leaf-center .map-leaf-canvas-slot::after,
+.map-leaf-right .map-leaf-canvas-slot::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  pointer-events: none;
+}
+
+.map-leaf-center .map-leaf-canvas-slot::after {
+  right: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.34) 100%);
+}
+
+.map-leaf-right .map-leaf-canvas-slot::after {
+  left: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.075) 0%, transparent 100%);
 }
 
 .map-fold-slice {
@@ -2659,7 +2680,7 @@
   pointer-events: none;
 }
 
-.world-map-backdrop.open:not(.is-closing) .world-map-modal:not(.is-folding) .world-map-stage {
+.world-map-backdrop.open:not(.is-closing) .world-map-modal.is-flat .world-map-stage {
   pointer-events: auto;
 }
 
