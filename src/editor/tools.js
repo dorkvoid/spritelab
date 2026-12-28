@@ -231,14 +231,7 @@ export function updateSymmetryUI() {
       }
     }
     mirrorXBtn.innerHTML = `<svg class="px-ico" viewBox="0 0 16 16">${parts}</svg>`;
-    const labels = [];
-    if (sym.h) labels.push('H');
-    if (sym.v) labels.push('V');
-    if (sym.d1) labels.push('\\');
-    if (sym.d2) labels.push('/');
-    mirrorXBtn.dataset.tip = sym.enabled
-      ? `Mirror drawing ON (${labels.length ? labels.join(' + ') : 'None'}) - press M to turn off`
-      : 'Mirror drawing (M) - paint both sides at once';
+    mirrorXBtn.dataset.tip = 'Mirror (M)';
   }
 
   if (symmetryBar) symmetryBar.classList.toggle('visible', sym.enabled);

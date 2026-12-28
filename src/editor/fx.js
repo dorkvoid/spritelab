@@ -419,30 +419,21 @@ function syncFxUI() {
     fxScopeFrameBtn.textContent = hasSel
       ? 'SELECTION'
       : (isGlow ? 'THIS CELL' : 'THIS FRAME');
-    fxScopeFrameBtn.dataset.tip = hasSel
-      ? 'Apply only inside your current selection'
-      : (isGlow ? 'Apply only to this Light Glow cell' : 'Apply only to the current frame');
   }
   if (fxScopePoseBtn) {
     fxScopePoseBtn.style.display = showPoseBtn ? '' : 'none';
     fxScopePoseBtn.classList.toggle('active', fxState.scope === 'pose');
     fxScopePoseBtn.textContent = `${editor.bodyState} (${poseFrameCount})`;
-    fxScopePoseBtn.dataset.tip = `Apply to all ${poseFrameCount} frames of ${editor.bodyState}`;
   }
   if (fxScopeAllBtn) {
     fxScopeAllBtn.disabled = !multiFrame;
     fxScopeAllBtn.classList.toggle('active', fxState.scope === 'all');
     if (isGlow) {
       fxScopeAllBtn.textContent = 'ALL CELLS (2)';
-      fxScopeAllBtn.dataset.tip = 'Apply to both the 19x19 lamp and 38x38 glow cells';
     } else if (isBody) {
       fxScopeAllBtn.textContent = `ALL FRAMES (${totalFrames})`;
-      fxScopeAllBtn.dataset.tip = `Apply across all ${totalFrames} animated frames & poses of this Body`;
     } else {
       fxScopeAllBtn.textContent = multiFrame ? `ALL FRAMES (${totalFrames})` : 'ALL FRAMES';
-      fxScopeAllBtn.dataset.tip = multiFrame
-        ? `Apply across all ${totalFrames} animated frames at once`
-        : 'Add more animation frames to apply across all frames';
     }
   }
 
@@ -747,11 +738,9 @@ export function openEditorFx(mode, opts = null) {
     fxState.sat = 0;
     fxState.val = 0;
     fxState.alpha = 0;
-    setEditorMsg('DRAG SLIDERS FOR LIVE PREVIEW');
   } else if (mode === 'outline') {
     fxState.syncOutlineToBrush = false;
     if (!fxState.outlineColor) fxState.outlineColor = '#000000';
-    setEditorMsg('LIVE OUTLINE PREVIEW');
   } else if (mode === 'replace') {
     fxState.replaceTol = 0;
     fxState.syncToBrush = true;
@@ -767,7 +756,6 @@ export function openEditorFx(mode, opts = null) {
       fxState.replaceFromSet = Boolean(sample);
       fxState.pickTarget = 'from';
     }
-    setEditorMsg('CLICK CANVAS WITH EYEDROPPER TO PICK FROM COLOR');
   }
 
   syncFxUI();
@@ -790,7 +778,7 @@ export function handleEditorFxCanvasPick(x, y) {
     } else {
       fxState.replaceFrom = picked;
       fxState.replaceFromSet = true;
-      setEditorMsg(picked ? `FROM: ${picked.toUpperCase()} (PICK TO OR DRAG COLOR)` : 'FROM: TRANSPARENT');
+      setEditorMsg(picked ? `FROM: ${picked.toUpperCase()}` : 'FROM: TRANSPARENT');
     }
     syncFxUI();
     previewEditorFx();
@@ -919,7 +907,6 @@ export function initEditorFxUI() {
     fxOutPickBtn.addEventListener('click', () => {
       fxState.pickTarget = fxState.pickTarget === 'outline' ? null : 'outline';
       syncFxUI();
-      if (fxState.pickTarget === 'outline') setEditorMsg('CLICK CANVAS TO PICK OUTLINE COLOR');
     });
   }
   if (fxOutBrushBtn) {
@@ -980,14 +967,12 @@ export function initEditorFxUI() {
     fxRepFromPickBtn.addEventListener('click', () => {
       fxState.pickTarget = 'from';
       syncFxUI();
-      setEditorMsg('CLICK CANVAS TO PICK SOURCE (FROM) COLOR');
     });
   }
   if (fxRepToPickBtn) {
     fxRepToPickBtn.addEventListener('click', () => {
       fxState.pickTarget = 'to';
       syncFxUI();
-      setEditorMsg('CLICK CANVAS TO PICK TARGET (TO) COLOR');
     });
   }
   if (fxRepSwapBtn) {

@@ -328,7 +328,7 @@ function stepScZoom(delta, clientX = null, clientY = null) {
   const nextIdx = clamp(curIdx + (delta > 0 ? 1 : -1), 0, ZOOM_STEPS.length - 1);
   if (nextIdx === curIdx) return;
   setScZoom(ZOOM_STEPS[nextIdx], clientX, clientY);
-  setStatus(`CANVAS ZOOM ${sc.zoom}X - MIDDLE OR SPACE+DRAG TO PAN`);
+  setStatus(`ZOOM ${sc.zoom}X`);
 }
 
 function getActiveLayer() {
@@ -937,7 +937,7 @@ function pasteScClipboard() {
   rebuildScFloatCanvas();
   updateSelectionUI();
   renderSceneryStudioCanvas();
-  setStatus(`PASTED ${cw}X${ch} - DRAG OR USE ARROWS TO POSITION`);
+  setStatus(`PASTED ${cw}X${ch}`);
   return true;
 }
 
@@ -1031,7 +1031,7 @@ function placeSpriteAsFloating(sp, cx, cy) {
   updateSelectionUI();
   SFX.playPlaceBlock();
   renderSceneryStudioCanvas();
-  setStatus(`STAMPED ${sp.name} - DRAG OR ARROWS TO MOVE, ENTER TO LOCK`);
+  setStatus(`STAMPED ${sp.name}`);
   return true;
 }
 
@@ -1452,7 +1452,7 @@ function renderScPaletteGrid() {
     btn.className = 'pal-swatch' + (sc.color.toLowerCase() === hex ? ' active' : '');
     btn.dataset.col = hex;
     btn.style.setProperty('--swatch-col', hex);
-    btn.dataset.tip = hex.toUpperCase();
+    btn.setAttribute('aria-label', hex.toUpperCase());
     btn.addEventListener('click', () => setScColor(hex));
     scPaletteGrid.appendChild(btn);
   }
@@ -1611,7 +1611,6 @@ function renderLayerList() {
     const nameEl = document.createElement('div');
     nameEl.className = 'sc-layer-name';
     nameEl.textContent = layer.name;
-    nameEl.title = layer.name + ' (Double-click to rename)';
     nameEl.addEventListener('dblclick', e => {
       e.stopPropagation();
       startLayerRename(layer, nameEl);
@@ -1633,7 +1632,6 @@ function renderLayerList() {
     visBtn.type = 'button';
     visBtn.className = 'btn sc-vis-btn' + (layer.visible === false ? ' off' : ' active');
     visBtn.textContent = layer.visible === false ? 'OFF' : 'VIS';
-    visBtn.dataset.tip = 'Show / Hide layer';
     visBtn.addEventListener('click', e => {
       e.stopPropagation();
       layer.visible = layer.visible === false;
@@ -1647,7 +1645,7 @@ function renderLayerList() {
     upBtn.className = 'btn';
     upBtn.setAttribute('aria-label', 'Move layer closer');
     upBtn.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="2"/><rect x="4" y="3" width="4" height="1"/><rect x="3" y="4" width="6" height="1"/><rect x="2" y="5" width="8" height="1"/><rect x="5" y="6" width="2" height="5"/></svg>';
-    upBtn.dataset.tip = 'Move layer closer to the front';
+    upBtn.dataset.tip = 'Move Forward';
     if (i === 0) upBtn.classList.add('disabled-soft');
     upBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1659,7 +1657,7 @@ function renderLayerList() {
     dnBtn.className = 'btn';
     dnBtn.setAttribute('aria-label', 'Move layer farther back');
     dnBtn.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="5"/><rect x="2" y="6" width="8" height="1"/><rect x="3" y="7" width="6" height="1"/><rect x="4" y="8" width="4" height="1"/><rect x="5" y="9" width="2" height="2"/></svg>';
-    dnBtn.dataset.tip = 'Move layer farther into the background';
+    dnBtn.dataset.tip = 'Move Back';
     if (i === ordered.length - 1) dnBtn.classList.add('disabled-soft');
     dnBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1670,7 +1668,6 @@ function renderLayerList() {
     dupBtn.type = 'button';
     dupBtn.className = 'btn';
     dupBtn.textContent = 'DUP';
-    dupBtn.dataset.tip = 'Duplicate layer';
     if (layers.length >= SCENERY_MAX_LAYERS) dupBtn.classList.add('disabled-soft');
     dupBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -1704,7 +1701,6 @@ function renderLayerList() {
     delBtn.type = 'button';
     delBtn.className = 'btn';
     delBtn.textContent = 'DEL';
-    delBtn.dataset.tip = 'Delete layer (click twice)';
     delBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (delBtn.dataset.armed === '1') {
@@ -1815,7 +1811,7 @@ function renderStampPickerStrip() {
   if (candidates.length === 0) {
     const msg = document.createElement('span');
     msg.className = 'sc-ctx-hint';
-    msg.textContent = 'NO PLACEABLE SPRITES YET - DRAW TREES/MOONS/HOUSES IN +CREATE TO STAMP HERE!';
+    msg.textContent = 'NO SPRITES YET';
     scStampStrip.appendChild(msg);
     sc.stampSpriteId = null;
     return;
@@ -1830,7 +1826,7 @@ function renderStampPickerStrip() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sc-stamp-item' + (sp.id === sc.stampSpriteId ? ' active' : '');
-    btn.dataset.tip = `Stamp "${sp.name}" (${sp.size}x${sp.size}) - drag after stamping to move!`;
+    btn.dataset.tip = sp.name;
     const c = document.createElement('canvas');
     c.width = sp.size;
     c.height = sp.size;
@@ -2517,7 +2513,7 @@ function handleCanvasPointerDown(e) {
     const mode = e.shiftKey ? 'add' : (e.altKey ? 'sub' : 'replace');
     const mask = buildScWandMask(sc.activePixels, x, y, tileX);
     const count = applyScSelectionMaskOp(mask, mode);
-    setStatus(count > 0 ? `SELECTED ${count} PX - PRESS V OR HOLD CTRL TO MOVE` : 'DESELECTED');
+    setStatus(count > 0 ? `SELECTED ${count} PX` : 'DESELECTED');
     return;
   }
 
@@ -2892,7 +2888,7 @@ function handleCanvasPointerUp(e) {
     } else {
       const mask = buildScRectMask(sc.startX, sc.startY, sc.selDragEndX, sc.selDragEndY);
       const count = applyScSelectionMaskOp(mask, sc.selDragMode);
-      setStatus(count > 0 ? `SELECTED ${count} PX - PRESS V OR HOLD CTRL TO MOVE` : 'DESELECTED');
+      setStatus(count > 0 ? `SELECTED ${count} PX` : 'DESELECTED');
     }
     return;
   }
@@ -2906,7 +2902,7 @@ function handleCanvasPointerUp(e) {
     } else {
       const mask = buildScLassoMask(pts);
       const count = applyScSelectionMaskOp(mask, sc.selDragMode);
-      setStatus(count > 0 ? `SELECTED ${count} PX - PRESS V OR HOLD CTRL TO MOVE` : 'DESELECTED');
+      setStatus(count > 0 ? `SELECTED ${count} PX` : 'DESELECTED');
     }
     return;
   }
@@ -3094,7 +3090,7 @@ export function openSceneryModal() {
       fitSceneryZoom();
     }
   });
-  setStatus('Scroll: Zoom | Ctrl+Scroll: Brush Size | Middle/Space+Drag: Pan | Alt: Fill | Shift: Pick');
+  setStatus('');
 }
 
 export function closeSceneryModal(silent = false) {
@@ -3382,7 +3378,7 @@ export function initSceneryUI() {
       sc.showGrid = !sc.showGrid;
       updateZoomUI();
       renderSceneryStudioCanvas();
-      setStatus(sc.showGrid ? 'PIXEL GRID ON (VISIBLE AT 5X+)' : 'PIXEL GRID OFF');
+      setStatus(sc.showGrid ? 'GRID ON' : 'GRID OFF');
     });
   }
 
@@ -3482,7 +3478,7 @@ export function initSceneryUI() {
       sc.solo = !sc.solo;
       scSoloBtn.classList.toggle('active', sc.solo);
       renderSceneryStudioCanvas();
-      setStatus(sc.solo ? 'SOLO MODE: SHOWING ACTIVE LAYER ONLY' : 'SHOWING ALL VISIBLE LAYERS');
+      setStatus(sc.solo ? 'SOLO ON' : 'SOLO OFF');
     });
   }
 

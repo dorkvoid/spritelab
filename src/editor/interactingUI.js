@@ -957,7 +957,6 @@ function renderRecipeGrid() {
     btn.type = 'button';
     btn.className = 'btn dyn-recipe-btn' + (isActive ? ' active' : '');
     btn.textContent = rec.label;
-    btn.title = rec.desc;
     btn.addEventListener('click', () => {
       if (!editor.interactOpts) editor.interactOpts = defaultInteractOpts();
       pushIntUndo();
@@ -1229,7 +1228,6 @@ function renderReferencesUI() {
         playBtn.type = 'button';
         playBtn.className = 'btn';
         playBtn.textContent = 'PLAY';
-        playBtn.title = `Listen to ${sp.name}`;
         playBtn.addEventListener('click', () => {
           if (sp.soundOpts) SFX.playCustomSound(sp.soundOpts);
         });
@@ -1239,7 +1237,6 @@ function renderReferencesUI() {
         insBtn.type = 'button';
         insBtn.className = 'btn';
         insBtn.textContent = '+/PLAYS';
-        insBtn.title = `Insert /plays ${sp.name.toLowerCase()}`;
         insBtn.addEventListener('click', () => {
           insertIntoScript(`Touches: /plays ${sp.name.toLowerCase()}`);
           setInteractingStudioTab('script');
@@ -1250,7 +1247,6 @@ function renderReferencesUI() {
         playBtn.type = 'button';
         playBtn.className = 'btn';
         playBtn.textContent = 'PLAY';
-        playBtn.title = `Preview ${sp.name}`;
         playBtn.addEventListener('click', () => {
           if (!sp.musicOpts) return;
           if (SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === '__int_preview__') {
@@ -1265,7 +1261,6 @@ function renderReferencesUI() {
         insBtn.type = 'button';
         insBtn.className = 'btn';
         insBtn.textContent = '+/PLAYS';
-        insBtn.title = `Insert /plays ${sp.name.toLowerCase()}`;
         insBtn.addEventListener('click', () => {
           insertIntoScript(`Touches: Now playing ${sp.name}! /plays ${sp.name.toLowerCase()}`);
           setInteractingStudioTab('script');
@@ -1276,7 +1271,6 @@ function renderReferencesUI() {
         stopBtn.type = 'button';
         stopBtn.className = 'btn';
         stopBtn.textContent = '+/STOPS';
-        stopBtn.title = 'Insert /stops rule';
         stopBtn.addEventListener('click', () => {
           insertIntoScript('Hears stop: Stopping music! /stops');
           setInteractingStudioTab('script');
@@ -1287,7 +1281,6 @@ function renderReferencesUI() {
         notesBtn.type = 'button';
         notesBtn.className = 'btn';
         notesBtn.textContent = '+NOTES';
-        notesBtn.title = 'Insert Hears-notes melody trigger';
         notesBtn.addEventListener('click', () => {
           insertIntoScript('Hears-notes C E G C: Beautiful melody! /activates /plays fanfare');
           setInteractingStudioTab('script');
@@ -1298,7 +1291,6 @@ function renderReferencesUI() {
         runBtn.type = 'button';
         runBtn.className = 'btn';
         runBtn.textContent = '+/RUN';
-        runBtn.title = `Insert /${sp.name.toLowerCase()} rule`;
         runBtn.addEventListener('click', () => {
           insertIntoScript(`Touches: /${sp.name.toLowerCase()}`);
           setInteractingStudioTab('script');
@@ -1309,7 +1301,6 @@ function renderReferencesUI() {
         giveBtn.type = 'button';
         giveBtn.className = 'btn';
         giveBtn.textContent = '+/GIVES';
-        giveBtn.title = `Insert /gives ${sp.name.toLowerCase()}`;
         giveBtn.addEventListener('click', () => {
           insertIntoScript(`Here is your ${sp.name.toLowerCase()}! /gives ${sp.name.toLowerCase()}`);
           setInteractingStudioTab('script');
@@ -1320,7 +1311,6 @@ function renderReferencesUI() {
         getsBtn.type = 'button';
         getsBtn.className = 'btn';
         getsBtn.textContent = '+GETS';
-        getsBtn.title = `Insert Gets ${sp.name.toLowerCase()}:`;
         getsBtn.addEventListener('click', () => {
           insertIntoScript(`Gets ${sp.name.toLowerCase()}: Thanks for the ${sp.name.toLowerCase()}! /plays coin`);
           setInteractingStudioTab('script');
@@ -1332,7 +1322,6 @@ function renderReferencesUI() {
       delBtn.type = 'button';
       delBtn.className = 'btn';
       delBtn.textContent = 'X';
-      delBtn.title = 'Unlink reference';
       delBtn.addEventListener('click', () => toggleRefSprite(sp));
       acts.appendChild(delBtn);
 
@@ -1368,7 +1357,6 @@ function renderReferencesUI() {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'int-ref-tile' + (isLinked ? ' linked' : '');
-    tile.title = isLinked ? `Unlink ${sp.name}` : `Link ${sp.name} (${sp.type})`;
 
     const c = document.createElement('canvas');
     c.width = sp.size || 19;

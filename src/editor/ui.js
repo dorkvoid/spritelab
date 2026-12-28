@@ -624,17 +624,7 @@ export function initEditorStaticUI() {
     } else if (editor.type === 'CHANGING') {
       setEditorAnimMode(editor.subType === 'CHANGING ON TOUCH' ? 'TOUCH' : 'LOOP');
       updateChangingOptionsUI();
-      if (editor.subType === 'SPARKLING') {
-        setEditorMsg('SPARKLING: CELL 2 SMOOTHLY FADES OVER CELL 1 AS THE CAMERA MOVES!');
-      } else if (editor.subType === 'CHANGING ON TOUCH') {
-        setEditorMsg('CHANGING ON TOUCH: SWITCHES TO CELL 2 WHEN TOUCHED!');
-      } else if (editor.subType === 'LIVELY THING') {
-        setEditorMsg('LIVELY THING: ORGANIC VARIED TIMING FOR AMBIENT SCENERY!');
-      } else if (editor.subType === 'ITEM THROWER') {
-        setEditorMsg('ITEM THROWER: PICKS A HOLDABLE TO THROW FOR PLAYERS TO CATCH!');
-      } else {
-        setEditorMsg('');
-      }
+      setEditorMsg('');
     } else if (editor.type === 'HARMFUL') {
       updateHarmOptionsUI();
     } else if (editor.type === 'ACTIVATOR') {
@@ -1883,7 +1873,7 @@ export function initEditorStaticUI() {
       editor.allowClone = !editor.allowClone;
       updateEditorRightsUI();
       markEditorDirty();
-      setEditorMsg(editor.allowClone ? 'REMIXABLE (DRAG TO +CREATE ALLOWED)' : 'LOCKED (PLACE ONLY — NO REMIX)');
+      setEditorMsg(editor.allowClone ? 'REMIXABLE' : 'LOCKED');
     });
   }
 
@@ -2122,7 +2112,7 @@ export function initEditorStaticUI() {
     const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked, removeBg);
     editor.pendingStripImg = null;
     stripBar.classList.remove('visible');
-    pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'FITTED'} ${w}x${h} (MOVE OR ESC)`);
+    pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'FITTED'} ${w}x${h}`);
   });
 
   dismissStripBtn.addEventListener('click', () => {

@@ -501,7 +501,6 @@ function renderDynamicPresets() {
     btn.type = 'button';
     btn.className = 'btn' + (curPatch === p.patch ? ' active' : '');
     btn.textContent = p.label;
-    btn.title = `${p.cat}: Load & hear ${p.label}`;
     btn.addEventListener('click', () => {
       pushSndUndo();
       const prevHide = Boolean(editor.soundOpts && editor.soundOpts.hideInPlay);
@@ -537,7 +536,6 @@ function renderRetroPresets() {
     btn.type = 'button';
     btn.className = 'btn' + (curPreset === p.label || curPreset === p.id ? ' active' : '');
     btn.textContent = p.label;
-    btn.title = `Load & hear ${p.label}`;
     btn.addEventListener('click', () => {
       pushSndUndo();
       const prevHide = Boolean(editor.soundOpts && editor.soundOpts.hideInPlay);
@@ -571,7 +569,6 @@ function renderClipFxPresets() {
     btn.type = 'button';
     btn.className = 'btn';
     btn.textContent = fx.label;
-    btn.title = `Apply ${fx.label} voice FX to your clip`;
     btn.addEventListener('click', () => {
       if (!editor.soundOpts) editor.soundOpts = defaultSoundOpts();
       pushSndUndo();

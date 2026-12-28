@@ -318,7 +318,6 @@ function renderDynamicRecipeGrid() {
     btn.type = 'button';
     btn.className = 'btn dyn-recipe-btn' + (curScript === rec.script.trim() ? ' active' : '');
     btn.textContent = rec.label;
-    btn.title = `Apply starter recipe: ${rec.label}`;
     btn.addEventListener('click', () => {
       if (!editor.dynamicOpts) editor.dynamicOpts = defaultDynamicOpts(editor.subType);
       editor.dynamicOpts.script = rec.script;

@@ -915,7 +915,7 @@ export function pasteEditorClipboard() {
   updateSelectionUI();
   refreshEditorAll();
   markEditorDirty();
-  setEditorMsg(`PASTED ${cb.w}x${cb.h} (MOVE, ROTATE OR ENTER)`);
+  setEditorMsg(`PASTED ${cb.w}x${cb.h}`);
   return true;
 }
 

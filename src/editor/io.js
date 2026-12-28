@@ -631,7 +631,7 @@ export function importImageIntoEditor(img) {
   stripBar.classList.remove('visible');
   editor.pendingStripImg = null;
   const extracted = extractPixelsFromImageRect(img, 0, 0, w, h, editor.size, fitPasteCheck.checked, removeBg);
-  return pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'PASTED'} ${w}x${h} (MOVE OR ESC)`);
+  return pastePixelsAsFloatingSelection(extracted, `${removeBg ? 'CUTOUT' : 'PASTED'} ${w}x${h}`);
 }
 
 export function loadImageSource(srcUrl) {

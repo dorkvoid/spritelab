@@ -465,7 +465,6 @@ export function updateInstrumentOptionsUI() {
       btn.type = 'button';
       btn.className = 'btn' + (o.voice === v.id ? ' active' : '');
       btn.textContent = v.label;
-      btn.title = v.desc;
       btn.addEventListener('click', () => {
         if (editor.instrumentOpts.voice === v.id) {
           playInstrumentDemoChord(editor.instrumentOpts);
@@ -700,7 +699,7 @@ function toggleMusicRecArmed() {
   if (musKeysTag) musKeysTag.textContent = musicRecArmed ? 'REC KEYS' : 'JAM KEYS';
   if (musicRecArmed) {
     if (!musicPlayingInStudio) toggleStudioMusicPreview();
-    setEditorMsg('REC ON — TAP KEYS BELOW TO RECORD!');
+    setEditorMsg('REC ON');
   } else {
     setEditorMsg('REC OFF');
   }
@@ -934,7 +933,6 @@ function renderMusicBarStrip(o) {
     btn.dataset.bar = String(b);
     btn.className = 'btn mus-bar-btn' + (b === activeBarIdx ? ' active' : '');
     btn.textContent = String(b + 1);
-    btn.title = `Edit Bar ${b + 1} (Steps ${b * 16 + 1}-${b * 16 + 16})`;
     btn.addEventListener('click', () => {
       activeBarIdx = b;
       updateMusicOptionsUI();
@@ -1039,7 +1037,6 @@ function renderMusicSequencerGrid() {
     lbl.type = 'button';
     lbl.className = 'mus-row-lbl' + (row.isRoot ? ' root' : '');
     lbl.textContent = row.name;
-    lbl.title = `Preview ${row.name}`;
     lbl.addEventListener('pointerdown', e => {
       e.preventDefault();
       auditionPitchNote(activeMusicLayer, row.midi);
@@ -1170,7 +1167,6 @@ function renderMusicSequencerGrid() {
     lbl.type = 'button';
     lbl.className = 'mus-row-lbl';
     lbl.textContent = MUSIC_DRUM_LANES[dIdx];
-    lbl.title = `Test ${MUSIC_DRUM_LANES[dIdx]} drum`;
     lbl.addEventListener('pointerdown', e => {
       e.preventDefault();
       if (musicRecArmed && musicPlayingInStudio && musicPlayheadStep >= 0) {
@@ -1403,7 +1399,7 @@ export function handleMusicStudioKeydown(e) {
     if (musicPlayingInStudio) syncLiveMusicPlayback();
     else toggleStudioMusicPreview();
     markEditorDirty();
-    setEditorMsg(e.shiftKey ? 'ROLLED TRACK PATTERN!' : 'ROLLED NEW SONG!');
+    setEditorMsg(e.shiftKey ? 'NEW PATTERN' : 'NEW SONG');
     return true;
   }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -1675,7 +1671,7 @@ export function initInstrumentAndMusicStudioUI() {
       if (musicPlayingInStudio) syncLiveMusicPlayback();
       else toggleStudioMusicPreview();
       markEditorDirty();
-      setEditorMsg(e.shiftKey ? 'ROLLED TRACK PATTERN!' : 'ROLLED NEW SONG!');
+      setEditorMsg(e.shiftKey ? 'NEW PATTERN' : 'NEW SONG');
     });
   }
   if (musClearBtn) {

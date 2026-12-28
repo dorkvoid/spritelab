@@ -1380,24 +1380,24 @@ function updateTimelineCelControlsUI() {
 
   if (prevFrameBtn) {
     prevFrameBtn.classList.toggle('cel-locked', navLocked);
-    prevFrameBtn.dataset.tip = navLocked ? policy.reason : 'Previous frame';
+    prevFrameBtn.dataset.tip = 'Prev Frame';
   }
   if (nextFrameBtn) {
     nextFrameBtn.classList.toggle('cel-locked', navLocked);
-    nextFrameBtn.dataset.tip = navLocked ? policy.reason : 'Next frame';
+    nextFrameBtn.dataset.tip = 'Next Frame';
   }
   if (addFrameBtn) {
     addFrameBtn.classList.toggle('cel-locked', addLocked);
-    addFrameBtn.dataset.tip = addLocked ? policy.reason : 'Add a new blank frame';
+    addFrameBtn.dataset.tip = 'Add Frame';
   }
   if (dupFrameBtn) {
     dupFrameBtn.classList.toggle('cel-locked', addLocked);
-    dupFrameBtn.dataset.tip = addLocked ? policy.reason : 'Copy this frame into a new one';
+    dupFrameBtn.dataset.tip = 'Duplicate Frame';
   }
   if (delFrameBtn) {
     delFrameBtn.dataset.tip = (policy.single || policy.mode === 'fixed' || editor.frames.length <= 1)
-      ? 'Clear this frame'
-      : 'Delete this frame';
+      ? 'Clear Frame'
+      : 'Delete Frame';
   }
 }
 

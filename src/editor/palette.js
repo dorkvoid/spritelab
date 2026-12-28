@@ -233,7 +233,7 @@ export function renderPaletteSwatches() {
   eraserBtn.type = 'button';
   eraserBtn.className = 'pal-swatch eraser-swatch' + (editor.transparent ? ' active' : '');
   eraserBtn.textContent = 'T';
-  eraserBtn.dataset.tip = 'Clear / Eraser color (paints see-through)';
+  eraserBtn.setAttribute('aria-label', 'Transparent');
   eraserBtn.addEventListener('click', () => setEditorTransparent(!editor.transparent));
   paletteGrid.appendChild(eraserBtn);
 
@@ -245,11 +245,7 @@ export function renderPaletteSwatches() {
     const isAct = !editor.transparent && editor.color === hex;
     sw.className = 'pal-swatch' + (isAct ? ' active' : '') + (i === 0 && showLightMark ? ' light-primary-swatch' : '');
     sw.style.setProperty('--swatch-col', hex);
-    const pct = Math.round(getHexAlpha(hex) * 100);
-    const label = pct < 100 ? `${hex.toUpperCase()} (${pct}%)` : hex.toUpperCase();
-    sw.dataset.tip = (i === 0 && showLightMark)
-      ? `${label} - 1st swatch sets your Light's glow color (Right-click removes)`
-      : `${label} - Click to paint (Right-click removes)`;
+    sw.setAttribute('aria-label', hex.toUpperCase());
     sw.addEventListener('click', () => setEditorColor(hex));
     sw.addEventListener('contextmenu', e => {
       e.preventDefault();

@@ -239,12 +239,10 @@ export function updateEditorSaveControls() {
       edPlacedBadge.classList.add('visible', 'placed');
       edPlacedBadge.classList.remove('warn');
       saveSpriteBtn.textContent = 'SAVE REMIX';
-      saveSpriteBtn.dataset.tip = `Save your own remix with permanent credit to ${editor.originCreatorName}`;
     } else {
       edPlacedBadge.classList.remove('visible', 'placed', 'warn');
       edPlacedBadge.textContent = '';
       saveSpriteBtn.textContent = 'SAVE';
-      saveSpriteBtn.dataset.tip = 'Save your new creation to the sidebar';
     }
     return;
   }
@@ -268,7 +266,6 @@ export function updateEditorSaveControls() {
   const warnIco = '<svg class="px-ico" style="width:10px;height:10px;flex-shrink:0" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="2"/><rect x="4" y="3" width="4" height="2"/><rect x="3" y="5" width="6" height="2"/><rect x="2" y="7" width="8" height="2"/><rect x="1" y="9" width="10" height="2"/><rect x="5" y="4" width="2" height="3" fill="#111215"/><rect x="5" y="8" width="2" height="1" fill="#111215"/></svg>';
 
   if (convertingToGear && (usage.tiles > 0 || isMounted)) {
-    const plural = usage.tiles === 1 ? '' : 's';
     const lbl = usage.tiles > 0
       ? `${targetLabel}: REMOVES ${usage.tiles} PLACED`
       : `${targetLabel}: DISMOUNTS ACTIVE`;
@@ -276,12 +273,6 @@ export function updateEditorSaveControls() {
     edPlacedBadge.classList.add('visible', 'warn');
     edPlacedBadge.classList.remove('placed');
     saveCopySpriteBtn.classList.add('copy-safe');
-    saveSpriteBtn.dataset.tip = usage.tiles > 0
-      ? `Change to ${targetLabel} and remove ${usage.tiles} placed block${plural} from the world`
-      : `Change to ${targetLabel} and hop off your current ride`;
-    saveCopySpriteBtn.dataset.tip = usage.tiles > 0
-      ? `Save as a separate ${targetLabel} copy while keeping all ${usage.tiles} placed block${plural}`
-      : `Save as a separate ${targetLabel} copy without changing your current ride`;
   } else if (usage.tiles > 0) {
     const lbl = usage.worlds > 1
       ? `PLACED: ${usage.tiles} (${usage.worlds} WORLDS)`
@@ -289,21 +280,14 @@ export function updateEditorSaveControls() {
     edPlacedBadge.innerHTML = `${hammerIco}<span>${lbl}</span>`;
     edPlacedBadge.classList.add('visible', 'placed');
     edPlacedBadge.classList.remove('warn');
-    const plural = usage.tiles === 1 ? '' : 's';
-    saveSpriteBtn.dataset.tip = `Save and update all ${usage.tiles} placed block${plural} in your world`;
-    saveCopySpriteBtn.dataset.tip = `Save as a new copy without changing the ${usage.tiles} placed block${plural}`;
   } else if (isEquipped) {
     edPlacedBadge.innerHTML = `${hammerIco}<span>EQUIPPED</span>`;
     edPlacedBadge.classList.add('visible', 'placed');
     edPlacedBadge.classList.remove('warn');
-    saveSpriteBtn.dataset.tip = 'Save and update what you are wearing right now';
-    saveCopySpriteBtn.dataset.tip = 'Save as a separate new copy without changing the original';
   } else {
     edPlacedBadge.innerHTML = `${hammerIco}<span>EDITING EXISTING</span>`;
     edPlacedBadge.classList.add('visible');
     edPlacedBadge.classList.remove('placed', 'warn');
-    saveSpriteBtn.dataset.tip = 'Save changes to this creation';
-    saveCopySpriteBtn.dataset.tip = 'Save as a separate new copy without changing the original';
   }
 }
 
@@ -318,9 +302,6 @@ export function updateEditorRightsUI() {
     edRightsBtn.classList.toggle('is-locked', !remixable);
     edRightsBtn.classList.toggle('is-cloneable', remixable);
     edRightsBtn.classList.toggle('is-foreign', !isOwner);
-    edRightsBtn.dataset.tip = !isOwner
-      ? 'Drag to +CREATE to remix'
-      : (remixable ? 'Remixable (click to lock)' : 'Locked (click to allow remix)');
   }
   if (edRightsIco) {
     edRightsIco.innerHTML = remixable ? UNLOCKED_SVG : LOCKED_SVG;
@@ -358,7 +339,6 @@ export function updateEditorLiveViewUI() {
     edLiveViewBtn.classList.toggle('is-live', liveOn);
     edLiveViewBtn.classList.toggle('is-off', !liveOn);
     edLiveViewBtn.setAttribute('aria-pressed', liveOn ? 'true' : 'false');
-    edLiveViewBtn.dataset.tip = liveOn ? 'Live Create View: ON' : 'Live Create View: OFF';
   }
   if (edLiveViewLabel) {
     edLiveViewLabel.textContent = liveOn ? 'Live View' : 'Live Off';
@@ -461,33 +441,27 @@ export function updateBodyStateTabDots() {
   if (isRun) {
     if (bodyCelModeOverlayBtn) {
       bodyCelModeOverlayBtn.textContent = 'ALT WALK';
-      bodyCelModeOverlayBtn.dataset.tip = 'Alternate 1-cel Run with Walk frame 1 (falls back to Stand if Walk is blank)';
       bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'WALK');
     }
     if (bodyCelModeSyncBtn) {
       bodyCelModeSyncBtn.textContent = 'ALT STAND';
-      bodyCelModeSyncBtn.dataset.tip = 'Alternate 1-cel Run with Stand frame 1 (like 1-cel Walk)';
       bodyCelModeSyncBtn.classList.toggle('active', curMode === 'STAND');
     }
     if (bodyCelModeReplaceBtn) {
       bodyCelModeReplaceBtn.textContent = 'HOLD';
-      bodyCelModeReplaceBtn.dataset.tip = 'Hold this single Run pose steadily while sprinting (great for dash or glide poses)';
       bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'HOLD');
     }
   } else {
     if (bodyCelModeOverlayBtn) {
       bodyCelModeOverlayBtn.textContent = 'OVERLAY';
-      bodyCelModeOverlayBtn.dataset.tip = 'Draw just the blinking eyes or talking mouth over Stand (auto-follows animated Stand and plays all blink cels)';
       bodyCelModeOverlayBtn.classList.toggle('active', curMode === 'OVERLAY');
     }
     if (bodyCelModeSyncBtn) {
       bodyCelModeSyncBtn.textContent = 'SYNC';
-      bodyCelModeSyncBtn.dataset.tip = '1-to-1 per-frame overlay locked to each animated Stand frame (draw custom eyes/mouth for every idle frame)';
       bodyCelModeSyncBtn.classList.toggle('active', curMode === 'SYNC');
     }
     if (bodyCelModeReplaceBtn) {
       bodyCelModeReplaceBtn.textContent = 'FULL';
-      bodyCelModeReplaceBtn.dataset.tip = 'Draw an entirely separate full sprite instead of drawing over Stand';
       bodyCelModeReplaceBtn.classList.toggle('active', curMode === 'REPLACE');
     }
   }
@@ -501,12 +475,8 @@ export function updateBodyStateTabDots() {
     bodyCopyStandBtn.classList.toggle('visible', showCopy);
     if (isRun) {
       bodyCopyStandBtn.textContent = hasWalkArt ? 'COPY WALK' : 'COPY STAND';
-      bodyCopyStandBtn.dataset.tip = hasWalkArt
-        ? 'Copy your Walk pose into this frame as a starting point'
-        : 'Copy your Stand pose into this frame as a starting point';
     } else {
       bodyCopyStandBtn.textContent = 'COPY STAND';
-      bodyCopyStandBtn.dataset.tip = 'Copy your Stand pose into this frame as a starting point';
     }
   }
 
