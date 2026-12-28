@@ -773,28 +773,13 @@ export function drawBreathBar(alpha = 1) {
   const spriteH = (bodySp && !player.dead) ? Math.max(TILE, bodySp.size || TILE) : TILE;
   const headScr = worldToScreen(footCx, footY - spriteH);
 
-  let banText = '';
-  let banW = rowW + 10;
-  const banH = 24;
-
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   wCtx.imageSmoothingEnabled = false;
 
-  if (player.dead) {
-    const labelCause = player.deathCause === 'drown'
-      ? 'DROWNED'
-      : (player.deathFallRagdoll ? 'FELL' : 'KO');
-    const secs = Math.max(0.1, player.deathTimer).toFixed(1);
-    banText = `${labelCause} - ${secs}S`;
-    wCtx.font = '16px "Pixellari", monospace';
-    banW = Math.max(rowW + 8, Math.ceil(wCtx.measureText(banText).width) + 16);
-  }
-
-  const maxBoxW = Math.max(rowW, player.dead ? banW : 0);
+  const maxBoxW = rowW;
   const stackH = (showHealth ? rowH : 0)
-    + (showBreath ? (rowH + (showHealth ? rowGap : 0)) : 0)
-    + (player.dead ? (banH + rowGap + 2) : 0);
+    + (showBreath ? (rowH + (showHealth ? rowGap : 0)) : 0);
 
   const leftBound = 10;
   const rightBound = Math.max(leftBound + maxBoxW, viewport.width - (state.menusHidden ? 10 : Math.round(camera.offsetX * 2 + 10)));
@@ -819,7 +804,6 @@ export function drawBreathBar(alpha = 1) {
     breathRowY = cursorBottom - rowH;
     cursorBottom = breathRowY - rowGap;
   }
-  const banY = cursorBottom - banH - 2;
 
   // 1. Minimal Flat Health Bar + 9x8 Heart Icon (closest above player head)
   if (showHealth) {
@@ -858,30 +842,6 @@ export function drawBreathBar(alpha = 1) {
 
     const heartPulseY = (lowHp && Math.sin(state.uiTime * 9) > 0.72) ? -1 : 0;
     drawHudHeartIcon(wCtx, rowLeft, healthRowY + heartPulseY, flashing, lowHp, player.health <= 0);
-
-    // Minimal Revival Countdown Pill when dead
-    if (player.dead) {
-      const progress = clamp(1 - player.deathTimer / Math.max(0.1, player.deathMaxTimer), 0, 1);
-      const banX = Math.round(anchorCx - banW * 0.5);
-
-      wCtx.fillStyle = '#0d0e11';
-      wCtx.fillRect(banX, banY, banW, banH);
-      wCtx.fillStyle = 'rgba(16, 17, 23, 0.92)';
-      wCtx.fillRect(banX + 1, banY + 1, banW - 2, banH - 2);
-
-      const progW = Math.round((banW - 2) * progress);
-      if (progW > 0) {
-        wCtx.fillStyle = '#f28c38';
-        wCtx.fillRect(banX + 1, banY + banH - 3, progW, 2);
-      }
-
-      wCtx.font = '16px "Pixellari", monospace';
-      wCtx.fillStyle = '#f4e6d8';
-      wCtx.textAlign = 'center';
-      wCtx.textBaseline = 'middle';
-      wCtx.fillText(banText, Math.round(banX + banW * 0.5), Math.round(banY + (banH - 2) * 0.5));
-      wCtx.textAlign = 'start';
-    }
 
     wCtx.restore();
   }
