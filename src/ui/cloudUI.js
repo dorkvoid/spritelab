@@ -95,6 +95,7 @@ import {
   sendPlayerInvite,
   setInstanceMode,
   setRoomBuildPolicy,
+  showCopyLinkDialog,
   syncCloudNow,
   toggleWorldEditor
 } from '../cloud.js';
@@ -1334,7 +1335,7 @@ export function initCloudUI() {
             if (cloudCopyInviteLinkBtn) cloudCopyInviteLinkBtn.textContent = 'COPY LINK';
           }, 1800);
         } else {
-          window.prompt('COPY INVITE LINK:', res.url);
+          showCopyLinkDialog(res.url, 'INVITE LINK');
           cloudCopyInviteLinkBtn.textContent = 'COPY LINK';
         }
       } finally {

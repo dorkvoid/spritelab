@@ -18,12 +18,12 @@ export const AMBIENT_TRACKS = {
     label: 'Touch The',
     artist: 'Axosun',
     seamlessLoop: true
-  },
-  astroneer: { id: 'astroneer', src: 'astroneer.mp3', label: 'Starlight Orbit' }
+  }
 };
 
 const LEGACY_TRACK_IDS = {
-  yt_astroneer: 'astroneer'
+  astroneer: 'synth',
+  yt_astroneer: 'synth'
 };
 
 function resolveTrackId(trackId) {

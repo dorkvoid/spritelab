@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, MOTION_BAR_SLOTS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -27,6 +27,8 @@ import { collectActiveFarbacks, renderSceneryComposite, sampleWorldSkyColor } fr
 import { renderWorld, triggerPlayerTransition } from '../renderer.js';
 import {
   camera,
+  clearAllWearables,
+  equipWearableSprite,
   findLandmarkByName,
   findPortalsInWorld,
   getActiveWorld,
@@ -57,6 +59,7 @@ import {
   serializeSprites
 } from '../storage.js';
 import { hideLoadingScreen, setLoadingProgress, showLoadingScreen, yieldFrame } from './loading.js';
+import { pruneMotionBars, renderMotionBar } from './motionBar.js';
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
 import { renderSidebar } from './sidebar.js';
 import { setMode, updateTopUI } from './topbar.js';
@@ -1736,7 +1739,8 @@ export function initWorldsUI() {
       version: 3,
       exportedAt: new Date().toISOString(),
       sprites: serializeSprites(),
-      worlds: state.worlds
+      worlds: state.worlds,
+      bodyMotionBars: state.bodyMotionBars || {}
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1785,6 +1789,45 @@ export function initWorldsUI() {
           }
           state.sprites = imported;
           rebuildSpriteIndex();
+
+          // Re-validate equipped gear & selection against imported sprite library
+          if (state.selectedSpriteId && !getSpriteById(state.selectedSpriteId)) {
+            state.selectedSpriteId = null;
+          }
+          const eqBody = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+          if (!eqBody || eqBody.type !== 'BODY' || eqBody.subType === 'MOTION') {
+            state.equippedBodyId = null;
+          }
+          const eqHold = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+          if (!eqHold || !(eqHold.type === 'HOLDABLE' || (eqHold.type === 'INSTRUMENT' && eqHold.subType === 'HOLDABLE'))) {
+            state.equippedHoldableId = null;
+          }
+          const eqDyn = state.equippedDynamicId ? getSpriteById(state.equippedDynamicId) : null;
+          if (!eqDyn || !isDynamicCompanion(eqDyn)) {
+            state.equippedDynamicId = null;
+          }
+          const prevWear = state.equippedWearables ? { ...state.equippedWearables } : {};
+          clearAllWearables();
+          for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+            const wid = prevWear[WEARABLE_SLOTS[i]];
+            const wsp = wid ? getSpriteById(wid) : null;
+            if (wsp && wsp.type === 'WEARABLE') equipWearableSprite(wsp);
+          }
+          if (data.bodyMotionBars && typeof data.bodyMotionBars === 'object') {
+            const cleanBars = {};
+            for (const [bKey, arr] of Object.entries(data.bodyMotionBars)) {
+              if (!Array.isArray(arr)) continue;
+              const slots = new Array(MOTION_BAR_SLOTS).fill(null);
+              for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
+                const sid = arr[i];
+                if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
+              }
+              if (slots.some(Boolean)) cleanBars[bKey] = slots;
+            }
+            state.bodyMotionBars = cleanBars;
+          } else {
+            pruneMotionBars();
+          }
         }
         if (Array.isArray(data.worlds) && data.worlds.length > 0) {
           const totalW = data.worlds.length;
@@ -1813,6 +1856,8 @@ export function initWorldsUI() {
 
         setLoadingProgress(94, 'BUILDING SPRITE DOCK...');
         renderSidebar();
+        if (state.motionBarOpen) renderMotionBar();
+        emitWorldEvent('pocket:sync');
         renderWorldsModal();
         renderWorld(1);
         setLoadingProgress(100, 'READY');

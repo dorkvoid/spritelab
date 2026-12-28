@@ -55,7 +55,8 @@ import {
   getHubOccupancy,
   getPublishedWorldOccupancy,
   joinPublicHubRoom,
-  loadFriendsList
+  loadFriendsList,
+  showCopyLinkDialog
 } from '../cloud.js';
 import {
   canTryOnCreation,
@@ -569,7 +570,7 @@ function buildWorldCard(row) {
         if (linkBtn.isConnected) linkBtn.innerHTML = linkSvg;
       }, 1500);
     } else {
-      window.prompt('COPY WORLD LINK:', url);
+      showCopyLinkDialog(url, 'WORLD LINK');
     }
   });
   btns.appendChild(linkBtn);

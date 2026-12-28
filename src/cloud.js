@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { formatGravityLabel, MOTION_BAR_SLOTS, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { formatGravityLabel, isDynamicCompanion, MOTION_BAR_SLOTS, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -670,6 +670,98 @@ export async function copyTextToClipboard(text) {
   }
 }
 
+export function showCopyLinkDialog(url, title = 'COPY LINK') {
+  if (!url || typeof document === 'undefined') return;
+  const existing = document.getElementById('copyLinkFallbackOverlay');
+  if (existing) existing.remove();
+
+  const overlay = document.createElement('div');
+  overlay.id = 'copyLinkFallbackOverlay';
+  overlay.className = 'copy-link-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-label', title);
+
+  const box = document.createElement('div');
+  box.className = 'copy-link-box';
+
+  const head = document.createElement('div');
+  head.className = 'copy-link-head';
+  const titleEl = document.createElement('span');
+  titleEl.textContent = title;
+  const xBtn = document.createElement('button');
+  xBtn.type = 'button';
+  xBtn.className = 'btn btn-icon copy-link-x';
+  xBtn.textContent = '×';
+  xBtn.setAttribute('aria-label', 'Close');
+  head.appendChild(titleEl);
+  head.appendChild(xBtn);
+
+  const row = document.createElement('div');
+  row.className = 'copy-link-row';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'copy-link-input';
+  input.readOnly = true;
+  input.value = String(url);
+  input.setAttribute('aria-label', title);
+
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'btn primary';
+  copyBtn.textContent = 'Copy';
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn';
+  closeBtn.textContent = 'Done';
+
+  row.appendChild(input);
+  row.appendChild(copyBtn);
+  row.appendChild(closeBtn);
+
+  box.appendChild(head);
+  box.appendChild(row);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  const close = () => {
+    window.removeEventListener('keydown', onKey, true);
+    if (overlay.isConnected) overlay.remove();
+  };
+  const onKey = e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  xBtn.addEventListener('click', close);
+  closeBtn.addEventListener('click', close);
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('click', () => input.select());
+  copyBtn.addEventListener('click', async () => {
+    input.focus();
+    input.select();
+    const ok = await copyTextToClipboard(String(url));
+    if (ok) {
+      SFX.playButton('primary');
+      showToast('LINK COPIED!', { tone: 'success' });
+      close();
+    } else {
+      showToast('PRESS CTRL+C TO COPY');
+    }
+  });
+
+  requestAnimationFrame(() => {
+    if (input.isConnected) {
+      input.focus();
+      input.select();
+    }
+  });
+}
+
 function promptSignInForPendingJoin() {
   if (promptedPendingJoinAuth) return;
   const target = peekPendingJoinLink();
@@ -968,14 +1060,19 @@ function isUntouchedDefaultStarterOnly() {
 }
 
 function buildCloudPrefsPayload() {
+  const persistedWorldId = (isVisitingWorld(state.activeWorldId) || isHubWorld(state.activeWorldId))
+    ? (state.lastPersonalWorldId || (state.worlds[0] && state.worlds[0].id) || null)
+    : state.activeWorldId;
   return {
-    activeWorldId: state.activeWorldId,
+    activeWorldId: persistedWorldId,
     equippedBodyId: state.equippedBodyId,
     equippedWearableId: state.equippedWearableId,
     equippedWearables: state.equippedWearables,
     equippedHoldableId: state.equippedHoldableId,
     equippedDynamicId: state.equippedDynamicId,
     bodyMotionBars: state.bodyMotionBars || {},
+    showLiveCreateView: Boolean(state.showLiveCreateView),
+    shareLiveCreate: Boolean(state.shareLiveCreate),
     targetZoom: camera.targetZoom
   };
 }
@@ -1264,20 +1361,29 @@ async function runSyncCloudNow(opts = null) {
     }
 
     let prefsChanged = false;
-    // Apply cloud equipped gear on fresh device if nothing equipped locally
+    // Apply cloud equipped gear & preferences on fresh device if nothing equipped locally
     if (wasFreshLocal && profile && profile.prefs) {
       const p = profile.prefs;
-      if (p.equippedBodyId && getSpriteById(p.equippedBodyId)) {
-        state.equippedBodyId = p.equippedBodyId;
-        prefsChanged = true;
+      if (p.equippedBodyId) {
+        const bSp = getSpriteById(p.equippedBodyId);
+        if (bSp && bSp.type === 'BODY' && bSp.subType !== 'MOTION') {
+          state.equippedBodyId = p.equippedBodyId;
+          prefsChanged = true;
+        }
       }
-      if (p.equippedHoldableId && getSpriteById(p.equippedHoldableId)) {
-        state.equippedHoldableId = p.equippedHoldableId;
-        prefsChanged = true;
+      if (p.equippedHoldableId) {
+        const hSp = getSpriteById(p.equippedHoldableId);
+        if (hSp && (hSp.type === 'HOLDABLE' || (hSp.type === 'INSTRUMENT' && hSp.subType === 'HOLDABLE'))) {
+          state.equippedHoldableId = p.equippedHoldableId;
+          prefsChanged = true;
+        }
       }
-      if (p.equippedDynamicId && getSpriteById(p.equippedDynamicId)) {
-        state.equippedDynamicId = p.equippedDynamicId;
-        prefsChanged = true;
+      if (p.equippedDynamicId) {
+        const dSp = getSpriteById(p.equippedDynamicId);
+        if (dSp && isDynamicCompanion(dSp)) {
+          state.equippedDynamicId = p.equippedDynamicId;
+          prefsChanged = true;
+        }
       }
       if (p.equippedWearables && typeof p.equippedWearables === 'object') {
         clearAllWearables();
@@ -1289,6 +1395,14 @@ async function runSyncCloudNow(opts = null) {
             prefsChanged = true;
           }
         }
+      }
+      if (typeof p.showLiveCreateView === 'boolean') {
+        state.showLiveCreateView = p.showLiveCreateView;
+        prefsChanged = true;
+      }
+      if (typeof p.shareLiveCreate === 'boolean') {
+        state.shareLiveCreate = p.shareLiveCreate;
+        prefsChanged = true;
       }
     }
 
@@ -1334,6 +1448,7 @@ async function runSyncCloudNow(opts = null) {
       renderSidebar();
       if (state.motionBarOpen) renderMotionBar();
       updateTopUI();
+      if (prefsChanged) updatePhysUI();
       renderWorld(1);
       renderWorldsModal();
       emitWorldEvent('pocket:sync');

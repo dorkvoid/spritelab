@@ -96,7 +96,7 @@ import {
 } from './instrumentPlay.js';
 import { closeMotionBar, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
-import { handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
+import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { beginSpriteDragToCreate } from './sidebar.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
 import { closeDiscoverModal } from './discoverUI.js';
@@ -901,6 +901,34 @@ export function initGlobalInputEvents() {
         tpSearchInput.focus();
         tpSearchInput.select();
         return;
+      }
+      return;
+    }
+
+    // Intercept Ctrl+S / Cmd+S inside any Create Editor sub-studio so it saves cleanly instead of browser Save Page
+    const activeSubStudio =
+      (sceneryModal && sceneryModal.classList.contains('open')) ? 'scenery'
+      : isDynamicStudioOpen() ? 'dynamic'
+      : isInteractingStudioOpen() ? 'interacting'
+      : isSoundStudioOpen() ? 'sound'
+      : isInstrumentStudioOpen() ? 'instrument'
+      : isMusicStudioOpen() ? 'music'
+      : isTextStudioOpen() ? 'text'
+      : null;
+    if (activeSubStudio && (e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyS') {
+      e.preventDefault();
+      if (isCustomSelectOpen()) closeOpenCustomSelect(true);
+      if (!e.repeat) {
+        if (activeSubStudio === 'scenery') closeSceneryModal(true);
+        else if (activeSubStudio === 'dynamic') closeDynamicStudio(true);
+        else if (activeSubStudio === 'interacting') closeInteractingStudio(true);
+        else if (activeSubStudio === 'sound') closeSoundStudio(true);
+        else if (activeSubStudio === 'instrument') closeInstrumentStudio(true);
+        else if (activeSubStudio === 'music') closeMusicStudio(true);
+        else if (activeSubStudio === 'text') closeTextStudio(true);
+        if (editorModal.classList.contains('open')) {
+          saveCurrentSprite(Boolean(e.shiftKey && editor.editingId));
+        }
       }
       return;
     }
