@@ -1830,4 +1830,18 @@ export function initInstrumentAndMusicStudioUI() {
   window.addEventListener('pointercancel', clearMusicDrag);
   window.addEventListener('mouseup', clearMusicDrag);
   window.addEventListener('blur', clearMusicDrag);
+
+  const musMoreMenu = document.getElementById('musMoreMenu');
+  if (musMoreMenu) {
+    musMoreMenu.addEventListener('click', e => {
+      if (e.target && e.target.closest && e.target.closest('.ed-pop-menu-list button')) {
+        musMoreMenu.open = false;
+      }
+    });
+    document.addEventListener('pointerdown', e => {
+      if (musMoreMenu.open && !musMoreMenu.contains(e.target)) {
+        musMoreMenu.open = false;
+      }
+    });
+  }
 }

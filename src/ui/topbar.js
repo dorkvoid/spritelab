@@ -385,13 +385,15 @@ export function updateAudioUI() {
   musicPlayToggleBtn.textContent = c.musicEnabled ? 'Pause' : 'Play';
   musicPlayToggleBtn.classList.toggle('active', c.musicEnabled);
 
-  audioTrackList.querySelectorAll('button[data-track]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.track === c.trackId);
-  });
+  if (audioTrackList) {
+    audioTrackList.querySelectorAll('button[data-track]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.track === c.trackId);
+    });
+  }
 
   const st = SFX.getStatus();
-  audioLiveDot.classList.toggle('playing', st.playing);
-  audioStatusText.textContent = st.text;
+  if (audioLiveDot) audioLiveDot.classList.toggle('playing', st.playing);
+  if (audioStatusText) audioStatusText.textContent = st.text;
 
   const allMuted = (c.sfxMuted || c.sfxVol <= 0) && (!c.musicEnabled || c.musicMuted || c.musicVol <= 0);
   audioMenuBtn.classList.toggle('active', audioPopover.classList.contains('open'));
@@ -521,12 +523,14 @@ export function initAudioUI() {
     savePrefsNow();
   });
 
-  audioTrackList.addEventListener('click', e => {
-    const btn = e.target.closest('button[data-track]');
-    if (!btn) return;
-    SFX.setTrack(btn.dataset.track);
-    savePrefsNow();
-  });
+  if (audioTrackList) {
+    audioTrackList.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-track]');
+      if (!btn) return;
+      SFX.setTrack(btn.dataset.track);
+      savePrefsNow();
+    });
+  }
 
   if (audioAreaBgmSelect) {
     audioAreaBgmSelect.addEventListener('change', () => {

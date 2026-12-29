@@ -663,13 +663,16 @@ function updateHoverHud() {
   const world = getPreviewWorld();
   if (!hoverTile || !cachedSnap) {
     mapHoverCoord.textContent = world ? world.name : 'MAP';
-    mapHoverDesc.textContent = 'CLICK TO TELEPORT';
+    mapHoverDesc.textContent = '';
+    mapHoverDesc.style.display = 'none';
     return;
   }
   mapHoverCoord.textContent = `X:${hoverTile.tx} Y:${hoverTile.ty}`;
   const info = cachedSnap.lookup.get(`${hoverTile.tx},${hoverTile.ty}`);
   const isDiffArea = world && world.id !== state.activeWorldId;
-  mapHoverDesc.textContent = info || (isDiffArea ? `WARP TO ${world.name}` : 'CLICK TO TELEPORT');
+  const desc = info || (isDiffArea ? `→ ${world.name}` : '');
+  mapHoverDesc.textContent = desc;
+  mapHoverDesc.style.display = desc ? '' : 'none';
 }
 
 function renderMapRail() {

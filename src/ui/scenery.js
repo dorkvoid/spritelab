@@ -19,23 +19,20 @@ import {
   scAlphaCtx,
   scAlphaVal,
   scAlphaWrap,
-  scAtmoNote,
   scAutoScaleCheck,
   scBottomFadeCheck,
-  scBrushCircleBtn,
-  scBrushShapeGroup,
-  scBrushSquareBtn,
+  scBrushShapeBtn,
+  scBrushSizeBtn,
   scCanvas,
   scCanvasFrame,
   scClearBtn,
   scColorSwatch,
+  scContextBar,
   scCoordEl,
   scCtx,
   scCtxHint,
-  scCtxInfo,
   scCtxPoly,
   scCtxStamp,
-  scDepthBadge,
   scDepthSlider,
   scDepthVal,
   scDeselectBtn,
@@ -63,8 +60,6 @@ import {
   scShapeFillBtn,
   scShiftLBtn,
   scShiftRBtn,
-  scSizeGroup,
-  scSkyChip,
   scSoloBtn,
   scStageWrap,
   scStampFlipBtn,
@@ -218,11 +213,48 @@ function isScSelectionTool(tool) {
 }
 
 function getEffectiveScTool() {
+  if (
+    sc.drawing &&
+    (sc.activeStrokeTool === 'line' || sc.activeStrokeTool === 'rect' || sc.activeStrokeTool === 'circle')
+  ) {
+    return sc.activeStrokeTool;
+  }
   if (sc.modCtrl) return 'move';
   if (isScSelectionTool(sc.tool)) return sc.tool;
   if (sc.modShift) return 'pick';
   if (sc.modAlt) return 'fill';
   return sc.tool;
+}
+
+function constrainScShapeEndpoint(tool, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  if (dx === 0 && dy === 0) return { x: x1, y: y1 };
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  if (tool === 'line') {
+    if (ady <= adx * 0.4142) return { x: x1, y: y0 };
+    if (adx <= ady * 0.4142) return { x: x0, y: y1 };
+    const d = Math.max(adx, ady);
+    return { x: x0 + (dx < 0 ? -d : d), y: y0 + (dy < 0 ? -d : d) };
+  }
+  const d = Math.max(adx, ady);
+  return { x: x0 + (dx < 0 ? -d : d), y: y0 + (dy < 0 ? -d : d) };
+}
+
+function redrawActiveScShape(x, y) {
+  const layer = getActiveLayer();
+  const tool = sc.activeStrokeTool;
+  if (!layer || !sc.strokeSnap || (tool !== 'line' && tool !== 'rect' && tool !== 'circle')) return;
+  const pt = sc.modShift ? constrainScShapeEndpoint(tool, sc.startX, sc.startY, x, y) : { x, y };
+  const paintHex = sc.drawBtn === 2 ? null : sc.color;
+  const next = sc.strokeSnap.slice();
+  if (tool === 'line') paintLine(next, sc.startX, sc.startY, pt.x, pt.y, sc.brushSize, paintHex, false);
+  else if (tool === 'rect') paintRect(next, sc.startX, sc.startY, pt.x, pt.y, paintHex, sc.shapeFilled, false);
+  else paintCircle(next, sc.startX, sc.startY, pt.x, pt.y, paintHex, sc.shapeFilled, false);
+  sc.activePixels = next;
+  syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
+  renderSceneryStudioCanvas();
 }
 
 function getBackingScale(z) {
@@ -2153,7 +2185,11 @@ function renderLayerList() {
     const visBtn = document.createElement('button');
     visBtn.type = 'button';
     visBtn.className = 'btn sc-vis-btn' + (layer.visible === false ? ' off' : ' active');
-    visBtn.textContent = layer.visible === false ? 'OFF' : 'VIS';
+    visBtn.setAttribute('aria-label', layer.visible === false ? 'Show layer' : 'Hide layer');
+    visBtn.dataset.tip = layer.visible === false ? 'Show' : 'Hide';
+    visBtn.innerHTML = layer.visible === false
+      ? '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2" opacity="0.6"/><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="8" width="2" height="2"/></svg>'
+      : '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="3" width="6" height="1"/><rect x="1" y="4" width="2" height="4"/><rect x="9" y="4" width="2" height="4"/><rect x="3" y="8" width="6" height="1"/><rect x="5" y="5" width="2" height="2"/></svg>';
     visBtn.addEventListener('click', e => {
       e.stopPropagation();
       layer.visible = layer.visible === false;
@@ -2165,9 +2201,9 @@ function renderLayerList() {
     const upBtn = document.createElement('button');
     upBtn.type = 'button';
     upBtn.className = 'btn';
-    upBtn.setAttribute('aria-label', 'Move layer closer');
+    upBtn.setAttribute('aria-label', 'Move closer');
     upBtn.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="2"/><rect x="4" y="3" width="4" height="1"/><rect x="3" y="4" width="6" height="1"/><rect x="2" y="5" width="8" height="1"/><rect x="5" y="6" width="2" height="5"/></svg>';
-    upBtn.dataset.tip = 'Move Forward';
+    upBtn.dataset.tip = 'Forward';
     if (i === 0) upBtn.classList.add('disabled-soft');
     upBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -2177,9 +2213,9 @@ function renderLayerList() {
     const dnBtn = document.createElement('button');
     dnBtn.type = 'button';
     dnBtn.className = 'btn';
-    dnBtn.setAttribute('aria-label', 'Move layer farther back');
+    dnBtn.setAttribute('aria-label', 'Move farther');
     dnBtn.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="1" width="2" height="5"/><rect x="2" y="6" width="8" height="1"/><rect x="3" y="7" width="6" height="1"/><rect x="4" y="8" width="4" height="1"/><rect x="5" y="9" width="2" height="2"/></svg>';
-    dnBtn.dataset.tip = 'Move Back';
+    dnBtn.dataset.tip = 'Back';
     if (i === ordered.length - 1) dnBtn.classList.add('disabled-soft');
     dnBtn.addEventListener('click', e => {
       e.stopPropagation();
@@ -2189,13 +2225,15 @@ function renderLayerList() {
     const dupBtn = document.createElement('button');
     dupBtn.type = 'button';
     dupBtn.className = 'btn';
-    dupBtn.textContent = 'DUP';
+    dupBtn.setAttribute('aria-label', 'Duplicate layer');
+    dupBtn.dataset.tip = 'Duplicate';
+    dupBtn.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="5" height="1"/><rect x="2" y="3" width="1" height="5"/><rect x="4" y="4" width="6" height="1"/><rect x="4" y="9" width="6" height="1"/><rect x="4" y="5" width="1" height="4"/><rect x="9" y="5" width="1" height="4"/></svg>';
     if (layers.length >= SCENERY_MAX_LAYERS) dupBtn.classList.add('disabled-soft');
     dupBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (layers.length >= SCENERY_MAX_LAYERS) {
         SFX.playError();
-        setStatus(`MAX ${SCENERY_MAX_LAYERS} LAYERS PER FARBACK`);
+        setStatus(`MAX ${SCENERY_MAX_LAYERS} LAYERS`);
         return;
       }
       commitScFloating(true);
@@ -2219,10 +2257,13 @@ function renderLayerList() {
       setStatus('DUPLICATED ' + copy.name);
     });
 
+    const delIconSvg = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="4" y="1" width="4" height="1"/><rect x="2" y="2" width="8" height="1"/><rect x="3" y="3" width="1" height="7"/><rect x="8" y="3" width="1" height="7"/><rect x="3" y="10" width="6" height="1"/><rect x="5" y="4" width="2" height="5" opacity="0.6"/></svg>';
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'btn';
-    delBtn.textContent = 'DEL';
+    delBtn.setAttribute('aria-label', 'Delete layer');
+    delBtn.dataset.tip = 'Delete';
+    delBtn.innerHTML = delIconSvg;
     delBtn.addEventListener('click', e => {
       e.stopPropagation();
       if (delBtn.dataset.armed === '1') {
@@ -2252,7 +2293,7 @@ function renderLayerList() {
           if (delBtn.isConnected && delBtn.dataset.armed === '1') {
             delBtn.dataset.armed = '';
             delBtn.classList.remove('danger-confirm');
-            delBtn.textContent = 'DEL';
+            delBtn.innerHTML = delIconSvg;
           }
         }, 2000);
       }
@@ -2271,36 +2312,17 @@ function renderLayerList() {
 }
 
 function updateAtmoReadout() {
-  const world = getActiveWorld();
-  const sky = sampleWorldSkyColor(world);
-  if (scSkyChip) {
-    scSkyChip.style.background = `rgb(${sky.tint.r}, ${sky.tint.g}, ${sky.tint.b})`;
-  }
-  const layer = getActiveLayer();
-  if (!layer) {
-    if (scAtmoNote) scAtmoNote.textContent = 'ADD A LAYER TO PAINT PARALLAX SCENERY';
-    return;
-  }
-  const tintPct = Math.round(computeAtmosphericTintStrength(layer) * 100);
-  const depthNorm = clamp((layer.depth - 0.05) / 0.60, 0, 1);
-  const scale = layer.autoScale !== false ? (0.72 + depthNorm * 0.74) : 1.0;
-  if (scAtmoNote) {
-    scAtmoNote.textContent = `AUTO SKY TINT: ${tintPct}% | SCALE: ${scale.toFixed(2)}X`;
-  }
+  // Live sky & atmospheric tint are previewed directly on the canvas
 }
 
 function syncLayerPropsUI() {
   const layer = getActiveLayer();
   if (scLayerProps) scLayerProps.classList.toggle('disabled', !layer);
-  if (!layer) {
-    updateAtmoReadout();
-    return;
-  }
+  if (!layer) return;
 
   const dInt = clamp(Math.round((Number(layer.depth) || 0.22) * 100), 5, 65);
   if (scDepthSlider) scDepthSlider.value = String(dInt);
   if (scDepthVal) scDepthVal.textContent = `${(dInt / 100).toFixed(2)}X`;
-  if (scDepthBadge) scDepthBadge.textContent = `${depthTierLabel(dInt / 100)} ${(dInt / 100).toFixed(2)}X`;
 
   if (scTintSlider) scTintSlider.value = String(layer.atmoTint ?? 60);
   if (scTintVal) scTintVal.textContent = `${layer.atmoTint ?? 60}%`;
@@ -2368,12 +2390,18 @@ function renderStampPickerStrip() {
 function updateShapeFillUI() {
   if (!scShapeFillBtn) return;
   scShapeFillBtn.classList.toggle('active', sc.shapeFilled);
-  scShapeFillBtn.textContent = sc.shapeFilled ? 'FILL' : 'OUT';
+  scShapeFillBtn.innerHTML = sc.shapeFilled
+    ? '<svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12"/></svg>'
+    : '<svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="2"/><rect x="2" y="12" width="12" height="2"/><rect x="2" y="4" width="2" height="8"/><rect x="12" y="4" width="2" height="8"/></svg>';
 }
 
 function updateScBrushShapeUI() {
-  if (scBrushCircleBtn) scBrushCircleBtn.classList.toggle('active', sc.brushShape === 'circle');
-  if (scBrushSquareBtn) scBrushSquareBtn.classList.toggle('active', sc.brushShape === 'square');
+  if (scBrushSizeBtn) scBrushSizeBtn.textContent = `${sc.brushSize}px`;
+  if (scBrushShapeBtn) {
+    scBrushShapeBtn.innerHTML = sc.brushShape === 'circle'
+      ? '<svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="4" height="12"/><rect x="2" y="6" width="12" height="4"/><rect x="4" y="3" width="8" height="10"/><rect x="3" y="4" width="10" height="8"/></svg>'
+      : '<svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10"/></svg>';
+  }
 }
 
 function setScStageCursorClass(cls, active) {
@@ -2438,23 +2466,23 @@ function syncScModifierUI() {
 function updateContextBarUI() {
   const showPoly = !sc.preview && sc.tool === 'poly';
   const showStamp = !sc.preview && sc.tool === 'stamp';
+  if (scContextBar) scContextBar.style.display = (showPoly || showStamp) ? 'flex' : 'none';
   if (scCtxPoly) scCtxPoly.style.display = showPoly ? 'flex' : 'none';
   if (scCtxStamp) scCtxStamp.style.display = showStamp ? 'flex' : 'none';
-  if (scCtxInfo) scCtxInfo.style.display = (!showPoly && !showStamp) ? 'flex' : 'none';
 
   if (showPoly && scPolyHint) {
     scPolyHint.textContent = sc.polyPoints.length >= 3
-      ? `${sc.polyPoints.length} PTS · ENTER TO FILL`
-      : `${sc.polyPoints.length} PTS · CLICK CORNERS`;
+      ? `${sc.polyPoints.length} PTS · ENTER`
+      : `${sc.polyPoints.length} PTS`;
   }
   if (showStamp) {
     renderStampPickerStrip();
   }
-  if (!showPoly && !showStamp && scCtxHint) {
+  if (scCtxHint) {
     if (sc.preview) {
-      scCtxHint.textContent = 'DRAG TO PREVIEW';
+      scCtxHint.textContent = 'DRAG';
     } else if (sc.floating) {
-      scCtxHint.textContent = 'ENTER LOCK · ESC CLEAR';
+      scCtxHint.textContent = 'ENTER · ESC';
     } else {
       scCtxHint.textContent = '';
     }
@@ -2479,11 +2507,7 @@ function setScTool(nextTool) {
 function setScBrushSize(sz, showPreview = false) {
   sc.brushSize = clamp(Math.round(Number(sz) || 4), 1, 24);
   if (showPreview) sc.brushPreviewUntil = state.uiTime + 0.85;
-  if (scSizeGroup) {
-    scSizeGroup.querySelectorAll('button[data-scsize]').forEach(btn => {
-      btn.classList.toggle('active', parseInt(btn.dataset.scsize, 10) === sc.brushSize);
-    });
-  }
+  updateScBrushShapeUI();
   syncScModifierUI();
   renderSceneryStudioCanvas();
 }
@@ -3638,15 +3662,10 @@ function handleCanvasPointerMove(e) {
   }
 
   if (tool === 'line' || tool === 'rect' || tool === 'circle') {
-    if (!moved || !sc.strokeSnap) return;
-    const paintHex = sc.drawBtn === 2 ? null : sc.color;
-    const next = sc.strokeSnap.slice();
-    if (tool === 'line') paintLine(next, sc.startX, sc.startY, x, y, sc.brushSize, paintHex, false);
-    else if (tool === 'rect') paintRect(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, false);
-    else paintCircle(next, sc.startX, sc.startY, x, y, paintHex, sc.shapeFilled, false);
-    sc.activePixels = next;
-    syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
-    renderSceneryStudioCanvas();
+    const shiftChanged = e.shiftKey !== sc.modShift;
+    sc.modShift = e.shiftKey;
+    if ((!moved && !shiftChanged) || !sc.strokeSnap) return;
+    redrawActiveScShape(x, y);
     return;
   }
 
@@ -3973,7 +3992,11 @@ export function handleSceneryKeyup(e) {
     sc.modAlt = e.altKey;
     sc.modCtrl = e.ctrlKey || e.metaKey;
     syncScModifierUI();
-    renderSceneryStudioCanvas();
+    if (e.key === 'Shift' && sc.drawing && sc.hoverX !== null && sc.hoverY !== null) {
+      redrawActiveScShape(sc.hoverX, sc.hoverY);
+    } else {
+      renderSceneryStudioCanvas();
+    }
     handled = true;
   }
   return handled;
@@ -4015,7 +4038,11 @@ export function handleSceneryKeydown(e, inTextField) {
     sc.modAlt = e.altKey;
     sc.modCtrl = e.ctrlKey || e.metaKey;
     syncScModifierUI();
-    renderSceneryStudioCanvas();
+    if (e.key === 'Shift' && sc.drawing && sc.hoverX !== null && sc.hoverY !== null) {
+      redrawActiveScShape(sc.hoverX, sc.hoverY);
+    } else {
+      renderSceneryStudioCanvas();
+    }
     return true;
   }
 
@@ -4285,16 +4312,16 @@ export function initSceneryUI() {
       setStatus(sc.shapeFilled ? 'SHAPES: SOLID FILL' : 'SHAPES: OUTLINE');
     });
   }
-  if (scSizeGroup) {
-    scSizeGroup.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-scsize]');
-      if (btn) setScBrushSize(btn.dataset.scsize, true);
+  if (scBrushSizeBtn) {
+    scBrushSizeBtn.addEventListener('click', () => {
+      const idx = BRUSH_SIZES.findIndex(v => v > sc.brushSize);
+      const next = idx >= 0 ? BRUSH_SIZES[idx] : BRUSH_SIZES[0];
+      setScBrushSize(next, true);
     });
   }
-  if (scBrushShapeGroup) {
-    scBrushShapeGroup.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-scshape]');
-      if (btn) setScBrushShape(btn.dataset.scshape, true);
+  if (scBrushShapeBtn) {
+    scBrushShapeBtn.addEventListener('click', () => {
+      setScBrushShape(sc.brushShape === 'circle' ? 'square' : 'circle', true);
     });
   }
 
@@ -4442,6 +4469,14 @@ export function initSceneryUI() {
       if (!sc.preview && sc.tool === 'poly' && sc.polyPoints.length >= 3) {
         e.preventDefault();
         finishPolygonShape();
+        return;
+      }
+      if (!sc.preview && sc.floating && (sc.floating.transformActive || isScFloatingTransformed(sc.floating))) {
+        e.preventDefault();
+        commitScFloating(true);
+        renderSceneryStudioCanvas();
+        SFX.playPlaceBlock();
+        setStatus('APPLIED TRANSFORM');
       }
     });
   }

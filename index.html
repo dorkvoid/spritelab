@@ -105,22 +105,10 @@
         <span class="lbl audio-vol-val" id="musicVolVal">16%</span>
       </div>
 
-      <div class="lbl" style="margin-top:2px;">Ambient</div>
-      <div class="audio-track-list" id="audioTrackList">
-        <button type="button" class="btn audio-track-btn active" data-track="synth">
-          <span class="audio-track-name">Touch The</span>
-        </button>
-      </div>
-
       <div class="lbl" style="margin-top:2px;">Area Music</div>
       <select class="light-opt-select" id="audioAreaBgmSelect">
         <option value="">Default Ambient</option>
       </select>
-
-      <div class="audio-status-bar">
-        <span class="audio-live-dot" id="audioLiveDot"></span>
-        <span id="audioStatusText" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Click anywhere to start</span>
-      </div>
 
       <div class="audio-media-card" id="audioMediaCard">
         <div class="audio-media-head">
@@ -130,9 +118,9 @@
         <div class="audio-media-label" id="audioMediaLabel">Media stream</div>
         <div class="audio-media-native" id="audioMediaNative"></div>
         <div class="audio-media-acts">
-          <button type="button" class="btn primary audio-media-btn" id="audioMediaWatchBtn" title="Open video or media player">Watch</button>
-          <a class="btn audio-media-btn audio-media-link" id="audioMediaOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">&#8599;</a>
-          <button type="button" class="btn audio-media-btn audio-media-stop" id="audioMediaStopBtn" title="Stop media playback">Stop</button>
+          <button type="button" class="btn primary audio-media-btn" id="audioMediaWatchBtn" title="Watch">Watch</button>
+          <a class="btn audio-media-btn audio-media-link" id="audioMediaOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open link">&#8599;</a>
+          <button type="button" class="btn audio-media-btn audio-media-stop" id="audioMediaStopBtn" title="Stop">Stop</button>
         </div>
       </div>
     </div>
@@ -159,7 +147,7 @@
 
       <div class="audio-row">
         <span class="lbl">Live Create View</span>
-        <button type="button" class="btn active" id="physLiveCreateToggleBtn" data-tip="Show &amp; share live canvas while creating" style="height:24px;padding:0 10px;">ON</button>
+        <button type="button" class="btn active" id="physLiveCreateToggleBtn" data-tip="Live Create View" style="height:24px;padding:0 10px;">ON</button>
       </div>
 
       <div class="menu-div"></div>
@@ -190,7 +178,7 @@
         <button type="button" class="btn" id="physWiresToggleBtn" data-tip="Show wires in Play mode" style="height:24px;padding:0 10px;">OFF</button>
       </div>
 
-      <button type="button" class="btn primary phys-reset-btn" id="physResetBtn" data-tip="Reset switches, objects &amp; rules">Reset World</button>
+      <button type="button" class="btn primary phys-reset-btn" id="physResetBtn" data-tip="Reset World">Reset World</button>
     </div>
   </div>
 
@@ -338,7 +326,7 @@
   <!-- RIGHT DOCK: SAVED SPRITES (STARTS COMPLETELY EMPTY) -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <button class="btn primary create-btn" id="openCreateBtn" data-tip="Create new or drop item to remix"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span id="openCreateBtnLabel">Create</span></button>
+      <button class="btn primary create-btn" id="openCreateBtn" data-tip="Create"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span id="openCreateBtnLabel">Create</span></button>
 
       <!-- Picked-Up Foreign Item Bar (Place freely, drag to menu to collect, or drag to +CREATE to remix if cloneable) -->
       <div class="held-pickup-bar" id="heldPickupBar">
@@ -435,7 +423,7 @@
 
   <!-- HIDEABLE CORNER SPEECH LOG -->
   <div class="speech-log-wrap" id="speechLogWrap" role="region" aria-label="Speech Log">
-    <button type="button" class="btn speech-log-pill" id="speechLogPillBtn" data-tip="Open Speech Log to review recent chat">
+    <button type="button" class="btn speech-log-pill" id="speechLogPillBtn" data-tip="Speech Log">
       <svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M1 2h10v7H6l-3 2v-2H1V2zm2 2v1h6V4H3zm0 2v1h4V6H3z"/></svg>
       <span>Log</span>
       <span class="speech-log-unread" id="speechLogUnreadBadge" style="display:none;">0</span>
@@ -516,7 +504,7 @@
         <span class="modal-title" id="mediaWatchSource">Radio</span>
         <span class="audio-media-provider" id="mediaWatchProvider">YouTube</span>
       </div>
-      <button type="button" class="btn btn-icon" id="closeMediaWatchX" title="Keep listening &amp; close (Esc)">
+      <button type="button" class="btn btn-icon" id="closeMediaWatchX" title="Close (Esc)">
         <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
       </button>
     </div>
@@ -530,8 +518,8 @@
     <div class="modal-footer media-watch-foot">
       <button type="button" class="btn media-watch-stop" id="mediaWatchStopBtn" title="Stop audio &amp; close">Stop</button>
       <div class="row-inline" style="gap:6px;">
-        <a class="btn media-watch-link" id="mediaWatchOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open original link in new tab">Open Link &#8599;</a>
-        <button type="button" class="btn primary" id="closeMediaWatchBtn" title="Hide video while keeping audio playing (Esc)">Keep Listening</button>
+        <a class="btn media-watch-link" id="mediaWatchOpenLink" href="#" target="_blank" rel="noopener noreferrer" title="Open link">Open Link &#8599;</a>
+        <button type="button" class="btn primary" id="closeMediaWatchBtn" title="Keep listening (Esc)">Keep Listening</button>
       </div>
     </div>
   </div>
@@ -558,7 +546,7 @@
       <div class="row-inline" style="gap:6px;">
         <button type="button" class="btn" id="holderPrevPageBtn" style="height:26px;padding:0 9px;">Prev</button>
         <button type="button" class="btn" id="holderNextPageBtn" style="height:26px;padding:0 9px;">Next</button>
-        <button type="button" class="btn" id="holderEditBtn" style="height:26px;padding:0 9px;" data-tip="Edit which creations are stored in this Holder">Edit Items</button>
+        <button type="button" class="btn" id="holderEditBtn" style="height:26px;padding:0 9px;" data-tip="Edit Items">Edit Items</button>
       </div>
       <button type="button" class="btn" id="closeHolderBtn">Close</button>
     </div>
@@ -647,7 +635,7 @@
                 <span class="inst-location-sub" id="cloudInstStatusSub">Private · Solo</span>
               </div>
               <div class="row-inline" style="gap:6px;flex-shrink:0;">
-                <button type="button" class="btn" id="cloudCopyInviteLinkBtn" style="height:24px;padding:0 9px;font-family:var(--font-px-sm);font-size:12px;" data-tip="Copy a direct invite link to this world/instance (opens Party if Private)">Copy Link</button>
+                <button type="button" class="btn" id="cloudCopyInviteLinkBtn" style="height:24px;padding:0 9px;font-family:var(--font-px-sm);font-size:12px;" data-tip="Copy Invite Link">Copy Link</button>
                 <button type="button" class="btn" id="cloudLeaveRoomBtn" style="height:24px;padding:0 9px;font-family:var(--font-px-sm);font-size:12px;display:none;">Leave</button>
               </div>
             </div>
@@ -655,18 +643,18 @@
             <div class="inst-privacy-row" id="cloudInstPrivacyRow">
               <span class="lbl">Privacy</span>
               <div class="seg-group inst-priv-seg" id="cloudInstPrivacySeg" role="group" aria-label="Instance privacy">
-                <button type="button" class="btn active" id="cloudPrivPrivateBtn" data-tip="Solo — nobody can join">Private</button>
-                <button type="button" class="btn" id="cloudPrivPartyBtn" data-tip="Invite-only — friends you invite join your instance">Party</button>
-                <button type="button" class="btn" id="cloudPrivPublicBtn" data-tip="Open — anyone online can join you">Public</button>
+                <button type="button" class="btn active" id="cloudPrivPrivateBtn" data-tip="Solo">Private</button>
+                <button type="button" class="btn" id="cloudPrivPartyBtn" data-tip="Invite-only">Party</button>
+                <button type="button" class="btn" id="cloudPrivPublicBtn" data-tip="Open to all">Public</button>
               </div>
             </div>
 
             <div class="cloud-policy-row" id="cloudRoomPolicyRow" style="display:none;">
               <span class="lbl">Building</span>
               <div class="seg-group cloud-policy-seg" id="cloudPolicySeg" role="group" aria-label="World build permissions">
-                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="Only you can build — visitors are view only">Only Me</button>
-                <button type="button" class="btn" id="cloudPolicyEditorsBtn" data-tip="Only you and trusted World Editors can build">Editors</button>
-                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Anyone in this instance can build">Everyone</button>
+                <button type="button" class="btn active" id="cloudPolicyViewBtn" data-tip="Owner only">Only Me</button>
+                <button type="button" class="btn" id="cloudPolicyEditorsBtn" data-tip="Owner &amp; editors">Editors</button>
+                <button type="button" class="btn" id="cloudPolicyBuildBtn" data-tip="Anyone can build">Everyone</button>
               </div>
               <span class="cloud-policy-badge" id="cloudRoomPolicyBadge" style="display:none;">View Only</span>
             </div>
@@ -722,7 +710,7 @@
                 <span>Players Online</span>
                 <div class="row-inline" style="gap:6px;">
                   <span class="discover-badge is-cloneable" id="cloudOnlineCountBadge">0 online</span>
-                  <button type="button" class="btn" id="cloudRefreshOnlineBtn" style="height:22px;padding:0 7px;font-family:var(--font-px-sm);font-size:12px;" data-tip="Refresh online players &amp; friends" aria-label="Refresh online players">↻</button>
+                  <button type="button" class="btn" id="cloudRefreshOnlineBtn" style="height:22px;padding:0 7px;font-family:var(--font-px-sm);font-size:12px;" data-tip="Refresh" aria-label="Refresh online players">↻</button>
                 </div>
               </div>
               <div class="online-roster-list" id="cloudOnlinePlayersList"></div>
@@ -767,8 +755,8 @@
               <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="Player" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
             </div>
             <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge local &amp; cloud saves safely" style="flex:1;height:28px;">Sync</button>
-              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all local sprites &amp; worlds to cloud" style="flex:1;height:28px;">Upload All</button>
+              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge saves" style="flex:1;height:28px;">Sync</button>
+              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all" style="flex:1;height:28px;">Upload All</button>
             </div>
             <div class="cloud-linked-box" id="cloudLinkedAccountsBox">
               <div class="cloud-linked-head">Linked Accounts</div>
@@ -899,19 +887,10 @@
           <aside class="world-map-rail">
             <div class="map-rail-section">
               <div class="map-rail-head">
-                <span class="lbl">Areas &amp; Subareas</span>
-                <button type="button" class="btn map-mini-btn" id="mapAddSubareaBtn" data-tip="Create a new subarea linked under this world">+ Sub</button>
+                <span class="lbl">Areas</span>
+                <button type="button" class="btn map-mini-btn" id="mapAddSubareaBtn" data-tip="New Subarea">+ Sub</button>
               </div>
               <div class="map-area-list" id="mapAreaList"></div>
-            </div>
-
-            <div class="map-rail-section map-bgm-section">
-              <div class="map-rail-head">
-                <span class="lbl">Area BGM</span>
-              </div>
-              <select class="light-opt-select" id="mapBgmSelect" data-tip="Pick a custom MUSIC song to auto-play in this area">
-                <option value="">Default Ambient</option>
-              </select>
             </div>
 
             <div class="map-rail-section map-waypoints-section">
@@ -954,7 +933,6 @@
             <div class="map-leaf-canvas-slot">
               <canvas class="map-fold-slice" id="mapFoldCenterCanvas"></canvas>
             </div>
-            <div class="map-leaf-footer map-leaf-footer-center"></div>
             <div class="map-leaf-shade" aria-hidden="true"></div>
           </div>
         </div>
@@ -964,15 +942,12 @@
           <div class="map-leaf-face map-leaf-front">
             <div class="map-leaf-header map-leaf-header-right">
               <button type="button" class="btn primary map-enter-area-btn" id="mapEnterAreaBtn" style="display:none;">Enter Area</button>
-              <button type="button" class="btn btn-icon" id="closeWorldMapX" title="Close (M / Esc)">
+              <button type="button" class="btn btn-icon" id="closeWorldMapX" data-tip="Close (Esc)" aria-label="Close Map">
                 <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
               </button>
             </div>
             <div class="map-leaf-canvas-slot">
               <canvas class="map-fold-slice" id="mapFoldRightCanvas"></canvas>
-            </div>
-            <div class="map-leaf-footer map-leaf-footer-right">
-              <button type="button" class="btn" id="closeWorldMapBtn">Close</button>
             </div>
             <div class="map-leaf-shade" aria-hidden="true"></div>
           </div>
@@ -997,7 +972,6 @@
                 <div class="map-cover-title">World Map</div>
                 <div class="map-cover-world" id="mapCoverWorldName">World 1</div>
               </div>
-              <div class="map-cover-foot">Fold-Out Atlas</div>
             </div>
           </div>
         </div>
@@ -1011,8 +985,7 @@
           </div>
           <div class="map-hover-hud" id="mapHoverHud">
             <span class="map-hover-coord" id="mapHoverCoord">X:0 Y:0</span>
-            <span class="map-hover-sep">·</span>
-            <span class="map-hover-desc" id="mapHoverDesc">Click to teleport</span>
+            <span class="map-hover-desc" id="mapHoverDesc" style="display:none;"></span>
           </div>
         </div>
       </div>
@@ -1124,7 +1097,7 @@
 </div>
 
 <!-- =========================================================================
-     POP-OUT FARBACK STUDIO MODAL (WIDE-CANVAS MULTI-DEPTH PARALLAX BACKDROPS)
+     POP-OUT FARBACK STUDIO MODAL (CREATE-STUDIO PARITY WIDE-CANVAS WORKSPACE)
      ========================================================================= -->
 <div class="modal-backdrop" id="sceneryModal" role="dialog" aria-modal="true" aria-label="Farback Studio">
   <div class="modal-box scenery-modal">
@@ -1136,12 +1109,6 @@
         <span class="sc-pill muted" id="scLayerCountPill">0 layers</span>
       </div>
       <div class="row-inline" style="gap:6px;">
-        <div class="seg-group sc-zoom-seg" aria-label="Canvas Zoom">
-          <button type="button" class="btn sc-mini-btn" id="scZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5" width="8" height="2"/></svg></button>
-          <button type="button" class="btn sc-mini-btn sc-zoom-readout" id="scZoomResetBtn" data-tip="Fit (0)">3x</button>
-          <button type="button" class="btn sc-mini-btn" id="scZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg></button>
-          <button type="button" class="btn sc-mini-btn active" id="scGridBtn" data-tip="Grid" aria-label="Toggle pixel grid"><svg class="px-ico px-ico-12" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="1"/><rect x="2" y="6" width="12" height="1"/><rect x="2" y="10" width="12" height="1"/><rect x="2" y="13" width="12" height="1"/><rect x="2" y="2" width="1" height="12"/><rect x="6" y="2" width="1" height="12"/><rect x="10" y="2" width="1" height="12"/><rect x="13" y="2" width="1" height="12"/></svg></button>
-        </div>
         <button type="button" class="btn" id="scPreviewBtn">
           <svg class="tool-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
           <span>Preview</span>
@@ -1153,167 +1120,100 @@
     </div>
 
     <div class="sc-workspace">
-      <!-- Left Column: Parallax Layer Stack & Selected Layer Depth/Atmosphere Controls -->
-      <div class="sc-layers-panel">
-        <div class="sc-panel-head">
-          <span class="lbl">Parallax Layers</span>
-          <button type="button" class="btn primary sc-mini-btn" id="scAddLayerBtn"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span>Layer</span></button>
+      <!-- Left 2-Column Tool Rail (Exact Create Studio Parity) -->
+      <div class="ed-toolrail sc-toolrail" id="scToolGroup" role="group" aria-label="Farback Tools">
+        <div class="ed-tool-sec">Sel</div>
+        <div class="tool-grid">
+          <button type="button" class="btn tool-btn" data-sctool="marquee" data-tip="Box Select (S)" aria-label="Box Select">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="3" height="2"/><rect x="7" y="2" width="2" height="2"/><rect x="11" y="2" width="3" height="2"/><rect x="2" y="12" width="3" height="2"/><rect x="7" y="12" width="2" height="2"/><rect x="11" y="12" width="3" height="2"/><rect x="2" y="4" width="2" height="1"/><rect x="2" y="7" width="2" height="2"/><rect x="2" y="11" width="2" height="1"/><rect x="12" y="4" width="2" height="1"/><rect x="12" y="7" width="2" height="2"/><rect x="12" y="11" width="2" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="lassoSel" data-tip="Lasso (Q)" aria-label="Lasso Select">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="6" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="11" y="3" width="2" height="1"/><rect x="2" y="4" width="1" height="4"/><rect x="13" y="4" width="1" height="4"/><rect x="3" y="8" width="2" height="1"/><rect x="11" y="8" width="2" height="1"/><rect x="5" y="9" width="6" height="1"/><rect x="5" y="10" width="3" height="2"/><rect x="4" y="12" width="2" height="1"/><rect x="3" y="13" width="2" height="1"/><rect x="4" y="14" width="3" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="wand" data-tip="Magic Wand (W)" aria-label="Magic Wand">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="1" height="7"/><rect x="8" y="4" width="7" height="1"/><rect x="10" y="3" width="3" height="3"/><rect x="6" y="2" width="1" height="1" opacity="0.65"/><rect x="14" y="8" width="1" height="1" opacity="0.65"/><rect x="8" y="7" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="6" y="9" width="2" height="2"/><rect x="5" y="10" width="2" height="2"/><rect x="4" y="11" width="2" height="2"/><rect x="3" y="12" width="2" height="2"/><rect x="2" y="13" width="2" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn disabled-soft" id="scDeselectBtn" data-tip="Deselect (Esc)" aria-label="Deselect">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><g opacity="0.45"><rect x="1" y="1" width="4" height="1"/><rect x="1" y="1" width="1" height="4"/><rect x="11" y="1" width="4" height="1"/><rect x="14" y="1" width="1" height="4"/><rect x="1" y="14" width="4" height="1"/><rect x="1" y="11" width="1" height="4"/><rect x="11" y="14" width="4" height="1"/><rect x="14" y="11" width="1" height="4"/></g><rect x="5" y="5" width="2" height="2"/><rect x="6" y="6" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="8" y="6" width="2" height="2"/><rect x="6" y="8" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/></svg>
+          </button>
         </div>
 
-        <div class="sc-layer-list" id="scLayerList"></div>
+        <div class="tool-div"></div>
+        <div class="ed-tool-sec">Draw</div>
+        <div class="tool-grid">
+          <button type="button" class="btn tool-btn" data-sctool="move" data-tip="Move (V)" aria-label="Move">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/><rect x="7" y="1" width="2" height="1"/><rect x="6" y="2" width="4" height="1"/><rect x="5" y="3" width="6" height="1"/><rect x="5" y="12" width="6" height="1"/><rect x="6" y="13" width="4" height="1"/><rect x="7" y="14" width="2" height="1"/><rect x="1" y="7" width="1" height="2"/><rect x="2" y="6" width="1" height="4"/><rect x="3" y="5" width="1" height="6"/><rect x="14" y="7" width="1" height="2"/><rect x="13" y="6" width="1" height="4"/><rect x="12" y="5" width="1" height="6"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn active" data-sctool="brush" data-tip="Brush (B)" aria-label="Brush">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="2" height="1"/><rect x="10" y="2" width="4" height="1"/><rect x="11" y="3" width="4" height="1"/><rect x="12" y="4" width="2" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="3" y="9" width="1" height="3"/><rect x="4" y="11" width="3" height="1"/><rect x="2" y="12" width="2" height="2"/><rect x="1" y="13" width="2" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="eraser" data-tip="Eraser (E)" aria-label="Eraser">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="8" y="2" width="2" height="1"/><rect x="7" y="3" width="4" height="1"/><rect x="6" y="4" width="6" height="1"/><rect x="5" y="5" width="8" height="1"/><rect x="6" y="6" width="8" height="1"/><rect x="7" y="7" width="6" height="1"/><rect x="8" y="8" width="4" height="1"/><rect x="9" y="9" width="2" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="3" y="7" width="1" height="1"/><rect x="2" y="8" width="1" height="2"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="5" y="12" width="4" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="1" y="14" width="14" height="1" opacity="0.55"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="pick" data-tip="Eyedropper (I)" aria-label="Eyedropper">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="3" height="1"/><rect x="10" y="2" width="5" height="2"/><rect x="11" y="4" width="3" height="1"/><rect x="8" y="2" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="10" y="4" width="2" height="1"/><rect x="11" y="5" width="2" height="1"/><rect x="12" y="6" width="2" height="1"/><rect x="13" y="7" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="6" y="7" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="9" y="8" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="7" y="10" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="3" y="10" width="1" height="2"/><rect x="4" y="12" width="2" height="1"/><rect x="2" y="12" width="2" height="2"/><rect x="1" y="14" width="2" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="line" data-tip="Line (L)" aria-label="Line">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/><rect x="10" y="5" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="7" y="8" width="1" height="1"/><rect x="6" y="9" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="fill" data-tip="Fill (G)" aria-label="Fill">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="1" height="2"/><rect x="8" y="2" width="1" height="1"/><rect x="6" y="3" width="2" height="1"/><rect x="5" y="4" width="4" height="1"/><rect x="4" y="5" width="6" height="1"/><rect x="3" y="6" width="8" height="1"/><rect x="2" y="7" width="9" height="1"/><rect x="2" y="8" width="8" height="1"/><rect x="3" y="9" width="6" height="1"/><rect x="4" y="10" width="4" height="1"/><rect x="5" y="11" width="2" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="11" y="9" width="3" height="3"/><rect x="12" y="12" width="1" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="rect" data-tip="Rectangle (R)" aria-label="Rectangle">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="2"/><rect x="2" y="11" width="12" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="circle" data-tip="Circle (O)" aria-label="Circle">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="6" height="2"/><rect x="5" y="12" width="6" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/><rect x="3" y="3" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/><rect x="3" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="poly" data-tip="Polygon (P)" aria-label="Polygon">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="1" width="2" height="2"/><rect x="2" y="6" width="2" height="2"/><rect x="12" y="5" width="2" height="2"/><rect x="4" y="12" width="2" height="2"/><rect x="11" y="12" width="2" height="2"/><rect x="5" y="3" width="2" height="2" opacity="0.6"/><rect x="9" y="3" width="3" height="2" opacity="0.6"/><rect x="3" y="8" width="2" height="4" opacity="0.6"/><rect x="12" y="7" width="1" height="5" opacity="0.6"/><rect x="6" y="13" width="5" height="1" opacity="0.6"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="lassoFill" data-tip="Shape Fill (F)" aria-label="Shape Fill">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="3" width="6" height="2"/><rect x="3" y="5" width="10" height="4"/><rect x="4" y="9" width="8" height="3"/><rect x="6" y="12" width="4" height="1"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" data-sctool="stamp" data-tip="Stamp Sprite (T)" aria-label="Stamp Sprite">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="4" height="4"/><rect x="7" y="6" width="2" height="3"/><rect x="3" y="9" width="10" height="2"/><rect x="2" y="11" width="12" height="3"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn active" id="scShapeFillBtn" data-tip="Fill / Outline" aria-label="Toggle Shape Fill">
+            <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn tool-btn-text" id="scBrushSizeBtn" data-tip="Brush Size ([ / ])">4px</button>
+          <button type="button" class="btn tool-btn" id="scBrushShapeBtn" data-tip="Brush Shape" aria-label="Toggle Brush Shape">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="4" height="12"/><rect x="2" y="6" width="12" height="4"/><rect x="4" y="3" width="8" height="10"/><rect x="3" y="4" width="10" height="8"/></svg>
+          </button>
+        </div>
 
-        <div class="sc-layer-props" id="scLayerProps">
-          <div class="sc-panel-head" style="padding:0 0 4px 0;border:none;">
-            <span class="lbl">Layer Props</span>
-            <span class="sc-depth-tag" id="scDepthBadge">Mid 0.22x</span>
-          </div>
-
-          <label class="sc-slider-row">
-            <span class="lbl">Depth</span>
-            <input type="range" class="fx-slider" id="scDepthSlider" min="5" max="65" step="1" value="22">
-            <span class="sc-sl-val" id="scDepthVal">0.22x</span>
-          </label>
-
-          <label class="sc-slider-row">
-            <span class="lbl">Sky Tint</span>
-            <input type="range" class="fx-slider" id="scTintSlider" min="0" max="100" step="5" value="60">
-            <span class="sc-sl-val" id="scTintVal">60%</span>
-          </label>
-
-          <label class="sc-slider-row">
-            <span class="lbl">Height</span>
-            <input type="range" class="fx-slider" id="scHeightSlider" min="-160" max="160" step="4" value="0">
-            <span class="sc-sl-val" id="scHeightVal">0</span>
-          </label>
-
-          <label class="sc-slider-row">
-            <span class="lbl">Opacity</span>
-            <input type="range" class="fx-slider" id="scOpacitySlider" min="10" max="100" step="5" value="95">
-            <span class="sc-sl-val" id="scOpacityVal">95%</span>
-          </label>
-
-          <div class="light-opt-row">
-            <span class="lbl">Drift</span>
-            <select class="light-opt-select" id="scDriftSelect">
-              <option value="NONE">Still</option>
-              <option value="LEFT">Drift Left</option>
-              <option value="RIGHT">Drift Right</option>
-              <option value="WIND">Wind Coupled</option>
-            </select>
-          </div>
-
-          <div class="sc-check-row">
-            <label class="light-opt-check">
-              <input type="checkbox" id="scTileXCheck" checked>
-              <span>Loop X</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="scAutoScaleCheck" checked>
-              <span>Depth Scale</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="scBottomFadeCheck">
-              <span>Bottom Fade</span>
-            </label>
-          </div>
+        <div class="tool-div"></div>
+        <div class="ed-tool-sec">Edit</div>
+        <div class="tool-grid">
+          <button type="button" class="btn tool-btn" id="scUndoBtn" data-tip="Undo (Ctrl+Z)" aria-label="Undo">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="1" height="7"/><rect x="4" y="3" width="1" height="5"/><rect x="3" y="4" width="1" height="3"/><rect x="2" y="5" width="1" height="1"/><rect x="6" y="4" width="6" height="2"/><rect x="11" y="5" width="2" height="2"/><rect x="12" y="6" width="2" height="5"/><rect x="11" y="10" width="2" height="2"/><rect x="5" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" id="scRedoBtn" data-tip="Redo (Ctrl+Y)" aria-label="Redo">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="1" height="7"/><rect x="11" y="3" width="1" height="5"/><rect x="12" y="4" width="1" height="3"/><rect x="13" y="5" width="1" height="1"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="2" y="6" width="2" height="5"/><rect x="3" y="10" width="2" height="2"/><rect x="4" y="11" width="7" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" id="scShiftLBtn" data-tip="Shift Left" aria-label="Shift left">
+            <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="3" y="4" width="1" height="4"/><rect x="4" y="3" width="1" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="6" y="5" width="5" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" id="scShiftRBtn" data-tip="Shift Right" aria-label="Shift right">
+            <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="5" height="2"/><rect x="6" y="2" width="1" height="8"/><rect x="7" y="3" width="1" height="6"/><rect x="8" y="4" width="1" height="4"/><rect x="9" y="5" width="2" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" id="scSoloBtn" data-tip="Solo Layer" aria-label="Solo Layer">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="2"/><rect x="2" y="6" width="2" height="4"/><rect x="12" y="6" width="2" height="4"/><rect x="4" y="10" width="8" height="2"/><rect x="7" y="7" width="2" height="2"/></svg>
+          </button>
+          <button type="button" class="btn tool-btn" id="scClearBtn" data-tip="Clear (Del)" aria-label="Clear">
+            <svg class="px-ico" viewBox="0 0 16 16"><rect x="6" y="1" width="4" height="1"/><rect x="5" y="2" width="6" height="1"/><rect x="2" y="3" width="12" height="2"/><rect x="3" y="5" width="2" height="9"/><rect x="11" y="5" width="2" height="9"/><rect x="3" y="13" width="10" height="2"/><rect x="6" y="6" width="1" height="6"/><rect x="9" y="6" width="1" height="6"/></svg>
+          </button>
         </div>
       </div>
 
-      <!-- Center Stage: Create-Parity Drawing, Selection, Move & Shape Tools + Wide Panoramic 240x120 Canvas -->
+      <!-- Center Wide Panoramic Canvas Stage + Matching Create-Studio Bottom Bar -->
       <div class="sc-center">
-        <div class="sc-toolbar">
-          <div class="sc-tool-bank" id="scToolGroup" role="group" aria-label="Scenery Tools">
-            <div class="seg-group sc-tool-seg">
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="marquee" data-tip="Box Select (S)" aria-label="Box Select">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="3" height="2"/><rect x="7" y="2" width="2" height="2"/><rect x="11" y="2" width="3" height="2"/><rect x="2" y="12" width="3" height="2"/><rect x="7" y="12" width="2" height="2"/><rect x="11" y="12" width="3" height="2"/><rect x="2" y="4" width="2" height="1"/><rect x="2" y="7" width="2" height="2"/><rect x="2" y="11" width="2" height="1"/><rect x="12" y="4" width="2" height="1"/><rect x="12" y="7" width="2" height="2"/><rect x="12" y="11" width="2" height="1"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="lassoSel" data-tip="Lasso (Q)" aria-label="Lasso Select">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="6" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="11" y="3" width="2" height="1"/><rect x="2" y="4" width="1" height="4"/><rect x="13" y="4" width="1" height="4"/><rect x="3" y="8" width="2" height="1"/><rect x="11" y="8" width="2" height="1"/><rect x="5" y="9" width="6" height="1"/><rect x="5" y="10" width="3" height="2"/><rect x="4" y="12" width="2" height="1"/><rect x="3" y="13" width="2" height="1"/><rect x="4" y="14" width="3" height="1"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="wand" data-tip="Magic Wand (W)" aria-label="Magic Wand">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="1" height="7"/><rect x="8" y="4" width="7" height="1"/><rect x="10" y="3" width="3" height="3"/><rect x="6" y="2" width="1" height="1" opacity="0.65"/><rect x="14" y="8" width="1" height="1" opacity="0.65"/><rect x="8" y="7" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/><rect x="6" y="9" width="2" height="2"/><rect x="5" y="10" width="2" height="2"/><rect x="4" y="11" width="2" height="2"/><rect x="3" y="12" width="2" height="2"/><rect x="2" y="13" width="2" height="2"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn disabled-soft" id="scDeselectBtn" data-tip="Deselect (Esc)" aria-label="Deselect">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><g opacity="0.45"><rect x="1" y="1" width="4" height="1"/><rect x="1" y="1" width="1" height="4"/><rect x="11" y="1" width="4" height="1"/><rect x="14" y="1" width="1" height="4"/><rect x="1" y="14" width="4" height="1"/><rect x="1" y="11" width="1" height="4"/><rect x="11" y="14" width="4" height="1"/><rect x="14" y="11" width="1" height="4"/></g><rect x="5" y="5" width="2" height="2"/><rect x="6" y="6" width="2" height="2"/><rect x="7" y="7" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/><rect x="9" y="9" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="8" y="6" width="2" height="2"/><rect x="6" y="8" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/></svg>
-              </button>
-            </div>
-
-            <div class="seg-group sc-tool-seg">
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="move" data-tip="Move (V)" aria-label="Move">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/><rect x="7" y="1" width="2" height="1"/><rect x="6" y="2" width="4" height="1"/><rect x="5" y="3" width="6" height="1"/><rect x="5" y="12" width="6" height="1"/><rect x="6" y="13" width="4" height="1"/><rect x="7" y="14" width="2" height="1"/><rect x="1" y="7" width="1" height="2"/><rect x="2" y="6" width="1" height="4"/><rect x="3" y="5" width="1" height="6"/><rect x="14" y="7" width="1" height="2"/><rect x="13" y="6" width="1" height="4"/><rect x="12" y="5" width="1" height="6"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn active" data-sctool="brush" data-tip="Brush (B)" aria-label="Brush">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="2" height="1"/><rect x="10" y="2" width="4" height="1"/><rect x="11" y="3" width="4" height="1"/><rect x="12" y="4" width="2" height="1"/><rect x="9" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="5" y="7" width="1" height="1"/><rect x="4" y="8" width="1" height="1"/><rect x="11" y="5" width="1" height="1"/><rect x="10" y="6" width="1" height="1"/><rect x="9" y="7" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/><rect x="6" y="10" width="1" height="1"/><rect x="3" y="9" width="1" height="3"/><rect x="4" y="11" width="3" height="1"/><rect x="2" y="12" width="2" height="2"/><rect x="1" y="13" width="2" height="2"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="eraser" data-tip="Eraser (E)" aria-label="Eraser">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="8" y="2" width="2" height="1"/><rect x="7" y="3" width="4" height="1"/><rect x="6" y="4" width="6" height="1"/><rect x="5" y="5" width="8" height="1"/><rect x="6" y="6" width="8" height="1"/><rect x="7" y="7" width="6" height="1"/><rect x="8" y="8" width="4" height="1"/><rect x="9" y="9" width="2" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="3" y="7" width="1" height="1"/><rect x="2" y="8" width="1" height="2"/><rect x="3" y="10" width="1" height="1"/><rect x="4" y="11" width="1" height="1"/><rect x="5" y="12" width="4" height="1"/><rect x="9" y="11" width="1" height="1"/><rect x="10" y="10" width="1" height="1"/><rect x="1" y="14" width="14" height="1" opacity="0.55"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="fill" data-tip="Fill (G)" aria-label="Fill">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="1" height="2"/><rect x="8" y="2" width="1" height="1"/><rect x="6" y="3" width="2" height="1"/><rect x="5" y="4" width="4" height="1"/><rect x="4" y="5" width="6" height="1"/><rect x="3" y="6" width="8" height="1"/><rect x="2" y="7" width="9" height="1"/><rect x="2" y="8" width="8" height="1"/><rect x="3" y="9" width="6" height="1"/><rect x="4" y="10" width="4" height="1"/><rect x="5" y="11" width="2" height="1"/><rect x="12" y="8" width="1" height="1"/><rect x="11" y="9" width="3" height="3"/><rect x="12" y="12" width="1" height="1"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="pick" data-tip="Eyedropper (I)" aria-label="Eyedropper">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="1" width="3" height="1"/><rect x="10" y="2" width="5" height="2"/><rect x="11" y="4" width="3" height="1"/><rect x="8" y="2" width="2" height="1"/><rect x="9" y="3" width="2" height="1"/><rect x="10" y="4" width="2" height="1"/><rect x="11" y="5" width="2" height="1"/><rect x="12" y="6" width="2" height="1"/><rect x="13" y="7" width="1" height="1"/><rect x="8" y="5" width="1" height="1"/><rect x="7" y="6" width="1" height="1"/><rect x="6" y="7" width="1" height="1"/><rect x="5" y="8" width="1" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="10" y="7" width="1" height="1"/><rect x="9" y="8" width="1" height="1"/><rect x="8" y="9" width="1" height="1"/><rect x="7" y="10" width="1" height="1"/><rect x="6" y="11" width="1" height="1"/><rect x="3" y="10" width="1" height="2"/><rect x="4" y="12" width="2" height="1"/><rect x="2" y="12" width="2" height="2"/><rect x="1" y="14" width="2" height="1"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="line" data-tip="Line (L)" aria-label="Line">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="11" y="2" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/><rect x="10" y="5" width="1" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="8" y="7" width="1" height="1"/><rect x="7" y="8" width="1" height="1"/><rect x="6" y="9" width="1" height="1"/><rect x="5" y="10" width="1" height="1"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="rect" data-tip="Rectangle (R)" aria-label="Rectangle">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="2"/><rect x="2" y="11" width="12" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" data-sctool="circle" data-tip="Circle (O)" aria-label="Circle">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="6" height="2"/><rect x="5" y="12" width="6" height="2"/><rect x="2" y="5" width="2" height="6"/><rect x="12" y="5" width="2" height="6"/><rect x="3" y="3" width="2" height="2"/><rect x="11" y="3" width="2" height="2"/><rect x="3" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="2"/></svg>
-              </button>
-              <button type="button" class="btn sc-mini-btn active" id="scShapeFillBtn">Fill</button>
-            </div>
-
-            <div class="seg-group sc-tool-seg">
-              <button type="button" class="btn sc-mini-btn" data-sctool="poly">Poly</button>
-              <button type="button" class="btn sc-mini-btn" data-sctool="lassoFill">Shape</button>
-              <button type="button" class="btn sc-mini-btn" data-sctool="stamp">Stamp</button>
-            </div>
-          </div>
-
-          <div class="row-inline sc-brush-group" style="gap:4px;">
-            <div class="seg-group sc-size-seg" id="scSizeGroup" aria-label="Brush Size">
-              <button type="button" class="btn" data-scsize="1">1</button>
-              <button type="button" class="btn" data-scsize="2">2</button>
-              <button type="button" class="btn active" data-scsize="4">4</button>
-              <button type="button" class="btn" data-scsize="8">8</button>
-              <button type="button" class="btn" data-scsize="14">14</button>
-            </div>
-            <div class="seg-group sc-shape-seg" id="scBrushShapeGroup" aria-label="Brush Shape">
-              <button type="button" class="btn sc-tool-icon-btn active" id="scBrushCircleBtn" data-scshape="circle" data-tip="Circle Brush" aria-label="Circle Brush">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="2" width="4" height="12"/><rect x="2" y="6" width="12" height="4"/><rect x="4" y="3" width="8" height="10"/><rect x="3" y="4" width="10" height="8"/></svg>
-              </button>
-              <button type="button" class="btn sc-tool-icon-btn" id="scBrushSquareBtn" data-scshape="square" data-tip="Square Brush" aria-label="Square Brush">
-                <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10"/></svg>
-              </button>
-            </div>
-          </div>
-
-          <div class="row-inline sc-util-group" style="gap:3px;">
-            <button type="button" class="btn sc-mini-btn" id="scUndoBtn">Undo</button>
-            <button type="button" class="btn sc-mini-btn" id="scRedoBtn">Redo</button>
-            <button type="button" class="btn sc-mini-btn" id="scShiftLBtn" data-tip="Shift Left" aria-label="Shift left"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="3" y="4" width="1" height="4"/><rect x="4" y="3" width="1" height="6"/><rect x="5" y="2" width="1" height="8"/><rect x="6" y="5" width="5" height="2"/></svg></button>
-            <button type="button" class="btn sc-mini-btn" id="scShiftRBtn" data-tip="Shift Right" aria-label="Shift right"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="5" height="2"/><rect x="6" y="2" width="1" height="8"/><rect x="7" y="3" width="1" height="6"/><rect x="8" y="4" width="1" height="4"/><rect x="9" y="5" width="2" height="2"/></svg></button>
-            <button type="button" class="btn sc-mini-btn" id="scSoloBtn">Solo</button>
-            <button type="button" class="btn sc-mini-btn" id="scClearBtn">Clr</button>
-          </div>
-        </div>
-
-        <div class="sc-context-bar" id="scContextBar">
-          <div class="sc-ctx-info" id="scCtxInfo">
-            <div class="row-inline" style="gap:6px;flex-shrink:0;">
-              <span class="ed-coord-box" id="scCoordEl">0, 0</span>
-              <span class="ed-tool-status" id="scToolStatus">Brush 4px Cir</span>
-            </div>
-            <span class="sc-ctx-hint" id="scCtxHint"></span>
-          </div>
-
+        <div class="sc-context-bar" id="scContextBar" style="display:none;">
           <div class="sc-ctx-poly" id="scCtxPoly" style="display:none;">
             <span class="sc-ctx-hint" id="scPolyHint">Click points · Enter to fill</span>
             <div class="row-inline" style="gap:4px;">
-              <button type="button" class="btn primary sc-mini-btn" id="scPolyFinishBtn">Fill Shape</button>
+              <button type="button" class="btn primary sc-mini-btn" id="scPolyFinishBtn">Fill</button>
               <button type="button" class="btn sc-mini-btn" id="scPolyCancelBtn">Cancel</button>
             </div>
           </div>
@@ -1336,44 +1236,118 @@
             <canvas id="scCanvas" width="720" height="360"></canvas>
           </div>
         </div>
+
+        <div class="ed-stage-bar sc-stage-bar">
+          <div class="row-inline" style="gap:6px;">
+            <span class="ed-coord-box" id="scCoordEl">0, 0</span>
+            <span class="ed-tool-status" id="scToolStatus">Brush 4px Cir</span>
+          </div>
+
+          <div class="ed-zoom-group">
+            <button type="button" class="btn btn-icon" id="scZoomOutBtn" data-tip="Zoom Out" aria-label="Zoom out"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="2"/></svg></button>
+            <button type="button" class="btn ed-coord-box sc-zoom-readout" id="scZoomResetBtn" data-tip="Fit (0)" style="min-width:44px;height:26px;">3x</button>
+            <button type="button" class="btn btn-icon" id="scZoomInBtn" data-tip="Zoom In" aria-label="Zoom in"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="3" width="2" height="10"/><rect x="3" y="7" width="10" height="2"/></svg></button>
+            <button type="button" class="btn btn-icon active" id="scGridBtn" data-tip="Toggle Grid" aria-label="Toggle pixel grid"><svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="12" height="1"/><rect x="2" y="6" width="12" height="1"/><rect x="2" y="10" width="12" height="1"/><rect x="2" y="13" width="12" height="1"/><rect x="2" y="2" width="1" height="12"/><rect x="6" y="2" width="1" height="12"/><rect x="10" y="2" width="1" height="12"/><rect x="13" y="2" width="1" height="12"/></svg></button>
+          </div>
+
+          <span class="sc-ctx-hint" id="scCtxHint"></span>
+        </div>
       </div>
 
-      <!-- Right Column: Color Picker & Atmospheric Landscape Swatches -->
-      <div class="sc-color-panel">
-        <div class="sc-panel-head">
-          <span class="lbl">Scenery Color</span>
-          <button type="button" class="btn sc-mini-btn" id="scPickSkyBtn">Sky</button>
-        </div>
-
-        <div class="sv-picker-wrap sc-sv-wrap" id="scSvWrap">
-          <canvas id="scSvCanvas" width="180" height="96"></canvas>
-        </div>
-
-        <div class="hue-bar-wrap" id="scHueWrap">
-          <canvas id="scHueCanvas" width="180" height="13"></canvas>
-        </div>
-
-        <div class="alpha-row">
-          <div class="alpha-bar-wrap" id="scAlphaWrap">
-            <canvas id="scAlphaCanvas" width="144" height="13"></canvas>
+      <!-- Right Inspector Column: Color Picker + Parallax Layers (Matches Create Studio) -->
+      <div class="sc-right-panel">
+        <div class="sc-color-section">
+          <div class="sc-panel-head" style="padding:0 0 5px 0;">
+            <span class="lbl">Color</span>
+            <button type="button" class="btn sc-mini-btn" id="scPickSkyBtn" data-tip="Sample Sky">Sky</button>
           </div>
-          <span class="alpha-val-badge" id="scAlphaVal">100%</span>
-        </div>
 
-        <div class="color-row">
-          <div class="color-swatch-box" id="scColorSwatch"></div>
-          <input type="text" class="hex-input" id="scHexInput" maxlength="9" value="#4C6588" aria-label="Scenery Hex Color">
-        </div>
-
-        <div class="lbl" style="margin-top:4px;">Landscape Swatches</div>
-        <div class="sc-palette-grid" id="scPaletteGrid"></div>
-
-        <div class="sc-atmo-readout" id="scAtmoReadout">
-          <div class="sc-atmo-row">
-            <span class="lbl">Live Sky</span>
-            <span class="sc-sky-chip" id="scSkyChip"></span>
+          <div class="sv-picker-wrap sc-sv-wrap" id="scSvWrap">
+            <canvas id="scSvCanvas" width="180" height="76"></canvas>
           </div>
-          <div class="sc-atmo-note" id="scAtmoNote">Auto sky tint: 42% | Scale: 0.92x</div>
+
+          <div class="hue-bar-wrap" id="scHueWrap">
+            <canvas id="scHueCanvas" width="180" height="12"></canvas>
+          </div>
+
+          <div class="alpha-row">
+            <div class="alpha-bar-wrap" id="scAlphaWrap">
+              <canvas id="scAlphaCanvas" width="144" height="12"></canvas>
+            </div>
+            <span class="alpha-val-badge" id="scAlphaVal">100%</span>
+          </div>
+
+          <div class="color-row">
+            <div class="color-swatch-box" id="scColorSwatch"></div>
+            <input type="text" class="hex-input" id="scHexInput" maxlength="9" value="#4C6588" aria-label="Scenery Hex Color">
+          </div>
+
+          <div class="sc-palette-grid" id="scPaletteGrid"></div>
+        </div>
+
+        <div class="sc-layers-section">
+          <div class="sc-panel-head">
+            <span class="lbl">Layers</span>
+            <button type="button" class="btn primary sc-mini-btn" id="scAddLayerBtn"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg><span>Layer</span></button>
+          </div>
+
+          <div class="sc-layer-list" id="scLayerList"></div>
+
+          <div class="sc-layer-props" id="scLayerProps">
+            <label class="sc-slider-row">
+              <span class="lbl">Depth</span>
+              <input type="range" class="fx-slider" id="scDepthSlider" min="5" max="65" step="1" value="22">
+              <span class="sc-sl-val" id="scDepthVal">0.22x</span>
+            </label>
+
+            <label class="sc-slider-row">
+              <span class="lbl">Opacity</span>
+              <input type="range" class="fx-slider" id="scOpacitySlider" min="10" max="100" step="5" value="95">
+              <span class="sc-sl-val" id="scOpacityVal">95%</span>
+            </label>
+
+            <details class="sc-more-props">
+              <summary>Layer Options</summary>
+              <div class="sc-more-props-body">
+                <label class="sc-slider-row">
+                  <span class="lbl">Sky Tint</span>
+                  <input type="range" class="fx-slider" id="scTintSlider" min="0" max="100" step="5" value="60">
+                  <span class="sc-sl-val" id="scTintVal">60%</span>
+                </label>
+
+                <label class="sc-slider-row">
+                  <span class="lbl">Height</span>
+                  <input type="range" class="fx-slider" id="scHeightSlider" min="-160" max="160" step="4" value="0">
+                  <span class="sc-sl-val" id="scHeightVal">0</span>
+                </label>
+
+                <div class="light-opt-row">
+                  <span class="lbl">Drift</span>
+                  <select class="light-opt-select" id="scDriftSelect">
+                    <option value="NONE">Still</option>
+                    <option value="LEFT">Left</option>
+                    <option value="RIGHT">Right</option>
+                    <option value="WIND">Wind</option>
+                  </select>
+                </div>
+
+                <div class="sc-check-row">
+                  <label class="light-opt-check">
+                    <input type="checkbox" id="scTileXCheck" checked>
+                    <span>Loop X</span>
+                  </label>
+                  <label class="light-opt-check">
+                    <input type="checkbox" id="scAutoScaleCheck" checked>
+                    <span>Scale</span>
+                  </label>
+                  <label class="light-opt-check">
+                    <input type="checkbox" id="scBottomFadeCheck">
+                    <span>Fade</span>
+                  </label>
+                </div>
+              </div>
+            </details>
+          </div>
         </div>
       </div>
     </div>
@@ -1428,13 +1402,18 @@
           <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="1" width="6" height="2"/><rect x="4" y="2" width="1" height="2"/><rect x="11" y="2" width="1" height="2"/><rect x="2" y="3" width="2" height="11"/><rect x="12" y="3" width="2" height="11"/><rect x="2" y="13" width="12" height="2"/><rect x="5" y="6" width="6" height="1"/><rect x="5" y="8" width="6" height="1"/><rect x="5" y="10" width="4" height="1"/></svg>
         </button>
 
-        <button type="button" class="btn btn-icon" id="exportPngBtn" data-tip="Export PNG">
-          <svg class="px-ico" viewBox="0 0 16 16"><rect x="7" y="2" width="2" height="7"/><rect x="5" y="7" width="6" height="1"/><rect x="6" y="8" width="4" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="2" y="10" width="2" height="4"/><rect x="12" y="10" width="2" height="4"/><rect x="2" y="13" width="12" height="2"/></svg>
-        </button>
-
-        <button type="button" class="btn" id="exportSheetBtn" style="height:28px;padding:0 7px;">Sheet</button>
-
-        <button type="button" class="btn" id="exportGifBtn" style="height:28px;padding:0 7px;">GIF</button>
+        <details class="ed-pop-menu" id="edExportMenu">
+          <summary class="btn" style="height:28px;padding:0 8px;gap:5px;" data-tip="Export">
+            <svg class="px-ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="7" y="2" width="2" height="7"/><rect x="5" y="7" width="6" height="1"/><rect x="6" y="8" width="4" height="1"/><rect x="7" y="9" width="2" height="1"/><rect x="2" y="10" width="2" height="4"/><rect x="12" y="10" width="2" height="4"/><rect x="2" y="13" width="12" height="2"/></svg>
+            <span>Export</span>
+            <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+          </summary>
+          <div class="ed-pop-menu-list">
+            <button type="button" class="btn" id="exportPngBtn">PNG</button>
+            <button type="button" class="btn" id="exportSheetBtn">Spritesheet</button>
+            <button type="button" class="btn" id="exportGifBtn">Animated GIF</button>
+          </div>
+        </details>
 
         <div class="sep"></div>
 
@@ -3097,7 +3076,6 @@
         <span class="modal-title">Dynamic Studio</span>
         <span class="sc-pill" id="dynStudioNamePill">Sprite 1</span>
         <span class="sc-pill muted" id="dynStudioModePill">World</span>
-        <span class="sc-pill muted" id="dynStudioCelsPill">1 cel</span>
       </div>
       <div class="row-inline" style="gap:8px;">
         <div class="seg-group dyn-mode-tabs-head" role="tablist" aria-label="Dynamic Authoring Mode">
@@ -3322,7 +3300,6 @@
           <button type="button" class="btn active" id="intTabBuilderBtn" data-inttab="builder">Builder</button>
           <button type="button" class="btn" id="intTabScriptBtn" data-inttab="script">Script</button>
           <button type="button" class="btn" id="intTabRefsBtn" data-inttab="refs">Refs</button>
-          <button type="button" class="btn" id="intTabGuideBtn" data-inttab="guide">Guide</button>
         </div>
         <button type="button" class="btn btn-icon" id="closeIntStudioX" data-tip="Close (Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
@@ -3343,10 +3320,8 @@
           </div>
           <div class="int-sim-actions">
             <button type="button" class="btn primary" id="intSimActBtn">SPACE</button>
-            <button type="button" class="btn" id="intSimArrivesBtn">ARRIVES</button>
-            <button type="button" class="btn" id="intSimApproachBtn">APPROACH</button>
             <button type="button" class="btn" id="intSimNearBtn">NEAR</button>
-            <button type="button" class="btn" id="intSimReachBtn">REACH</button>
+            <button type="button" class="btn" id="intSimArrivesBtn">ARRIVE</button>
           </div>
           <div class="int-sim-input-row">
             <input type="text" class="ed-text-input int-sim-chat-input" id="intSimChatInput" placeholder="Say something (Hears)..." autocomplete="off" spellcheck="false">
@@ -3362,80 +3337,82 @@
           <div class="int-recipe-hint" id="intRecipeHint" style="display:none;"></div>
         </div>
 
-        <div class="dyn-subcard">
-          <div class="lbl" style="margin-bottom:2px;">ATTRIBUTES</div>
-          <div class="motion-flags-grid">
-            <label class="light-opt-check">
-              <input type="checkbox" id="intSteadyCheck">
-              <span>STEADY CHANGE</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intSlowCheck">
-              <span>SLOW CHANGE</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intNonFlipCheck">
-              <span>NON-FLIPPING</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intFacesAwayCheck">
-              <span>FACES AWAY</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intSolidCheck">
-              <span>SOLID</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intClimbCheck">
-              <span>CLIMBABLE</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intAffectsBelowCheck">
-              <span>AFFECTS BELOW</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intUnnamedCheck">
-              <span>UNNAMED</span>
-            </label>
-            <label class="light-opt-check">
-              <input type="checkbox" id="intNoAutoBackCheck">
-              <span>NO AUTO-BACK</span>
-            </label>
+        <details class="dyn-subcard studio-collapse">
+          <summary>Options</summary>
+          <div class="studio-collapse-body">
+            <div class="motion-flags-grid">
+              <label class="light-opt-check">
+                <input type="checkbox" id="intSteadyCheck">
+                <span>STEADY CHANGE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intSlowCheck">
+                <span>SLOW CHANGE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intNonFlipCheck">
+                <span>NON-FLIPPING</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intFacesAwayCheck">
+                <span>FACES AWAY</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intSolidCheck">
+                <span>SOLID</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intClimbCheck">
+                <span>CLIMBABLE</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intAffectsBelowCheck">
+                <span>AFFECTS BELOW</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intUnnamedCheck">
+                <span>UNNAMED</span>
+              </label>
+              <label class="light-opt-check">
+                <input type="checkbox" id="intNoAutoBackCheck">
+                <span>NO AUTO-BACK</span>
+              </label>
+            </div>
+            <div class="light-opt-row" style="margin-top:4px;">
+              <span class="lbl">FONT</span>
+              <select class="light-opt-select" id="intFontSelect">
+                <option value="BLACKWHITE">BLACKWHITE</option>
+                <option value="ACTION">ACTION</option>
+                <option value="WHITE">WHITE</option>
+                <option value="BLACK">BLACK</option>
+                <option value="CUTE">CUTE</option>
+                <option value="WILD">WILD</option>
+                <option value="FAINT">FAINT</option>
+                <option value="INVERTED">INVERTED</option>
+                <option value="WIDE">WIDE</option>
+                <option value="HIGH">HIGH</option>
+                <option value="LOW">LOW</option>
+                <option value="ELEGANCE">ELEGANCE</option>
+                <option value="CASUAL">CASUAL</option>
+                <option value="BULKY">BULKY</option>
+                <option value="SMOOTH">SMOOTH</option>
+                <option value="STRICT">STRICT</option>
+                <option value="MELODIC">MELODIC</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">RANGE</span>
+              <select class="light-opt-select" id="intRangeSelect">
+                <option value="2">2 TILES</option>
+                <option value="3">3 TILES</option>
+                <option value="4">4 TILES</option>
+                <option value="6">6 TILES</option>
+                <option value="8">8 TILES</option>
+                <option value="10">10 TILES</option>
+              </select>
+            </div>
           </div>
-          <div class="light-opt-row" style="margin-top:4px;">
-            <span class="lbl">FONT</span>
-            <select class="light-opt-select" id="intFontSelect">
-              <option value="BLACKWHITE">BLACKWHITE</option>
-              <option value="ACTION">ACTION</option>
-              <option value="WHITE">WHITE</option>
-              <option value="BLACK">BLACK</option>
-              <option value="CUTE">CUTE</option>
-              <option value="WILD">WILD</option>
-              <option value="FAINT">FAINT</option>
-              <option value="INVERTED">INVERTED</option>
-              <option value="WIDE">WIDE</option>
-              <option value="HIGH">HIGH</option>
-              <option value="LOW">LOW</option>
-              <option value="ELEGANCE">ELEGANCE</option>
-              <option value="CASUAL">CASUAL</option>
-              <option value="BULKY">BULKY</option>
-              <option value="SMOOTH">SMOOTH</option>
-              <option value="STRICT">STRICT</option>
-              <option value="MELODIC">MELODIC</option>
-            </select>
-          </div>
-          <div class="light-opt-row">
-            <span class="lbl">RANGE</span>
-            <select class="light-opt-select" id="intRangeSelect">
-              <option value="2">2 TILES</option>
-              <option value="3">3 TILES</option>
-              <option value="4">4 TILES</option>
-              <option value="6">6 TILES</option>
-              <option value="8">8 TILES</option>
-              <option value="10">10 TILES</option>
-            </select>
-          </div>
-        </div>
+        </details>
       </div>
 
       <!-- Right Column: Builder / Script / References / Guide Tabs -->
@@ -3591,50 +3568,6 @@
             <div class="int-ref-grid" id="intRefLibraryGrid"></div>
           </div>
         </div>
-
-        <!-- GUIDE / CHEAT SHEET PANE -->
-        <div class="dyn-tab-pane int-guide-pane" id="intGuidePane">
-          <div class="int-guide-scroll">
-            <div class="int-guide-card">
-              <div class="int-guide-title">CONVERSATIONS &amp; CONTEXTS</div>
-              <div class="int-guide-row"><code>Hello!</code><span>Randomly spoken on Space or nearby chat.</span></div>
-              <div class="int-guide-row"><code>First line.  Second line!</code><span>Double space speaks lines in sequence (2s gap, or use <code>/waits 1.5s</code>).</span></div>
-              <div class="int-guide-row"><code>A **very** nice hat!</code><span>Wraps emphasized text in bright caps highlight.</span></div>
-              <div class="int-guide-row"><code>{I need a key!}</code><span>Curly braces show a player self-guiding thought bubble.</span></div>
-              <div class="int-guide-row"><code>- Hears yes: Nice! &gt;</code><span>Context sub-line (<code>&gt;</code> leaves context, <code>&gt; menu</code> jumps to <code>#menu</code>).</span></div>
-            </div>
-            <div class="int-guide-card">
-              <div class="int-guide-title">TRIGGERS &amp; CONDITIONS</div>
-              <div class="int-guide-row"><code>Hears clock or time:</code><span>Reacts to chat words (quote for exact: <code>Hears "sugar":</code>).</span></div>
-              <div class="int-guide-row"><code>Gets coin:</code><span>Reacts when player gives/uses matching Holdable or Reference.</span></div>
-              <div class="int-guide-row"><code>Touches / Approaches / Nears / Reaches / Entered / Viewed</code><span>Proximity, overlap, jump-enter, &amp; inspect triggers.</span></div>
-              <div class="int-guide-row"><code>Someone says / jumps / swims / climbs / sits on / gathers / arrives</code><span>Broad-range area listener events.</span></div>
-              <div class="int-guide-row"><code>Sees @king cries: / Hears @"queen" hi:</code><span>Reacts to neighboring Interactings or wired Activators (<code>activates</code>).</span></div>
-              <div class="int-guide-row"><code>Is / Isn't / Has / They are / They hold / They wear / They possess</code><span>Combine with <code>and</code>, <code>or</code>, <code>-and-</code>, <code>-or-</code>!</span></div>
-            </div>
-            <div class="int-guide-card">
-              <div class="int-guide-title">ACTIONS (/COMMANDS) &amp; NUMBERS</div>
-              <div class="int-guide-row"><code>/gives soda or candy</code><span>Equips or grants a linked sprite (add <code>audio-free</code> for silent).</span></div>
-              <div class="int-guide-row"><code>/removes holdable|wearable|mountable|dynamic|*</code><span>Removes equipped gear from the player.</span></div>
-              <div class="int-guide-row"><code>/plays chime</code><span>Plays built-in SFX, linked Sound/Music sprites, or any YouTube/Spotify/audio/video URL!</span></div>
-              <div class="int-guide-row"><code>When someone arrives: /radio https://youtu.be/...</code><span>Plays area-wide background music once when someone enters the area (never restarts when walking around).</span></div>
-              <div class="int-guide-row"><code>/radio https://youtu.be/...</code><span>Streams YouTube, Spotify, or audio links above the interacting object (click its badge or Sound menu to watch; use <code>/watch</code> to open video, <code>/stops</code> to stop).</span></div>
-              <div class="int-guide-row"><code>Hears http or youtu or spotify: /radio [heard]</code><span>Lets players paste any YouTube or Spotify link in chat to tune your Radio!</span></div>
-              <div class="int-guide-row"><code>/DynamicName</code><span>Runs a linked Dynamic! Tick <strong>REPLACES</strong> on the Dynamic to swap in visually.</span></div>
-              <div class="int-guide-row"><code>/activates  /frame 2</code><span>Triggers Blueprint wires &amp; switches Interacting cels.</span></div>
-              <div class="int-guide-row"><code>/bumps 300 70  /transports here</code><span>Launches or teleports the player.</span></div>
-              <div class="int-guide-row"><code>/heals 50  /harms 20  /rumbles 2</code><span>Heals, harms, or shakes the camera.</span></div>
-              <div class="int-guide-row"><code>/places 5s crate -2 0</code><span>Temporarily places/clears (<code>nothing</code>) linked tiles for 1-15s.</span></div>
-              <div class="int-guide-row"><code>/+1 their coins  /their coins &gt;= 3</code><span>Persistent counters! Supports <code>/+ /- /* /: /=</code> and <code>/limits</code>.</span></div>
-            </div>
-            <div class="int-guide-card">
-              <div class="int-guide-title">PLACEHOLDERS &amp; CHAT DEBUG</div>
-              <div class="int-guide-row"><code>[name] [area] [time] [timer] [heard] [received]</code><span>Live text substitutions inside any spoken line.</span></div>
-              <div class="int-guide-row"><code>[number 1 6] [letter a z] [random a, b, c] [value their coins]</code><span>Random rolls, letters, picks &amp; counter values.</span></div>
-              <div class="int-guide-row"><code>mystates! / theyare hero! / theyarent hero!</code><span>Type in chat (T / Enter) to inspect or toggle your live states.</span></div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -3653,7 +3586,6 @@
       <div class="row-inline" style="gap:8px;min-width:0;">
         <span class="modal-title">Sound Studio</span>
         <span class="sc-pill" id="sndStudioNamePill">Sound 1</span>
-        <span class="sc-pill muted" id="sndStudioPresetPill">Water Plop</span>
       </div>
       <div class="row-inline" style="gap:6px;">
         <div class="studio-hist-group">
@@ -3691,7 +3623,6 @@
               <svg class="px-ico" style="width:11px;height:11px;" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="8"/><rect x="5" y="3" width="2" height="6"/><rect x="7" y="4" width="2" height="4"/><rect x="9" y="5" width="1" height="2"/></svg>
               <span>PLAY SOUND</span>
             </button>
-            <button type="button" class="btn" id="sndMutateBtn">MUTATE</button>
             <button type="button" class="btn" id="sndRandomBtn">RANDOM</button>
           </div>
         </div>
@@ -3991,7 +3922,6 @@
       <div class="row-inline" style="gap:8px;min-width:0;">
         <span class="modal-title">Music Toybox</span>
         <span class="sc-pill" id="musStudioNamePill">Song 1</span>
-        <span class="sc-pill muted" id="musStudioMetaPill">104 BPM · 1 bar</span>
       </div>
       <div class="row-inline" style="gap:5px;flex-wrap:nowrap;">
         <div class="studio-hist-group">
@@ -4005,9 +3935,16 @@
         <button type="button" class="btn primary mus-play-btn" id="musPlayBtn">Play</button>
         <button type="button" class="btn mus-rec-btn" id="musRecBtn">Rec</button>
         <button type="button" class="btn mus-pat-btn" id="musLoopBarBtn">Loop: All</button>
-        <button type="button" class="btn" id="musRandomBtn">Random</button>
-        <button type="button" class="btn" id="musClearBtn">Clear</button>
-        <button type="button" class="btn" id="musExportWavBtn">Save WAV</button>
+        <details class="ed-pop-menu" id="musMoreMenu">
+          <summary class="btn btn-icon" data-tip="More" aria-label="More options">
+            <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="5" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/></svg>
+          </summary>
+          <div class="ed-pop-menu-list">
+            <button type="button" class="btn" id="musRandomBtn">Random</button>
+            <button type="button" class="btn" id="musClearBtn">Clear</button>
+            <button type="button" class="btn" id="musExportWavBtn">Save WAV</button>
+          </div>
+        </details>
         <button type="button" class="btn btn-icon" id="closeMusStudioX" data-tip="Close (Esc)">
           <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
         </button>

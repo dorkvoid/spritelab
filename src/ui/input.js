@@ -58,6 +58,7 @@ import {
 } from '../editor/selection.js';
 import { editor, setEditorMsg } from '../editor/state.js';
 import {
+  applyEditorStroke,
   doRedo,
   doUndo,
   fitEditorZoom,
@@ -991,6 +992,8 @@ export function initGlobalInputEvents() {
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        const musMoreMenu = document.getElementById('musMoreMenu');
+        if (musMoreMenu && musMoreMenu.open) { musMoreMenu.open = false; return; }
         if (closeOpenCustomSelect(true)) return;
         closeMusicStudio();
         return;
@@ -1021,6 +1024,8 @@ export function initGlobalInputEvents() {
       if (isCustomSelectOpen()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
+        const edExportMenu = document.getElementById('edExportMenu');
+        if (edExportMenu && edExportMenu.open) { edExportMenu.open = false; return; }
         if (closeOpenCustomSelect(true)) return;
         if (isEditorFxOpen()) {
           cancelEditorFx(false);
@@ -1069,6 +1074,15 @@ export function initGlobalInputEvents() {
           editor.modAlt = e.altKey;
           editor.modCtrl = e.ctrlKey || e.metaKey;
           syncEditorModifierUI();
+          if (
+            e.key === 'Shift' &&
+            editor.drawing &&
+            (editor.activeStrokeTool === 'line' || editor.activeStrokeTool === 'rect' || editor.activeStrokeTool === 'circle') &&
+            editor.hoverX !== null &&
+            editor.hoverY !== null
+          ) {
+            applyEditorStroke(editor.hoverX, editor.hoverY, false);
+          }
         }
         if (e.key === 'Delete' || (e.key === 'Backspace' && editorHasSelection())) {
           e.preventDefault();
@@ -1095,10 +1109,11 @@ export function initGlobalInputEvents() {
             if (stamp) writeStampToSystemClipboard(stamp);
             return;
           }
-          if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeEditorFrame(-1, 0); return; }
-          if (e.key === 'ArrowRight') { e.preventDefault(); nudgeEditorFrame(1, 0); return; }
-          if (e.key === 'ArrowUp') { e.preventDefault(); nudgeEditorFrame(0, -1); return; }
-          if (e.key === 'ArrowDown') { e.preventDefault(); nudgeEditorFrame(0, 1); return; }
+          const nudgeStep = e.shiftKey ? 4 : 1;
+          if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeEditorFrame(-nudgeStep, 0); return; }
+          if (e.key === 'ArrowRight') { e.preventDefault(); nudgeEditorFrame(nudgeStep, 0); return; }
+          if (e.key === 'ArrowUp') { e.preventDefault(); nudgeEditorFrame(0, -nudgeStep); return; }
+          if (e.key === 'ArrowDown') { e.preventDefault(); nudgeEditorFrame(0, nudgeStep); return; }
           if (e.code === 'KeyD') { e.preventDefault(); clearEditorSelection(true, true); return; }
           if (e.code === 'KeyA') { e.preventDefault(); selectAllEditorPixels(); return; }
           if (e.code === 'KeyT') { e.preventDefault(); beginFreeTransform(); return; }
@@ -1108,6 +1123,13 @@ export function initGlobalInputEvents() {
           e.preventDefault();
           beginFreeTransform();
           return;
+        }
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && editorHasSelection()) {
+          const step = e.shiftKey ? 4 : 1;
+          if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeEditorFrame(-step, 0); return; }
+          if (e.key === 'ArrowRight') { e.preventDefault(); nudgeEditorFrame(step, 0); return; }
+          if (e.key === 'ArrowUp') { e.preventDefault(); nudgeEditorFrame(0, -step); return; }
+          if (e.key === 'ArrowDown') { e.preventDefault(); nudgeEditorFrame(0, step); return; }
         }
         if (!e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey) {
           if (e.code === 'KeyO') { e.preventDefault(); openEditorFx('outline'); return; }
@@ -1556,6 +1578,15 @@ export function initGlobalInputEvents() {
         editor.modAlt = e.altKey;
         editor.modCtrl = e.ctrlKey || e.metaKey;
         syncEditorModifierUI();
+        if (
+          e.key === 'Shift' &&
+          editor.drawing &&
+          (editor.activeStrokeTool === 'line' || editor.activeStrokeTool === 'rect' || editor.activeStrokeTool === 'circle') &&
+          editor.hoverX !== null &&
+          editor.hoverY !== null
+        ) {
+          applyEditorStroke(editor.hoverX, editor.hoverY, false);
+        }
       }
     }
     if (e.key === 'Alt') {

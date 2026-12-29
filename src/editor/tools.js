@@ -51,6 +51,7 @@ import {
   getCompositeFramePixels,
   hasAnySelectedCell,
   hitTestSelectionHandle,
+  isFloatingTransformed,
   isScaleTransformHandle,
   isSelectionTool,
   liftSelectionToFloating,
@@ -118,11 +119,33 @@ export function fitEditorZoom() {
 }
 
 export function getEffectiveEditorTool() {
+  if (
+    editor.drawing &&
+    (editor.activeStrokeTool === 'line' || editor.activeStrokeTool === 'rect' || editor.activeStrokeTool === 'circle')
+  ) {
+    return editor.activeStrokeTool;
+  }
   if (editor.modCtrl) return 'move';
   if (isSelectionTool(editor.tool)) return editor.tool;
   if (editor.modShift) return 'eyedropper';
   if (editor.modAlt) return 'fill';
   return editor.tool;
+}
+
+function constrainShapeEndpoint(tool, x0, y0, x1, y1) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  if (dx === 0 && dy === 0) return { x: x1, y: y1 };
+  const adx = Math.abs(dx);
+  const ady = Math.abs(dy);
+  if (tool === 'line') {
+    if (ady <= adx * 0.4142) return { x: x1, y: y0 };
+    if (adx <= ady * 0.4142) return { x: x0, y: y1 };
+    const d = Math.max(adx, ady);
+    return { x: x0 + (dx < 0 ? -d : d), y: y0 + (dy < 0 ? -d : d) };
+  }
+  const d = Math.max(adx, ady);
+  return { x: x0 + (dx < 0 ? -d : d), y: y0 + (dy < 0 ? -d : d) };
 }
 
 function setEditorStageCursorClass(cls, active) {
@@ -773,13 +796,16 @@ export function applyEditorStroke(x, y, isStart) {
 
   if (tool === 'line' || tool === 'rect' || tool === 'circle') {
     if (!editor.strokeBase) return;
+    const pt = editor.modShift
+      ? constrainShapeEndpoint(tool, editor.startX, editor.startY, x, y)
+      : { x, y };
     const next = editor.strokeBase.slice();
     if (tool === 'line') {
-      drawPixelLine(next, editor.startX, editor.startY, x, y, drawHex, editor.mirrorX);
+      drawPixelLine(next, editor.startX, editor.startY, pt.x, pt.y, drawHex, editor.mirrorX);
     } else if (tool === 'rect') {
-      drawPixelRect(next, editor.startX, editor.startY, x, y, drawHex, editor.shapeFilled, editor.mirrorX);
+      drawPixelRect(next, editor.startX, editor.startY, pt.x, pt.y, drawHex, editor.shapeFilled, editor.mirrorX);
     } else {
-      drawPixelCircle(next, editor.startX, editor.startY, x, y, drawHex, editor.shapeFilled, editor.mirrorX);
+      drawPixelCircle(next, editor.startX, editor.startY, pt.x, pt.y, drawHex, editor.shapeFilled, editor.mirrorX);
     }
     editor.frames[editor.frameIdx] = next;
     if (drawHex && editorPixelsDiffer(editor.strokeBase, next)) ensureColorInPalette(drawHex);
@@ -1247,7 +1273,10 @@ export function initEditorCanvasEvents() {
         }
         return;
       }
-      if (moved) applyEditorStroke(x, y, false);
+      const shiftChanged = e.shiftKey !== editor.modShift;
+      editor.modShift = e.shiftKey;
+      const isShapeStroke = editor.activeStrokeTool === 'line' || editor.activeStrokeTool === 'rect' || editor.activeStrokeTool === 'circle';
+      if (moved || (shiftChanged && isShapeStroke)) applyEditorStroke(x, y, false);
     } else {
       const eff = getEffectiveEditorTool();
       let nextHover = null;
@@ -1278,5 +1307,14 @@ export function initEditorCanvasEvents() {
     editor.hoverX = null;
     editor.hoverY = null;
     if (!editor.drawing) drawEditorCanvas();
+  });
+  pointerHost.addEventListener('dblclick', e => {
+    if (editor.floating && (editor.floating.transformActive || isFloatingTransformed(editor.floating))) {
+      e.preventDefault();
+      commitFloatingSelection(true);
+      refreshEditorAll();
+      SFX.playPlaceBlock();
+      setEditorMsg('APPLIED TRANSFORM');
+    }
   });
 }

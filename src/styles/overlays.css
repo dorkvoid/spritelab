@@ -2669,7 +2669,7 @@
   left: 0;
   right: 1px;
   top: 45px;
-  bottom: 45px;
+  bottom: 0;
   z-index: 6;
   background: transparent;
   overflow: hidden;

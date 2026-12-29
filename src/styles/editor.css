@@ -4318,3 +4318,104 @@
 .ed-creator-stamp.is-foreign {
   color: #9be0ff;
 }
+
+/* Compact Pop-Down Action Menu (<details>) for Create Export & Music Toybox */
+.ed-pop-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.ed-pop-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.ed-pop-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ed-pop-menu[open] > summary {
+  border-color: var(--accent);
+  color: var(--accent-light);
+  background: var(--accent-dim);
+}
+
+.ed-pop-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 132px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  z-index: 80;
+}
+
+.ed-pop-menu-list .btn {
+  width: 100%;
+  height: 28px;
+  justify-content: flex-start;
+  padding: 0 9px;
+  gap: 7px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.ed-pop-menu-list .btn:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+/* Collapsible Secondary Options Card in Pop-Out Studios */
+.studio-collapse {
+  padding: 0;
+}
+
+.studio-collapse > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 8px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  user-select: none;
+}
+
+.studio-collapse > summary::-webkit-details-marker {
+  display: none;
+}
+
+.studio-collapse > summary:hover {
+  color: var(--text-main);
+}
+
+.studio-collapse > summary::after {
+  content: '+';
+  color: var(--text-dim);
+}
+
+.studio-collapse[open] > summary {
+  border-bottom: 1px solid var(--border);
+  color: var(--accent-light);
+}
+
+.studio-collapse[open] > summary::after {
+  content: '−';
+  color: var(--accent-light);
+}
+
+.studio-collapse-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+}

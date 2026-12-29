@@ -227,7 +227,6 @@ export function handleInteractingStudioKeydown(e, inTextField = false) {
   if (e.key === '1') { e.preventDefault(); setInteractingStudioTab('builder'); SFX.playButton('soft'); return true; }
   if (e.key === '2') { e.preventDefault(); setInteractingStudioTab('script'); SFX.playButton('soft'); return true; }
   if (e.key === '3') { e.preventDefault(); setInteractingStudioTab('refs'); SFX.playButton('soft'); return true; }
-  if (e.key === '4') { e.preventDefault(); setInteractingStudioTab('guide'); SFX.playButton('soft'); return true; }
   return false;
 }
 
@@ -305,16 +304,14 @@ export function closeInteractingStudio(silent = false) {
 }
 
 export function setInteractingStudioTab(tab) {
-  const valid = tab === 'script' || tab === 'refs' || tab === 'guide' ? tab : 'builder';
+  const valid = tab === 'script' || tab === 'refs' ? tab : 'builder';
   editor.interactStudioTab = valid;
   if (intTabBuilderBtn) intTabBuilderBtn.classList.toggle('active', valid === 'builder');
   if (intTabScriptBtn) intTabScriptBtn.classList.toggle('active', valid === 'script');
   if (intTabRefsBtn) intTabRefsBtn.classList.toggle('active', valid === 'refs');
-  if (intTabGuideBtn) intTabGuideBtn.classList.toggle('active', valid === 'guide');
   if (intBuilderPane) intBuilderPane.classList.toggle('active', valid === 'builder');
   if (intScriptPane) intScriptPane.classList.toggle('active', valid === 'script');
   if (intRefsPane) intRefsPane.classList.toggle('active', valid === 'refs');
-  if (intGuidePane) intGuidePane.classList.toggle('active', valid === 'guide');
   if (valid === 'script' && intScriptInput) {
     intScriptInput.value = (editor.interactOpts && editor.interactOpts.script) || '';
     syncInteractScriptStatus(intScriptInput.value);

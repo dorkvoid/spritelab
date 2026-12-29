@@ -1965,7 +1965,7 @@ export function initEditorStaticUI() {
       if (!guardEditorExport()) return;
       try {
         const { encodePixelFramesToGifBlob } = await import('./gifEncoder.js');
-        const baseFrames = editor.frames.map((fr, idx) => (idx === editor.activeFrame ? getCompositeFramePixels() : fr));
+        const baseFrames = editor.frames.map((fr, idx) => (idx === editor.frameIdx ? getCompositeFramePixels() : fr));
         let seq = baseFrames.slice();
         if (editor.animMode === 'PINGPONG' && baseFrames.length > 2) {
           for (let i = baseFrames.length - 2; i >= 1; i--) seq.push(baseFrames[i]);
@@ -1989,6 +1989,20 @@ export function initEditorStaticUI() {
         SFX.playError();
         setEditorMsg('GIF EXPORT FAILED');
         showToast('GIF EXPORT FAILED', { tone: 'error' });
+      }
+    });
+  }
+
+  const edExportMenu = document.getElementById('edExportMenu');
+  if (edExportMenu) {
+    edExportMenu.addEventListener('click', e => {
+      if (e.target && e.target.closest && e.target.closest('.ed-pop-menu-list button')) {
+        edExportMenu.open = false;
+      }
+    });
+    document.addEventListener('pointerdown', e => {
+      if (edExportMenu.open && !edExportMenu.contains(e.target)) {
+        edExportMenu.open = false;
       }
     });
   }
