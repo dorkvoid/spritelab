@@ -1290,7 +1290,7 @@ function renderPublishList() {
     const cloneToggle = document.createElement('button');
     cloneToggle.type = 'button';
     cloneToggle.className = 'discover-badge ' + (cloneChoice ? 'is-cloneable' : 'is-locked');
-    cloneToggle.style.cursor = 'pointer';
+    cloneToggle.style.cursor = 'var(--cur-hand)';
     cloneToggle.title = 'Click to toggle whether other players can pick up and remix this creation';
     const syncCloneLabel = () => {
       cloneToggle.textContent = cloneChoice ? 'Remixable' : 'Locked';

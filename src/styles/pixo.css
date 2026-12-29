@@ -678,7 +678,7 @@
   background: var(--border-strong);
   border: none;
   padding: 0;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: transform 0.1s ease, background-color 0.12s ease;
 }
 

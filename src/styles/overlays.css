@@ -388,7 +388,7 @@
   appearance: none;
   background: var(--bg-well);
   border: 1px solid var(--border-strong);
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .audio-slider::-webkit-slider-thumb {
@@ -398,7 +398,7 @@
   height: 14px;
   background: var(--accent);
   border: 1px solid #111215;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .audio-slider::-moz-range-thumb {
@@ -407,7 +407,7 @@
   background: var(--accent);
   border: 1px solid #111215;
   border-radius: 0;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .audio-track-list {
@@ -1686,7 +1686,7 @@
   height: 8px;
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid var(--border);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   overflow: hidden;
 }
 
@@ -1707,13 +1707,13 @@
 .media-vol-slider {
   width: 48px;
   accent-color: var(--accent);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   flex-shrink: 0;
 }
 
 .world-stage.play-media-ready,
 .world-stage.play-peer-ready {
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .motion-bar {
@@ -1807,7 +1807,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   flex-shrink: 0;
   transition: border-color 0.08s ease, background-color 0.08s ease;
 }
@@ -1875,7 +1875,7 @@
   font-family: var(--font-px);
   font-size: 16px;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: none;
   align-items: center;
   justify-content: center;
@@ -2674,7 +2674,7 @@
   z-index: 6;
   background: transparent;
   overflow: hidden;
-  cursor: crosshair;
+  cursor: var(--cur-cross);
   opacity: 1;
   pointer-events: none;
   transform: translateZ(0.5px);
@@ -2692,7 +2692,7 @@
 }
 
 .world-map-stage.dragging {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing);
 }
 
 .world-map-canvas {
@@ -3116,7 +3116,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: border-color 0.1s ease, background-color 0.1s ease, transform 0.08s ease;
 }
 
@@ -3192,7 +3192,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .pocket-worn-pill:hover {
@@ -3677,7 +3677,7 @@
   font-family: var(--font-px-sm);
   font-size: 12px;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   padding: 0 2px;
 }
 
@@ -3698,7 +3698,7 @@
   padding: 8px 10px;
   background: linear-gradient(90deg, rgba(242, 140, 56, 0.12), rgba(20, 23, 30, 0.96) 55%);
   border: 1px solid rgba(242, 140, 56, 0.52);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: border-color 0.12s ease, background-color 0.12s ease;
 }
 

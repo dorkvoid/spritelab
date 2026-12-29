@@ -3,6 +3,7 @@ import { BODY_STATES, LIGHT_GLOW_SIZE, TILE } from '../constants.js';
 import {
   edFxBar,
   editorCanvasFrame,
+  editorStageScroll,
   fxAlphaSlider,
   fxAlphaVal,
   fxApplyBtn,
@@ -464,10 +465,11 @@ function syncFxUI() {
   if (fxRepTolSlider) fxRepTolSlider.value = String(fxState.replaceTol);
   if (fxRepTolVal) fxRepTolVal.textContent = String(fxState.replaceTol);
 
-  // Show Eyedropper cursor on canvas whenever picking a color for FX
-  if (editorCanvasFrame) {
+  // Show Eyedropper cursor on stage & canvas whenever picking a color for FX
+  if (editorCanvasFrame || editorStageScroll) {
     if (isEditorFxPicking()) {
-      editorCanvasFrame.dataset.cursorTool = 'eyedropper';
+      if (editorCanvasFrame) editorCanvasFrame.dataset.cursorTool = 'eyedropper';
+      if (editorStageScroll) editorStageScroll.dataset.cursorTool = 'eyedropper';
     } else {
       syncEditorModifierUI();
     }

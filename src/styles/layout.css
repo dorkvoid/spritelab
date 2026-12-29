@@ -13,19 +13,19 @@
   position: absolute;
   inset: 0;
   background: var(--bg-abyss);
-  cursor: default;
+  cursor: var(--cur-arrow);
 }
 
 .world-stage.build-mode {
-  cursor: crosshair;
+  cursor: var(--cur-stamp);
 }
 
 .world-stage.pan-ready {
-  cursor: grab;
+  cursor: var(--cur-grab);
 }
 
 .world-stage.panning {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing);
 }
 
 #worldCanvas {
@@ -379,7 +379,7 @@
   height: 28px;
   font-size: 16px;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -494,7 +494,7 @@
   font-size: 12px;
   line-height: 1;
   letter-spacing: 0.5px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   opacity: 0;
   transform: translateY(-8px);
   pointer-events: none;
@@ -588,7 +588,7 @@
   background: rgba(24, 30, 38, 0.96);
   border: 1px solid #6fd3ff;
   box-shadow: inset 0 1px 0 rgba(155, 224, 255, 0.18);
-  cursor: grab;
+  cursor: var(--cur-grab);
   user-select: none;
   touch-action: none;
   min-width: 0;
@@ -596,7 +596,7 @@
 }
 
 .held-pickup-bar:active {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing);
 }
 
 .held-pickup-bar.visible {
@@ -1037,7 +1037,7 @@
   background: transparent;
   color: var(--text-muted);
   font-size: 16px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   flex-shrink: 0;
 }
 
@@ -1121,7 +1121,7 @@
   border: 1px dashed #6fd3ff;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   text-align: center;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .sprite-list-wrap.drop-collect-hover .collect-drop-overlay,
@@ -1190,7 +1190,7 @@
   padding: 6px;
   min-width: 0;
   overflow: hidden;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1314,7 +1314,7 @@
   border: none;
   background: transparent;
   color: var(--text-main);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: inline-flex;
   align-items: center;
   justify-content: center;

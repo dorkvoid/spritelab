@@ -84,7 +84,7 @@
   font-size: 13px;
   line-height: 1;
   padding: 0 13px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   letter-spacing: 0.3px;
   white-space: nowrap;
   display: inline-flex;
@@ -170,7 +170,7 @@
   color: var(--text-muted);
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   line-height: 1;
 }
 
@@ -199,7 +199,7 @@
   font-size: 12px;
   line-height: 1;
   padding: 0 9px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -247,7 +247,7 @@
   font-size: 12px;
   line-height: 1;
   padding: 5px 9px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   white-space: nowrap;
   transition: border-color 0.1s ease, color 0.1s ease, background 0.1s ease;
 }
@@ -318,7 +318,7 @@
   justify-content: center;
   overflow: hidden;
   position: relative;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .discover-world-thumb img,
@@ -351,7 +351,7 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .discover-creation-stage canvas {
@@ -615,7 +615,7 @@
 
 .discover-modal button:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
+  cursor: var(--cur-not-allowed);
   filter: grayscale(0.45);
 }
 
@@ -734,7 +734,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .discover-hub-preview canvas {
@@ -1132,12 +1132,12 @@
 }
 
 .phys-seg-row.is-locked button:disabled {
-  cursor: not-allowed;
+  cursor: var(--cur-not-allowed);
 }
 
 .phys-reset-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
+  cursor: var(--cur-not-allowed);
 }
 
 /* Corner In-Game Invite Ping Stack */
@@ -1527,13 +1527,13 @@
 }
 
 .prof-mini-card.has-dyn-drag {
-  cursor: grab;
+  cursor: var(--cur-grab);
   user-select: none;
   touch-action: none;
 }
 
 .prof-mini-card.has-dyn-drag.is-dragging {
-  cursor: grabbing;
+  cursor: var(--cur-grabbing);
 }
 
 .prof-center-btn {
@@ -1578,7 +1578,7 @@
   font-family: var(--font-px-sm);
   font-size: 11px;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: background 0.1s ease, color 0.1s ease;
 }
 
@@ -1609,7 +1609,7 @@
   min-width: 48px;
   height: 4px;
   accent-color: var(--accent);
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .prof-opacity-val {
@@ -1651,7 +1651,7 @@
   font-family: var(--font-px-sm);
   font-size: 12px;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: border-color 0.1s ease, background 0.1s ease;
 }
 
@@ -1736,7 +1736,7 @@
   color: var(--text-main);
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   min-width: 0;
   transition: border-color 0.1s ease, background 0.1s ease;
 }
@@ -1826,7 +1826,7 @@
   border: 1px solid var(--border);
   user-select: none;
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--cur-cross);
 }
 
 .prof-sv-wrap {
@@ -1835,7 +1835,7 @@
 
 .prof-hue-wrap {
   height: 14px;
-  cursor: ew-resize;
+  cursor: var(--cur-ew);
 }
 
 .prof-sv-canvas,
@@ -1899,7 +1899,7 @@
   padding: 6px 4px 5px;
   background: var(--bg-abyss);
   border: 1px solid var(--border);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   min-width: 0;
   transition: border-color 0.1s ease, background 0.1s ease;
 }
@@ -1974,7 +1974,7 @@
 .discover-creator-tag.is-clickable,
 .online-player-name.is-clickable,
 .cloud-peer-name.is-clickable {
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: color 0.1s ease;
 }
 
@@ -2227,7 +2227,7 @@ button.discover-creator-tag.is-clickable {
 }
 
 .profile-pin-card.is-clickable {
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .profile-pin-card.is-clickable:hover {
@@ -2318,7 +2318,7 @@ button.discover-creator-tag.is-clickable {
   text-align: left;
   background: var(--prof-plate);
   border: 1px solid var(--prof-line);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   overflow: hidden;
   transition: border-color 0.1s ease;
 }
@@ -2381,7 +2381,7 @@ button.discover-creator-tag.is-clickable {
   padding: 7px 5px 6px;
   background: var(--prof-plate);
   border: 1px solid var(--prof-line);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   min-width: 0;
   transition: border-color 0.1s ease;
 }

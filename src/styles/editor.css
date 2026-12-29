@@ -49,7 +49,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   font-size: 16px;
   line-height: 1;
   letter-spacing: 0;
@@ -83,7 +83,7 @@
   color: var(--text-main);
   padding: 0 8px;
   font-size: 16px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   letter-spacing: 0;
 }
 
@@ -139,7 +139,7 @@
   letter-spacing: 0;
   text-align: left;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: background-color 0.08s ease, border-color 0.08s ease, color 0.08s ease;
 }
 
@@ -242,7 +242,7 @@
   letter-spacing: 0;
   text-align: left;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   transition: background-color 0.06s ease, color 0.06s ease, border-color 0.06s ease;
 }
 
@@ -446,7 +446,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   font-size: 16px;
   line-height: 1;
   letter-spacing: 0;
@@ -744,7 +744,7 @@
   border: none;
   background: transparent;
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1199,7 +1199,7 @@
   justify-content: center;
   padding: 0;
   touch-action: none;
-  cursor: crosshair;
+  cursor: var(--cur-pencil);
   background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   background-size: 16px 16px;
 }
@@ -1232,12 +1232,12 @@
 
 .ed-stage-scroll.pan-ready,
 .ed-stage-scroll.pan-ready .editor-canvas-frame {
-  cursor: grab !important;
+  cursor: var(--cur-grab) !important;
 }
 
 .ed-stage-scroll.panning,
 .ed-stage-scroll.panning .editor-canvas-frame {
-  cursor: grabbing !important;
+  cursor: var(--cur-grabbing) !important;
 }
 
 .editor-canvas-frame {
@@ -1256,42 +1256,6 @@
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.8);
   flex-shrink: 0;
   will-change: transform;
-}
-
-.ed-stage-scroll.move-cursor,
-.editor-canvas-frame.move-cursor {
-  cursor: grab;
-}
-
-.ed-stage-scroll.move-cursor:active,
-.ed-stage-scroll.dragging-move,
-.editor-canvas-frame.move-cursor:active {
-  cursor: grabbing;
-}
-
-.ed-stage-scroll.rotate-cursor,
-.editor-canvas-frame.rotate-cursor {
-  cursor: grab;
-}
-
-.ed-stage-scroll.rotate-cursor:active,
-.editor-canvas-frame.rotate-cursor:active {
-  cursor: grabbing;
-}
-
-.ed-stage-scroll.eyedrop-cursor,
-.editor-canvas-frame.eyedrop-cursor {
-  cursor: copy;
-}
-
-.ed-stage-scroll.fill-cursor,
-.editor-canvas-frame.fill-cursor {
-  cursor: cell;
-}
-
-.ed-stage-scroll.select-cursor,
-.editor-canvas-frame.select-cursor {
-  cursor: crosshair;
 }
 
 .tool-btn.disabled-soft {
@@ -1374,7 +1338,7 @@
   font-size: 12px;
   line-height: 1;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .ed-fit-paste:hover {
@@ -1386,7 +1350,7 @@
   accent-color: var(--accent);
   width: 12px;
   height: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 /* Right Inspector Panel (Swatches + HSV Picker + Live Preview + States) */
@@ -1434,7 +1398,7 @@
   width: 100%;
   aspect-ratio: 1 / 1;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   padding: 0;
   position: relative;
   display: flex;
@@ -1498,7 +1462,7 @@
   width: 100%;
   height: 94px;
   border: 1px solid var(--border-strong);
-  cursor: crosshair;
+  cursor: var(--cur-cross);
   touch-action: none;
   overflow: hidden;
 }
@@ -1513,7 +1477,7 @@
   width: 100%;
   height: 13px;
   border: 1px solid var(--border-strong);
-  cursor: ew-resize;
+  cursor: var(--cur-ew);
   touch-action: none;
   overflow: hidden;
 }
@@ -1535,7 +1499,7 @@
   min-width: 0;
   height: 13px;
   border: 1px solid var(--border-strong);
-  cursor: ew-resize;
+  cursor: var(--cur-ew);
   touch-action: none;
   overflow: hidden;
   background-color: #252830;
@@ -1761,7 +1725,7 @@
   min-width: 72px;
   border: 1px solid var(--border-strong);
   background: var(--bg-well);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1952,7 +1916,7 @@
   font-size: 16px;
   line-height: 18px;
   color: var(--text-main);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   letter-spacing: 0;
 }
 
@@ -1960,7 +1924,7 @@
   accent-color: var(--accent);
   width: 13px;
   height: 13px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   flex-shrink: 0;
 }
 
@@ -1972,7 +1936,7 @@
   color: var(--text-main);
   padding: 0 6px;
   font-size: 16px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .light-opt-select:focus {
@@ -2553,7 +2517,7 @@
   background: var(--bg-well);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .dyn-cel-chip:hover {
@@ -3081,7 +3045,7 @@
   background: var(--bg-well);
   border: 1px solid var(--border);
   color: var(--text-main);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   text-align: center;
 }
 
@@ -3373,7 +3337,7 @@
 .snd-range {
   width: 100%;
   accent-color: var(--accent);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   height: 18px;
 }
 
@@ -3475,7 +3439,7 @@
   align-items: center;
   padding-bottom: 5px;
   gap: 1px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   z-index: 1;
   transition: background 0.04s ease, transform 0.04s ease;
 }
@@ -3504,7 +3468,7 @@
   align-items: center;
   padding-bottom: 4px;
   gap: 1px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   z-index: 3;
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
   transition: background 0.04s ease, transform 0.04s ease;
@@ -3551,7 +3515,7 @@
 
 .studio-hist-btn:disabled {
   opacity: 0.34;
-  cursor: default;
+  cursor: var(--cur-not-allowed);
   pointer-events: none;
 }
 
@@ -3695,7 +3659,7 @@
   color: var(--text-muted);
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .mus-chan-pill.active .mus-chan-main {
@@ -3711,7 +3675,7 @@
   color: var(--text-dim);
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .mus-chan-mute:hover {
@@ -3734,7 +3698,7 @@
   color: var(--text-dim);
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .mus-chan-solo:hover {
@@ -3759,7 +3723,7 @@
   color: #b8f5cf;
   font-family: var(--font-px-sm);
   font-size: 12px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .mus-voice-tools,
@@ -3930,7 +3894,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   user-select: none;
   transition: background-color 0.05s ease, transform 0.05s ease, border-color 0.06s ease;
 }
@@ -4020,7 +3984,7 @@
   padding: 0 6px 0 3px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   user-select: none;
 }
 
@@ -4040,7 +4004,7 @@
   min-width: 22px;
   background: rgba(255, 255, 255, 0.032);
   border: 1px solid rgba(255, 255, 255, 0.055);
-  cursor: pointer;
+  cursor: var(--cur-hand);
   padding: 0;
   position: relative;
   transition: transform 0.06s ease, filter 0.06s ease;
@@ -4259,7 +4223,7 @@
 
 .ed-rights-btn.is-foreign {
   opacity: 0.82;
-  cursor: default;
+  cursor: var(--cur-arrow);
 }
 
 .ed-live-btn {
@@ -4327,7 +4291,7 @@
 
 .ed-pop-menu > summary {
   list-style: none;
-  cursor: pointer;
+  cursor: var(--cur-hand);
 }
 
 .ed-pop-menu > summary::-webkit-details-marker {
@@ -4377,7 +4341,7 @@
 
 .studio-collapse > summary {
   list-style: none;
-  cursor: pointer;
+  cursor: var(--cur-hand);
   display: flex;
   align-items: center;
   justify-content: space-between;
