@@ -277,7 +277,7 @@ function applyTemporaryPlacements(world, tx, ty, sp, act) {
     if (!isNothing) {
       targetSp = resolveRefSprite(sp, spec.item);
       if (!targetSp) continue;
-      layer = layerForType(targetSp.type, targetSp.subType, targetSp.bigOpts) || 'main';
+      layer = layerForType(targetSp.type, targetSp.subType, targetSp.type === 'THING' ? targetSp.thingOpts : targetSp.bigOpts) || 'main';
     }
     const map = world.layers[layer];
     if (!map) continue;

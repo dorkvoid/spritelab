@@ -33,17 +33,24 @@
   padding: 24px;
 }
 
-/* Interactive 3D Translucent Orange Cube Stage (64x64 scaled 4x -> 256x256px exact integer) */
+/* Interactive 3D Translucent Orange Cube Stage (96x96 scaled 4x -> 384x384px centered in 256px layout slot) */
 .welcome-cube-wrap {
   position: relative;
+  z-index: 2;
   width: 256px;
   height: 256px;
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: var(--cur-grab, grab);
+  touch-action: none;
   opacity: 0;
   transform: translateY(16px) scale(0.74);
   transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.2, 1.32, 0.35, 1);
+}
+
+.welcome-cube-wrap.grabbing {
+  cursor: var(--cur-grabbing, grabbing);
 }
 
 .welcome-cube-wrap::before {
@@ -62,8 +69,12 @@
   opacity: 0.94;
 }
 
+.welcome-cube-wrap.active-toy {
+  z-index: 5;
+}
+
 .welcome-cube-wrap.active-toy::before {
-  transform: scale(1.14);
+  transform: scale(1.18);
   opacity: 1;
 }
 
@@ -110,23 +121,23 @@
 }
 
 #welcomeCubeCanvas {
-  position: relative;
-  z-index: 1;
-  width: 256px;
-  height: 256px;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  width: 384px;
+  height: 384px;
   display: block;
+  pointer-events: none;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  cursor: var(--cur-grab, grab);
-  touch-action: none;
-}
-
-#welcomeCubeCanvas.grabbing {
-  cursor: var(--cur-grabbing, grabbing);
 }
 
 /* Crisp Pixel SPRITELAB Wordmark (60x10 scaled 4x -> 240x40px exact integer) */
 .welcome-hero-logo {
+  position: relative;
+  z-index: 3;
   width: 240px;
   height: 40px;
   margin-top: -6px;
@@ -146,6 +157,8 @@
 
 /* Crisp Tactile PLAY Button Underneath */
 .welcome-play-btn {
+  position: relative;
+  z-index: 3;
   margin-top: 10px;
   min-width: 176px;
   height: 46px;
@@ -299,10 +312,13 @@
     gap: 12px;
     padding: 16px;
   }
-  .welcome-cube-wrap,
-  #welcomeCubeCanvas {
+  .welcome-cube-wrap {
     width: 192px;
     height: 192px;
+  }
+  #welcomeCubeCanvas {
+    width: 288px;
+    height: 288px;
   }
   .welcome-cube-orbit-cue {
     width: 72px;
@@ -316,10 +332,13 @@
 }
 
 @media (max-width: 600px) {
-  .welcome-cube-wrap,
-  #welcomeCubeCanvas {
+  .welcome-cube-wrap {
     width: 192px;
     height: 192px;
+  }
+  #welcomeCubeCanvas {
+    width: 288px;
+    height: 288px;
   }
   .welcome-hero-logo {
     width: 192px;

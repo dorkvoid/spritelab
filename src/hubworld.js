@@ -233,7 +233,7 @@ function registerMultiTile(cfg) {
         id,
         name,
         type: 'THING',
-        subType: 'BEHIND',
+        subType: 'THING',
         thingOpts: { ...defaultThingOpts() },
         pixels: tilePx
       });
@@ -448,7 +448,7 @@ function buildHubSpritesOnce() {
     id: '__hub_under_l__',
     name: 'STAGE CORBEL',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: matrixPixels(TILE, ART_UNDER_CORBEL_L)
   });
@@ -456,7 +456,7 @@ function buildHubSpritesOnce() {
     id: '__hub_under_r__',
     name: 'STAGE CORBEL',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: matrixPixels(TILE, mirrorRows(ART_UNDER_CORBEL_L))
   });
@@ -464,7 +464,7 @@ function buildHubSpritesOnce() {
     id: '__hub_under_rib__',
     name: 'STAGE RIB',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: matrixPixels(TILE, ART_UNDER_RIB)
   });
@@ -474,7 +474,7 @@ function buildHubSpritesOnce() {
     id: '__hub_rail_l__',
     name: 'EDGE POST',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: matrixPixels(TILE, ART_BOLLARD_L)
   });
@@ -482,7 +482,7 @@ function buildHubSpritesOnce() {
     id: '__hub_rail_r__',
     name: 'EDGE POST',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: matrixPixels(TILE, mirrorRows(ART_BOLLARD_L))
   });
@@ -492,7 +492,7 @@ function buildHubSpritesOnce() {
     id,
     name: 'CENTER MAT',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     thingOpts: { ...defaultThingOpts() },
     pixels: makePixels(TILE, g => {
       const x0 = leftEnd ? 2 : 0;
@@ -563,7 +563,7 @@ function buildHubSpritesOnce() {
     id: '__hub_bench__',
     name: 'WOODEN BENCH',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     poseAction: 'SIT',
     size: 32,
     thingOpts: { ...defaultThingOpts() },
@@ -575,7 +575,7 @@ function buildHubSpritesOnce() {
     id: '__hub_stool__',
     name: 'WOODEN STOOL',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     poseAction: 'SIT',
     size: 20,
     thingOpts: { ...defaultThingOpts() },
@@ -587,7 +587,7 @@ function buildHubSpritesOnce() {
     id: '__hub_cushion__',
     name: 'LOUNGE CHAIR',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     poseAction: 'SIT',
     size: 28,
     thingOpts: { ...defaultThingOpts() },
@@ -599,7 +599,7 @@ function buildHubSpritesOnce() {
     id: '__hub_table_cup__',
     name: 'RETRO TV',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 26,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/crt_tv.png'
@@ -610,7 +610,7 @@ function buildHubSpritesOnce() {
     id: '__hub_books__',
     name: 'BOOMBOX',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 26,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/boombox.png'
@@ -621,7 +621,7 @@ function buildHubSpritesOnce() {
     id: '__hub_plant__',
     name: 'POTTED PLANT',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 24,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/small_plant.png'
@@ -632,7 +632,7 @@ function buildHubSpritesOnce() {
     id: '__hub_tall_plant__',
     name: 'POTTED TREE',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 34,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/tall_plant.png'
@@ -643,7 +643,7 @@ function buildHubSpritesOnce() {
     id: '__hub_lamp__',
     name: 'STUDIO LAMP',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 34,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/studio_lamp.png'
@@ -690,7 +690,7 @@ function buildHubSpritesOnce() {
     id: '__hub_easel__',
     name: 'CHALKBOARD EASEL',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 32,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/easel.png'
@@ -701,7 +701,7 @@ function buildHubSpritesOnce() {
     id: '__hub_bed__',
     name: 'VINTAGE DAYBED',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     poseAction: 'LAY',
     size: 36,
     thingOpts: { ...defaultThingOpts() },
@@ -713,7 +713,7 @@ function buildHubSpritesOnce() {
     id: '__hub_lantern__',
     name: 'CAT STATUE',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: 24,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/cat_statue.png'
@@ -724,7 +724,7 @@ function buildHubSpritesOnce() {
     id: '__hub_alarm_clock__',
     name: 'ALARM CLOCK',
     type: 'THING',
-    subType: 'BEHIND',
+    subType: 'THING',
     size: TILE,
     thingOpts: { ...defaultThingOpts() },
     imageSrc: 'assets/hub/alarm_clock.png'

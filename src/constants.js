@@ -229,8 +229,8 @@ export const TYPE_DEFS = [
   },
   {
     id: 'THING', label: 'Thing', layer: 'bg',
-    subTypes: ['BEHIND', 'IN FRONT', 'FURRY', 'DRIFTY', 'CLOTHY'],
-    desc: 'Decorative prop behind or in front of you - plus player-reactive Furry, Drifty & Clothy!',
+    subTypes: ['THING', 'FURRY', 'DRIFTY', 'CLOTHY'],
+    desc: 'Decorative prop — or reactive Furry, Drifty & Clothy.',
     icon: '<rect x="5" y="2" width="6" height="1"/><rect x="6" y="3" width="4" height="2"/><rect x="3" y="4" width="2" height="1"/><rect x="3" y="5" width="1" height="3"/><rect x="11" y="4" width="2" height="1"/><rect x="12" y="5" width="1" height="3"/><rect x="5" y="5" width="6" height="1"/><rect x="4" y="6" width="8" height="5"/><rect x="5" y="11" width="6" height="1"/><rect x="6" y="12" width="4" height="1"/><rect x="4" y="13" width="8" height="1"/>'
   },
   {
@@ -1012,7 +1012,11 @@ export function isHoldableInstrument(sp) {
 export function migrateLegacyType(rawType, rawSubType) {
   if (rawType === 'BG') return { type: 'BACK', subType: rawSubType || 'BACK' };
   if (rawType === 'BACK' && rawSubType === 'FAR BACK') return { type: 'FARBACK', subType: 'LOCAL ZONE' };
-  if (rawType === 'FG') return { type: 'THING', subType: rawSubType || 'IN FRONT' };
+  if (rawType === 'FG') return { type: 'THING', subType: 'THING', legacyInFront: true };
+  if (rawType === 'THING') {
+    if (rawSubType === 'IN FRONT') return { type: 'THING', subType: 'THING', legacyInFront: true };
+    if (rawSubType === 'BEHIND' || rawSubType === 'THING') return { type: 'THING', subType: 'THING' };
+  }
   if (rawType === 'CLIMB') return { type: 'CLIMBABLE', subType: rawSubType || 'LADDER' };
   if (rawType === 'BOUNCE') return { type: 'BOUNCY', subType: rawSubType || 'UP' };
   if (rawType === 'SLIP') return { type: 'SLIDEY', subType: rawSubType || 'ICE' };

@@ -13,6 +13,20 @@ import { clamp } from './utils.js';
 const BASE_PATH = 'assets/audio/';
 
 export const SAMPLE_FILES = {
+  // Start Screen 3D Cube (genuine CC0 recorded tactile pops, elastic stretch & spring boings)
+  cube_grab: 'cube_grab.ogg',
+  cube_poke_1: 'cube_poke_1.ogg',
+  cube_poke_2: 'cube_poke_2.ogg',
+  cube_pop_1: 'cube_pop_1.ogg',
+  cube_pop_2: 'cube_pop_2.ogg',
+  cube_stretch: 'cube_stretch.ogg',
+  cube_creak: 'cube_creak.ogg',
+  cube_snap_1: 'cube_snap_1.ogg',
+  cube_snap_2: 'cube_snap_2.ogg',
+  cube_boing: 'cube_boing.ogg',
+  cube_glass: 'cube_glass.ogg',
+  cube_settle: 'cube_settle.ogg',
+
   // UI & Controls (WAV clicks decode universally on every browser)
   ui_click_1: 'ui_click_1.wav',
   ui_click_2: 'ui_click_2.wav',
@@ -107,6 +121,8 @@ export const SAMPLE_FILES = {
 
 // High-frequency core sounds fetch & decode first so first click/step is instant
 const PRIORITY_KEYS = [
+  'cube_grab', 'cube_poke_1', 'cube_poke_2', 'cube_pop_1', 'cube_pop_2',
+  'cube_stretch', 'cube_creak', 'cube_snap_1', 'cube_snap_2', 'cube_boing', 'cube_glass', 'cube_settle',
   'ui_click_1', 'ui_click_2', 'ui_click_soft', 'ui_mouse_click', 'ui_tick',
   'ui_error', 'ui_swipe', 'ui_switch_on', 'ui_switch_off', 'ui_lock', 'ui_flip',
   'map_unfold', 'map_refold', 'map_fold_leaf',
@@ -119,7 +135,7 @@ const PRIORITY_KEYS = [
 ];
 
 // Slow natural swells that should keep their organic opening ramp
-const NO_TRIM_KEYS = new Set(['fx_thunder', 'fx_cloth', 'fx_toolbelt_strap', 'ui_swipe', 'fx_jump_whoosh', 'fx_fall_wind']);
+const NO_TRIM_KEYS = new Set(['fx_thunder', 'fx_cloth', 'fx_toolbelt_strap', 'ui_swipe', 'fx_jump_whoosh', 'fx_fall_wind', 'cube_stretch', 'cube_settle']);
 
 export function createSampleBank() {
   const rawBytes = new Map();     // key -> ArrayBuffer (fetched before AudioContext exists)
@@ -447,6 +463,21 @@ export function createSampleBank() {
     }
   }
 
+  function playSoon(ctx, sendOutFn, safeStartFn, keyOrArr, opts = null) {
+    if (play(ctx, sendOutFn, safeStartFn, keyOrArr, opts)) return true;
+    if (!ctx) return false;
+    activeCtx = ctx;
+    const key = pickKey(keyOrArr);
+    if (!key || failed.has(key)) return false;
+    const startedAt = performance.now();
+    decodeKey(ctx, key).then(entry => {
+      if (!entry || !entry.buffer) return;
+      if (performance.now() - startedAt > 240) return;
+      play(ctx, sendOutFn, safeStartFn, key, opts);
+    });
+    return true;
+  }
+
   function getDecoded(key) {
     return decoded.get(key) || null;
   }
@@ -468,6 +499,7 @@ export function createSampleBank() {
     has,
     getDecoded,
     play,
+    playSoon,
     getStats
   };
 }

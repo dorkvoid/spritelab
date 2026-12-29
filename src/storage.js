@@ -872,7 +872,13 @@ export function sanitizeSprite(raw) {
   const actOpts = type === 'ACTIVATOR' ? sanitizeActOpts(raw.actOpts) : undefined;
   const camOpts = type === 'CAMERA' ? sanitizeCamOpts(raw.camOpts, subType) : undefined;
   const backOpts = type === 'BACK' ? sanitizeBackOpts(raw.backOpts) : undefined;
-  const thingOpts = type === 'THING' ? sanitizeThingOpts(raw.thingOpts) : undefined;
+  let thingOpts;
+  if (type === 'THING') {
+    thingOpts = sanitizeThingOpts(raw.thingOpts);
+    if (migrated.legacyInFront && (!raw.thingOpts || typeof raw.thingOpts.inFront !== 'boolean')) {
+      thingOpts.inFront = true;
+    }
+  }
   const changingOpts = type === 'CHANGING' ? sanitizeChangingOpts(raw.changingOpts) : undefined;
   const farbackOpts = type === 'FARBACK' ? sanitizeFarbackOpts(raw.farbackOpts) : undefined;
   const motionOpts = (type === 'BODY' && subType === 'MOTION') ? sanitizeMotionOpts(raw.motionOpts) : undefined;

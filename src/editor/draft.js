@@ -342,6 +342,13 @@ export function openEditorFromDraft() {
   if (draft.type === 'BIG_THING' && draft.subType === 'FRONT 2X2' && !draft.bigOpts) {
     editor.bigOpts.placement = 'IN FRONT';
   }
+  if (
+    editor.type === 'THING' &&
+    (draft.type === 'FG' || draft.subType === 'IN FRONT') &&
+    (!draft.thingOpts || typeof draft.thingOpts.inFront !== 'boolean')
+  ) {
+    editor.thingOpts.inFront = true;
+  }
   editor.surfaceSound = sanitizeSurfaceSound(draft.surfaceSound);
   editor.poseAction = sanitizePoseAction(draft.poseAction);
   editor.behindPlayer = Boolean(draft.behindPlayer);

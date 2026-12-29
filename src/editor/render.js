@@ -688,9 +688,9 @@ export function updateBackOptionsUI() {
 }
 
 export function updateThingOptionsUI() {
-  const isDynThing = editor.type === 'THING' && isDynamicThingSubType(editor.subType);
-  if (editorThingOptsWrap) editorThingOptsWrap.classList.toggle('visible', isDynThing);
-  if (!isDynThing) return;
+  const isThing = editor.type === 'THING';
+  if (editorThingOptsWrap) editorThingOptsWrap.classList.toggle('visible', isThing);
+  if (!isThing) return;
 
   if (!editor.thingOpts || typeof editor.thingOpts !== 'object') {
     editor.thingOpts = defaultThingOpts();
@@ -742,11 +742,13 @@ export function updateThingOptionsUI() {
 
   if (thingAttrNote) {
     if (isFurry) {
-      thingAttrNote.textContent = 'Bends & rustles when you move on or around it; rips a sprite particle on land! Hover preview to brush.';
+      thingAttrNote.textContent = 'Bends & rustles on touch. Hover preview to brush.';
     } else if (isDrifty) {
-      thingAttrNote.textContent = 'Drifts & emits rising fading sprite copies - pushed around when you move on or near it! Hover preview to push.';
+      thingAttrNote.textContent = 'Drifts & emits fading copies on touch. Hover preview to push.';
+    } else if (isClothy) {
+      thingAttrNote.textContent = 'Billows & ripples on touch or wind. Hover preview to wave.';
     } else {
-      thingAttrNote.textContent = 'Loose fabric that billows & ripples when you move on or around it, or in wind! Hover preview to wave.';
+      thingAttrNote.textContent = opts.inFront ? 'Draws in front of players.' : 'Draws behind players.';
     }
   }
 }
@@ -1268,18 +1270,22 @@ export function updatePreviewHeaderUI() {
     previewStateLabel.textContent = `${(Number(co.zoom) || 2.2).toFixed(1)}X | R:${co.range || 8}${co.letterbox ? ' | BARS' : ''}`;
   } else if (editor.type === 'LIGHT' || editor.type === 'ENVIRONMENT') {
     previewStateLabel.textContent = editor.subType;
-  } else if (editor.type === 'THING' && isDynamicThingSubType(editor.subType)) {
+  } else if (editor.type === 'THING') {
     const to = editor.thingOpts || {};
-    const tags = [editor.subType];
-    if ((editor.subType === 'FURRY' || editor.subType === 'CLOTHY') && to.layout && to.layout !== 'SINGLE') {
-      tags.push(to.layout);
-    } else if (editor.subType === 'DRIFTY' && to.lightweight) {
-      tags.push('FLOATY');
-    } else if (editor.subType === 'CLOTHY' && to.lightweight) {
-      tags.push('LIGHT');
+    if (isDynamicThingSubType(editor.subType)) {
+      const tags = [editor.subType];
+      if ((editor.subType === 'FURRY' || editor.subType === 'CLOTHY') && to.layout && to.layout !== 'SINGLE') {
+        tags.push(to.layout);
+      } else if (editor.subType === 'DRIFTY' && to.lightweight) {
+        tags.push('FLOATY');
+      } else if (editor.subType === 'CLOTHY' && to.lightweight) {
+        tags.push('LIGHT');
+      }
+      if (to.inFront) tags.push('FRONT');
+      previewStateLabel.textContent = tags.join(' | ');
+    } else {
+      previewStateLabel.textContent = to.inFront ? 'IN FRONT' : 'BEHIND';
     }
-    if (to.inFront) tags.push('FRONT');
-    previewStateLabel.textContent = tags.join(' | ');
   } else if (editor.type === 'DYNAMIC') {
     previewStateLabel.textContent = (editor.dynPreviewMarker && editor.dynPreviewMarker !== 'DEFAULT')
       ? editor.dynPreviewMarker

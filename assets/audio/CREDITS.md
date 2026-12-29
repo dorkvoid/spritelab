@@ -5,6 +5,9 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
 - **51 UI Sound Effects (Buttons, Switches and Clicks)** — Kenney (via OpenGameArt)
   - https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
   - Files: `ui_click_1.wav`, `ui_click_2.wav`, `ui_click_soft.wav`, `ui_mouse_click.wav`, `ui_tick.wav`, `fx_mode_play.wav`
+- **Interface Sounds** — Kenney (via OpenGameArt)
+  - https://opengameart.org/content/interface-sounds
+  - Files: `cube_grab.ogg`, `cube_poke_1.ogg`, `cube_poke_2.ogg`, `cube_pop_1.ogg`, `cube_pop_2.ogg`, `cube_stretch.ogg`, `cube_snap_1.ogg`, `cube_snap_2.ogg`, `cube_glass.ogg`, `cube_settle.ogg`
 - **Camera** — OpenGameArt CC0
   - https://opengameart.org/content/camera
   - Files: `fx_save_shutter.ogg`
@@ -25,7 +28,7 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
   - Files: `step_stone.ogg`, `step_wood_1.ogg`, `step_wood_2.ogg`, `step_grass_1.ogg`, `step_grass_2.ogg`, `step_gravel.ogg`, `step_mud.ogg`
 - **100 CC0 SFX** — rubberduck (OpenGameArt)
   - https://opengameart.org/content/100-cc0-sfx
-  - Files: `ui_error.ogg`, `build_pop_1.ogg`, `build_pop_2.ogg`, `step_metal_land.ogg`, `step_glass_2.ogg`, `fx_delete.ogg`, `fx_bounce_1.ogg`, `fx_hurt_1.ogg`, `fx_hurt_2.ogg`, `fx_piston.ogg`, `fx_bell_1.ogg`, `fx_bell_2.ogg`, `fx_cheer.ogg`
+  - Files: `ui_error.ogg`, `build_pop_1.ogg`, `build_pop_2.ogg`, `step_metal_land.ogg`, `step_glass_2.ogg`, `fx_delete.ogg`, `fx_bounce_1.ogg`, `fx_hurt_1.ogg`, `fx_hurt_2.ogg`, `fx_piston.ogg`, `fx_bell_1.ogg`, `fx_bell_2.ogg`, `fx_cheer.ogg`, `cube_creak.ogg`, `cube_boing.ogg`
 - **100 CC0 SFX 2** — rubberduck (OpenGameArt)
   - https://opengameart.org/content/100-cc0-sfx-2
   - Files: `ui_switch_on.ogg`, `ui_switch_off.ogg`, `build_place_1.ogg`, `build_stones.ogg`, `step_wood_3.ogg`, `step_wood_4.ogg`, `step_wet.ogg`, `step_glass_1.ogg`, `fx_air_puff.ogg`, `fx_thunder.ogg`

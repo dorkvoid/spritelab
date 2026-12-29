@@ -373,6 +373,10 @@ export const SFX = (() => {
     return samples.play(ctx, sendOut, safeStartTime, keyOrArr, opts);
   }
 
+  function playSfxSampleSoon(keyOrArr, opts) {
+    return samples.playSoon(ctx, sendOut, safeStartTime, keyOrArr, opts);
+  }
+
   function rand(lo, hi) {
     return lo + Math.random() * (hi - lo);
   }
@@ -3525,18 +3529,202 @@ export const SFX = (() => {
     playCrystalBell(frozen ? 1760 : 587.3, t + 0.032, 0.098, 0.14, 0.20, 0.08);
   }
 
-  // Playful hollow wood/glass pixel cube poke for the 3D start screen cube
-  function playCubePoke(pitchMult = 1) {
+  // Tactile CC0 real-recorded sound suite for the 3D start-screen translucent cube
+  function playCubeGrab(pan = 0) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const rate = clamp(pitchMult, 0.75, 1.55);
-    if (playSfxSample('fx_wood_knock', { vol: 0.30, rate, pan: rand(-0.14, 0.14), wet: 0.32 })) {
-      playSfxSample('fx_gem', { vol: 0.18, rate: clamp(rate * 1.15, 0.8, 1.7), delay: 0.012, pan: rand(-0.18, 0.18), wet: 0.38 });
+    const p = clamp(pan, -0.5, 0.5);
+    playSfxSampleSoon('cube_grab', {
+      vol: 0.28,
+      rate: 0.96,
+      rateJitter: 0.05,
+      filterType: 'lowpass',
+      filterFreq: 5400,
+      pan: p,
+      wet: 0.24,
+      echo: 0.04
+    });
+    playSfxSampleSoon('cube_poke_2', {
+      vol: 0.11,
+      rate: 0.84,
+      rateJitter: 0.04,
+      filterType: 'lowpass',
+      filterFreq: 2800,
+      delay: 0.008,
+      pan: p * 0.7,
+      wet: 0.22
+    });
+  }
+
+  function playCubePoke(pitchMult = 1, isDouble = false, pan = 0) {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const rate = clamp(pitchMult, 0.78, 1.55);
+    const p = clamp(pan, -0.5, 0.5);
+    if (isDouble) {
+      playSfxSampleSoon('cube_pop_1', {
+        vol: 0.30,
+        rate: clamp(rate * 0.96, 0.85, 1.65),
+        rateJitter: 0.03,
+        pan: p - 0.08,
+        wet: 0.30,
+        echo: 0.07
+      });
+      playSfxSampleSoon('cube_pop_2', {
+        vol: 0.28,
+        rate: clamp(rate * 1.10, 0.92, 1.75),
+        rateJitter: 0.03,
+        delay: 0.052,
+        pan: p + 0.08,
+        wet: 0.34,
+        echo: 0.09
+      });
+      playSfxSampleSoon('cube_glass', {
+        vol: 0.13,
+        rate: clamp(rate * 1.08, 0.88, 1.6),
+        delay: 0.028,
+        filterType: 'lowpass',
+        filterFreq: 7200,
+        pan: p,
+        wet: 0.40
+      });
       return;
     }
-    const t = safeStartTime(ctx.currentTime);
-    const base = 360 * clamp(pitchMult, 0.75, 1.55);
-    playWoodBar(base, t, 0.118, 0.085, 0.24, rand(-0.14, 0.14), 1.24);
-    playCrystalBell(base * 2.5, t + 0.012, 0.085, 0.13, 0.28, rand(-0.18, 0.18));
+    playSfxSampleSoon(['cube_poke_1', 'cube_poke_2'], {
+      vol: 0.32,
+      rate,
+      rateJitter: 0.04,
+      pan: p + rand(-0.08, 0.08),
+      wet: 0.30,
+      echo: 0.06
+    });
+    playSfxSampleSoon('cube_glass', {
+      vol: 0.10,
+      rate: clamp(rate * 1.05, 0.82, 1.55),
+      delay: 0.010,
+      filterType: 'lowpass',
+      filterFreq: 6800,
+      pan: p + rand(-0.10, 0.10),
+      wet: 0.36
+    });
+  }
+
+  function playCubeStretch(tension = 0.5, pan = 0) {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const t = clamp(tension, 0, 1);
+    const p = clamp(pan, -0.6, 0.6);
+    playSfxSampleSoon('cube_stretch', {
+      vol: 0.14 + t * 0.14,
+      rate: 0.82 + t * 0.64,
+      rateJitter: 0.03,
+      filterType: 'lowpass',
+      filterFreq: 3000 + t * 3600,
+      fadeIn: 0.008,
+      maxDur: 0.19,
+      pan: p,
+      wet: 0.26,
+      echo: 0.04
+    });
+    if (t >= 0.22) {
+      playSfxSampleSoon('cube_creak', {
+        vol: 0.08 + t * 0.14,
+        rate: 0.88 + t * 0.54,
+        rateJitter: 0.04,
+        filterType: 'bandpass',
+        filterFreq: 1100 + t * 1450,
+        filterQ: 0.9,
+        fadeIn: 0.010,
+        maxDur: 0.16,
+        delay: 0.012,
+        pan: p,
+        wet: 0.28
+      });
+    }
+  }
+
+  function playCubeSnap(tension = 0.6, flingSpeed = 0, pan = 0) {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const t = clamp(tension, 0, 1);
+    const p = clamp(pan, -0.6, 0.6);
+    playSfxSampleSoon(['cube_snap_1', 'cube_snap_2'], {
+      vol: 0.22 + t * 0.15,
+      rate: 0.88 + t * 0.42,
+      rateJitter: 0.04,
+      pan: p,
+      wet: 0.32,
+      echo: 0.08
+    });
+    playSfxSampleSoon(['cube_pop_1', 'cube_pop_2'], {
+      vol: 0.18 + t * 0.14,
+      rate: 0.90 + t * 0.36,
+      rateJitter: 0.04,
+      delay: 0.016,
+      pan: -p * 0.45,
+      wet: 0.32
+    });
+    if (t >= 0.28) {
+      playSfxSampleSoon('cube_boing', {
+        vol: 0.09 + t * 0.18,
+        rate: 0.88 + t * 0.38,
+        rateJitter: 0.03,
+        filterType: 'lowpass',
+        filterFreq: 3800 + t * 1800,
+        maxDur: 0.44,
+        delay: 0.010,
+        pan: p * 0.5,
+        wet: 0.36,
+        echo: 0.09
+      });
+    }
+    if (flingSpeed > 5.5) {
+      playSfxSampleSoon('cube_settle', {
+        vol: clamp(0.11 + (flingSpeed - 5.5) * 0.012, 0.11, 0.22),
+        rate: clamp(1.02 + flingSpeed * 0.025, 1.0, 1.48),
+        filterType: 'lowpass',
+        filterFreq: 4800,
+        pan: p,
+        wet: 0.30
+      });
+    }
+  }
+
+  function playCubeSpinTick(speed = 0.5, pan = 0) {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const s = clamp(speed, 0, 1);
+    const p = clamp(pan, -0.5, 0.5);
+    playSfxSampleSoon('cube_settle', {
+      vol: 0.09 + s * 0.08,
+      rate: 0.98 + s * 0.48,
+      rateJitter: 0.05,
+      filterType: 'lowpass',
+      filterFreq: 3800 + s * 1800,
+      maxDur: 0.14,
+      pan: p,
+      wet: 0.24
+    });
+    playSfxSampleSoon('cube_grab', {
+      vol: 0.07 + s * 0.05,
+      rate: 1.08 + s * 0.32,
+      rateJitter: 0.04,
+      filterType: 'lowpass',
+      filterFreq: 4200,
+      pan: p,
+      wet: 0.20
+    });
+  }
+
+  function playCubeBounce(strength = 0.5, pan = 0) {
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const s = clamp(strength, 0.1, 1);
+    const p = clamp(pan, -0.5, 0.5);
+    playSfxSampleSoon('cube_poke_2', {
+      vol: 0.08 + s * 0.13,
+      rate: 0.74 + s * 0.26,
+      rateJitter: 0.04,
+      filterType: 'lowpass',
+      filterFreq: 2400 + s * 1800,
+      pan: p,
+      wet: 0.28,
+      echo: 0.05
+    });
   }
 
   /* =====================================================================
@@ -4595,7 +4783,12 @@ export const SFX = (() => {
     playDeselect,
     playRotate,
     playSwitchSnap,
+    playCubeGrab,
     playCubePoke,
+    playCubeStretch,
+    playCubeSnap,
+    playCubeSpinTick,
+    playCubeBounce,
     playExplosion,
     playPiston,
     playWire,
