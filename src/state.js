@@ -1,4 +1,4 @@
-import { getWearableSlot, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { defaultProfileCard, getWearableSlot, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { getBuiltinHubSprite, getHubWorld, HUB_WORLD_ID, isHubWorld } from './hubworld.js';
 import { createStarterWorld } from './storage.js';
 import { clamp } from './utils.js';
@@ -55,6 +55,7 @@ export const state = {
   equippedHoldableId: null,
   equippedDynamicId: null,
   bodyMotionBars: {},         // bodyKey ('__wireframe__' | bodySpriteId) -> [id|null x 8]
+  profileCard: defaultProfileCard(),
   motionBarOpen: false,
   motionBarSlot: 0,
   chatOpen: false,

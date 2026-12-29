@@ -1,13 +1,11 @@
 import { SFX } from '../audio.js';
 import { farbackHasArt, getTypeDef } from '../constants.js';
 import {
-  closeDiscoverBtn,
   closeDiscoverX,
   cloudDisplayNameInput,
   cloudEmailInput,
   discoverAccountPane,
   discoverCatBar,
-  discoverCountBadge,
   discoverGrid,
   discoverHangoutPane,
   discoverHangoutSignInBtn,
@@ -44,6 +42,7 @@ import {
   discoverTabWorlds,
   discoverToolbar,
   openDiscoverBtn,
+  profStatusInput,
   showToast
 } from '../dom.js';
 import {
@@ -83,6 +82,7 @@ import { getHubWorld, HUB_WORLD_ID } from '../hubworld.js';
 import { getRemixOriginLabel, isBrowserOnline, isRemixSprite } from '../integrity.js';
 import { getHomePersonalWorld, state } from '../state.js';
 import { setCloudAuthMessage, updateCloudUI } from './cloudUI.js';
+import { openPlayerProfile, syncProfileCustomizerFromState } from './profileModal.js';
 import { closeTopbarPopovers } from './topbar.js';
 import { countWorldTiles, renderWorldPreviewCanvas } from './worlds.js';
 
@@ -204,7 +204,10 @@ function updateHeaderTabsUI() {
     discoverTabAccount.setAttribute('aria-selected', on ? 'true' : 'false');
   }
   if (discoverPublishToggleBtn) {
-    discoverPublishToggleBtn.textContent = publishMode ? 'Browse' : '+ Publish';
+    discoverPublishToggleBtn.textContent = '+ Publish';
+  }
+  if (discoverSearchInput) {
+    discoverSearchInput.placeholder = activeTab === 'creations' ? 'Search creations...' : 'Search worlds...';
   }
   if (discoverToolbar) {
     discoverToolbar.style.display = (!publishMode && isBrowseTab) ? 'flex' : 'none';
@@ -250,7 +253,6 @@ function goToAccountSignIn(prompt = '', afterAuth = null) {
     ensureSupabaseClient();
     connectOnlineLobby(0, !cloudState.user);
   }
-  if (discoverCountBadge) discoverCountBadge.textContent = 'Sign In';
   if (cloudEmailInput && !cloudState.user) {
     setTimeout(() => { try { cloudEmailInput.focus(); } catch (_) {} }, 35);
   }
@@ -281,15 +283,25 @@ function openInspector(row) {
     discoverInspCreator.textContent = isRemixSprite(sp)
       ? `${baseBy} · ${getRemixOriginLabel(sp)}`
       : baseBy;
+    const canOpenProfile = Boolean(row.user_id);
+    discoverInspCreator.classList.toggle('is-clickable', canOpenProfile);
+    discoverInspCreator.title = canOpenProfile ? 'View creator profile' : '';
+    discoverInspCreator.onclick = canOpenProfile
+      ? e => {
+          e.stopPropagation();
+          SFX.playButton('soft');
+          openPlayerProfile({ userId: row.user_id, name: row.creator_name || 'Creator' });
+        }
+      : null;
   }
   if (discoverInspDesc) {
-    discoverInspDesc.textContent = row.description || (row.allow_clone
-      ? 'Free to pick up, place, and drag to + Create to remix with original creator credit.'
-      : 'Protected original creation — can be placed or tried on, never remixed.');
+    const cleanDesc = String(row.description || '').trim();
+    discoverInspDesc.textContent = cleanDesc;
+    discoverInspDesc.style.display = cleanDesc ? 'block' : 'none';
   }
   if (discoverInspStats) {
     const age = formatDiscoverAge(row.published_at);
-    discoverInspStats.textContent = `♥ ${row.likes || 0} likes · ${row.collects || 0} collects${age ? ' · ' + age : ''}`;
+    discoverInspStats.textContent = `♥ ${row.likes || 0} · ${row.collects || 0} collects${age ? ' · ' + age : ''}`;
   }
 
   if (discoverInspActions) {
@@ -301,7 +313,7 @@ function openInspector(row) {
       playBtn.type = 'button';
       playBtn.className = 'btn';
       playBtn.style.height = '26px';
-      playBtn.textContent = 'PLAY SOUND';
+      playBtn.textContent = 'Play Sound';
       playBtn.addEventListener('click', () => SFX.playCustomSound(sp.soundOpts));
       discoverInspActions.appendChild(playBtn);
     } else if (sp.type === 'MUSIC' && sp.musicOpts) {
@@ -312,7 +324,7 @@ function openInspector(row) {
       playBtn.style.height = '26px';
       const syncLabel = () => {
         const playing = SFX.isCustomMusicPlaying() && SFX.getCustomMusicId() === trackId;
-        playBtn.textContent = playing ? 'STOP MUSIC' : 'PLAY MUSIC';
+        playBtn.textContent = playing ? 'Stop Music' : 'Play Music';
       };
       syncLabel();
       playBtn.addEventListener('click', () => {
@@ -332,7 +344,7 @@ function openInspector(row) {
       tryBtn.type = 'button';
       tryBtn.className = 'btn';
       tryBtn.style.height = '26px';
-      tryBtn.textContent = 'TRY ON';
+      tryBtn.textContent = 'Try On';
       tryBtn.addEventListener('click', () => {
         const res = tryOnPublishedCreation(row);
         if (res.ok) closeDiscoverModal();
@@ -347,7 +359,7 @@ function openInspector(row) {
       colBtn.type = 'button';
       colBtn.className = 'btn primary';
       colBtn.style.height = '26px';
-      colBtn.textContent = 'COLLECT';
+      colBtn.textContent = 'Collect';
       colBtn.addEventListener('click', async () => {
         colBtn.disabled = true;
         const res = await collectPublishedCreation(row);
@@ -362,8 +374,8 @@ function openInspector(row) {
         remixBtn.type = 'button';
         remixBtn.className = 'btn';
         remixBtn.style.height = '26px';
-        remixBtn.textContent = 'REMIX';
-        remixBtn.title = 'Open an editable remix copy with permanent credit to the original creator';
+        remixBtn.textContent = 'Remix';
+        remixBtn.title = 'Open an editable remix copy with creator credit';
         remixBtn.addEventListener('click', () => {
           closeDiscoverModal();
           openEditor(sp);
@@ -397,21 +409,21 @@ function openInspector(row) {
       unpubBtn.type = 'button';
       unpubBtn.className = 'btn danger';
       unpubBtn.style.height = '26px';
-      unpubBtn.textContent = 'UNPUBLISH';
+      unpubBtn.textContent = 'Remove';
       unpubBtn.addEventListener('click', async () => {
         if (unpubBtn.dataset.armed !== '1') {
           unpubBtn.dataset.armed = '1';
-          unpubBtn.textContent = 'CONFIRM?';
+          unpubBtn.textContent = 'Confirm?';
           setTimeout(() => {
             if (unpubBtn.isConnected && unpubBtn.dataset.armed === '1') {
               unpubBtn.dataset.armed = '';
-              unpubBtn.textContent = 'UNPUBLISH';
+              unpubBtn.textContent = 'Remove';
             }
           }, 2600);
           return;
         }
         unpubBtn.disabled = true;
-        unpubBtn.textContent = 'REMOVING...';
+        unpubBtn.textContent = '...';
         const res = await unpublishCreation(row.id, row.sprite_id);
         if (res.ok) {
           showToast(res.message);
@@ -420,7 +432,7 @@ function openInspector(row) {
         } else {
           unpubBtn.disabled = false;
           unpubBtn.dataset.armed = '';
-          unpubBtn.textContent = 'UNPUBLISH';
+          unpubBtn.textContent = 'Remove';
           showToast(res.message);
         }
       });
@@ -462,10 +474,12 @@ function buildWorldCard(row) {
     thumb.appendChild(empty);
   }
 
-  const stageBadges = document.createElement('div');
-  stageBadges.className = 'discover-stage-badges';
-  stageBadges.appendChild(createOccupancyPill(liveCount));
-  thumb.appendChild(stageBadges);
+  if (liveCount > 0) {
+    const stageBadges = document.createElement('div');
+    stageBadges.className = 'discover-stage-badges';
+    stageBadges.appendChild(createOccupancyPill(liveCount));
+    thumb.appendChild(stageBadges);
+  }
 
   const doVisit = async (mode, btn, idleText) => {
     if (mode === 'public' && !cloudState.user) {
@@ -475,7 +489,7 @@ function buildWorldCard(row) {
     }
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'LOADING...';
+      btn.textContent = '...';
     }
     const res = await visitPublishedWorld(row.id, mode);
     if (res.ok) {
@@ -493,7 +507,7 @@ function buildWorldCard(row) {
       }
     }
   };
-  thumb.addEventListener('click', () => doVisit(cloudState.user ? 'public' : 'private', joinBtn, 'JOIN'));
+  thumb.addEventListener('click', () => doVisit(cloudState.user ? 'public' : 'private', joinBtn, 'Join'));
 
   const body = document.createElement('div');
   body.className = 'discover-card-body';
@@ -505,16 +519,28 @@ function buildWorldCard(row) {
   const sub = document.createElement('div');
   sub.className = 'discover-card-sub';
   const creator = document.createElement('span');
-  creator.className = 'discover-creator-tag';
+  creator.className = 'discover-creator-tag' + (row.user_id ? ' is-clickable' : '');
   creator.textContent = `by ${row.creator_name || 'Creator'}`;
+  if (row.user_id) {
+    creator.title = 'View creator profile';
+    creator.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openPlayerProfile({ userId: row.user_id, name: row.creator_name || 'Creator' });
+    });
+  }
   const age = document.createElement('span');
   age.textContent = formatDiscoverAge(row.published_at);
   sub.appendChild(creator);
   sub.appendChild(age);
 
-  const desc = document.createElement('div');
-  desc.className = 'discover-card-desc';
-  desc.textContent = row.description || `${row.tile_count || 0} tiles · ${row.sprite_count || 0} custom sprites`;
+  const cleanWorldDesc = String(row.description || '').trim();
+  let desc = null;
+  if (cleanWorldDesc) {
+    desc = document.createElement('div');
+    desc.className = 'discover-card-desc';
+    desc.textContent = cleanWorldDesc;
+  }
 
   const foot = document.createElement('div');
   foot.className = 'discover-card-foot';
@@ -621,11 +647,11 @@ function buildWorldCard(row) {
   privBtn.style.padding = '0 7px';
   privBtn.style.fontFamily = 'var(--font-px-sm)';
   privBtn.style.fontSize = '12px';
-  privBtn.textContent = 'Private';
-  privBtn.dataset.tip = 'Open a private solo instance (can switch to Party anytime)';
+  privBtn.textContent = 'Solo';
+  privBtn.dataset.tip = 'Open a private solo instance';
   privBtn.addEventListener('click', e => {
     e.stopPropagation();
-    doVisit('private', privBtn, 'Private');
+    doVisit('private', privBtn, 'Solo');
   });
   btns.appendChild(privBtn);
 
@@ -637,7 +663,7 @@ function buildWorldCard(row) {
   joinBtn.style.fontFamily = 'var(--font-px-sm)';
   joinBtn.style.fontSize = '12px';
   joinBtn.textContent = 'Join';
-  joinBtn.dataset.tip = 'Join the shared public instance of this world';
+  joinBtn.dataset.tip = 'Join shared public instance';
   joinBtn.addEventListener('click', e => {
     e.stopPropagation();
     doVisit('public', joinBtn, 'Join');
@@ -649,7 +675,7 @@ function buildWorldCard(row) {
 
   body.appendChild(title);
   body.appendChild(sub);
-  body.appendChild(desc);
+  if (desc) body.appendChild(desc);
   body.appendChild(foot);
 
   card.appendChild(thumb);
@@ -697,8 +723,16 @@ function buildCreationCard(row) {
   title.textContent = row.name || sp.name;
 
   const creator = document.createElement('div');
-  creator.className = 'discover-creator-tag';
+  creator.className = 'discover-creator-tag' + (row.user_id ? ' is-clickable' : '');
   creator.textContent = `by ${row.creator_name || 'Creator'}`;
+  if (row.user_id) {
+    creator.title = 'View creator profile';
+    creator.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openPlayerProfile({ userId: row.user_id, name: row.creator_name || 'Creator' });
+    });
+  }
 
   const foot = document.createElement('div');
   foot.className = 'discover-card-foot';
@@ -822,16 +856,19 @@ function buildCreationCard(row) {
   return card;
 }
 
-function renderEmptyBox(titleText, subText, ctaLabel = '', onCta = null) {
+function renderEmptyBox(titleText, subText = '', ctaLabel = '', onCta = null) {
   const box = document.createElement('div');
   box.className = 'discover-empty';
   const t = document.createElement('div');
   t.className = 'discover-empty-title';
   t.textContent = titleText;
-  const s = document.createElement('div');
-  s.textContent = subText;
   box.appendChild(t);
-  box.appendChild(s);
+  if (subText) {
+    const s = document.createElement('div');
+    s.className = 'discover-empty-sub';
+    s.textContent = subText;
+    box.appendChild(s);
+  }
   if (ctaLabel && typeof onCta === 'function') {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -850,6 +887,7 @@ function buildFeaturedHubCard() {
   const online = isBrowserOnline();
   const signedIn = Boolean(cloudState.user);
   const inHub = state.activeWorldId === HUB_WORLD_ID;
+  const hubOnline = getHubOccupancy();
 
   const card = document.createElement('div');
   card.className = 'discover-hub-card' + (inHub ? ' is-here' : '');
@@ -860,33 +898,11 @@ function buildFeaturedHubCard() {
   renderWorldPreviewCanvas(hubWorld, c);
   preview.appendChild(c);
 
-  const stageBadges = document.createElement('div');
-  stageBadges.className = 'discover-stage-badges';
-  const offB = document.createElement('span');
-  offB.className = 'discover-badge is-published';
-  offB.textContent = 'PUBLIC HUB';
-  stageBadges.appendChild(offB);
-  const hubOnline = getHubOccupancy();
-  if (inHub) {
-    const hereB = document.createElement('span');
-    hereB.className = 'discover-badge is-cloneable';
-    hereB.textContent = `HERE · ${hubOnline}`;
-    stageBadges.appendChild(hereB);
-  } else if (hubOnline > 0) {
-    const onB = document.createElement('span');
-    onB.className = 'discover-badge is-online';
-    onB.textContent = `● ${hubOnline} IN HUB`;
-    stageBadges.appendChild(onB);
-  } else if (!signedIn && online) {
-    const lockB = document.createElement('span');
-    lockB.className = 'discover-badge is-locked';
-    lockB.textContent = 'SIGN IN';
-    stageBadges.appendChild(lockB);
-  }
-  preview.appendChild(stageBadges);
-
   const body = document.createElement('div');
   body.className = 'discover-hub-body';
+
+  const info = document.createElement('div');
+  info.className = 'discover-hub-info';
 
   const head = document.createElement('div');
   head.className = 'discover-hub-head';
@@ -894,11 +910,14 @@ function buildFeaturedHubCard() {
   title.className = 'discover-hub-title';
   title.textContent = 'SPRITELAB HUB';
   head.appendChild(title);
-  head.appendChild(createOccupancyPill(hubOnline, 'IN HUB'));
-
-  const sub = document.createElement('div');
-  sub.className = 'discover-hub-sub';
-  sub.textContent = 'OPEN WHITE SPACE FOR ONLINE HANGOUTS & CHAT';
+  if (inHub) {
+    const hereB = document.createElement('span');
+    hereB.className = 'discover-badge is-cloneable';
+    hereB.textContent = 'Here';
+    head.appendChild(hereB);
+  }
+  head.appendChild(createOccupancyPill(hubOnline, 'online'));
+  info.appendChild(head);
 
   const acts = document.createElement('div');
   acts.className = 'discover-hub-acts';
@@ -922,7 +941,7 @@ function buildFeaturedHubCard() {
     }
     if (btn) {
       btn.disabled = true;
-      btn.textContent = 'ENTERING...';
+      btn.textContent = 'Entering...';
     }
     const res = await joinPublicHubRoom();
     if (res.ok) {
@@ -930,7 +949,7 @@ function buildFeaturedHubCard() {
     } else {
       if (btn) {
         btn.disabled = false;
-        btn.textContent = 'ENTER HUB';
+        btn.textContent = 'Enter Hub';
       }
       if (res.needsAuth) {
         goToAccountSignIn(res.message || 'SIGN IN TO ENTER SPRITELAB HUB', 'hub');
@@ -945,16 +964,16 @@ function buildFeaturedHubCard() {
   goBtn.type = 'button';
   goBtn.className = 'btn primary';
   goBtn.style.height = '28px';
-  goBtn.style.padding = '0 12px';
+  goBtn.style.padding = '0 13px';
   if (inHub) {
-    goBtn.textContent = 'RETURN HOME';
+    goBtn.textContent = 'Return Home';
   } else if (!online) {
-    goBtn.textContent = 'OFFLINE';
+    goBtn.textContent = 'Offline';
     goBtn.disabled = true;
   } else if (!signedIn) {
-    goBtn.textContent = 'SIGN IN TO ENTER';
+    goBtn.textContent = 'Sign In to Enter';
   } else {
-    goBtn.textContent = 'ENTER HUB';
+    goBtn.textContent = 'Enter Hub';
   }
   goBtn.addEventListener('click', e => {
     e.stopPropagation();
@@ -967,7 +986,7 @@ function buildFeaturedHubCard() {
     mapBtn.type = 'button';
     mapBtn.className = 'btn';
     mapBtn.style.height = '28px';
-    mapBtn.textContent = 'MAP';
+    mapBtn.textContent = 'Map';
     mapBtn.addEventListener('click', e => {
       e.stopPropagation();
       closeDiscoverModal();
@@ -978,8 +997,7 @@ function buildFeaturedHubCard() {
 
   preview.addEventListener('click', () => enterHubAction(goBtn));
 
-  body.appendChild(head);
-  body.appendChild(sub);
+  body.appendChild(info);
   body.appendChild(acts);
   card.appendChild(preview);
   card.appendChild(body);
@@ -989,45 +1007,30 @@ function buildFeaturedHubCard() {
 function renderMyPublishedSection() {
   if (!discoverMyPublishedWrap || !discoverMyPublishedGrid) return;
   const signedIn = Boolean(cloudState.user);
-  discoverMyPublishedWrap.style.display = signedIn ? 'flex' : 'none';
   discoverMyPublishedGrid.innerHTML = '';
-  if (!signedIn) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'Sign In';
-    return;
-  }
-  if (!isBrowserOnline()) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'OFFLINE';
-    return;
-  }
-  if (discoverState.loading) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'LOADING...';
-    discoverMyPublishedGrid.appendChild(renderEmptyBox('LOADING PUBLISHED ITEMS...', 'Fetching your online worlds & creations...'));
+  if (!signedIn || !isBrowserOnline() || discoverState.loading) {
+    discoverMyPublishedWrap.style.display = 'none';
     return;
   }
   const myW = discoverState.worlds || [];
   const myC = discoverState.creations || [];
   const total = myW.length + myC.length;
-  if (discoverCountBadge) discoverCountBadge.textContent = `${total} PUBLISHED`;
   if (total === 0) {
-    discoverMyPublishedGrid.appendChild(renderEmptyBox(
-      'NO PUBLISHED WORLDS OR CREATIONS YET',
-      'Share a world or creation to showcase it on Discover!',
-      '+ PUBLISH NOW',
-      () => openPublishDrawer('world')
-    ));
+    discoverMyPublishedWrap.style.display = 'none';
     return;
   }
+  discoverMyPublishedWrap.style.display = 'flex';
   if (myW.length > 0) {
     const h = document.createElement('div');
     h.className = 'discover-section-head';
-    h.textContent = `MY PUBLISHED WORLDS (${myW.length})`;
+    h.textContent = `Published Worlds (${myW.length})`;
     discoverMyPublishedGrid.appendChild(h);
     for (let i = 0; i < myW.length; i++) discoverMyPublishedGrid.appendChild(buildWorldCard(myW[i]));
   }
   if (myC.length > 0) {
     const h = document.createElement('div');
     h.className = 'discover-section-head';
-    h.textContent = `MY PUBLISHED CREATIONS (${myC.length})`;
+    h.textContent = `Published Creations (${myC.length})`;
     discoverMyPublishedGrid.appendChild(h);
     for (let i = 0; i < myC.length; i++) discoverMyPublishedGrid.appendChild(buildCreationCard(myC[i]));
   }
@@ -1038,15 +1041,6 @@ function renderCurrentBrowseGrid() {
 
   if (activeTab === 'hangout') {
     updateCloudUI();
-    if (discoverCountBadge) {
-      if (!isBrowserOnline()) discoverCountBadge.textContent = 'OFFLINE';
-      else if (!cloudState.user) {
-        discoverCountBadge.textContent = 'SIGN IN';
-      } else {
-        const onlineCnt = Array.isArray(cloudState.onlinePlayers) ? cloudState.onlinePlayers.length : 0;
-        discoverCountBadge.textContent = `${onlineCnt} ONLINE`;
-      }
-    }
     return;
   }
 
@@ -1060,16 +1054,11 @@ function renderCurrentBrowseGrid() {
   discoverGrid.innerHTML = '';
 
   if (!isBrowserOnline()) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'OFFLINE';
-    discoverGrid.appendChild(renderEmptyBox(
-      'NO INTERNET CONNECTION',
-      'Discover needs an online connection to browse published worlds, enter Hub, or play live.'
-    ));
+    discoverGrid.appendChild(renderEmptyBox('Offline', 'Connect to the internet to browse Discover.'));
     return;
   }
 
   if (discoverState.loading) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'LOADING...';
     if (activeTab === 'worlds') {
       const qLower = searchQuery.trim().toLowerCase();
       if (!qLower || 'spritelab hub terminal plaza official sector 00'.includes(qLower)) {
@@ -1077,17 +1066,16 @@ function renderCurrentBrowseGrid() {
         if (hubCard) discoverGrid.appendChild(hubCard);
       }
     }
-    discoverGrid.appendChild(renderEmptyBox('LOADING DISCOVER...', 'Fetching published worlds & creations...'));
+    discoverGrid.appendChild(renderEmptyBox('Loading...'));
     return;
   }
 
   if (discoverState.error) {
-    if (discoverCountBadge) discoverCountBadge.textContent = 'ERROR';
     if (activeTab === 'worlds') {
       const hubCard = buildFeaturedHubCard();
       if (hubCard) discoverGrid.appendChild(hubCard);
     }
-    discoverGrid.appendChild(renderEmptyBox('COULD NOT LOAD DISCOVER', discoverState.error, 'RETRY', () => loadDiscoverData()));
+    discoverGrid.appendChild(renderEmptyBox('Could not load Discover', discoverState.error, 'Retry', () => loadDiscoverData()));
     return;
   }
 
@@ -1099,30 +1087,24 @@ function renderCurrentBrowseGrid() {
       if (hubCard) discoverGrid.appendChild(hubCard);
     }
     const list = discoverState.worlds || [];
-    const totalShown = list.length + (showHub ? 1 : 0);
-    if (discoverCountBadge) discoverCountBadge.textContent = `${totalShown} ${totalShown === 1 ? 'WORLD' : 'WORLDS'}`;
     if (list.length === 0) {
       discoverGrid.appendChild(renderEmptyBox(
-        searchQuery ? 'NO MATCHING COMMUNITY WORLDS' : 'NO COMMUNITY WORLDS YET',
-        searchQuery ? 'Try a different world or creator name.' : 'Be the first to share a world for others to visit!',
-        searchQuery ? 'CLEAR SEARCH' : '+ PUBLISH A WORLD',
-        () => {
-          if (searchQuery) {
-            searchQuery = '';
-            if (discoverSearchInput) discoverSearchInput.value = '';
-            updateHeaderTabsUI();
-            loadDiscoverData();
-          } else {
-            openPublishDrawer('world');
-          }
-        }
+        searchQuery ? 'No matching worlds' : 'No community worlds yet',
+        '',
+        searchQuery ? 'Clear Search' : '',
+        searchQuery ? () => {
+          searchQuery = '';
+          if (discoverSearchInput) discoverSearchInput.value = '';
+          updateHeaderTabsUI();
+          loadDiscoverData();
+        } : null
       ));
       return;
     }
     if (showHub) {
       const h = document.createElement('div');
       h.className = 'discover-section-head';
-      h.textContent = `COMMUNITY WORLDS (${list.length})`;
+      h.textContent = `Community Worlds (${list.length})`;
       discoverGrid.appendChild(h);
     }
     for (let i = 0; i < list.length; i++) {
@@ -1133,22 +1115,17 @@ function renderCurrentBrowseGrid() {
 
   if (activeTab === 'creations') {
     const list = discoverState.creations || [];
-    if (discoverCountBadge) discoverCountBadge.textContent = `${list.length} ${list.length === 1 ? 'CREATION' : 'CREATIONS'}`;
     if (list.length === 0) {
       discoverGrid.appendChild(renderEmptyBox(
-        searchQuery ? 'NO MATCHING CREATIONS' : 'NO PUBLISHED CREATIONS YET',
-        searchQuery ? 'Try clearing your search or category filter.' : 'Publish a character, wearable, block, or track for everyone to view!',
-        searchQuery ? 'CLEAR SEARCH' : '+ PUBLISH A CREATION',
-        () => {
-          if (searchQuery) {
-            searchQuery = '';
-            if (discoverSearchInput) discoverSearchInput.value = '';
-            updateHeaderTabsUI();
-            loadDiscoverData();
-          } else {
-            openPublishDrawer('creation');
-          }
-        }
+        searchQuery ? 'No matching creations' : 'No published creations yet',
+        '',
+        searchQuery ? 'Clear Search' : '',
+        searchQuery ? () => {
+          searchQuery = '';
+          if (discoverSearchInput) discoverSearchInput.value = '';
+          updateHeaderTabsUI();
+          loadDiscoverData();
+        } : null
       ));
       return;
     }
@@ -1171,7 +1148,7 @@ function renderPublishList() {
   if (publishKind === 'world') {
     const worlds = getPublishableLocalWorlds();
     if (worlds.length === 0) {
-      discoverPublishList.appendChild(renderEmptyBox('NO PERSONAL WORLDS FOUND', 'Create a world first to publish it online.'));
+      discoverPublishList.appendChild(renderEmptyBox('No worlds to publish'));
       return;
     }
     for (let i = 0; i < worlds.length; i++) {
@@ -1274,7 +1251,7 @@ function renderPublishList() {
   // Publish Creations list
   const sprites = getPublishableLocalCreations();
   if (sprites.length === 0) {
-    discoverPublishList.appendChild(renderEmptyBox('NO OWNED CREATIONS YET', 'Draw a sprite in + CREATE first, then publish it to Discover!'));
+    discoverPublishList.appendChild(renderEmptyBox('No creations to publish'));
     return;
   }
   for (let i = 0; i < sprites.length; i++) {
@@ -1517,12 +1494,29 @@ export function openDiscoverModal(initialTab = null, opts = null) {
   SFX.playButton('soft');
   loadDiscoverData();
   if (activeTab === 'account') {
-    if (o.focusName && cloudDisplayNameInput && cloudState.user) {
+    syncProfileCustomizerFromState(false);
+    if (o.focusProfile && profStatusInput) {
+      setTimeout(() => { try { profStatusInput.focus(); } catch (_) {} }, 40);
+    } else if (o.focusName && cloudDisplayNameInput && cloudState.user) {
       setTimeout(() => { try { cloudDisplayNameInput.focus(); cloudDisplayNameInput.select(); } catch (_) {} }, 35);
     } else if (cloudEmailInput && !cloudState.user) {
       setTimeout(() => { try { cloudEmailInput.focus(); } catch (_) {} }, 35);
     }
   }
+}
+
+export function handleDiscoverEscape() {
+  if (inspectedRow) {
+    closeInspector();
+    return;
+  }
+  if (publishMode) {
+    publishMode = false;
+    updateHeaderTabsUI();
+    loadDiscoverData();
+    return;
+  }
+  closeDiscoverModal();
 }
 
 export function closeDiscoverModal() {
@@ -1544,6 +1538,21 @@ export function initDiscoverUI() {
   onWorldEvent('discover:open', payload => {
     openDiscoverModal(payload || {});
   });
+  onWorldEvent('discover:open-account', payload => {
+    openDiscoverModal('account', payload || {});
+  });
+  onWorldEvent('discover:inspect-creation', payload => {
+    const row = payload && payload.row;
+    if (!row || !row.sprite) return;
+    if (!discoverModal.classList.contains('open')) {
+      openDiscoverModal('creations');
+    } else {
+      publishMode = false;
+      activeTab = 'creations';
+      updateHeaderTabsUI();
+    }
+    openInspector(row);
+  });
   onWorldEvent('discover:close', () => {
     closeDiscoverModal();
   });
@@ -1552,7 +1561,6 @@ export function initDiscoverUI() {
     openDiscoverBtn.addEventListener('click', () => openDiscoverModal());
   }
   if (closeDiscoverX) closeDiscoverX.addEventListener('click', closeDiscoverModal);
-  if (closeDiscoverBtn) closeDiscoverBtn.addEventListener('click', closeDiscoverModal);
   discoverModal.addEventListener('click', e => {
     if (e.target === discoverModal) closeDiscoverModal();
   });
@@ -1593,6 +1601,7 @@ export function initDiscoverUI() {
       activeTab = 'account';
       closeInspector();
       updateHeaderTabsUI();
+      syncProfileCustomizerFromState(false);
       loadDiscoverData();
     });
   }

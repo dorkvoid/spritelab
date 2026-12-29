@@ -32,6 +32,7 @@ import {
   sanitizeMotionOpts,
   sanitizeMusicOpts,
   sanitizePoseAction,
+  sanitizeProfileCard,
   sanitizeSceneryLayer,
   sanitizeSoundOpts,
   sanitizeSurfaceSound,
@@ -1274,6 +1275,7 @@ export function savePrefsNow() {
       equippedHoldableId: state.equippedHoldableId,
       equippedDynamicId: state.equippedDynamicId,
       bodyMotionBars: state.bodyMotionBars || {},
+      profileCard: sanitizeProfileCard(state.profileCard),
       targetZoom: camera.targetZoom,
       menusHidden: state.menusHidden,
       speechLogOpen: Boolean(state.speechLogOpen),
@@ -1359,6 +1361,9 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
             if (slots.some(Boolean)) cleanBars[bKey] = slots;
           }
           state.bodyMotionBars = cleanBars;
+        }
+        if (p.profileCard && typeof p.profileCard === 'object') {
+          state.profileCard = sanitizeProfileCard(p.profileCard);
         }
         if (Number.isFinite(p.targetZoom)) {
           camera.targetZoom = clamp(p.targetZoom, 1.0, 5.0);

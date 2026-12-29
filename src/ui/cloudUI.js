@@ -17,7 +17,7 @@ import {
   cloudFriendSearchResults,
   cloudFriendSentList,
   cloudFriendSentWrap,
-  cloudHangoutEditNameBtn,
+  cloudHangoutNameBtn,
   cloudHangoutNameVal,
   cloudHangoutPane,
   cloudInstPrivacyRow,
@@ -103,6 +103,7 @@ import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { isHubWorld } from '../hubworld.js';
 import { isBrowserOnline } from '../integrity.js';
 import { getActiveWorld, getRootWorld, getWorldDisplayName, isVisitingWorld } from '../state.js';
+import { openPlayerProfile } from './profileModal.js';
 
 /* =========================================================================
    ONLINE INSTANCE PRIVACY, LIVE PLAYERS ROSTER & ACCOUNT UI (INSIDE DISCOVER)
@@ -243,8 +244,18 @@ function renderFriendSearchResults() {
     const textCol = document.createElement('div');
     textCol.className = 'online-player-text';
     const nm = document.createElement('span');
-    nm.className = 'online-player-name';
+    nm.className = 'online-player-name is-clickable';
     nm.textContent = item.name || 'PLAYER';
+    nm.title = 'View profile';
+    nm.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openPlayerProfile({
+        userId: item.userId,
+        name: item.name || 'PLAYER',
+        color: onlineMatch ? onlineMatch.color : ''
+      });
+    });
     const loc = document.createElement('span');
     loc.className = 'online-player-loc' + (onlineMatch ? ' is-public' : '');
     loc.textContent = onlineMatch ? 'Online now' : 'Offline';
@@ -273,11 +284,11 @@ function renderFriendsSection() {
   const outgoing = Array.isArray(cloudState.outgoingFriendRequests) ? cloudState.outgoingFriendRequests : [];
 
   if (cloudFriendsCountBadge) {
-    cloudFriendsCountBadge.textContent = `${friends.length} ${friends.length === 1 ? 'FRIEND' : 'FRIENDS'}`;
+    cloudFriendsCountBadge.textContent = `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}`;
   }
   if (cloudFriendsReqBadge) {
     cloudFriendsReqBadge.style.display = incoming.length > 0 ? 'inline-flex' : 'none';
-    cloudFriendsReqBadge.textContent = `${incoming.length} REQ`;
+    cloudFriendsReqBadge.textContent = `${incoming.length} req`;
   }
 
   // Incoming friend requests
@@ -297,11 +308,17 @@ function renderFriendsSection() {
       const textCol = document.createElement('div');
       textCol.className = 'online-player-text';
       const nm = document.createElement('span');
-      nm.className = 'online-player-name';
+      nm.className = 'online-player-name is-clickable';
       nm.textContent = req.name || 'PLAYER';
+      nm.title = 'View profile';
+      nm.addEventListener('click', e => {
+        e.stopPropagation();
+        SFX.playButton('soft');
+        openPlayerProfile({ userId: req.userId, name: req.name || 'PLAYER' });
+      });
       const sub = document.createElement('span');
       sub.className = 'online-player-loc';
-      sub.textContent = 'WANTS TO BE FRIENDS';
+      sub.textContent = 'Friend request';
       textCol.appendChild(nm);
       textCol.appendChild(sub);
       info.appendChild(dot);
@@ -312,11 +329,11 @@ function renderFriendsSection() {
       const accBtn = document.createElement('button');
       accBtn.type = 'button';
       accBtn.className = 'btn primary';
-      accBtn.textContent = 'ACCEPT';
+      accBtn.textContent = 'Accept';
       const decBtn = document.createElement('button');
       decBtn.type = 'button';
       decBtn.className = 'btn';
-      decBtn.textContent = 'DECLINE';
+      decBtn.textContent = 'Decline';
 
       accBtn.addEventListener('click', async () => {
         accBtn.disabled = true;
@@ -326,7 +343,7 @@ function renderFriendsSection() {
         if (!res.ok) {
           accBtn.disabled = false;
           decBtn.disabled = false;
-          accBtn.textContent = 'ACCEPT';
+          accBtn.textContent = 'Accept';
           SFX.playError();
           showToast(res.message || 'COULD NOT ACCEPT');
         }
@@ -339,7 +356,7 @@ function renderFriendsSection() {
         if (!res.ok) {
           accBtn.disabled = false;
           decBtn.disabled = false;
-          decBtn.textContent = 'DECLINE';
+          decBtn.textContent = 'Decline';
           SFX.playError();
           showToast(res.message || 'COULD NOT DECLINE');
         }
@@ -359,12 +376,12 @@ function renderFriendsSection() {
     if (cloudState.friendsLoading && !cloudState.friendsLoaded && friends.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
-      em.textContent = 'LOADING FRIENDS...';
+      em.textContent = 'Loading friends...';
       cloudFriendsList.appendChild(em);
     } else if (friends.length === 0) {
       const em = document.createElement('div');
       em.className = 'cloud-peer-empty';
-      em.textContent = 'NO FRIENDS YET — SEARCH BY NAME OR CLICK + FRIEND ON ANY PLAYER!';
+      em.textContent = 'No friends yet';
       cloudFriendsList.appendChild(em);
     } else {
       const onlineMap = new Map();
@@ -399,28 +416,39 @@ function renderFriendsSection() {
         const textCol = document.createElement('div');
         textCol.className = 'online-player-text';
         const nm = document.createElement('span');
-        nm.className = 'online-player-name';
+        nm.className = 'online-player-name is-clickable';
         nm.textContent = displayName;
+        nm.title = 'View profile';
+        nm.addEventListener('click', e => {
+          e.stopPropagation();
+          SFX.playButton('soft');
+          openPlayerProfile({
+            userId: fr.userId,
+            peerId: op ? op.peerId : '',
+            name: displayName,
+            color: op ? op.color : ''
+          });
+        });
 
         const loc = document.createElement('span');
         loc.className = 'online-player-loc';
         const sameInstance = Boolean(op && cloudState.instanceTopic && op.instanceTopic && op.instanceTopic === cloudState.instanceTopic);
         if (!op) {
-          loc.textContent = 'OFFLINE';
+          loc.textContent = 'Offline';
         } else if (sameInstance) {
-          loc.textContent = `IN YOUR INSTANCE · ${op.worldName}`;
+          loc.textContent = `Here · ${op.worldName}`;
           loc.classList.add(op.instanceMode === 'public' ? 'is-public' : 'is-party');
         } else if (op.worldKind === 'hub') {
-          loc.textContent = 'SPRITELAB HUB · PUBLIC';
+          loc.textContent = 'Spritelab Hub';
           loc.classList.add('is-public');
         } else if (op.instanceMode === 'public') {
-          loc.textContent = `${op.worldName} · PUBLIC`;
+          loc.textContent = `${op.worldName} · Public`;
           loc.classList.add('is-public');
         } else if (op.instanceMode === 'party') {
-          loc.textContent = `${op.worldName} · PARTY`;
+          loc.textContent = `${op.worldName} · Party`;
           loc.classList.add('is-party');
         } else {
-          loc.textContent = 'ONLINE · PRIVATE WORLD';
+          loc.textContent = 'Online · Private';
         }
 
         textCol.appendChild(nm);
@@ -435,14 +463,14 @@ function renderFriendsSection() {
           if (sameInstance) {
             const badge = document.createElement('span');
             badge.className = 'discover-badge is-online';
-            badge.textContent = 'HERE';
+            badge.textContent = 'Here';
             acts.appendChild(badge);
           } else {
             if (op.canJoinDirectly) {
               const joinBtn = document.createElement('button');
               joinBtn.type = 'button';
               joinBtn.className = 'btn primary';
-              joinBtn.textContent = 'JOIN';
+              joinBtn.textContent = 'Join';
               joinBtn.addEventListener('click', async () => {
                 joinBtn.disabled = true;
                 joinBtn.textContent = '...';
@@ -451,7 +479,7 @@ function renderFriendsSection() {
                   emitWorldEvent('discover:close');
                 } else {
                   joinBtn.disabled = false;
-                  joinBtn.textContent = 'JOIN';
+                  joinBtn.textContent = 'Join';
                   SFX.playError();
                   showToast(res.message || 'COULD NOT JOIN');
                 }
@@ -463,16 +491,16 @@ function renderFriendsSection() {
             const invBtn = document.createElement('button');
             invBtn.type = 'button';
             invBtn.className = 'btn';
-            invBtn.textContent = recentlyInvited ? 'INVITED ✓' : 'INVITE';
+            invBtn.textContent = recentlyInvited ? 'Invited ✓' : 'Invite';
             invBtn.disabled = recentlyInvited;
-            invBtn.dataset.tip = 'Send an in-game invite ping to join your world';
+            invBtn.dataset.tip = 'Invite to your world';
             invBtn.addEventListener('click', async () => {
               invBtn.disabled = true;
               invBtn.textContent = '...';
               const res = await sendPlayerInvite(op);
               if (!res.ok) {
                 invBtn.disabled = false;
-                invBtn.textContent = 'INVITE';
+                invBtn.textContent = 'Invite';
                 SFX.playError();
                 showToast(res.message || 'COULD NOT SEND INVITE');
               }
@@ -534,11 +562,17 @@ function renderFriendsSection() {
       const textCol = document.createElement('div');
       textCol.className = 'online-player-text';
       const nm = document.createElement('span');
-      nm.className = 'online-player-name';
+      nm.className = 'online-player-name is-clickable';
       nm.textContent = req.name || 'PLAYER';
+      nm.title = 'View profile';
+      nm.addEventListener('click', e => {
+        e.stopPropagation();
+        SFX.playButton('soft');
+        openPlayerProfile({ userId: req.userId, name: req.name || 'PLAYER' });
+      });
       const sub = document.createElement('span');
       sub.className = 'online-player-loc';
-      sub.textContent = 'REQUEST SENT';
+      sub.textContent = 'Pending';
       textCol.appendChild(nm);
       textCol.appendChild(sub);
       info.appendChild(dot);
@@ -549,14 +583,14 @@ function renderFriendsSection() {
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'btn';
-      cancelBtn.textContent = 'CANCEL';
+      cancelBtn.textContent = 'Cancel';
       cancelBtn.addEventListener('click', async () => {
         cancelBtn.disabled = true;
         cancelBtn.textContent = '...';
         const res = await cancelFriendRequest(req.id);
         if (!res.ok) {
           cancelBtn.disabled = false;
-          cancelBtn.textContent = 'CANCEL';
+          cancelBtn.textContent = 'Cancel';
           SFX.playError();
           showToast(res.message || 'COULD NOT CANCEL');
         }
@@ -585,7 +619,7 @@ function renderOnlinePlayersRoster() {
 
   if (cloudOnlineCountBadge) {
     const total = all.length;
-    cloudOnlineCountBadge.textContent = `${total} ONLINE`;
+    cloudOnlineCountBadge.textContent = `${total} online`;
   }
   updateOnlineTabLabel();
   // Skip rebuilding hidden roster DOM while Discover modal is closed
@@ -596,7 +630,7 @@ function renderOnlinePlayersRoster() {
   if (cloudState.lobbyStatus === 'joining' && all.length === 0) {
     const em = document.createElement('div');
     em.className = 'cloud-peer-empty';
-    em.textContent = 'CONNECTING TO ONLINE LOBBY...';
+    em.textContent = 'Connecting...';
     cloudOnlinePlayersList.appendChild(em);
     return;
   }
@@ -604,7 +638,7 @@ function renderOnlinePlayersRoster() {
   if (others.length === 0) {
     const em = document.createElement('div');
     em.className = 'cloud-peer-empty';
-    em.textContent = 'NO OTHER PLAYERS ONLINE RIGHT NOW — JOIN PUBLIC HUB OR EXPLORE WORLDS!';
+    em.textContent = 'No other players online';
     cloudOnlinePlayersList.appendChild(em);
     return;
   }
@@ -628,15 +662,26 @@ function renderOnlinePlayersRoster() {
     const nmRow = document.createElement('div');
     nmRow.className = 'online-player-name-row';
     const nm = document.createElement('span');
-    nm.className = 'online-player-name';
+    nm.className = 'online-player-name is-clickable';
     nm.textContent = p.name || 'PLAYER';
+    nm.title = 'View profile';
+    nm.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openPlayerProfile({
+        userId: p.userId || '',
+        peerId: p.peerId || '',
+        name: p.name || 'PLAYER',
+        color: p.color || ''
+      });
+    });
     nmRow.appendChild(nm);
 
     const friendRel = getFriendRelation(p.userId);
     if (friendRel.kind === 'friend') {
       const frTag = document.createElement('span');
       frTag.className = 'discover-badge is-friend';
-      frTag.textContent = 'FRIEND';
+      frTag.textContent = 'Friend';
       nmRow.appendChild(frTag);
     }
 
@@ -644,19 +689,19 @@ function renderOnlinePlayersRoster() {
     loc.className = 'online-player-loc';
     const sameInstance = Boolean(cloudState.instanceTopic && p.instanceTopic && p.instanceTopic === cloudState.instanceTopic);
     if (sameInstance) {
-      loc.textContent = `IN YOUR INSTANCE · ${p.worldName}`;
+      loc.textContent = `Here · ${p.worldName}`;
       loc.classList.add(p.instanceMode === 'public' ? 'is-public' : 'is-party');
     } else if (p.worldKind === 'hub') {
-      loc.textContent = 'SPRITELAB HUB · PUBLIC';
+      loc.textContent = 'Spritelab Hub';
       loc.classList.add('is-public');
     } else if (p.instanceMode === 'public') {
-      loc.textContent = `${p.worldName} · PUBLIC`;
+      loc.textContent = `${p.worldName} · Public`;
       loc.classList.add('is-public');
     } else if (p.instanceMode === 'party') {
-      loc.textContent = `${p.worldName} · PARTY`;
+      loc.textContent = `${p.worldName} · Party`;
       loc.classList.add('is-party');
     } else {
-      loc.textContent = 'PRIVATE WORLD';
+      loc.textContent = 'Private world';
     }
 
     textCol.appendChild(nmRow);
@@ -673,23 +718,23 @@ function renderOnlinePlayersRoster() {
     if (sameInstance) {
       const badge = document.createElement('span');
       badge.className = 'discover-badge is-online';
-      badge.textContent = 'HERE';
+      badge.textContent = 'Here';
       acts.appendChild(badge);
     } else {
       if (p.canJoinDirectly) {
         const joinBtn = document.createElement('button');
         joinBtn.type = 'button';
         joinBtn.className = 'btn primary';
-        joinBtn.textContent = 'JOIN';
+        joinBtn.textContent = 'Join';
         joinBtn.addEventListener('click', async () => {
           joinBtn.disabled = true;
-          joinBtn.textContent = 'JOINING...';
+          joinBtn.textContent = '...';
           const res = await joinOnlinePlayer(p);
           if (res.ok) {
             emitWorldEvent('discover:close');
           } else {
             joinBtn.disabled = false;
-            joinBtn.textContent = 'JOIN';
+            joinBtn.textContent = 'Join';
             SFX.playError();
             showToast(res.message || 'COULD NOT JOIN');
           }
@@ -702,16 +747,16 @@ function renderOnlinePlayersRoster() {
       const invBtn = document.createElement('button');
       invBtn.type = 'button';
       invBtn.className = 'btn';
-      invBtn.textContent = recentlyInvited ? 'INVITED ✓' : 'INVITE';
+      invBtn.textContent = recentlyInvited ? 'Invited ✓' : 'Invite';
       invBtn.disabled = recentlyInvited;
-      invBtn.dataset.tip = 'Send an in-game corner invite ping to join your instance';
+      invBtn.dataset.tip = 'Invite to your instance';
       invBtn.addEventListener('click', async () => {
         invBtn.disabled = true;
-        invBtn.textContent = 'SENDING...';
+        invBtn.textContent = '...';
         const res = await sendPlayerInvite(p);
         if (!res.ok) {
           invBtn.disabled = false;
-          invBtn.textContent = 'INVITE';
+          invBtn.textContent = 'Invite';
           SFX.playError();
           showToast(res.message || 'COULD NOT SEND INVITE');
         }
@@ -955,8 +1000,20 @@ export function updateCloudUI() {
           dot.className = 'cloud-peer-dot';
           dot.style.background = p.color || '#7be098';
           const nm = document.createElement('span');
-          nm.className = 'cloud-peer-name';
+          nm.className = 'cloud-peer-name is-clickable';
           nm.textContent = p.isSelf ? `${p.name} (YOU)` : p.name;
+          nm.title = 'View profile';
+          nm.addEventListener('click', e => {
+            e.stopPropagation();
+            SFX.playButton('soft');
+            openPlayerProfile({
+              userId: p.userId || (p.isSelf && cloudState.user ? cloudState.user.id : ''),
+              peerId: p.id || '',
+              name: p.name || 'PLAYER',
+              color: p.color || '',
+              isSelf: Boolean(p.isSelf)
+            });
+          });
           const isPeerEditor = Boolean(!p.isHost && p.userId && activeEditorSet.has(p.userId));
           const peerFriendRel = (!p.isSelf && p.userId) ? getFriendRelation(p.userId) : { kind: 'none' };
           const role = document.createElement('span');
@@ -1279,12 +1336,6 @@ export function initCloudUI() {
     });
   }
 
-  if (cloudHangoutEditNameBtn) {
-    cloudHangoutEditNameBtn.addEventListener('click', () => {
-      emitWorldEvent('discover:open', { tab: 'account', focusName: true });
-    });
-  }
-
   const switchPrivacy = async mode => {
     const prevMode = cloudState.instanceMode;
     const res = await setInstanceMode(mode);
@@ -1440,6 +1491,17 @@ export function initCloudUI() {
       friendSearchSeq++;
       lastFriendSearchItems = null;
       renderFriendSearchResults();
+    });
+  }
+
+  if (cloudHangoutNameBtn) {
+    cloudHangoutNameBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      openPlayerProfile({
+        userId: cloudState.user ? cloudState.user.id : '',
+        name: cloudState.displayName || 'PLAYER',
+        isSelf: true
+      });
     });
   }
 

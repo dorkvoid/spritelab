@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { formatGravityLabel, isDynamicCompanion, MOTION_BAR_SLOTS, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MOTION_BAR_SLOTS, sanitizeProfileCard, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -220,6 +220,7 @@ export const cloudState = {
   status: isBrowserOnline() ? 'local' : 'offline', // 'local' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'paused' | 'error'
   statusText: isBrowserOnline() ? 'SAVED LOCALLY' : 'NO INTERNET · SAVING LOCALLY',
   user: null,
+  profileCreatedAt: null,
   identities: [], // [{ id, identity_id, provider, email, label }]
   displayName: loadLocalGuestName(),
   lastSyncedAt: 0,
@@ -1087,29 +1088,51 @@ async function ensureUserProfile(sb, user) {
 
   const { data: existing, error: selErr } = await sb
     .from('profiles')
-    .select('display_name, prefs, updated_at')
+    .select('display_name, prefs, profile_card, created_at, updated_at')
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (selErr) throw selErr;
   if (existing) {
+    cloudState.profileCreatedAt = existing.created_at || null;
     if (existing.display_name) {
       cloudState.displayName = String(existing.display_name).trim().toUpperCase().slice(0, 20);
       saveLocalGuestName(cloudState.displayName);
     }
+    if (existing.profile_card && typeof existing.profile_card === 'object') {
+      const cloudCard = sanitizeProfileCard(existing.profile_card);
+      const localCard = sanitizeProfileCard(state.profileCard);
+      const cloudHasContent = Boolean(
+        cloudCard.bio ||
+        cloudCard.status ||
+        cloudCard.avatar ||
+        cloudCard.featuredSpriteId ||
+        cloudCard.accent !== '#f28c38' ||
+        cloudCard.banner !== 'GRID'
+      );
+      if (cloudCard.updatedAt > (localCard.updatedAt || 0) || (!localCard.updatedAt && cloudHasContent)) {
+        state.profileCard = cloudCard;
+        isApplyingCloud = true;
+        try { savePrefsNow(); } finally { isApplyingCloud = false; }
+        emitWorldEvent('cloud:profile-updated', { profileCard: state.profileCard });
+      }
+    }
     return existing;
   }
 
+  const cleanCard = sanitizeProfileCard(state.profileCard);
   const { error: insErr } = await sb.from('profiles').upsert({
     user_id: user.id,
     display_name: fallbackName,
-    prefs: buildCloudPrefsPayload()
+    prefs: buildCloudPrefsPayload(),
+    profile_card: cleanCard
   }, { onConflict: 'user_id' });
   if (insErr) throw insErr;
 
+  cloudState.profileCreatedAt = new Date().toISOString();
   cloudState.displayName = fallbackName;
   saveLocalGuestName(fallbackName);
-  return { display_name: fallbackName, prefs: buildCloudPrefsPayload() };
+  return { display_name: fallbackName, prefs: buildCloudPrefsPayload(), profile_card: cleanCard };
 }
 
 function shouldClaimPreSignInOwnership(sp, userId) {
@@ -1216,7 +1239,8 @@ async function runSyncCloudNow(opts = null) {
       await sb.from('profiles').upsert({
         user_id: user.id,
         display_name: cloudState.displayName || 'PLAYER',
-        prefs: buildCloudPrefsPayload()
+        prefs: buildCloudPrefsPayload(),
+        profile_card: sanitizeProfileCard(state.profileCard)
       }, { onConflict: 'user_id' });
 
       cloudState.cloudSpriteCount = state.sprites.length;
@@ -1468,7 +1492,8 @@ async function runSyncCloudNow(opts = null) {
     await sb.from('profiles').upsert({
       user_id: user.id,
       display_name: cloudState.displayName || 'PLAYER',
-      prefs: buildCloudPrefsPayload()
+      prefs: buildCloudPrefsPayload(),
+      profile_card: sanitizeProfileCard(state.profileCard)
     }, { onConflict: 'user_id' });
 
     cloudState.cloudSpriteCount = state.sprites.length;
@@ -1510,7 +1535,8 @@ function scheduleBackgroundPush() {
         await sb.from('profiles').upsert({
           user_id: cloudState.user.id,
           display_name: cloudState.displayName || 'PLAYER',
-          prefs: buildCloudPrefsPayload()
+          prefs: buildCloudPrefsPayload(),
+          profile_card: sanitizeProfileCard(state.profileCard)
         }, { onConflict: 'user_id' });
       }
       cloudState.cloudSpriteCount = state.sprites.length;
@@ -1701,6 +1727,7 @@ export async function cloudSignOut() {
     try { await sb.auth.signOut(); } catch (_) {}
   }
   cloudState.user = null;
+  cloudState.profileCreatedAt = null;
   cloudState.identities = [];
   cloudState.lastSyncedAt = 0;
   clearFriendsState();
@@ -1881,6 +1908,7 @@ export async function cloudUpdateDisplayName(rawName) {
   applyCloudIdentity(cloudState.user ? cloudState.user.id : getStoredCloudUserId(), clean);
   saveLocalGuestName(clean);
   if (cloudState.user) {
+    invalidatePublicProfileCache(cloudState.user.id);
     dirtyPrefs = true;
     scheduleBackgroundPush();
   }
@@ -1889,7 +1917,148 @@ export async function cloudUpdateDisplayName(rawName) {
   }
   trackOnlineLobbyPresence();
   notifyCloudUI();
+  emitWorldEvent('cloud:profile-updated', { profileCard: state.profileCard });
   return true;
+}
+
+/* =========================================================================
+   CUSTOMIZABLE PLAYER PROFILES (LOCAL + SUPABASE `player_directory` CACHE)
+   ========================================================================= */
+const publicProfileCache = new Map(); // userId -> { data, ts }
+const PUBLIC_PROFILE_TTL_MS = 30000;
+
+export function invalidatePublicProfileCache(userId = null) {
+  if (!userId) {
+    publicProfileCache.clear();
+  } else {
+    publicProfileCache.delete(String(userId));
+  }
+}
+
+export async function cloudUpdateProfileCard(patch) {
+  const next = sanitizeProfileCard({
+    ...(state.profileCard || defaultProfileCard()),
+    ...(patch && typeof patch === 'object' ? patch : {}),
+    updatedAt: Date.now()
+  });
+  state.profileCard = next;
+  savePrefsNow();
+  if (cloudState.user && cloudState.user.id) {
+    invalidatePublicProfileCache(cloudState.user.id);
+  }
+  emitWorldEvent('cloud:profile-updated', { profileCard: next });
+
+  if (!cloudState.user) {
+    return { ok: true, localOnly: true, profileCard: next };
+  }
+  if (!isBrowserOnline()) {
+    dirtyPrefs = true;
+    return { ok: true, queued: true, profileCard: next };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb || !cloudState.user) {
+    dirtyPrefs = true;
+    return { ok: true, queued: true, profileCard: next };
+  }
+  try {
+    const { error } = await sb.from('profiles').upsert({
+      user_id: cloudState.user.id,
+      display_name: cloudState.displayName || 'PLAYER',
+      prefs: buildCloudPrefsPayload(),
+      profile_card: next
+    }, { onConflict: 'user_id' });
+    if (error) throw error;
+    return { ok: true, profileCard: next };
+  } catch (err) {
+    dirtyPrefs = true;
+    scheduleBackgroundPush();
+    const c = classifyCloudError(err);
+    return { ok: false, queued: true, message: c.text, profileCard: next };
+  }
+}
+
+export async function fetchPublicPlayerProfile(userId, opts = null) {
+  const uid = String(userId || '').trim();
+  if (!uid) return { ok: false, message: 'INVALID PLAYER' };
+
+  const force = Boolean(opts && opts.force);
+  const now = Date.now();
+  if (!force) {
+    const cached = publicProfileCache.get(uid);
+    if (cached && (now - cached.ts) < PUBLIC_PROFILE_TTL_MS) {
+      return cached.data;
+    }
+  }
+
+  if (!isBrowserOnline()) {
+    return { ok: false, offline: true, message: 'OFFLINE' };
+  }
+  const sb = await ensureSupabaseClient();
+  if (!sb) {
+    return { ok: false, offline: true, message: 'COULD NOT CONNECT' };
+  }
+
+  try {
+    const [dirRes, wRes, cRes] = await Promise.all([
+      sb
+        .from('player_directory')
+        .select('user_id, display_name, profile_card, created_at, updated_at')
+        .eq('user_id', uid)
+        .maybeSingle(),
+      sb
+        .from('published_worlds')
+        .select('id, user_id, world_id, name, description, creator_name, tile_count, sprite_count, thumbnail, visits, likes, published_at')
+        .eq('user_id', uid)
+        .order('likes', { ascending: false })
+        .order('published_at', { ascending: false })
+        .limit(6),
+      sb
+        .from('published_creations')
+        .select('id, user_id, sprite_id, name, description, type, sub_type, size, creator_name, allow_clone, data, likes, collects, published_at')
+        .eq('user_id', uid)
+        .order('likes', { ascending: false })
+        .order('published_at', { ascending: false })
+        .limit(8)
+    ]);
+
+    const dirRow = !dirRes.error && dirRes.data ? dirRes.data : null;
+    const worlds = (!wRes.error && Array.isArray(wRes.data)) ? wRes.data : [];
+    const creations = [];
+    const rawCreations = (!cRes.error && Array.isArray(cRes.data)) ? cRes.data : [];
+    for (let i = 0; i < rawCreations.length; i++) {
+      const row = rawCreations[i];
+      const sp = sanitizeSprite({
+        ...(row.data || {}),
+        id: row.sprite_id,
+        creatorId: row.user_id,
+        creatorName: row.creator_name,
+        allowClone: Boolean(row.allow_clone)
+      });
+      if (!sp) continue;
+      sp._publishedId = row.id;
+      sp._remoteLocked = !row.allow_clone && (!cloudState.user || cloudState.user.id !== row.user_id);
+      creations.push({ ...row, sprite: sp });
+    }
+
+    const displayName = (dirRow && dirRow.display_name)
+      ? String(dirRow.display_name).trim().toUpperCase().slice(0, 20)
+      : ((worlds[0] && worlds[0].creator_name) || (creations[0] && creations[0].creator_name) || '');
+
+    const result = {
+      ok: true,
+      userId: uid,
+      found: Boolean(dirRow || worlds.length || creations.length),
+      displayName,
+      profileCard: sanitizeProfileCard(dirRow ? dirRow.profile_card : null),
+      createdAt: (dirRow && dirRow.created_at) || null,
+      worlds,
+      creations
+    };
+    publicProfileCache.set(uid, { data: result, ts: now });
+    return result;
+  } catch (err) {
+    return { ok: false, message: formatAuthError(err, 'COULD NOT LOAD PROFILE') };
+  }
 }
 
 /* =========================================================================

@@ -1711,7 +1711,8 @@
   flex-shrink: 0;
 }
 
-.world-stage.play-media-ready {
+.world-stage.play-media-ready,
+.world-stage.play-peer-ready {
   cursor: pointer;
 }
 

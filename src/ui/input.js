@@ -12,6 +12,7 @@ import {
   isAnyModalOpen,
   loadingScreen,
   mediaWatchModal,
+  profileModal,
   sceneryModal,
   sessionLockOverlay,
   showToast,
@@ -78,6 +79,7 @@ import {
   camera,
   getActiveWorld,
   getSpriteById,
+  getWorldCanonicalAreaKey,
   invalidateBgEffectIndex,
   keys,
   player,
@@ -90,6 +92,7 @@ import {
 } from '../state.js';
 import { savePrefsNow, scheduleWorldAutoSave, sessionGuard } from '../storage.js';
 import { closeChatBar, openChatBar } from './chat.js';
+import { closePlayerProfile, openPlayerProfile } from './profileModal.js';
 import {
   clearInstrumentDockShift,
   closeInstrumentDock,
@@ -102,7 +105,7 @@ import { notifyPixoEvent } from './pixo.js';
 import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { beginSpriteDragToCreate } from './sidebar.js';
 import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
-import { closeDiscoverModal } from './discoverUI.js';
+import { handleDiscoverEscape } from './discoverUI.js';
 import { closeHolderModal, stepHolderModalPage } from './holderModal.js';
 import { activatePocketSlot } from './pocketBar.js';
 import { closeWorldMap, toggleWorldMap } from './worldMap.js';
@@ -152,6 +155,32 @@ function findDynamicAtWorld(wx, wy) {
       if (d < bestDist) {
         bestDist = d;
         best = dyn;
+      }
+    }
+  }
+  return best;
+}
+
+function findRemotePeerAtWorld(world, wx, wy) {
+  if (!runtime.remotePeers || runtime.remotePeers.size === 0) return null;
+  const myArea = getWorldCanonicalAreaKey(world);
+  let best = null;
+  let bestDist = Infinity;
+  for (const peer of runtime.remotePeers.values()) {
+    if (!peer || peer.areaName !== myArea) continue;
+    const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+    const drawDim = bodySp ? (bodySp.size || TILE) : TILE;
+    const footCx = peer.x + TILE * 0.5;
+    const footY = peer.y + TILE;
+    const halfW = Math.max(12, drawDim * 0.56);
+    const topY = footY - Math.max(TILE + 6, drawDim + 4);
+    const botY = footY + 12;
+    if (wx >= footCx - halfW && wx <= footCx + halfW && wy >= topY && wy <= botY) {
+      const cy = (topY + footY) * 0.5;
+      const d = Math.hypot(wx - footCx, wy - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        best = peer;
       }
     }
   }
@@ -449,6 +478,22 @@ export function initWorldPointerEvents() {
         SFX.playButton('soft');
         openMediaWatchModal();
         return;
+      }
+
+      // Empty-handed Left-Click over another live player in the world -> open their Profile Card!
+      if (!state.selectedSpriteId) {
+        const hitPeer = findRemotePeerAtWorld(playWorld, wPos.wx, wPos.wy);
+        if (hitPeer) {
+          SFX.playButton('soft');
+          openPlayerProfile({
+            userId: hitPeer.userId || '',
+            peerId: hitPeer.id || '',
+            name: hitPeer.name || 'PLAYER',
+            color: hitPeer.color || '',
+            peer: hitPeer
+          });
+          return;
+        }
       }
 
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
@@ -778,23 +823,32 @@ export function initWorldPointerEvents() {
       return;
     }
 
-    // Highlight hovered in-world Media Badge or DYNAMIC physics body in PLAY mode when empty-handed
+    // Highlight hovered in-world Media Badge, remote peer, or DYNAMIC physics body in PLAY mode when empty-handed
     if (state.mode === 'PLAY' && !pointer.action && !state.selectedSpriteId && !pointer.ctrlKey && !e.altKey) {
       const hitMedia = hitTestMediaBadge(pointer.screenX, pointer.screenY);
       pointer.hoverMediaBadge = hitMedia;
       worldStage.classList.toggle('play-media-ready', hitMedia);
       if (hitMedia) {
+        worldStage.classList.remove('play-peer-ready');
         runtime.hoverDynKey = null;
         worldStage.classList.remove('play-grab-ready');
       } else {
         const wPos = screenToWorld(pointer.screenX, pointer.screenY);
-        const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
-        runtime.hoverDynKey = hDyn ? hDyn.key : null;
-        worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+        const hPeer = findRemotePeerAtWorld(getActiveWorld(), wPos.wx, wPos.wy);
+        worldStage.classList.toggle('play-peer-ready', Boolean(hPeer));
+        if (hPeer) {
+          runtime.hoverDynKey = null;
+          worldStage.classList.remove('play-grab-ready');
+        } else {
+          const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
+          runtime.hoverDynKey = hDyn ? hDyn.key : null;
+          worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+        }
       }
     } else if (pointer.action !== 'grabDyn') {
       pointer.hoverMediaBadge = false;
       worldStage.classList.remove('play-media-ready');
+      worldStage.classList.remove('play-peer-ready');
       runtime.hoverDynKey = null;
       worldStage.classList.remove('play-grab-ready');
     }
@@ -853,7 +907,7 @@ export function initWorldPointerEvents() {
   worldCanvas.addEventListener('pointerleave', () => {
     pointer.inWorld = false;
     pointer.hoverMediaBadge = false;
-    worldStage.classList.remove('play-media-ready');
+    worldStage.classList.remove('play-media-ready', 'play-peer-ready');
   });
 }
 
@@ -1228,10 +1282,21 @@ export function initGlobalInputEvents() {
       return;
     }
 
-    if (discoverModal && discoverModal.classList.contains('open')) {
+    if (profileModal && profileModal.classList.contains('open')) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        closeDiscoverModal();
+        closePlayerProfile();
+        return;
+      }
+      return;
+    }
+
+    if (discoverModal && discoverModal.classList.contains('open')) {
+      if (isCustomSelectOpen()) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (closeOpenCustomSelect(true)) return;
+        handleDiscoverEscape();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyF' && discoverSearchInput) {

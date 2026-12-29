@@ -4840,6 +4840,100 @@ export function capturePeerVisualSnapshot(peer, fallbackPayload = null) {
   };
 }
 
+export function renderCharacterPortraitToCanvas(targetCanvas, opts = null) {
+  if (!targetCanvas) return false;
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return false;
+  const w = targetCanvas.width || 58;
+  const h = targetCanvas.height || 58;
+  ctx.clearRect(0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
+
+  const o = opts || {};
+  let bodySp = null;
+  let wearBack = null;
+  let wearBody = null;
+  let wearFace = null;
+  let wearHat = null;
+  let holdSp = null;
+  let wfTint = null;
+
+  if (o.peer) {
+    const p = o.peer;
+    bodySp = p.bodyId ? getSpriteById(p.bodyId) : null;
+    const wm = p.wear || {};
+    wearBack = wm.BACK ? getSpriteById(wm.BACK) : null;
+    wearBody = wm.BODY ? getSpriteById(wm.BODY) : null;
+    wearFace = wm.FACE ? getSpriteById(wm.FACE) : null;
+    wearHat = wm.HAT ? getSpriteById(wm.HAT) : null;
+    holdSp = p.holdId ? getSpriteById(p.holdId) : null;
+    const rgb = hexToRgb(p.color || o.color || '#7be098');
+    wfTint = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.48)` : 'rgba(123, 224, 152, 0.48)';
+  } else if (o.isSelf) {
+    bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+    const ws = getEquippedWearableSprites();
+    wearBack = ws.BACK || null;
+    wearBody = ws.BODY || null;
+    wearFace = ws.FACE || null;
+    wearHat = ws.HAT || null;
+    holdSp = state.equippedHoldableId ? getSpriteById(state.equippedHoldableId) : null;
+    if (o.color) {
+      const rgb = hexToRgb(o.color);
+      if (rgb) wfTint = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)`;
+    }
+  } else {
+    const rgb = hexToRgb(o.color || '#f28c38');
+    wfTint = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.44)` : 'rgba(242, 140, 56, 0.44)';
+  }
+
+  let bodyCanvas = null;
+  let drawDim = TILE;
+  if (bodySp) {
+    const sc = bodySp._stateCanvases;
+    if (sc && sc.STAND && sc.STAND.length && sc.STAND[0]) {
+      bodyCanvas = sc.STAND[0];
+    } else if (bodySp._canvases && bodySp._canvases[0]) {
+      bodyCanvas = bodySp._canvases[0];
+    }
+    drawDim = bodySp.size || TILE;
+  }
+
+  const pad = Math.max(4, Math.round(h * 0.1));
+  const scale = Math.max(1, Math.floor(Math.min((w - pad * 2) / drawDim, (h - pad * 2) / drawDim)));
+  const footCx = Math.round(w * 0.5);
+  const footY = Math.round(h - Math.max(3, Math.floor((h - drawDim * scale) * 0.42)));
+
+  ctx.save();
+  ctx.translate(footCx, footY);
+  ctx.scale(scale, scale);
+
+  if (wearBack && wearBack.type === 'WEARABLE' && wearBack._canvases && wearBack._canvases[0]) {
+    drawAnimatedWearableSlot(ctx, 'BACK', wearBack, drawDim, 1, null, false);
+  }
+  if (bodyCanvas) {
+    ctx.drawImage(bodyCanvas, -drawDim * 0.5, -drawDim, drawDim, drawDim);
+  } else {
+    ctx.save();
+    ctx.translate(-TILE * 0.5, -TILE);
+    drawDefaultWireframe(ctx, TILE, TILE, 1, false, wfTint, false, { pose: 'STAND', step: 0 });
+    ctx.restore();
+  }
+  if (wearBody && wearBody.type === 'WEARABLE' && wearBody._canvases && wearBody._canvases[0]) {
+    drawAnimatedWearableSlot(ctx, 'BODY', wearBody, drawDim, 1, null, false);
+  }
+  if (wearFace && wearFace.type === 'WEARABLE' && wearFace._canvases && wearFace._canvases[0]) {
+    drawAnimatedWearableSlot(ctx, 'FACE', wearFace, drawDim, 1, null, false);
+  }
+  if (wearHat && wearHat.type === 'WEARABLE' && wearHat._canvases && wearHat._canvases[0]) {
+    drawAnimatedWearableSlot(ctx, 'HAT', wearHat, drawDim, 1, null, false);
+  }
+  if (holdSp && holdSp._canvases && holdSp._canvases[0]) {
+    drawAnimatedHoldable(ctx, holdSp, drawDim, 1, null, false, { isRemote: true, swingTimer: 0 });
+  }
+  ctx.restore();
+  return true;
+}
+
 export function triggerPlayerTransition(kind = 'enter', opts = null) {
   const k = TRANSITION_DURATIONS[kind] ? kind : 'enter';
   const o = opts || {};

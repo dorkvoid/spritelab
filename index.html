@@ -556,13 +556,12 @@
 <!-- =========================================================================
      SPRITELAB DISCOVER MODAL — PUBLISHED WORLDS & CREATIONS GALLERY
      ========================================================================= -->
-<div class="modal-backdrop" id="discoverModal" role="dialog" aria-modal="true" aria-label="Discover Published Worlds and Creations">
+<div class="modal-backdrop" id="discoverModal" role="dialog" aria-modal="true" aria-label="Discover">
   <div class="modal-box discover-modal">
     <div class="modal-header discover-header">
-      <div class="row-inline" style="gap:8px;min-width:0;">
+      <div class="discover-brand">
         <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true" style="color:var(--accent);flex-shrink:0;"><rect x="3" y="1" width="6" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="6"/><rect x="10" y="3" width="1" height="6"/><rect x="2" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/><rect x="3" y="10" width="6" height="1"/><rect x="2" y="4" width="8" height="1"/><rect x="2" y="7" width="8" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="6"/><rect x="8" y="3" width="1" height="6"/><rect x="4" y="9" width="1" height="1"/><rect x="7" y="9" width="1" height="1"/></svg>
         <span class="modal-title">Discover</span>
-        <span class="worlds-count-pill" id="discoverCountBadge">Online</span>
       </div>
 
       <div class="discover-nav-tabs" role="tablist" aria-label="Discover sections">
@@ -572,39 +571,45 @@
         <button type="button" class="discover-tab" id="discoverTabAccount" role="tab" aria-selected="false">Account</button>
       </div>
 
-      <div class="row-inline" style="gap:6px;">
-        <button type="button" class="btn primary" id="discoverPublishToggleBtn" style="height:26px;padding:0 9px;">+ Publish</button>
-        <button type="button" class="btn btn-icon" id="closeDiscoverX" title="Close" aria-label="Close Discover">
-          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <div class="cloud-offline-banner discover-offline-banner" id="cloudOfflineBanner" style="display:none;">
-      No internet · Saving locally (online features need connection)
-    </div>
-
-    <div class="discover-toolbar" id="discoverToolbar">
-      <div class="discover-search-wrap">
-        <input type="text" class="discover-search-input" id="discoverSearchInput" placeholder="Search worlds, creations, or creators..." maxlength="48" spellcheck="false" autocomplete="off" aria-label="Search Discover">
-        <button type="button" class="discover-search-clear" id="discoverSearchClearBtn" title="Clear search" aria-label="Clear search" style="display:none;">×</button>
-      </div>
-      <div class="discover-sort-seg" role="group" aria-label="Sort order">
-        <button type="button" class="discover-sort-btn active" id="discoverSortNewest">Newest</button>
-        <button type="button" class="discover-sort-btn" id="discoverSortPopular">Popular</button>
-      </div>
-      <button type="button" class="btn btn-icon" id="discoverRefreshBtn" data-tip="Refresh published list" aria-label="Refresh Discover" style="height:28px;width:28px;">
-        <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="6" height="1"/><rect x="8" y="1" width="2" height="3"/><rect x="2" y="3" width="1" height="4"/><rect x="9" y="5" width="1" height="4"/><rect x="3" y="9" width="6" height="1"/><rect x="2" y="8" width="2" height="3"/></svg>
+      <button type="button" class="btn btn-icon" id="closeDiscoverX" title="Close" aria-label="Close Discover">
+        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
       </button>
     </div>
 
-    <div class="discover-cat-bar" id="discoverCatBar" style="display:none;" role="group" aria-label="Creation category filter">
-      <button type="button" class="discover-cat-pill active" data-cat="ALL">All</button>
-      <button type="button" class="discover-cat-pill" data-cat="GEAR">Gear &amp; Bodies</button>
-      <button type="button" class="discover-cat-pill" data-cat="TERRAIN">Terrain</button>
-      <button type="button" class="discover-cat-pill" data-cat="PROPS">Props &amp; NPCs</button>
-      <button type="button" class="discover-cat-pill" data-cat="FX">Lights &amp; FX</button>
-      <button type="button" class="discover-cat-pill" data-cat="AUDIO">Audio</button>
+    <div class="cloud-offline-banner discover-offline-banner" id="cloudOfflineBanner" style="display:none;">
+      Offline · Local saves active
+    </div>
+
+    <div class="discover-shelf" id="discoverToolbar">
+      <div class="discover-toolbar-row">
+        <div class="discover-search-wrap">
+          <svg class="discover-search-ico" viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="3" y="1" width="4" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/>
+            <rect x="1" y="3" width="1" height="4"/><rect x="8" y="3" width="1" height="4"/>
+            <rect x="2" y="7" width="1" height="1"/><rect x="7" y="7" width="1" height="1"/><rect x="3" y="8" width="4" height="1"/>
+            <rect x="8" y="8" width="1" height="1"/><rect x="9" y="9" width="2" height="2"/>
+          </svg>
+          <input type="text" class="discover-search-input" id="discoverSearchInput" placeholder="Search..." maxlength="48" spellcheck="false" autocomplete="off" aria-label="Search Discover">
+          <button type="button" class="discover-search-clear" id="discoverSearchClearBtn" title="Clear search" aria-label="Clear search" style="display:none;">×</button>
+        </div>
+        <div class="discover-sort-seg" role="group" aria-label="Sort order">
+          <button type="button" class="discover-sort-btn active" id="discoverSortNewest">Newest</button>
+          <button type="button" class="discover-sort-btn" id="discoverSortPopular">Popular</button>
+        </div>
+        <button type="button" class="btn btn-icon discover-refresh-btn" id="discoverRefreshBtn" data-tip="Refresh" aria-label="Refresh Discover">
+          <svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="6" height="1"/><rect x="8" y="1" width="2" height="3"/><rect x="2" y="3" width="1" height="4"/><rect x="9" y="5" width="1" height="4"/><rect x="3" y="9" width="6" height="1"/><rect x="2" y="8" width="2" height="3"/></svg>
+        </button>
+        <button type="button" class="btn primary discover-pub-btn" id="discoverPublishToggleBtn">+ Publish</button>
+      </div>
+
+      <div class="discover-cat-bar" id="discoverCatBar" style="display:none;" role="group" aria-label="Creation category filter">
+        <button type="button" class="discover-cat-pill active" data-cat="ALL">All</button>
+        <button type="button" class="discover-cat-pill" data-cat="GEAR">Gear &amp; Bodies</button>
+        <button type="button" class="discover-cat-pill" data-cat="TERRAIN">Terrain</button>
+        <button type="button" class="discover-cat-pill" data-cat="PROPS">Props &amp; NPCs</button>
+        <button type="button" class="discover-cat-pill" data-cat="FX">Lights &amp; FX</button>
+        <button type="button" class="discover-cat-pill" data-cat="AUDIO">Audio</button>
+      </div>
     </div>
 
     <div class="modal-body discover-body" id="discoverBody">
@@ -623,10 +628,7 @@
           <div class="discover-panel-card cloud-section" style="margin:0;max-width:none;">
             <div class="discover-panel-head">
               <span>Your Instance</span>
-              <div class="row-inline" style="gap:6px;">
-                <span class="discover-creator-tag"><strong id="cloudHangoutNameVal" style="color:var(--text-main);">Player</strong></span>
-                <button type="button" class="btn" id="cloudHangoutEditNameBtn" style="height:22px;padding:0 7px;font-family:var(--font-px-sm);font-size:12px;">Edit</button>
-              </div>
+              <button type="button" class="discover-creator-tag is-clickable" id="cloudHangoutNameBtn" data-tip="View your profile"><strong id="cloudHangoutNameVal" style="color:var(--text-main);">Player</strong></button>
             </div>
 
             <div class="inst-location-bar">
@@ -719,48 +721,119 @@
         </div>
       </div>
 
-      <!-- Embedded Account, Cloud Sync & My Published Pane -->
+      <!-- Embedded Account, Cloud Sync, Profile Customizer & My Published Pane -->
       <div class="discover-online-pane" id="discoverAccountPane" style="display:none;">
-        <div class="discover-panel-card cloud-section" id="cloudSavesPane">
-          <div class="discover-panel-head">
-            <span>Account &amp; Cloud Saves</span>
-            <span class="cloud-status-pill" id="cloudStatusPill">Local Saves</span>
+        <div class="discover-account-grid">
+          <div class="discover-panel-card cloud-section" id="cloudSavesPane" style="margin:0;max-width:none;">
+            <div class="discover-panel-head">
+              <span>Account &amp; Cloud Saves</span>
+              <span class="cloud-status-pill" id="cloudStatusPill">Local Saves</span>
+            </div>
+
+            <div class="cloud-view" id="cloudSignedOutView">
+              <div class="cloud-oauth-row">
+                <button type="button" class="btn cloud-oauth-btn is-discord" id="cloudOAuthDiscordBtn">
+                  <svg class="oauth-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.48 0c-.17-.39-.41-.87-.62-1.25a.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.67 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.01-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>
+                  <span>Continue with Discord</span>
+                </button>
+              </div>
+              <div class="cloud-oauth-divider"><span>or with email</span></div>
+              <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="Email" autocomplete="email" spellcheck="false" aria-label="Email address">
+              <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="Password (6+ chars)" autocomplete="current-password" aria-label="Password">
+              <div class="cloud-btn-row">
+                <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:30px;">Sign In</button>
+                <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:30px;">New Account</button>
+              </div>
+              <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
+              <button type="button" class="btn" id="cloudResendBtn" style="display:none;height:26px;font-family:var(--font-px-sm);font-size:12px;">Resend confirm email</button>
+            </div>
+
+            <div class="cloud-view" id="cloudSignedInView" style="display:none;">
+              <div class="cloud-user-row">
+                <span class="cloud-user-email" id="cloudUserEmailEl">Signed in</span>
+                <button type="button" class="btn" id="cloudSignOutBtn" style="height:26px;padding:0 10px;">Sign Out</button>
+              </div>
+              <div class="cloud-name-row">
+                <span class="lbl">Name</span>
+                <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="Player" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+              </div>
+              <div class="cloud-btn-row">
+                <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge saves" style="flex:1;height:28px;">Sync</button>
+                <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all" style="flex:1;height:28px;">Upload All</button>
+              </div>
+              <div class="cloud-linked-box" id="cloudLinkedAccountsBox">
+                <div class="cloud-linked-head">Linked Accounts</div>
+                <div class="cloud-linked-list" id="cloudLinkedList"></div>
+              </div>
+            </div>
           </div>
 
-          <div class="cloud-view" id="cloudSignedOutView">
-            <div class="cloud-oauth-row">
-              <button type="button" class="btn cloud-oauth-btn is-discord" id="cloudOAuthDiscordBtn">
-                <svg class="oauth-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.61 1.25a18.27 18.27 0 0 0-5.48 0c-.17-.39-.41-.87-.62-1.25a.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.67 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6.01-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>
-                <span>Continue with Discord</span>
-              </button>
+          <!-- Profile Card Customizer -->
+          <div class="discover-panel-card cloud-section" id="cloudProfileCardPane" style="margin:0;max-width:none;">
+            <div class="discover-panel-head">
+              <span>Profile Card</span>
+              <div class="row-inline" style="gap:6px;">
+                <button type="button" class="btn" id="profPreviewBtn" style="height:22px;padding:0 8px;font-family:var(--font-px-sm);font-size:12px;">Preview</button>
+              </div>
             </div>
-            <div class="cloud-oauth-divider"><span>or with email</span></div>
-            <input type="email" class="cloud-input" id="cloudEmailInput" placeholder="Email" autocomplete="email" spellcheck="false" aria-label="Email address">
-            <input type="password" class="cloud-input" id="cloudPasswordInput" placeholder="Password (6+ chars)" autocomplete="current-password" aria-label="Password">
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSignInBtn" style="flex:1;height:30px;">Sign In</button>
-              <button type="button" class="btn" id="cloudSignUpBtn" style="flex:1;height:30px;">New Account</button>
-            </div>
-            <div class="cloud-auth-msg" id="cloudAuthMsg" style="display:none;"></div>
-            <button type="button" class="btn" id="cloudResendBtn" style="display:none;height:26px;font-family:var(--font-px-sm);font-size:12px;">Resend confirm email</button>
-          </div>
 
-          <div class="cloud-view" id="cloudSignedInView" style="display:none;">
-            <div class="cloud-user-row">
-              <span class="cloud-user-email" id="cloudUserEmailEl">Signed in</span>
-              <button type="button" class="btn" id="cloudSignOutBtn" style="height:26px;padding:0 10px;">Sign Out</button>
+            <div class="prof-mini-card" id="profMiniCard">
+              <canvas class="prof-mini-banner" id="profPreviewBannerCanvas" width="210" height="36"></canvas>
+              <div class="prof-mini-ident">
+                <div class="prof-mini-avatar-box" id="profMiniAvatarBox">
+                  <canvas id="profPreviewAvatarCanvas" width="58" height="58"></canvas>
+                  <img id="profPreviewAvatarImg" alt="" style="display:none;">
+                </div>
+                <div class="prof-mini-text">
+                  <span class="prof-mini-name" id="profPreviewName">PLAYER</span>
+                  <span class="prof-mini-status" id="profPreviewStatus"></span>
+                </div>
+                <button type="button" class="btn prof-snap-btn" id="profSnapLookBtn" data-tip="Capture current outfit">Use Look</button>
+              </div>
             </div>
-            <div class="cloud-name-row">
-              <span class="lbl">Name</span>
-              <input type="text" class="cloud-input" id="cloudDisplayNameInput" maxlength="20" placeholder="Player" autocomplete="off" spellcheck="false" aria-label="Display name" style="flex:1;">
+
+            <div class="prof-field-row">
+              <span class="lbl">Status</span>
+              <input type="text" class="cloud-input" id="profStatusInput" maxlength="32" placeholder="Short status..." autocomplete="off" spellcheck="false" aria-label="Profile status">
             </div>
-            <div class="cloud-btn-row">
-              <button type="button" class="btn primary" id="cloudSyncNowBtn" data-tip="Merge saves" style="flex:1;height:28px;">Sync</button>
-              <button type="button" class="btn" id="cloudPushAllBtn" data-tip="Upload all" style="flex:1;height:28px;">Upload All</button>
+
+            <div class="prof-field-col">
+              <div class="row-inline" style="justify-content:space-between;">
+                <span class="lbl">Bio</span>
+                <span class="prof-char-count" id="profBioCount">0/140</span>
+              </div>
+              <textarea class="cloud-input prof-bio-input" id="profBioInput" maxlength="140" rows="2" placeholder="About you..." spellcheck="false" aria-label="Profile bio"></textarea>
             </div>
-            <div class="cloud-linked-box" id="cloudLinkedAccountsBox">
-              <div class="cloud-linked-head">Linked Accounts</div>
-              <div class="cloud-linked-list" id="cloudLinkedList"></div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Accent</span>
+              <div class="prof-accent-bar">
+                <div class="prof-swatches" id="profAccentSwatches"></div>
+                <input type="color" class="prof-color-input" id="profAccentCustomInput" value="#f28c38" aria-label="Custom accent color">
+              </div>
+            </div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Banner</span>
+              <div class="seg-group prof-banner-seg" id="profBannerSeg" role="group" aria-label="Profile banner pattern">
+                <button type="button" class="btn" data-banner="NONE">None</button>
+                <button type="button" class="btn active" data-banner="GRID">Grid</button>
+                <button type="button" class="btn" data-banner="STARS">Stars</button>
+                <button type="button" class="btn" data-banner="CLOUDS">Clouds</button>
+                <button type="button" class="btn" data-banner="STRIPES">Stripes</button>
+                <button type="button" class="btn" data-banner="CHECKER">Checker</button>
+              </div>
+            </div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Pinned</span>
+              <select class="ed-subtype-select prof-featured-select" id="profFeaturedSelect" aria-label="Pinned creation">
+                <option value="">None</option>
+              </select>
+            </div>
+
+            <div class="cloud-btn-row" style="margin-top:2px;">
+              <button type="button" class="btn primary" id="profSaveBtn" style="flex:1;height:28px;">Save Profile</button>
             </div>
           </div>
         </div>
@@ -773,46 +846,105 @@
       <!-- Inline Publish Picker Drawer -->
       <div class="discover-publish-pane" id="discoverPublishPane" style="display:none;">
         <div class="discover-publish-bar">
+          <button type="button" class="btn discover-pub-back" id="discoverPublishBackBtn">← Back</button>
           <div class="discover-pub-seg" role="group" aria-label="Publish kind">
-            <button type="button" class="discover-pub-tab active" id="discoverPubTabWorld">Publish World</button>
-            <button type="button" class="discover-pub-tab" id="discoverPubTabCreation">Publish Creation</button>
+            <button type="button" class="discover-pub-tab active" id="discoverPubTabWorld">Worlds</button>
+            <button type="button" class="discover-pub-tab" id="discoverPubTabCreation">Creations</button>
           </div>
-          <input type="text" class="discover-pub-desc" id="discoverPublishDesc" placeholder="Short tagline (optional)" maxlength="140" spellcheck="false" autocomplete="off" aria-label="Optional description">
-          <button type="button" class="btn" id="discoverPublishBackBtn" style="height:28px;">Back</button>
+          <input type="text" class="discover-pub-desc" id="discoverPublishDesc" placeholder="Description (optional)" maxlength="140" spellcheck="false" autocomplete="off" aria-label="Optional description">
         </div>
         <div class="discover-auth-callout" id="discoverPubAuthCallout" style="display:none;">
-          <span>Sign in to publish your worlds &amp; creations online</span>
+          <span>Sign in to publish</span>
           <button type="button" class="btn primary" id="discoverOpenSignInBtn" style="height:26px;">Sign In</button>
         </div>
         <div class="discover-pub-list" id="discoverPublishList"></div>
       </div>
+    </div>
 
-      <!-- Inline Creation Inspector Detail Drawer -->
-      <div class="discover-inspector" id="discoverInspector" style="display:none;" role="region" aria-label="Creation inspector">
-        <div class="discover-insp-card">
-          <div class="discover-insp-stage">
-            <canvas id="discoverInspCanvas" width="96" height="96"></canvas>
-          </div>
-          <div class="discover-insp-meta">
-            <div class="row-inline" style="justify-content:space-between;width:100%;">
+    <!-- Docked Creation Inspector Drawer (anchored cleanly at bottom of modal) -->
+    <div class="discover-inspector" id="discoverInspector" style="display:none;" role="region" aria-label="Creation inspector">
+      <div class="discover-insp-card">
+        <div class="discover-insp-stage">
+          <canvas id="discoverInspCanvas" width="96" height="96"></canvas>
+        </div>
+        <div class="discover-insp-meta">
+          <div class="row-inline" style="justify-content:space-between;width:100%;gap:8px;">
+            <div class="row-inline" style="gap:6px;min-width:0;flex-wrap:wrap;">
               <span class="discover-insp-title" id="discoverInspTitle">Creation</span>
-              <button type="button" class="btn btn-icon" id="discoverInspCloseBtn" title="Close preview" aria-label="Close preview" style="width:24px;height:24px;">×</button>
-            </div>
-            <div class="row-inline" style="gap:6px;">
               <span class="discover-badge" id="discoverInspType">Solid</span>
               <span class="discover-badge" id="discoverInspClone">Locked</span>
-              <span class="discover-creator-tag" id="discoverInspCreator">by Creator</span>
             </div>
-            <div class="discover-insp-desc" id="discoverInspDesc"></div>
-            <div class="discover-insp-stats" id="discoverInspStats"></div>
-            <div class="row-inline discover-insp-actions" id="discoverInspActions"></div>
+            <button type="button" class="btn btn-icon" id="discoverInspCloseBtn" title="Close preview" aria-label="Close preview" style="width:24px;height:24px;flex-shrink:0;">×</button>
           </div>
+          <div class="row-inline" style="gap:10px;flex-wrap:wrap;">
+            <span class="discover-creator-tag" id="discoverInspCreator">by Creator</span>
+            <span class="discover-insp-stats" id="discoverInspStats"></span>
+          </div>
+          <div class="discover-insp-desc" id="discoverInspDesc" style="display:none;"></div>
+          <div class="row-inline discover-insp-actions" id="discoverInspActions"></div>
         </div>
       </div>
     </div>
+  </div>
+</div>
 
-    <div class="modal-footer" style="justify-content:flex-end;">
-      <button type="button" class="btn" id="closeDiscoverBtn" style="height:28px;">Close</button>
+<!-- =========================================================================
+     PLAYER PROFILE CARD MODAL (CLICK ANY PLAYER IN-WORLD, ONLINE, OR DISCOVER)
+     ========================================================================= -->
+<div class="modal-backdrop profile-backdrop" id="profileModal" role="dialog" aria-modal="true" aria-label="Player profile">
+  <div class="modal-box profile-modal" id="profileModalBox">
+    <div class="profile-banner-wrap">
+      <canvas class="profile-banner-canvas" id="profileBannerCanvas" width="230" height="44"></canvas>
+      <button type="button" class="btn btn-icon profile-close-x" id="closeProfileX" title="Close" aria-label="Close profile">
+        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+      </button>
+    </div>
+
+    <div class="profile-head-strip">
+      <div class="profile-avatar-frame" id="profileAvatarFrame">
+        <canvas id="profileAvatarCanvas" width="58" height="58"></canvas>
+        <img id="profileAvatarImg" alt="" style="display:none;">
+        <span class="profile-online-dot" id="profileOnlineDot"></span>
+      </div>
+      <div class="profile-ident">
+        <div class="profile-name-row">
+          <span class="profile-name" id="profileNameEl">PLAYER</span>
+          <span class="discover-badge" id="profileRoleBadge" style="display:none;"></span>
+        </div>
+        <div class="profile-status-line" id="profileStatusEl" style="display:none;"></div>
+        <div class="profile-meta-line" id="profileMetaEl"></div>
+      </div>
+      <div class="profile-actions" id="profileActionsEl"></div>
+    </div>
+
+    <div class="modal-body profile-body" id="profileBodyEl">
+      <div class="profile-bio" id="profileBioEl" style="display:none;"></div>
+
+      <div class="profile-pin-card" id="profilePinWrap" style="display:none;">
+        <img class="profile-pin-thumb" id="profilePinImg" alt="">
+        <div class="profile-pin-meta">
+          <span class="profile-pin-lbl">Pinned</span>
+          <span class="profile-pin-name" id="profilePinName"></span>
+        </div>
+      </div>
+
+      <div class="profile-loading" id="profileLoadingEl" style="display:none;">Loading...</div>
+
+      <div class="profile-section" id="profileWorldsWrap" style="display:none;">
+        <div class="profile-sec-head">
+          <span>Worlds</span>
+          <span class="profile-sec-count" id="profileWorldsCount">0</span>
+        </div>
+        <div class="profile-worlds-grid" id="profileWorldsGrid"></div>
+      </div>
+
+      <div class="profile-section" id="profileCreationsWrap" style="display:none;">
+        <div class="profile-sec-head">
+          <span>Creations</span>
+          <span class="profile-sec-count" id="profileCreationsCount">0</span>
+        </div>
+        <div class="profile-creations-grid" id="profileCreationsGrid"></div>
+      </div>
     </div>
   </div>
 </div>

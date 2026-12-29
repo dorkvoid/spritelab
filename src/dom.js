@@ -34,7 +34,6 @@ export const openHubBtn = document.getElementById('openHubBtn');
 export const openHubLabel = document.getElementById('openHubLabel');
 export const openDiscoverBtn = document.getElementById('openDiscoverBtn');
 export const discoverModal = document.getElementById('discoverModal');
-export const discoverCountBadge = document.getElementById('discoverCountBadge');
 export const discoverTabWorlds = document.getElementById('discoverTabWorlds');
 export const discoverTabCreations = document.getElementById('discoverTabCreations');
 export const discoverTabHangout = document.getElementById('discoverTabHangout');
@@ -45,11 +44,53 @@ export const discoverHangoutSignInBtn = document.getElementById('discoverHangout
 export const discoverAccountPane = document.getElementById('discoverAccountPane');
 export const discoverMyPublishedWrap = document.getElementById('discoverMyPublishedWrap');
 export const discoverMyPublishedGrid = document.getElementById('discoverMyPublishedGrid');
+export const cloudHangoutNameBtn = document.getElementById('cloudHangoutNameBtn');
 export const cloudHangoutNameVal = document.getElementById('cloudHangoutNameVal');
-export const cloudHangoutEditNameBtn = document.getElementById('cloudHangoutEditNameBtn');
+export const profileModal = document.getElementById('profileModal');
+export const profileModalBox = document.getElementById('profileModalBox');
+export const profileBannerCanvas = document.getElementById('profileBannerCanvas');
+export const closeProfileX = document.getElementById('closeProfileX');
+export const profileAvatarFrame = document.getElementById('profileAvatarFrame');
+export const profileAvatarCanvas = document.getElementById('profileAvatarCanvas');
+export const profileAvatarImg = document.getElementById('profileAvatarImg');
+export const profileOnlineDot = document.getElementById('profileOnlineDot');
+export const profileNameEl = document.getElementById('profileNameEl');
+export const profileRoleBadge = document.getElementById('profileRoleBadge');
+export const profileStatusEl = document.getElementById('profileStatusEl');
+export const profileMetaEl = document.getElementById('profileMetaEl');
+export const profileActionsEl = document.getElementById('profileActionsEl');
+export const profileBodyEl = document.getElementById('profileBodyEl');
+export const profileBioEl = document.getElementById('profileBioEl');
+export const profilePinWrap = document.getElementById('profilePinWrap');
+export const profilePinImg = document.getElementById('profilePinImg');
+export const profilePinName = document.getElementById('profilePinName');
+export const profileLoadingEl = document.getElementById('profileLoadingEl');
+export const profileWorldsWrap = document.getElementById('profileWorldsWrap');
+export const profileWorldsCount = document.getElementById('profileWorldsCount');
+export const profileWorldsGrid = document.getElementById('profileWorldsGrid');
+export const profileCreationsWrap = document.getElementById('profileCreationsWrap');
+export const profileCreationsCount = document.getElementById('profileCreationsCount');
+export const profileCreationsGrid = document.getElementById('profileCreationsGrid');
+export const cloudProfileCardPane = document.getElementById('cloudProfileCardPane');
+export const profMiniCard = document.getElementById('profMiniCard');
+export const profPreviewBannerCanvas = document.getElementById('profPreviewBannerCanvas');
+export const profMiniAvatarBox = document.getElementById('profMiniAvatarBox');
+export const profPreviewAvatarCanvas = document.getElementById('profPreviewAvatarCanvas');
+export const profPreviewAvatarImg = document.getElementById('profPreviewAvatarImg');
+export const profPreviewName = document.getElementById('profPreviewName');
+export const profPreviewStatus = document.getElementById('profPreviewStatus');
+export const profSnapLookBtn = document.getElementById('profSnapLookBtn');
+export const profPreviewBtn = document.getElementById('profPreviewBtn');
+export const profStatusInput = document.getElementById('profStatusInput');
+export const profBioInput = document.getElementById('profBioInput');
+export const profBioCount = document.getElementById('profBioCount');
+export const profAccentSwatches = document.getElementById('profAccentSwatches');
+export const profAccentCustomInput = document.getElementById('profAccentCustomInput');
+export const profBannerSeg = document.getElementById('profBannerSeg');
+export const profFeaturedSelect = document.getElementById('profFeaturedSelect');
+export const profSaveBtn = document.getElementById('profSaveBtn');
 export const discoverPublishToggleBtn = document.getElementById('discoverPublishToggleBtn');
 export const closeDiscoverX = document.getElementById('closeDiscoverX');
-export const closeDiscoverBtn = document.getElementById('closeDiscoverBtn');
 export const discoverToolbar = document.getElementById('discoverToolbar');
 export const discoverSearchInput = document.getElementById('discoverSearchInput');
 export const discoverSearchClearBtn = document.getElementById('discoverSearchClearBtn');
@@ -1174,6 +1215,7 @@ export function isAnyModalOpen() {
     (textStudioModal && textStudioModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
     (discoverModal && discoverModal.classList.contains('open')) ||
+    (profileModal && profileModal.classList.contains('open')) ||
     (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||

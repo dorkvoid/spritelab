@@ -1121,6 +1121,70 @@ export const PHYS = {
 
 export const BASE_PALETTE = ['#000000', '#ffffff'];
 
+export const PROFILE_BANNERS = ['GRID', 'STARS', 'CLOUDS', 'STRIPES', 'CHECKER', 'NONE'];
+export const PROFILE_ACCENTS = [
+  '#f28c38',
+  '#7be098',
+  '#6ec4ff',
+  '#e879b9',
+  '#c49bff',
+  '#ffd166',
+  '#ff7a7a',
+  '#d8dce6'
+];
+
+export function defaultProfileCard() {
+  return {
+    bio: '',
+    status: '',
+    accent: '#f28c38',
+    banner: 'GRID',
+    avatar: '',
+    featuredSpriteId: '',
+    featuredName: '',
+    featuredThumb: '',
+    updatedAt: 0
+  };
+}
+
+export function sanitizeProfileCard(raw) {
+  const base = defaultProfileCard();
+  if (!raw || typeof raw !== 'object') return base;
+  const rawBio = typeof raw.bio === 'string' ? raw.bio.replace(/\r\n/g, '\n').trim() : '';
+  const bio = rawBio.split('\n').slice(0, 3).join('\n').slice(0, 140);
+  const status = typeof raw.status === 'string'
+    ? raw.status.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 32)
+    : '';
+  const accentRaw = typeof raw.accent === 'string' ? raw.accent.trim() : '';
+  const accent = /^#[0-9a-fA-F]{6}$/.test(accentRaw) ? accentRaw.toLowerCase() : base.accent;
+  const bannerRaw = typeof raw.banner === 'string' ? raw.banner.trim().toUpperCase() : '';
+  const banner = PROFILE_BANNERS.includes(bannerRaw) ? bannerRaw : base.banner;
+  const avatarRaw = typeof raw.avatar === 'string' ? raw.avatar.trim() : '';
+  const avatar = (avatarRaw.startsWith('data:image/png;base64,') && avatarRaw.length <= 16000) ? avatarRaw : '';
+  const featuredSpriteId = typeof raw.featuredSpriteId === 'string' ? raw.featuredSpriteId.trim().slice(0, 80) : '';
+  const featuredName = typeof raw.featuredName === 'string'
+    ? raw.featuredName.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
+    : '';
+  const featuredThumbRaw = typeof raw.featuredThumb === 'string' ? raw.featuredThumb.trim() : '';
+  const featuredThumb = (featuredThumbRaw.startsWith('data:image/png;base64,') && featuredThumbRaw.length <= 6000)
+    ? featuredThumbRaw
+    : '';
+  const updatedAt = Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0
+    ? Math.floor(Number(raw.updatedAt))
+    : 0;
+  return {
+    bio,
+    status,
+    accent,
+    banner,
+    avatar,
+    featuredSpriteId,
+    featuredName,
+    featuredThumb,
+    updatedAt
+  };
+}
+
 export const JOINT_KINDS = ['ROPE', 'ROD', 'SPRING'];
 
 export function getPhysicsSpec(subType) {
