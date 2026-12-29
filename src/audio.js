@@ -2206,7 +2206,7 @@ export const SFX = (() => {
     stepFootToggle = 1 - stepFootToggle;
     const footPitch = stepFootToggle === 0 ? 1.0 : 1.09;
     const pan = stepFootToggle === 0 ? -0.14 : 0.14;
-    playSurfaceFoley(material, 0.96, false, pan, footPitch, 0);
+    playSurfaceFoley(material, 0.76, false, pan, footPitch, 0);
   }
 
   // 1b. Climbing ladder / vine rung tap (crisp hollow wooden rung knock)
@@ -2216,7 +2216,7 @@ export const SFX = (() => {
     stepFootToggle = 1 - stepFootToggle;
     const base = stepFootToggle ? 330 : 392;
     const pan = stepFootToggle ? -0.15 : 0.15;
-    if (playSfxSample(['step_wood_3', 'step_wood_4'], { vol: 0.26, rate: stepFootToggle ? 1.10 : 1.22, rateJitter: 0.04, pan, wet: 0.28, maxDur: 0.24 })) return;
+    if (playSfxSample(['step_wood_3', 'step_wood_4'], { vol: 0.22, rate: stepFootToggle ? 1.10 : 1.22, rateJitter: 0.04, pan, wet: 0.28, maxDur: 0.24 })) return;
     playWoodBar(base * rand(0.97, 1.03), t, 0.11, 0.075, 0.16, pan, 0.88);
     playFilteredNoise(true, t, 0.025, 1400, 900, 1.8, 0.042, 0.06, 'bandpass', pan, 0.003);
   }

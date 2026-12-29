@@ -772,8 +772,8 @@ export function openEditor(spriteId = null) {
   editor.floating = null;
   editor.selDragPoints = [];
   editor.brushPreviewUntil = 0;
-  edBrushHud.classList.remove('show');
-  edDraftStatus.classList.remove('show');
+  if (edBrushHud) edBrushHud.classList.remove('show');
+  if (edDraftStatus) edDraftStatus.classList.remove('show');
   editorStageScroll.classList.remove('panning', 'rmb-erasing', 'dragging-move');
   editor.playing = true;
   editor.previewAcc = 0;
@@ -1504,11 +1504,6 @@ export function saveCurrentSprite(asCopy = false) {
   closeEditor(true);
   notifyPixoEvent('editorSave');
   SFX.playCreateSuccess();
-  if (savedWasRemix) {
-    showToast(`SAVED REMIX ${name} · ORIG BY ${savedOriginCreator}`, { tone: 'success' });
-  } else {
-    showToast((asCopy ? 'SAVED COPY ' : 'SAVED ') + name, { tone: 'success' });
-  }
 }
 
 export function closeEditor(fromSave = false) {
@@ -1545,7 +1540,7 @@ export function closeEditor(fromSave = false) {
   editor.pendingStripImg = null;
   stripBar.classList.remove('visible');
   uiTooltip.classList.remove('show');
-  edDraftStatus.classList.remove('show');
+  if (edDraftStatus) edDraftStatus.classList.remove('show');
   editorModal.classList.remove('open');
   state.editorOpen = false;
   emitWorldEvent('editor:state-changed', { open: false, saved: Boolean(fromSave) });

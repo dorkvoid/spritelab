@@ -1352,8 +1352,7 @@
       </div>
     </div>
 
-    <div class="sc-footer">
-      <span class="editor-msg" id="scStatusMsg"></span>
+    <div class="sc-footer" style="justify-content:flex-end;">
       <button type="button" class="btn ed-save-btn" id="closeSceneryBtn">Done</button>
     </div>
   </div>
@@ -1825,7 +1824,6 @@
         </div>
 
         <div class="ed-stage-scroll" id="editorStageScroll">
-          <div class="brush-hud" id="edBrushHud">1PX SQUARE</div>
           <div class="editor-canvas-frame" id="editorCanvasFrame">
             <canvas id="editorCanvas" width="304" height="304"></canvas>
           </div>
@@ -2994,10 +2992,8 @@
         </button>
         <span class="ed-creator-stamp" id="edCreatorStamp" style="display:none;"></span>
         <span class="ed-placed-badge" id="edPlacedBadge"></span>
-        <span class="editor-msg" id="editorMsg"></span>
       </div>
       <div class="row-inline">
-        <span class="ed-draft-status" id="edDraftStatus">Draft saved</span>
         <button type="button" class="btn" id="cancelSpriteBtn">Cancel</button>
         <button type="button" class="btn" id="saveCopySpriteBtn" style="display:none;">
           <svg class="px-ico" style="width:12px;height:12px" viewBox="0 0 12 12"><rect x="1" y="1" width="6" height="6"/><rect x="5" y="5" width="6" height="6"/></svg>
@@ -4271,7 +4267,7 @@
 <div class="welcome-overlay" id="welcomeOverlay" role="dialog" aria-modal="true" aria-label="SpriteLab Start">
   <div class="welcome-stage-center">
     <div class="welcome-cube-wrap" id="welcomeCubeWrap">
-      <canvas id="welcomeCubeCanvas" width="96" height="96" aria-label="Interactive 3D SpriteLab Cube"></canvas>
+      <canvas id="welcomeCubeCanvas" width="160" height="160" aria-label="Interactive 3D SpriteLab Cube"></canvas>
       <!-- Minimal wordless pixel 3D-orbit cue under shadow; fades out permanently on first touch -->
       <svg class="welcome-cube-orbit-cue" viewBox="0 0 44 10" shape-rendering="crispEdges" aria-hidden="true">
         <!-- Left pixel arrowhead -->

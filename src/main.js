@@ -184,7 +184,7 @@ function mainLoop(now) {
   // Auto-clear brief on-canvas brush size indicator after timeout
   if (editorModal.classList.contains('open') && editor.brushPreviewUntil > 0 && state.uiTime >= editor.brushPreviewUntil) {
     editor.brushPreviewUntil = 0;
-    edBrushHud.classList.remove('show');
+    if (edBrushHud) edBrushHud.classList.remove('show');
     drawEditorCanvas();
   }
 

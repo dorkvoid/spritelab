@@ -146,12 +146,12 @@ const HOME_Q = qNormalize(
   )
 );
 
-// --- 96x96 Pixel-Art Rasterizer State (16px elastic stretch margin around 64px core) ---
-const CW = 96;
-const CH = 96;
-const CX = 48;
-const CY = 48;
-const SHADOW_Y = 73.5;
+// --- 160x160 Pixel-Art Rasterizer State (generous 80px radius so max elastic stretch never clips) ---
+const CW = 160;
+const CH = 160;
+const CX = 80;
+const CY = 80;
+const SHADOW_Y = 105.5;
 const frontTierBuf = new Uint8Array(CW * CH);
 const projPts = Array.from({ length: 8 }, () => [0, 0, 0]);
 const faceFront = new Uint8Array(6);
@@ -365,7 +365,7 @@ function drawLineBresenham(x0, y0, x1, y1, pixelFn) {
   const sy = iy0 < iy1 ? 1 : -1;
   let err = dx - dy;
 
-  for (let guard = 0; guard < 256; guard++) {
+  for (let guard = 0; guard < 512; guard++) {
     pixelFn(ix0, iy0);
     if (ix0 === ix1 && iy0 === iy1) break;
     const e2 = err << 1;

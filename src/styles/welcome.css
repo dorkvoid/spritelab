@@ -33,7 +33,7 @@
   padding: 24px;
 }
 
-/* Interactive 3D Translucent Orange Cube Stage (96x96 scaled 4x -> 384x384px centered in 256px layout slot) */
+/* Interactive 3D Translucent Orange Cube Stage (160x160 scaled 4x -> 640x640px centered in 256px layout slot) */
 .welcome-cube-wrap {
   position: relative;
   z-index: 2;
@@ -126,8 +126,8 @@
   top: 50%;
   transform: translate(-50%, -50%);
   z-index: 2;
-  width: 384px;
-  height: 384px;
+  width: 640px;
+  height: 640px;
   display: block;
   pointer-events: none;
   image-rendering: pixelated;
@@ -317,8 +317,8 @@
     height: 192px;
   }
   #welcomeCubeCanvas {
-    width: 288px;
-    height: 288px;
+    width: 480px;
+    height: 480px;
   }
   .welcome-cube-orbit-cue {
     width: 72px;
@@ -337,8 +337,8 @@
     height: 192px;
   }
   #welcomeCubeCanvas {
-    width: 288px;
-    height: 288px;
+    width: 480px;
+    height: 480px;
   }
   .welcome-hero-logo {
     width: 192px;

@@ -197,10 +197,7 @@ export function loadEditorDraft() {
 }
 
 export function flashEditorDraftStatus() {
-  if (!edDraftStatus) return;
-  edDraftStatus.classList.add('show');
-  clearTimeout(editor.draftStatusTimer);
-  editor.draftStatusTimer = setTimeout(() => edDraftStatus.classList.remove('show'), 1400);
+  // Auto-draft saves silently in the background
 }
 
 export function flushEditorDraftNow(showStatus = false) {
@@ -296,8 +293,8 @@ export function openEditorFromDraft() {
   editor.floating = null;
   editor.selDragPoints = [];
   editor.brushPreviewUntil = 0;
-  edBrushHud.classList.remove('show');
-  edDraftStatus.classList.remove('show');
+  if (edBrushHud) edBrushHud.classList.remove('show');
+  if (edDraftStatus) edDraftStatus.classList.remove('show');
   editorStageScroll.classList.remove('panning');
   editor.playing = true;
   editor.previewAcc = 0;

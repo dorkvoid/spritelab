@@ -379,8 +379,8 @@ function getActiveLayer() {
   return found;
 }
 
-function setStatus(msg) {
-  if (scStatusMsg) scStatusMsg.textContent = String(msg || '').toUpperCase();
+function setStatus() {
+  if (scStatusMsg) scStatusMsg.textContent = '';
 }
 
 function depthTierLabel(d) {
@@ -4540,7 +4540,6 @@ export function initSceneryUI() {
       const sky = sampleWorldSkyColor(getActiveWorld());
       const hex = rgbaToHex(sky.horizon.r, sky.horizon.g, sky.horizon.b, 1);
       setScColor(hex);
-      showToast('SAMPLED WORLD SKY COLOR');
     });
   }
 }

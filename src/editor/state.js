@@ -202,8 +202,8 @@ export const editor = {
   draftStatusTimer: null
 };
 
-export function setEditorMsg(msg) {
-  editorMsg.textContent = String(msg || '').toUpperCase();
+export function setEditorMsg() {
+  if (editorMsg) editorMsg.textContent = '';
 }
 
 export function countSpritePlacements(spriteId) {

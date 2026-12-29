@@ -211,8 +211,7 @@ export function updateBrushUI() {
 }
 
 export function showBrushSizeHud() {
-  edBrushHud.textContent = `${editor.brushSize}PX ${editor.brushShape.toUpperCase()}`;
-  edBrushHud.classList.add('show');
+  if (edBrushHud) edBrushHud.classList.remove('show');
   editor.brushPreviewUntil = state.uiTime + 0.85;
   drawEditorCanvas();
 }
