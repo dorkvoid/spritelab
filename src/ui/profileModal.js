@@ -3,23 +3,26 @@ import {
   defaultProfileCard,
   farbackHasArt,
   getTypeDef,
-  PROFILE_ACCENTS,
-  PROFILE_BANNERS,
   sanitizeProfileCard
 } from '../constants.js';
 import {
   closeProfileX,
-  profAccentCustomInput,
-  profAccentSwatches,
-  profBannerSeg,
+  discoverAccountPane,
+  discoverModal,
   profBioCount,
   profBioInput,
+  profColorChip,
+  profColorHexInput,
+  profColorPopover,
+  profColorTrigger,
+  profDrawIconBtn,
   profFeaturedSelect,
+  profHueCanvas,
+  profHueCursor,
+  profIconSelect,
   profileActionsEl,
   profileAvatarCanvas,
-  profileAvatarFrame,
   profileAvatarImg,
-  profileBannerCanvas,
   profileBioEl,
   profileCreationsCount,
   profileCreationsGrid,
@@ -38,39 +41,48 @@ import {
   profileWorldsCount,
   profileWorldsGrid,
   profileWorldsWrap,
-  profMiniAvatarBox,
   profMiniCard,
+  profPreviewAnimTag,
   profPreviewAvatarCanvas,
   profPreviewAvatarImg,
-  profPreviewBannerCanvas,
   profPreviewBtn,
   profPreviewName,
   profPreviewStatus,
   profSaveBtn,
   profSnapLookBtn,
   profStatusInput,
+  profSvCanvas,
+  profSvCursor,
   showToast
 } from '../dom.js';
 import {
   acceptFriendRequest,
+  cancelFriendRequest,
   cloudState,
   cloudUpdateProfileCard,
+  declineFriendRequest,
   fetchPublicPlayerProfile,
   getFriendRelation,
   joinOnlinePlayer,
+  removeFriend,
   sendFriendRequest,
   sendPlayerInvite
 } from '../cloud.js';
 import { visitPublishedWorld } from '../discover.js';
+import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import { isBuiltinHubSpriteId } from '../hubworld.js';
 import { isOwnedByCurrentUser } from '../integrity.js';
 import { renderCharacterPortraitToCanvas } from '../renderer.js';
 import { getSpriteById, runtime, state } from '../state.js';
+import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from '../utils.js';
 
 /* =========================================================================
-   CUSTOMIZABLE PLAYER PROFILE CARD MODAL & ACCOUNT CUSTOMIZER
+   CLEAN MANYLAND / PICTORBIT-INSPIRED PLAYER PROFILE CARDS & CUSTOMIZER
+   - Custom static OR animated creation/object icons (plays live!)
+   - Freeform dark-studio HSV accent color picker + hex input
+   - Add / Accept / Decline / Cancel / Unfriend right on any player's card
    ========================================================================= */
 let activeProfileTarget = null;
 let activeProfileData = null;
@@ -80,149 +92,133 @@ let draftCard = defaultProfileCard();
 let customizerDirty = false;
 let saveFeedbackTimer = null;
 
-function parseHexRgb(hex) {
-  const s = String(hex || '#f28c38').replace('#', '');
-  if (s.length !== 6) return { r: 242, g: 140, b: 56 };
-  const n = parseInt(s, 16);
-  if (!Number.isFinite(n)) return { r: 242, g: 140, b: 56 };
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+// Live HSV color picker state
+let pickerH = 27;
+let pickerS = 0.77;
+let pickerV = 0.95;
+let hueDrawn = false;
+
+// Animated icon playback sources (drawn at fps in tickProfileAnimations)
+let modalAnimSpec = null;   // { canvases?, urls?, fps, lastIdx }
+let previewAnimSpec = null; // { canvases?, urls?, fps, lastIdx }
+let lastProfAnimAt = 0;
+
+const decodedIconCache = new Map(); // dataUrl -> { img, ready }
+
+function getDecodedIconImage(url) {
+  if (!url) return null;
+  let entry = decodedIconCache.get(url);
+  if (!entry) {
+    const img = new Image();
+    entry = { img, ready: false };
+    img.onload = () => {
+      entry.ready = true;
+      if (modalAnimSpec) modalAnimSpec.lastIdx = -1;
+      if (previewAnimSpec) previewAnimSpec.lastIdx = -1;
+      tickProfileAnimations(true);
+    };
+    img.src = url;
+    if (decodedIconCache.size > 160) decodedIconCache.clear();
+    decodedIconCache.set(url, entry);
+  }
+  return entry.ready ? entry.img : null;
 }
 
-function mixRgb(a, b, t) {
-  const k = Math.max(0, Math.min(1, t));
-  return {
-    r: Math.round(a.r + (b.r - a.r) * k),
-    g: Math.round(a.g + (b.g - a.g) * k),
-    b: Math.round(a.b + (b.b - a.b) * k)
-  };
-}
-
-function rgbCss(c, alpha = 1) {
-  if (alpha >= 0.999) return `rgb(${c.r},${c.g},${c.b})`;
-  return `rgba(${c.r},${c.g},${c.b},${alpha.toFixed(3)})`;
-}
-
-export function drawProfileBanner(canvas, bannerKey, accentHex) {
-  if (!canvas) return;
+function drawPixelSourceCentered(canvas, src) {
+  if (!canvas || !src) return false;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const w = canvas.width || 230;
-  const h = canvas.height || 44;
+  if (!ctx) return false;
+  const cw = canvas.width || 58;
+  const ch = canvas.height || 58;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cw, ch);
 
-  const pat = PROFILE_BANNERS.includes(String(bannerKey || '').toUpperCase())
-    ? String(bannerKey).toUpperCase()
-    : 'GRID';
-  const acc = parseHexRgb(accentHex);
-  const dark = { r: 16, g: 19, b: 26 };
-  const deep = { r: 11, g: 13, b: 19 };
-  const baseTop = mixRgb(deep, acc, 0.14);
-  const baseMid = mixRgb(dark, acc, 0.22);
-  const baseBot = mixRgb(dark, acc, 0.08);
-  const lineSoft = mixRgb(dark, acc, 0.32);
-  const lineBright = mixRgb(dark, acc, 0.62);
-  const hi = mixRgb(acc, { r: 255, g: 255, b: 255 }, 0.35);
+  const sw = src.naturalWidth || src.width || 19;
+  const sh = src.naturalHeight || src.height || 19;
+  if (sw <= 0 || sh <= 0) return false;
+  const pad = 4;
+  const availW = Math.max(1, cw - pad * 2);
+  const availH = Math.max(1, ch - pad * 2);
+  const maxScale = Math.min(availW / sw, availH / sh);
+  const pxScale = maxScale >= 1 ? Math.floor(maxScale) : maxScale;
+  const dw = Math.max(1, Math.round(sw * pxScale));
+  const dh = Math.max(1, Math.round(sh * pxScale));
+  const dx = Math.floor((cw - dw) * 0.5);
+  const dy = Math.floor((ch - dh) * 0.5);
+  ctx.drawImage(src, dx, dy, dw, dh);
+  return true;
+}
 
-  // Crisp stepped pixel sky backdrop
-  const bands = 4;
-  for (let i = 0; i < bands; i++) {
-    const t = i / (bands - 1);
-    const col = t < 0.5 ? mixRgb(baseTop, baseMid, t * 2) : mixRgb(baseMid, baseBot, (t - 0.5) * 2);
-    const y0 = Math.floor((i / bands) * h);
-    const y1 = Math.ceil(((i + 1) / bands) * h);
-    ctx.fillStyle = rgbCss(col);
-    ctx.fillRect(0, y0, w, Math.max(1, y1 - y0));
+function getSpriteIconCanvases(sp) {
+  if (!sp) return [];
+  if (sp.type === 'FARBACK' && sp.farbackOpts && farbackHasArt(sp.farbackOpts)) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false;
+      renderFarbackPreviewToCanvas(ctx, 32, 32, sp.farbackOpts.layers);
+      return [c];
+    }
+    return [];
+  }
+  if (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp._stateCanvases) {
+    const stand = sp._stateCanvases.STAND;
+    if (stand && stand.length > 0) return stand;
+    const walk = sp._stateCanvases.WALK;
+    if (walk && walk.length > 0) return walk;
+  }
+  return Array.isArray(sp._canvases) ? sp._canvases.filter(Boolean) : [];
+}
+
+function captureSpriteIconPayload(sp) {
+  const srcList = getSpriteIconCanvases(sp);
+  if (!srcList || srcList.length === 0) {
+    return { iconFrames: [], iconFps: 6, avatar: '' };
+  }
+  const maxFrames = 8;
+  const picked = [];
+  if (srcList.length <= maxFrames) {
+    for (let i = 0; i < srcList.length; i++) picked.push(srcList[i]);
+  } else {
+    for (let i = 0; i < maxFrames; i++) {
+      const idx = Math.floor((i * srcList.length) / maxFrames);
+      picked.push(srcList[idx]);
+    }
   }
 
-  if (pat === 'GRID') {
-    ctx.fillStyle = rgbCss(lineSoft, 0.55);
-    for (let x = 0; x < w; x += 8) ctx.fillRect(x, 0, 1, h);
-    for (let y = 0; y < h; y += 8) ctx.fillRect(0, y, w, 1);
-    ctx.fillStyle = rgbCss(lineBright, 0.65);
-    for (let x = 0; x < w; x += 24) ctx.fillRect(x, 0, 1, h);
-    for (let y = 0; y < h; y += 24) ctx.fillRect(0, y, w, 1);
-    ctx.fillStyle = rgbCss(hi, 0.85);
-    for (let x = 0; x < w; x += 24) {
-      for (let y = 0; y < h; y += 24) {
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  } else if (pat === 'STARS') {
-    let seed = (acc.r * 73 + acc.g * 151 + acc.b * 283) | 1;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    for (let i = 0; i < 42; i++) {
-      const sx = Math.floor(rand() * w);
-      const sy = Math.floor(rand() * (h - 3));
-      const big = i % 7 === 0;
-      ctx.fillStyle = big ? rgbCss(hi, 0.92) : rgbCss(lineBright, 0.55 + rand() * 0.4);
-      ctx.fillRect(sx, sy, 1, 1);
-      if (big && sx > 1 && sx < w - 2 && sy > 1 && sy < h - 3) {
-        ctx.fillStyle = rgbCss(lineBright, 0.52);
-        ctx.fillRect(sx - 1, sy, 1, 1);
-        ctx.fillRect(sx + 1, sy, 1, 1);
-        ctx.fillRect(sx, sy - 1, 1, 1);
-        ctx.fillRect(sx, sy + 1, 1, 1);
-      }
-    }
-    // Crisp pixel crescent moon (positioned clear of the top-right close button)
-    const mx = Math.round(w * 0.72);
-    const my = 12;
-    ctx.fillStyle = rgbCss(hi, 0.92);
-    ctx.fillRect(mx, my - 3, 4, 1);
-    ctx.fillRect(mx - 1, my - 2, 2, 1);
-    ctx.fillRect(mx - 2, my - 1, 2, 3);
-    ctx.fillRect(mx - 1, my + 2, 2, 1);
-    ctx.fillRect(mx, my + 3, 4, 1);
-  } else if (pat === 'CLOUDS') {
-    const drawCloud = (cx, cy, cw, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(cx, cy + 3, cw, 5);
-      ctx.fillRect(cx + 3, cy + 1, Math.max(4, cw - 6), 3);
-      ctx.fillRect(cx + Math.floor(cw * 0.28), cy - 1, Math.max(4, Math.floor(cw * 0.42)), 2);
-    };
-    drawCloud(12, 14, 34, rgbCss(lineSoft, 0.72));
-    drawCloud(68, 9, 42, rgbCss(lineBright, 0.42));
-    drawCloud(132, 16, 38, rgbCss(lineSoft, 0.78));
-    drawCloud(184, 10, 32, rgbCss(lineBright, 0.46));
-    drawCloud(36, 25, 48, rgbCss(lineBright, 0.34));
-    drawCloud(102, 27, 52, rgbCss(lineBright, 0.3));
-    drawCloud(166, 24, 42, rgbCss(lineSoft, 0.65));
-  } else if (pat === 'STRIPES') {
-    const step = 10;
-    ctx.fillStyle = rgbCss(lineSoft, 0.52);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const m = (x + y) % step;
-        if (m < 4) ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    ctx.fillStyle = rgbCss(lineBright, 0.35);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if ((x + y) % step === 0) ctx.fillRect(x, y, 1, 1);
-      }
-    }
-  } else if (pat === 'CHECKER') {
-    const sz = 6;
-    ctx.fillStyle = rgbCss(lineSoft, 0.48);
-    for (let y = 0; y < h; y += sz) {
-      for (let x = 0; x < w; x += sz) {
-        if (((x / sz) + (y / sz)) % 2 === 0) {
-          ctx.fillRect(x, y, sz, sz);
-        }
-      }
-    }
-    ctx.fillStyle = rgbCss(deep, 0.38);
-    ctx.fillRect(0, 0, w, Math.floor(h * 0.32));
+  const frames = [];
+  let totalBytes = 0;
+  for (let i = 0; i < picked.length; i++) {
+    const src = picked[i];
+    const sw = src.width || 19;
+    const sh = src.height || 19;
+    const outW = Math.min(32, sw);
+    const outH = Math.min(32, sh);
+    const c = document.createElement('canvas');
+    c.width = outW;
+    c.height = outH;
+    const ctx = c.getContext('2d');
+    if (!ctx) continue;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.drawImage(src, 0, 0, outW, outH);
+    let url = '';
+    try { url = c.toDataURL('image/png'); } catch (_) { url = ''; }
+    if (!url || url.length > 6000) continue;
+    if (totalBytes + url.length > 14000 && frames.length > 0) break;
+    frames.push(url);
+    totalBytes += url.length;
   }
 
-  // Crisp 1px accent trim along the bottom edge
-  ctx.fillStyle = rgbCss(acc, 0.85);
-  ctx.fillRect(0, h - 1, w, 1);
+  const fps = clamp(Math.round(Number(sp.fps) || 6), 1, 16);
+  return {
+    iconFrames: frames,
+    iconFps: fps,
+    avatar: frames[0] || ''
+  };
 }
 
 export function captureLocalAvatarPng() {
@@ -240,37 +236,9 @@ export function captureLocalAvatarPng() {
 
 function drawSpriteToMiniCanvas(canvas, sp) {
   if (!canvas || !sp) return false;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return false;
-  const cw = canvas.width;
-  const ch = canvas.height;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, cw, ch);
-
-  if (sp.type === 'FARBACK' && sp.farbackOpts && farbackHasArt(sp.farbackOpts)) {
-    renderFarbackPreviewToCanvas(ctx, cw, ch, sp.farbackOpts.layers);
-    return true;
-  }
-
-  let frames = sp._canvases || [];
-  if (sp.type === 'BODY' && sp.subType !== 'MOTION' && sp._stateCanvases) {
-    const stand = sp._stateCanvases.STAND || sp._stateCanvases.WALK;
-    if (stand && stand.length > 0) frames = stand;
-  }
-  const src = frames && frames[0];
-  if (!src) return false;
-
-  const sw = src.width || 19;
-  const sh = src.height || 19;
-  const maxScale = Math.min(cw / sw, ch / sh);
-  const pxScale = maxScale >= 1 ? Math.floor(maxScale) : maxScale;
-  const dw = Math.max(1, Math.round(sw * pxScale));
-  const dh = Math.max(1, Math.round(sh * pxScale));
-  const dx = Math.floor((cw - dw) * 0.5);
-  const dy = Math.floor((ch - dh) * 0.5);
-  ctx.drawImage(src, dx, dy, dw, dh);
-  return true;
+  const list = getSpriteIconCanvases(sp);
+  if (!list.length) return false;
+  return drawPixelSourceCentered(canvas, list[0]);
 }
 
 function captureSpriteThumbPng(sp) {
@@ -285,6 +253,106 @@ function captureSpriteThumbPng(sp) {
   } catch (_) {
     return '';
   }
+}
+
+function renderAnimSpecFrame(canvas, spec, nowTime, force = false) {
+  if (!canvas || !spec) return;
+  const fps = Math.max(1, spec.fps || 6);
+  if (spec.canvases && spec.canvases.length > 0) {
+    const idx = spec.canvases.length > 1 ? (Math.floor(nowTime * fps) % spec.canvases.length) : 0;
+    if (!force && idx === spec.lastIdx) return;
+    spec.lastIdx = idx;
+    drawPixelSourceCentered(canvas, spec.canvases[idx]);
+    return;
+  }
+  if (spec.urls && spec.urls.length > 0) {
+    const idx = spec.urls.length > 1 ? (Math.floor(nowTime * fps) % spec.urls.length) : 0;
+    if (!force && idx === spec.lastIdx) return;
+    const img = getDecodedIconImage(spec.urls[idx]) || getDecodedIconImage(spec.urls[0]);
+    if (img) {
+      spec.lastIdx = idx;
+      drawPixelSourceCentered(canvas, img);
+    }
+  }
+}
+
+export function tickProfileAnimations(force = false) {
+  const modalOpen = Boolean(profileModal && profileModal.classList.contains('open'));
+  const accountOpen = Boolean(
+    discoverModal &&
+    discoverModal.classList.contains('open') &&
+    discoverAccountPane &&
+    discoverAccountPane.style.display !== 'none'
+  );
+  if (!modalOpen && !accountOpen) return;
+
+  const nowMs = performance.now();
+  if (!force && nowMs - lastProfAnimAt < 50) return;
+  lastProfAnimAt = nowMs;
+  const t = state.uiTime;
+
+  if (modalOpen && modalAnimSpec && profileAvatarCanvas) {
+    renderAnimSpecFrame(profileAvatarCanvas, modalAnimSpec, t, force);
+  }
+  if (accountOpen && previewAnimSpec && profPreviewAvatarCanvas) {
+    renderAnimSpecFrame(profPreviewAvatarCanvas, previewAnimSpec, t, force);
+  }
+}
+
+function applyIconVisual(canvasEl, imgEl, { isSelf = false, peer = null, card = null, color = '', slot = 'modal' } = {}) {
+  if (!canvasEl || !imgEl) return;
+  const setSpec = spec => {
+    if (slot === 'modal') modalAnimSpec = spec;
+    else previewAnimSpec = spec;
+  };
+  setSpec(null);
+
+  const c = card || defaultProfileCard();
+
+  // 1. Custom object/animated icon chosen by player (takes precedence!)
+  if (isSelf && c.iconSpriteId) {
+    const localSp = getSpriteById(c.iconSpriteId);
+    const liveCanvases = localSp ? getSpriteIconCanvases(localSp) : [];
+    if (liveCanvases.length > 0) {
+      imgEl.style.display = 'none';
+      canvasEl.style.display = 'block';
+      const spec = { canvases: liveCanvases, fps: clamp(Math.round(Number(localSp.fps) || c.iconFps || 6), 1, 16), lastIdx: -1 };
+      setSpec(spec);
+      renderAnimSpecFrame(canvasEl, spec, state.uiTime, true);
+      return;
+    }
+  }
+  if (Array.isArray(c.iconFrames) && c.iconFrames.length > 0) {
+    imgEl.style.display = 'none';
+    canvasEl.style.display = 'block';
+    const spec = { urls: c.iconFrames.slice(), fps: c.iconFps || 6, lastIdx: -1 };
+    setSpec(spec);
+    // Warm up all frames immediately
+    for (let i = 0; i < spec.urls.length; i++) getDecodedIconImage(spec.urls[i]);
+    renderAnimSpecFrame(canvasEl, spec, state.uiTime, true);
+    return;
+  }
+
+  // 2. Live in-room peer character outfit
+  if (peer) {
+    imgEl.style.display = 'none';
+    canvasEl.style.display = 'block';
+    renderCharacterPortraitToCanvas(canvasEl, { peer, color });
+    return;
+  }
+
+  // 3. Saved static character portrait snapshot
+  if (c.avatar && c.avatar.startsWith('data:image/png;base64,')) {
+    canvasEl.style.display = 'none';
+    imgEl.src = c.avatar;
+    imgEl.style.display = 'block';
+    return;
+  }
+
+  // 4. Live local character (self) or tinted wireframe fallback
+  imgEl.style.display = 'none';
+  canvasEl.style.display = 'block';
+  renderCharacterPortraitToCanvas(canvasEl, { isSelf, color });
 }
 
 function formatJoinedDate(iso) {
@@ -325,26 +393,6 @@ function findOnlineEntryForTarget(target) {
   return null;
 }
 
-function applyAvatarVisual(canvasEl, imgEl, { isSelf = false, peer = null, savedAvatar = '', color = '' } = {}) {
-  if (!canvasEl || !imgEl) return;
-  // Live in-room peer always renders their real-time equipped outfit!
-  if (peer) {
-    imgEl.style.display = 'none';
-    canvasEl.style.display = 'block';
-    renderCharacterPortraitToCanvas(canvasEl, { peer, color });
-    return;
-  }
-  if (savedAvatar && savedAvatar.startsWith('data:image/png;base64,')) {
-    canvasEl.style.display = 'none';
-    imgEl.src = savedAvatar;
-    imgEl.style.display = 'block';
-    return;
-  }
-  imgEl.style.display = 'none';
-  canvasEl.style.display = 'block';
-  renderCharacterPortraitToCanvas(canvasEl, { isSelf, color });
-}
-
 function renderProfileActions(target, isSelf, onlineMatch) {
   if (!profileActionsEl) return;
   profileActionsEl.innerHTML = '';
@@ -360,6 +408,7 @@ function renderProfileActions(target, isSelf, onlineMatch) {
       emitWorldEvent('discover:open-account', { focusProfile: true });
     });
     profileActionsEl.appendChild(editBtn);
+    profileActionsEl.style.display = 'flex';
     return;
   }
 
@@ -368,18 +417,19 @@ function renderProfileActions(target, isSelf, onlineMatch) {
 
   if (uid && cloudState.user && uid !== cloudState.user.id) {
     const rel = getFriendRelation(uid);
+
     if (rel.kind === 'none') {
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
-      addBtn.className = 'btn';
-      addBtn.textContent = '+ Friend';
+      addBtn.className = 'btn primary';
+      addBtn.textContent = '+ Add Friend';
       addBtn.addEventListener('click', async () => {
         addBtn.disabled = true;
         addBtn.textContent = '...';
         const res = await sendFriendRequest(uid, displayName);
         if (!res.ok) {
           addBtn.disabled = false;
-          addBtn.textContent = '+ Friend';
+          addBtn.textContent = '+ Add Friend';
           SFX.playError();
           showToast(res.message || 'COULD NOT ADD FRIEND');
         }
@@ -389,26 +439,82 @@ function renderProfileActions(target, isSelf, onlineMatch) {
       const accBtn = document.createElement('button');
       accBtn.type = 'button';
       accBtn.className = 'btn primary';
-      accBtn.textContent = 'Accept';
+      accBtn.textContent = 'Accept Friend';
       accBtn.addEventListener('click', async () => {
         accBtn.disabled = true;
         accBtn.textContent = '...';
         const res = await acceptFriendRequest(rel.id, displayName);
         if (!res.ok) {
           accBtn.disabled = false;
-          accBtn.textContent = 'Accept';
+          accBtn.textContent = 'Accept Friend';
           SFX.playError();
           showToast(res.message || 'COULD NOT ACCEPT');
         }
       });
       profileActionsEl.appendChild(accBtn);
-    } else if (rel.kind === 'outgoing') {
-      const sentBtn = document.createElement('button');
-      sentBtn.type = 'button';
-      sentBtn.className = 'btn';
-      sentBtn.textContent = 'Req Sent';
-      sentBtn.disabled = true;
-      profileActionsEl.appendChild(sentBtn);
+
+      const decBtn = document.createElement('button');
+      decBtn.type = 'button';
+      decBtn.className = 'btn';
+      decBtn.textContent = 'Decline';
+      decBtn.addEventListener('click', async () => {
+        decBtn.disabled = true;
+        decBtn.textContent = '...';
+        const res = await declineFriendRequest(rel.id);
+        if (!res.ok) {
+          decBtn.disabled = false;
+          decBtn.textContent = 'Decline';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT DECLINE');
+        }
+      });
+      profileActionsEl.appendChild(decBtn);
+    } else if (rel.kind === 'outgoing' && rel.id) {
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn';
+      cancelBtn.textContent = 'Cancel Request';
+      cancelBtn.addEventListener('click', async () => {
+        cancelBtn.disabled = true;
+        cancelBtn.textContent = '...';
+        const res = await cancelFriendRequest(rel.id);
+        if (!res.ok) {
+          cancelBtn.disabled = false;
+          cancelBtn.textContent = 'Cancel Request';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT CANCEL');
+        }
+      });
+      profileActionsEl.appendChild(cancelBtn);
+    } else if (rel.kind === 'friend' && rel.id) {
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn danger';
+      rmBtn.textContent = 'Unfriend';
+      rmBtn.addEventListener('click', async () => {
+        if (rmBtn.dataset.armed !== '1') {
+          rmBtn.dataset.armed = '1';
+          rmBtn.textContent = 'Confirm?';
+          setTimeout(() => {
+            if (rmBtn.isConnected && rmBtn.dataset.armed === '1') {
+              rmBtn.dataset.armed = '';
+              rmBtn.textContent = 'Unfriend';
+            }
+          }, 2600);
+          return;
+        }
+        rmBtn.disabled = true;
+        rmBtn.textContent = '...';
+        const res = await removeFriend(rel.id, displayName);
+        if (!res.ok) {
+          rmBtn.disabled = false;
+          rmBtn.dataset.armed = '';
+          rmBtn.textContent = 'Unfriend';
+          SFX.playError();
+          showToast(res.message || 'COULD NOT REMOVE FRIEND');
+        }
+      });
+      profileActionsEl.appendChild(rmBtn);
     }
 
     if (onlineMatch) {
@@ -463,6 +569,8 @@ function renderProfileActions(target, isSelf, onlineMatch) {
       }
     }
   }
+
+  profileActionsEl.style.display = profileActionsEl.childNodes.length > 0 ? 'flex' : 'none';
 }
 
 function renderActiveProfileModal(loading = false) {
@@ -502,13 +610,13 @@ function renderActiveProfileModal(loading = false) {
   if (profileModalBox) {
     profileModalBox.style.setProperty('--prof-accent', card.accent);
   }
-  drawProfileBanner(profileBannerCanvas, card.banner, card.accent);
 
-  applyAvatarVisual(profileAvatarCanvas, profileAvatarImg, {
+  applyIconVisual(profileAvatarCanvas, profileAvatarImg, {
     isSelf,
     peer: livePeer,
-    savedAvatar: isSelf ? (card.avatar || '') : (livePeer ? '' : (card.avatar || '')),
-    color: (livePeer && livePeer.color) || (onlineMatch && onlineMatch.color) || target.color || card.accent
+    card,
+    color: (livePeer && livePeer.color) || (onlineMatch && onlineMatch.color) || target.color || card.accent,
+    slot: 'modal'
   });
 
   const isOnline = isSelf || Boolean(livePeer) || Boolean(onlineMatch);
@@ -551,8 +659,7 @@ function renderActiveProfileModal(loading = false) {
       parts.push('In this world');
     } else if (onlineMatch) {
       if (onlineMatch.worldKind === 'hub') parts.push('Online · Spritelab Hub');
-      else if (onlineMatch.instanceMode === 'public') parts.push(`Online · ${onlineMatch.worldName}`);
-      else if (onlineMatch.instanceMode === 'party') parts.push(`Online · ${onlineMatch.worldName}`);
+      else if (onlineMatch.instanceMode === 'public' || onlineMatch.instanceMode === 'party') parts.push(`Online · ${onlineMatch.worldName}`);
       else parts.push('Online');
     } else if (isSelf) {
       parts.push(cloudState.user ? 'Online' : 'Local Profile');
@@ -566,7 +673,6 @@ function renderActiveProfileModal(loading = false) {
 
   renderProfileActions({ ...target, name: displayName }, isSelf, onlineMatch);
 
-  // Bio (hidden completely when empty)
   if (profileBioEl) {
     if (card.bio) {
       profileBioEl.textContent = card.bio;
@@ -577,7 +683,6 @@ function renderActiveProfileModal(loading = false) {
     }
   }
 
-  // Pinned creation (hidden when unset)
   const creations = (data && Array.isArray(data.creations)) ? data.creations : [];
   if (profilePinWrap) {
     let pinName = card.featuredName || '';
@@ -585,7 +690,7 @@ function renderActiveProfileModal(loading = false) {
     if (isSelf && card.featuredSpriteId && (!pinThumb || !pinName)) {
       const localSp = getSpriteById(card.featuredSpriteId);
       if (localSp) {
-        if (!pinName) pinName = String(localSp.name || '').toUpperCase().slice(0, 32);
+        if (!pinName) pinName = String(localSp.name || '').toUpperCase().slice(0, 24);
         if (!pinThumb) pinThumb = captureSpriteThumbPng(localSp);
       }
     }
@@ -621,7 +726,6 @@ function renderActiveProfileModal(loading = false) {
     profileLoadingEl.style.display = loading ? 'block' : 'none';
   }
 
-  // Published Worlds showcase (hidden if empty)
   const worlds = (data && Array.isArray(data.worlds)) ? data.worlds : [];
   if (profileWorldsWrap && profileWorldsGrid) {
     profileWorldsWrap.style.display = worlds.length > 0 ? 'flex' : 'none';
@@ -674,7 +778,6 @@ function renderActiveProfileModal(loading = false) {
     }
   }
 
-  // Published Creations showcase (hidden if empty)
   if (profileCreationsWrap && profileCreationsGrid) {
     profileCreationsWrap.style.display = creations.length > 0 ? 'flex' : 'none';
     if (profileCreationsCount) profileCreationsCount.textContent = String(creations.length);
@@ -707,6 +810,7 @@ function renderActiveProfileModal(loading = false) {
       profileCreationsGrid.appendChild(btn);
     }
   }
+
   if (profileBodyEl) {
     const hasAnyBody = Boolean(
       loading ||
@@ -754,12 +858,131 @@ export function closePlayerProfile() {
   profileFetchSeq++;
   activeProfileTarget = null;
   activeProfileData = null;
+  modalAnimSpec = null;
   if (profileModal) profileModal.classList.remove('open');
+}
+
+/* =========================================================================
+   NATIVE SPRITELAB HSV ACCENT COLOR PICKER
+   ========================================================================= */
+function drawHueBar() {
+  if (!profHueCanvas || hueDrawn) return;
+  const ctx = profHueCanvas.getContext('2d');
+  if (!ctx) return;
+  const w = profHueCanvas.width || 240;
+  const h = profHueCanvas.height || 14;
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0.00, '#ff0000');
+  grad.addColorStop(0.17, '#ffff00');
+  grad.addColorStop(0.33, '#00ff00');
+  grad.addColorStop(0.50, '#00ffff');
+  grad.addColorStop(0.67, '#0000ff');
+  grad.addColorStop(0.83, '#ff00ff');
+  grad.addColorStop(1.00, '#ff0000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  hueDrawn = true;
+}
+
+function drawSvSquare() {
+  if (!profSvCanvas) return;
+  const ctx = profSvCanvas.getContext('2d');
+  if (!ctx) return;
+  const w = profSvCanvas.width || 240;
+  const h = profSvCanvas.height || 108;
+  const pure = hsvToRgb(pickerH, 1, 1);
+  ctx.fillStyle = rgbToHex(pure.r, pure.g, pure.b);
+  ctx.fillRect(0, 0, w, h);
+
+  const whiteGrad = ctx.createLinearGradient(0, 0, w, 0);
+  whiteGrad.addColorStop(0, '#ffffff');
+  whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = whiteGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const blackGrad = ctx.createLinearGradient(0, 0, 0, h);
+  blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  blackGrad.addColorStop(1, '#000000');
+  ctx.fillStyle = blackGrad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function updateHsvCursors() {
+  if (profSvCursor) {
+    profSvCursor.style.left = `${(clamp(pickerS, 0, 1) * 100).toFixed(2)}%`;
+    profSvCursor.style.top = `${((1 - clamp(pickerV, 0, 1)) * 100).toFixed(2)}%`;
+  }
+  if (profHueCursor) {
+    profHueCursor.style.left = `${((clamp(pickerH, 0, 360) / 360) * 100).toFixed(2)}%`;
+  }
+}
+
+function syncHsvFromHex(hex) {
+  const rgb = hexToRgb(hex || '#f28c38');
+  const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
+  if (hsv.s > 0.001) pickerH = hsv.h;
+  pickerS = hsv.s;
+  pickerV = hsv.v;
+  drawHueBar();
+  drawSvSquare();
+  updateHsvCursors();
+}
+
+function applyPickedHsv() {
+  const rgb = hsvToRgb(pickerH, pickerS, pickerV);
+  draftCard.accent = rgbToHex(rgb.r, rgb.g, rgb.b);
+  customizerDirty = true;
+  updateHsvCursors();
+  renderCustomizerPreview();
 }
 
 /* =========================================================================
    ACCOUNT PROFILE CARD CUSTOMIZER
    ========================================================================= */
+function getSelectableUserSprites() {
+  const out = [];
+  const list = Array.isArray(state.sprites) ? state.sprites : [];
+  for (let i = 0; i < list.length; i++) {
+    const sp = list[i];
+    if (!sp || isBuiltinHubSpriteId(sp.id) || sp._remoteLocked) continue;
+    if (!sp.collected && !isOwnedByCurrentUser(sp)) continue;
+    const frames = getSpriteIconCanvases(sp);
+    if (!frames.length) continue;
+    out.push({ sp, frameCount: frames.length });
+  }
+  return out;
+}
+
+function populateIconSelect() {
+  if (!profIconSelect) return;
+  const curId = draftCard.iconSpriteId || '';
+  profIconSelect.innerHTML = '';
+
+  const charOpt = document.createElement('option');
+  charOpt.value = '';
+  charOpt.textContent = 'Character Look';
+  profIconSelect.appendChild(charOpt);
+
+  let foundCurrent = !curId;
+  const items = getSelectableUserSprites();
+  for (let i = 0; i < items.length; i++) {
+    const { sp, frameCount } = items[i];
+    const opt = document.createElement('option');
+    opt.value = sp.id;
+    opt.textContent = frameCount > 1 ? `${sp.name || 'SPRITE'} (${frameCount}f)` : (sp.name || 'SPRITE');
+    profIconSelect.appendChild(opt);
+    if (sp.id === curId) foundCurrent = true;
+  }
+
+  if (!foundCurrent && curId) {
+    const opt = document.createElement('option');
+    opt.value = curId;
+    opt.textContent = 'Custom Icon';
+    profIconSelect.appendChild(opt);
+  }
+  profIconSelect.value = curId;
+}
+
 function populateFeaturedSelect() {
   if (!profFeaturedSelect) return;
   const curId = draftCard.featuredSpriteId || '';
@@ -796,12 +1019,28 @@ function renderCustomizerPreview() {
   if (profMiniCard) {
     profMiniCard.style.setProperty('--prof-accent', draftCard.accent);
   }
-  drawProfileBanner(profPreviewBannerCanvas, draftCard.banner, draftCard.accent);
-  applyAvatarVisual(profPreviewAvatarCanvas, profPreviewAvatarImg, {
+  applyIconVisual(profPreviewAvatarCanvas, profPreviewAvatarImg, {
     isSelf: true,
-    savedAvatar: draftCard.avatar || '',
-    color: draftCard.accent
+    card: draftCard,
+    color: draftCard.accent,
+    slot: 'preview'
   });
+
+  if (profSnapLookBtn) {
+    profSnapLookBtn.style.display = draftCard.iconSpriteId ? 'none' : '';
+  }
+
+  if (profPreviewAnimTag) {
+    const liveSp = draftCard.iconSpriteId ? getSpriteById(draftCard.iconSpriteId) : null;
+    const fCount = liveSp ? getSpriteIconCanvases(liveSp).length : (draftCard.iconFrames ? draftCard.iconFrames.length : 0);
+    if (fCount > 1) {
+      profPreviewAnimTag.textContent = `${fCount}f`;
+      profPreviewAnimTag.style.display = 'inline-flex';
+    } else {
+      profPreviewAnimTag.style.display = 'none';
+    }
+  }
+
   if (profPreviewName) {
     profPreviewName.textContent = (cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20);
   }
@@ -812,21 +1051,11 @@ function renderCustomizerPreview() {
   if (profBioCount) {
     profBioCount.textContent = `${(draftCard.bio || '').length}/140`;
   }
-  if (profAccentSwatches) {
-    const btns = profAccentSwatches.querySelectorAll('.prof-swatch');
-    for (let i = 0; i < btns.length; i++) {
-      const b = btns[i];
-      b.classList.toggle('active', String(b.dataset.color || '').toLowerCase() === draftCard.accent.toLowerCase());
-    }
+  if (profColorChip) {
+    profColorChip.style.background = draftCard.accent;
   }
-  if (profAccentCustomInput && profAccentCustomInput.value.toLowerCase() !== draftCard.accent.toLowerCase()) {
-    profAccentCustomInput.value = draftCard.accent;
-  }
-  if (profBannerSeg) {
-    const btns = profBannerSeg.querySelectorAll('button[data-banner]');
-    for (let i = 0; i < btns.length; i++) {
-      btns[i].classList.toggle('active', btns[i].dataset.banner === draftCard.banner);
-    }
+  if (profColorHexInput && document.activeElement !== profColorHexInput) {
+    profColorHexInput.value = draftCard.accent.toUpperCase();
   }
 }
 
@@ -843,7 +1072,9 @@ export function syncProfileCustomizerFromState(force = false) {
   if (profBioInput && document.activeElement !== profBioInput) {
     profBioInput.value = draftCard.bio || '';
   }
+  populateIconSelect();
   populateFeaturedSelect();
+  syncHsvFromHex(draftCard.accent);
   renderCustomizerPreview();
 }
 
@@ -863,46 +1094,125 @@ export function initProfileUI() {
     });
   }
 
-  // Build accent palette swatches
-  if (profAccentSwatches) {
-    profAccentSwatches.innerHTML = '';
-    for (let i = 0; i < PROFILE_ACCENTS.length; i++) {
-      const hex = PROFILE_ACCENTS[i];
-      const sw = document.createElement('button');
-      sw.type = 'button';
-      sw.className = 'prof-swatch';
-      sw.dataset.color = hex;
-      sw.style.background = hex;
-      sw.setAttribute('aria-label', `Accent ${hex}`);
-      sw.addEventListener('click', () => {
-        SFX.playButton('soft');
-        draftCard.accent = hex;
-        customizerDirty = true;
-        renderCustomizerPreview();
-      });
-      profAccentSwatches.appendChild(sw);
-    }
-  }
-
-  if (profAccentCustomInput) {
-    profAccentCustomInput.addEventListener('input', () => {
-      const v = String(profAccentCustomInput.value || '').trim().toLowerCase();
-      if (/^#[0-9a-f]{6}$/.test(v)) {
-        draftCard.accent = v;
-        customizerDirty = true;
-        renderCustomizerPreview();
-      }
+  // Native SpriteLab HSV color picker toggle & drag handlers
+  if (profColorTrigger && profColorPopover) {
+    profColorTrigger.addEventListener('click', () => {
+      SFX.playButton('soft');
+      const open = profColorPopover.style.display === 'none';
+      profColorPopover.style.display = open ? 'flex' : 'none';
+      profColorTrigger.classList.toggle('open', open);
+      profColorTrigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) syncHsvFromHex(draftCard.accent);
     });
   }
 
-  if (profBannerSeg) {
-    profBannerSeg.addEventListener('click', e => {
-      const btn = e.target.closest('button[data-banner]');
-      if (!btn || !btn.dataset.banner) return;
-      SFX.playButton('soft');
-      draftCard.banner = btn.dataset.banner;
+  if (profSvCanvas) {
+    let svDrag = false;
+    const pickSv = e => {
+      const rect = profSvCanvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pickerS = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      pickerV = clamp(1 - (e.clientY - rect.top) / rect.height, 0, 1);
+      applyPickedHsv();
+    };
+    profSvCanvas.addEventListener('pointerdown', e => {
+      svDrag = true;
+      try { profSvCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      pickSv(e);
+    });
+    profSvCanvas.addEventListener('pointermove', e => {
+      if (svDrag) pickSv(e);
+    });
+    const endSv = e => {
+      if (!svDrag) return;
+      svDrag = false;
+      try { profSvCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    profSvCanvas.addEventListener('pointerup', endSv);
+    profSvCanvas.addEventListener('pointercancel', endSv);
+  }
+
+  if (profHueCanvas) {
+    let hueDrag = false;
+    const pickHue = e => {
+      const rect = profHueCanvas.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      pickerH = clamp(((e.clientX - rect.left) / rect.width) * 360, 0, 359.9);
+      drawSvSquare();
+      applyPickedHsv();
+    };
+    profHueCanvas.addEventListener('pointerdown', e => {
+      hueDrag = true;
+      try { profHueCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      pickHue(e);
+    });
+    profHueCanvas.addEventListener('pointermove', e => {
+      if (hueDrag) pickHue(e);
+    });
+    const endHue = e => {
+      if (!hueDrag) return;
+      hueDrag = false;
+      try { profHueCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    profHueCanvas.addEventListener('pointerup', endHue);
+    profHueCanvas.addEventListener('pointercancel', endHue);
+  }
+
+  if (profColorHexInput) {
+    profColorHexInput.addEventListener('input', () => {
+      const norm = normalizeHex(profColorHexInput.value);
+      if (norm && norm.length === 7) {
+        draftCard.accent = norm;
+        customizerDirty = true;
+        syncHsvFromHex(norm);
+        renderCustomizerPreview();
+      }
+    });
+    profColorHexInput.addEventListener('blur', () => {
+      profColorHexInput.value = draftCard.accent.toUpperCase();
+    });
+  }
+
+  // Custom Icon picker (Character Look OR any user creation / animated thing!)
+  if (profIconSelect) {
+    profIconSelect.addEventListener('change', () => {
+      const sid = profIconSelect.value || '';
+      draftCard.iconSpriteId = sid;
+      if (sid) {
+        const sp = getSpriteById(sid);
+        if (sp) {
+          const pay = captureSpriteIconPayload(sp);
+          draftCard.iconFrames = pay.iconFrames;
+          draftCard.iconFps = pay.iconFps;
+          draftCard.avatar = pay.avatar;
+        }
+      } else {
+        draftCard.iconFrames = [];
+        draftCard.iconFps = 6;
+        draftCard.avatar = captureLocalAvatarPng();
+      }
       customizerDirty = true;
       renderCustomizerPreview();
+    });
+  }
+
+  if (profSnapLookBtn) {
+    profSnapLookBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.iconSpriteId = '';
+      draftCard.iconFrames = [];
+      draftCard.iconFps = 6;
+      draftCard.avatar = captureLocalAvatarPng();
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+
+  if (profDrawIconBtn) {
+    profDrawIconBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      emitWorldEvent('discover:close');
+      openEditor(null);
     });
   }
 
@@ -928,25 +1238,13 @@ export function initProfileUI() {
       draftCard.featuredSpriteId = sid;
       if (sid) {
         const sp = getSpriteById(sid);
-        draftCard.featuredName = sp ? String(sp.name || '').trim().toUpperCase().slice(0, 32) : '';
+        draftCard.featuredName = sp ? String(sp.name || '').trim().toUpperCase().slice(0, 24) : '';
         draftCard.featuredThumb = sp ? captureSpriteThumbPng(sp) : '';
       } else {
         draftCard.featuredName = '';
         draftCard.featuredThumb = '';
       }
       customizerDirty = true;
-    });
-  }
-
-  if (profSnapLookBtn) {
-    profSnapLookBtn.addEventListener('click', () => {
-      SFX.playButton('soft');
-      const png = captureLocalAvatarPng();
-      if (png) {
-        draftCard.avatar = png;
-        customizerDirty = true;
-        renderCustomizerPreview();
-      }
     });
   }
 
@@ -964,13 +1262,21 @@ export function initProfileUI() {
 
   if (profSaveBtn) {
     profSaveBtn.addEventListener('click', async () => {
-      if (!draftCard.avatar) {
+      if (draftCard.iconSpriteId) {
+        const sp = getSpriteById(draftCard.iconSpriteId);
+        if (sp) {
+          const pay = captureSpriteIconPayload(sp);
+          draftCard.iconFrames = pay.iconFrames;
+          draftCard.iconFps = pay.iconFps;
+          draftCard.avatar = pay.avatar;
+        }
+      } else if (!draftCard.avatar) {
         draftCard.avatar = captureLocalAvatarPng();
       }
       if (draftCard.featuredSpriteId && !draftCard.featuredThumb) {
         const sp = getSpriteById(draftCard.featuredSpriteId);
         if (sp) {
-          draftCard.featuredName = String(sp.name || '').trim().toUpperCase().slice(0, 32);
+          draftCard.featuredName = String(sp.name || '').trim().toUpperCase().slice(0, 24);
           draftCard.featuredThumb = captureSpriteThumbPng(sp);
         }
       }
@@ -994,7 +1300,6 @@ export function initProfileUI() {
     });
   }
 
-  // Keep customizer & open profile modal synced with live app events
   onWorldEvent('cloud:profile-updated', () => {
     syncProfileCustomizerFromState(false);
     if (profileModal && profileModal.classList.contains('open')) {
@@ -1018,6 +1323,7 @@ export function initProfileUI() {
     }
   });
   onWorldEvent('storage:sprites-saved', () => {
+    populateIconSelect();
     populateFeaturedSelect();
   });
 

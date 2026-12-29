@@ -1106,9 +1106,9 @@ async function ensureUserProfile(sb, user) {
         cloudCard.bio ||
         cloudCard.status ||
         cloudCard.avatar ||
+        cloudCard.iconFrames.length > 0 ||
         cloudCard.featuredSpriteId ||
-        cloudCard.accent !== '#f28c38' ||
-        cloudCard.banner !== 'GRID'
+        cloudCard.accent !== '#f28c38'
       );
       if (cloudCard.updatedAt > (localCard.updatedAt || 0) || (!localCard.updatedAt && cloudHasContent)) {
         state.profileCard = cloudCard;

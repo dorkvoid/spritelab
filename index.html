@@ -772,23 +772,31 @@
           <div class="discover-panel-card cloud-section" id="cloudProfileCardPane" style="margin:0;max-width:none;">
             <div class="discover-panel-head">
               <span>Profile Card</span>
-              <div class="row-inline" style="gap:6px;">
-                <button type="button" class="btn" id="profPreviewBtn" style="height:22px;padding:0 8px;font-family:var(--font-px-sm);font-size:12px;">Preview</button>
-              </div>
+              <button type="button" class="btn" id="profPreviewBtn" style="height:22px;padding:0 8px;font-family:var(--font-px-sm);font-size:12px;">Preview</button>
             </div>
 
             <div class="prof-mini-card" id="profMiniCard">
-              <canvas class="prof-mini-banner" id="profPreviewBannerCanvas" width="210" height="36"></canvas>
-              <div class="prof-mini-ident">
-                <div class="prof-mini-avatar-box" id="profMiniAvatarBox">
-                  <canvas id="profPreviewAvatarCanvas" width="58" height="58"></canvas>
-                  <img id="profPreviewAvatarImg" alt="" style="display:none;">
-                </div>
-                <div class="prof-mini-text">
+              <div class="prof-mini-avatar-box" id="profMiniAvatarBox">
+                <canvas id="profPreviewAvatarCanvas" width="58" height="58"></canvas>
+                <img id="profPreviewAvatarImg" alt="" style="display:none;">
+              </div>
+              <div class="prof-mini-text">
+                <div class="row-inline" style="gap:6px;min-width:0;">
                   <span class="prof-mini-name" id="profPreviewName">PLAYER</span>
-                  <span class="prof-mini-status" id="profPreviewStatus"></span>
+                  <span class="prof-mini-anim-tag" id="profPreviewAnimTag" style="display:none;"></span>
                 </div>
-                <button type="button" class="btn prof-snap-btn" id="profSnapLookBtn" data-tip="Capture current outfit">Use Look</button>
+                <span class="prof-mini-status" id="profPreviewStatus"></span>
+              </div>
+            </div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Icon</span>
+              <div class="prof-icon-controls">
+                <select class="ed-subtype-select prof-icon-select" id="profIconSelect" aria-label="Profile icon">
+                  <option value="">Character Look</option>
+                </select>
+                <button type="button" class="btn prof-icon-btn" id="profSnapLookBtn" data-tip="Capture current outfit">Refresh</button>
+                <button type="button" class="btn prof-icon-btn" id="profDrawIconBtn" data-tip="Create a new pixel icon">+ Draw</button>
               </div>
             </div>
 
@@ -806,22 +814,24 @@
             </div>
 
             <div class="prof-field-row">
-              <span class="lbl">Accent</span>
-              <div class="prof-accent-bar">
-                <div class="prof-swatches" id="profAccentSwatches"></div>
-                <input type="color" class="prof-color-input" id="profAccentCustomInput" value="#f28c38" aria-label="Custom accent color">
+              <span class="lbl">Color</span>
+              <div class="prof-color-row">
+                <button type="button" class="prof-color-trigger" id="profColorTrigger" aria-label="Pick accent color" aria-expanded="false">
+                  <span class="prof-color-chip" id="profColorChip"></span>
+                  <span class="prof-color-trigger-lbl">Pick</span>
+                </button>
+                <input type="text" class="cloud-input prof-hex-input" id="profColorHexInput" maxlength="7" value="#f28c38" autocomplete="off" spellcheck="false" aria-label="Hex accent color">
               </div>
             </div>
 
-            <div class="prof-field-row">
-              <span class="lbl">Banner</span>
-              <div class="seg-group prof-banner-seg" id="profBannerSeg" role="group" aria-label="Profile banner pattern">
-                <button type="button" class="btn" data-banner="NONE">None</button>
-                <button type="button" class="btn active" data-banner="GRID">Grid</button>
-                <button type="button" class="btn" data-banner="STARS">Stars</button>
-                <button type="button" class="btn" data-banner="CLOUDS">Clouds</button>
-                <button type="button" class="btn" data-banner="STRIPES">Stripes</button>
-                <button type="button" class="btn" data-banner="CHECKER">Checker</button>
+            <div class="prof-color-popover" id="profColorPopover" style="display:none;">
+              <div class="prof-sv-wrap">
+                <canvas class="prof-sv-canvas" id="profSvCanvas" width="240" height="108"></canvas>
+                <div class="prof-sv-cursor" id="profSvCursor"></div>
+              </div>
+              <div class="prof-hue-wrap">
+                <canvas class="prof-hue-canvas" id="profHueCanvas" width="240" height="14"></canvas>
+                <div class="prof-hue-cursor" id="profHueCursor"></div>
               </div>
             </div>
 
@@ -889,18 +899,11 @@
 </div>
 
 <!-- =========================================================================
-     PLAYER PROFILE CARD MODAL (CLICK ANY PLAYER IN-WORLD, ONLINE, OR DISCOVER)
+     PLAYER PROFILE CARD MODAL (CLEAN MANYLAND / PICTORBIT-STYLE CARD)
      ========================================================================= -->
 <div class="modal-backdrop profile-backdrop" id="profileModal" role="dialog" aria-modal="true" aria-label="Player profile">
   <div class="modal-box profile-modal" id="profileModalBox">
-    <div class="profile-banner-wrap">
-      <canvas class="profile-banner-canvas" id="profileBannerCanvas" width="230" height="44"></canvas>
-      <button type="button" class="btn btn-icon profile-close-x" id="closeProfileX" title="Close" aria-label="Close profile">
-        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
-      </button>
-    </div>
-
-    <div class="profile-head-strip">
+    <div class="profile-card-head">
       <div class="profile-avatar-frame" id="profileAvatarFrame">
         <canvas id="profileAvatarCanvas" width="58" height="58"></canvas>
         <img id="profileAvatarImg" alt="" style="display:none;">
@@ -914,8 +917,12 @@
         <div class="profile-status-line" id="profileStatusEl" style="display:none;"></div>
         <div class="profile-meta-line" id="profileMetaEl"></div>
       </div>
-      <div class="profile-actions" id="profileActionsEl"></div>
+      <button type="button" class="btn btn-icon profile-close-x" id="closeProfileX" title="Close" aria-label="Close profile">
+        <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+      </button>
     </div>
+
+    <div class="profile-actions-bar" id="profileActionsEl" style="display:none;"></div>
 
     <div class="modal-body profile-body" id="profileBodyEl">
       <div class="profile-bio" id="profileBioEl" style="display:none;"></div>

@@ -1121,25 +1121,15 @@ export const PHYS = {
 
 export const BASE_PALETTE = ['#000000', '#ffffff'];
 
-export const PROFILE_BANNERS = ['GRID', 'STARS', 'CLOUDS', 'STRIPES', 'CHECKER', 'NONE'];
-export const PROFILE_ACCENTS = [
-  '#f28c38',
-  '#7be098',
-  '#6ec4ff',
-  '#e879b9',
-  '#c49bff',
-  '#ffd166',
-  '#ff7a7a',
-  '#d8dce6'
-];
-
 export function defaultProfileCard() {
   return {
     bio: '',
     status: '',
     accent: '#f28c38',
-    banner: 'GRID',
     avatar: '',
+    iconSpriteId: '',
+    iconFrames: [],
+    iconFps: 6,
     featuredSpriteId: '',
     featuredName: '',
     featuredThumb: '',
@@ -1157,10 +1147,22 @@ export function sanitizeProfileCard(raw) {
     : '';
   const accentRaw = typeof raw.accent === 'string' ? raw.accent.trim() : '';
   const accent = /^#[0-9a-fA-F]{6}$/.test(accentRaw) ? accentRaw.toLowerCase() : base.accent;
-  const bannerRaw = typeof raw.banner === 'string' ? raw.banner.trim().toUpperCase() : '';
-  const banner = PROFILE_BANNERS.includes(bannerRaw) ? bannerRaw : base.banner;
   const avatarRaw = typeof raw.avatar === 'string' ? raw.avatar.trim() : '';
   const avatar = (avatarRaw.startsWith('data:image/png;base64,') && avatarRaw.length <= 16000) ? avatarRaw : '';
+  const iconSpriteId = typeof raw.iconSpriteId === 'string' ? raw.iconSpriteId.trim().slice(0, 80) : '';
+  const iconFrames = [];
+  if (Array.isArray(raw.iconFrames)) {
+    let totalBytes = 0;
+    for (let i = 0; i < raw.iconFrames.length && iconFrames.length < 8; i++) {
+      const f = typeof raw.iconFrames[i] === 'string' ? raw.iconFrames[i].trim() : '';
+      if (!f.startsWith('data:image/png;base64,') || f.length > 6000) continue;
+      if (totalBytes + f.length > 14000 && iconFrames.length > 0) break;
+      iconFrames.push(f);
+      totalBytes += f.length;
+    }
+  }
+  const rawFps = Number(raw.iconFps);
+  const iconFps = Number.isFinite(rawFps) ? Math.max(1, Math.min(16, Math.round(rawFps))) : 6;
   const featuredSpriteId = typeof raw.featuredSpriteId === 'string' ? raw.featuredSpriteId.trim().slice(0, 80) : '';
   const featuredName = typeof raw.featuredName === 'string'
     ? raw.featuredName.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
@@ -1176,8 +1178,10 @@ export function sanitizeProfileCard(raw) {
     bio,
     status,
     accent,
-    banner,
     avatar,
+    iconSpriteId,
+    iconFrames,
+    iconFps,
     featuredSpriteId,
     featuredName,
     featuredThumb,
