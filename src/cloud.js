@@ -1406,27 +1406,35 @@ async function runSyncCloudNow(opts = null) {
       }
     }
 
-    // Restore cloud motion bar assignments on fresh devices or when local motion bars are empty
-    const hasLocalMotionBars = Boolean(
-      state.bodyMotionBars
-      && typeof state.bodyMotionBars === 'object'
-      && Object.values(state.bodyMotionBars).some(arr => Array.isArray(arr) && arr.some(Boolean))
-    );
-    if ((wasFreshLocal || !hasLocalMotionBars) && profile && profile.prefs && profile.prefs.bodyMotionBars && typeof profile.prefs.bodyMotionBars === 'object') {
-      const cleanBars = {};
+    // Safely merge cloud motion bar assignments per-body (fills in missing bodies without clobbering local ones)
+    if (profile && profile.prefs && profile.prefs.bodyMotionBars && typeof profile.prefs.bodyMotionBars === 'object') {
+      const mergedBars = {};
+      if (!wasFreshLocal && state.bodyMotionBars && typeof state.bodyMotionBars === 'object') {
+        for (const [bKey, arr] of Object.entries(state.bodyMotionBars)) {
+          if (!Array.isArray(arr)) continue;
+          const slots = new Array(MOTION_BAR_SLOTS).fill(null);
+          for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
+            const sid = arr[i];
+            if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
+          }
+          if (slots.some(Boolean)) mergedBars[bKey] = slots;
+        }
+      }
+      let addedFromCloud = false;
       for (const [bKey, arr] of Object.entries(profile.prefs.bodyMotionBars)) {
-        if (!Array.isArray(arr)) continue;
+        if (mergedBars[bKey] || !Array.isArray(arr)) continue;
         const slots = new Array(MOTION_BAR_SLOTS).fill(null);
         for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
           const sid = arr[i];
-          if (typeof sid === 'string' && getSpriteById(sid)) {
-            slots[i] = sid;
-          }
+          if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
         }
-        if (slots.some(Boolean)) cleanBars[bKey] = slots;
+        if (slots.some(Boolean)) {
+          mergedBars[bKey] = slots;
+          addedFromCloud = true;
+        }
       }
-      if (Object.keys(cleanBars).length > 0) {
-        state.bodyMotionBars = cleanBars;
+      if (addedFromCloud) {
+        state.bodyMotionBars = mergedBars;
         prefsChanged = true;
       }
     }
