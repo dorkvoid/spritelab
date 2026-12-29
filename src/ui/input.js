@@ -44,12 +44,14 @@ import { applyEditorFx, cancelEditorFx, isEditorFxOpen, openEditorFx } from '../
 import { closeEditor, readSystemClipboardIntoEditor, saveCurrentSprite } from '../editor/io.js';
 import { refreshEditorAll } from '../editor/render.js';
 import {
+  beginFreeTransform,
   cancelFloatingSelection,
   clearEditorSelection,
   commitFloatingSelection,
   copyEditorSelection,
   deleteSelectedPixels,
   editorHasSelection,
+  isFloatingTransformed,
   pasteEditorClipboard,
   selectAllEditorPixels,
   writeStampToSystemClipboard
@@ -1022,7 +1024,7 @@ export function initGlobalInputEvents() {
         if (closeOpenCustomSelect(true)) return;
         if (isEditorFxOpen()) {
           cancelEditorFx(false);
-        } else if (editor.floating && Math.abs(editor.floating.angle || 0) > 0.001) {
+        } else if (editor.floating && isFloatingTransformed(editor.floating)) {
           cancelFloatingSelection(true);
         } else if (editorHasSelection()) {
           clearEditorSelection(true, true);
@@ -1099,6 +1101,7 @@ export function initGlobalInputEvents() {
           if (e.key === 'ArrowDown') { e.preventDefault(); nudgeEditorFrame(0, 1); return; }
           if (e.code === 'KeyD') { e.preventDefault(); clearEditorSelection(true, true); return; }
           if (e.code === 'KeyA') { e.preventDefault(); selectAllEditorPixels(); return; }
+          if (e.code === 'KeyT') { e.preventDefault(); beginFreeTransform(); return; }
           if (e.code === 'KeyU') { e.preventDefault(); openEditorFx('hsl'); return; }
         }
         if (!e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey) {
@@ -1148,7 +1151,10 @@ export function initGlobalInputEvents() {
           else if (e.code === 'KeyL') setEditorTool('line');
           else if (e.code === 'KeyR') setEditorTool('rect');
           else if (e.code === 'KeyO') setEditorTool('circle');
-          else if (e.code === 'KeyM') {
+          else if (e.code === 'KeyT') {
+            e.preventDefault();
+            beginFreeTransform();
+          } else if (e.code === 'KeyM') {
             toggleSymmetryEnabled();
           }
         }

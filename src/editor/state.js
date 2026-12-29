@@ -180,9 +180,10 @@ export const editor = {
   undoStack: [],
   redoStack: [],
   selection: null,            // Uint8Array(size * size) | null
-  floating: null,             // { pixels, ox, oy, startOx, startOy, baseMask, srcPixels, srcW, srcH, srcMinX, srcMinY, angle, rotMode, rotPixels, rotW, rotH, rotOx, rotOy, rotCache, preLiftFrame, undoPushed } | null
+  floating: null,             // { pixels, ox, oy, startOx, startOy, baseMask, srcPixels, srcW, srcH, srcMinX, srcMinY, dstW, dstH, flipH, flipV, angle, rotMode, rotPixels, rotW, rotH, rotOx, rotOy, rotCache, preLiftFrame, undoPushed, transformActive } | null
   rotMode: 'rotsprite',       // 'rotsprite' (8x Scale2x) | 'nearest' (fast)
-  hoverTransformHandle: null, // 'rotate-top' | 'rotate-corner' | 'move' | null
+  hoverTransformHandle: null, // 'rotate-top' | 'rotate-corner' | 'scale-n'..'scale-sw' | 'move' | null
+  transformDrag: null,        // active resize/stretch drag snapshot
   rotDragStartPtrAngle: 0,
   rotDragStartAngle: 0,
   selDragMode: 'replace',     // 'replace' | 'add' | 'sub'

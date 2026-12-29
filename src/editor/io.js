@@ -88,7 +88,7 @@ import {
   updateLightOptionsUI,
   updatePreviewHeaderUI
 } from './render.js';
-import { commitFloatingSelection, updateSelectionUI } from './selection.js';
+import { commitFloatingSelection, ensureFloatingTransformSource, updateSelectionUI } from './selection.js';
 import {
   editor,
   getEditorLightColor,
@@ -594,8 +594,13 @@ export function pastePixelsAsFloatingSelection(extracted, successMsg) {
     oy: 0,
     startOx: 0,
     startOy: 0,
-    baseMask: mask.slice()
+    baseMask: mask.slice(),
+    hadPriorSelection: false,
+    preLiftFrame: null,
+    undoPushed: true,
+    transformActive: false
   };
+  ensureFloatingTransformSource(editor.floating);
   editor.selection = mask;
   if (paletteChanged) {
     renderPaletteSwatches();

@@ -89,6 +89,7 @@ import {
 } from '../dom.js';
 import { markEditorDirty } from '../editor/draft.js';
 import { renderEditorPreview, updateFarbackOptionsUI } from '../editor/render.js';
+import { getResizeCursorClassForHandle, normalizeAngleDeg, transformSpriteBuffer } from '../editor/rotsprite.js';
 import { editor } from '../editor/state.js';
 import {
   computeAtmosphericTintStrength,
@@ -172,7 +173,11 @@ const sc = {
   polyPoints: [],
   lassoPoints: [],
   selection: null,       // Uint8Array(W * H) | null
-  floating: null,        // { basePixels, baseMask, ox, oy, startOx, startOy, fromStamp, stampSpriteId, stampScale, stampFlip } | null
+  floating: null,        // { basePixels, baseMask, ox, oy, startOx, startOy, fromStamp, srcPixels, srcW, srcH, srcMinX, srcMinY, dstW, dstH, flipH, flipV, angle, rotPixels, rotW, rotH, rotOx, rotOy, rotCache, preLiftPixels, undoPushed, hadPriorSelection, transformActive } | null
+  hoverTransformHandle: null,
+  transformDrag: null,
+  rotDragStartPtrAngle: 0,
+  rotDragStartAngle: 0,
   clipboard: null,       // { w, h, pixels, mask } | null
   selDragMode: 'replace',
   selDragEndX: 0,
@@ -416,6 +421,8 @@ function doSceneryUndo() {
   sc.lassoPoints.length = 0;
   sc.selection = null;
   sc.floating = null;
+  sc.hoverTransformHandle = null;
+  sc.transformDrag = null;
   commitActivePixels(true);
   updateSelectionUI();
   renderLayerList();
@@ -448,6 +455,8 @@ function doSceneryRedo() {
   sc.lassoPoints.length = 0;
   sc.selection = null;
   sc.floating = null;
+  sc.hoverTransformHandle = null;
+  sc.transformDrag = null;
   commitActivePixels(true);
   updateSelectionUI();
   renderLayerList();
@@ -501,14 +510,202 @@ function updateSelectionUI() {
   syncScModifierUI();
 }
 
+function isScScaleHandle(kind) {
+  return typeof kind === 'string' && kind.startsWith('scale-');
+}
+
+function isScFloatingTransformed(fl = sc.floating) {
+  if (!fl) return false;
+  if (fl.transformActive) return true;
+  if (Math.abs(Number(fl.angle) || 0) > 0.001) return true;
+  if (fl.flipH || fl.flipV) return true;
+  if (Number.isFinite(fl.dstW) && Number.isFinite(fl.srcW) && fl.dstW !== fl.srcW) return true;
+  if (Number.isFinite(fl.dstH) && Number.isFinite(fl.srcH) && fl.dstH !== fl.srcH) return true;
+  return false;
+}
+
+function isScFloatingUsingRotBuffer(fl = sc.floating) {
+  if (!fl || !Array.isArray(fl.rotPixels) || !Number.isFinite(fl.rotW)) return false;
+  return Math.abs(Number(fl.angle) || 0) > 0.001 ||
+    Boolean(fl.flipH) ||
+    Boolean(fl.flipV) ||
+    (Number.isFinite(fl.dstW) && fl.dstW !== fl.srcW) ||
+    (Number.isFinite(fl.dstH) && fl.dstH !== fl.srcH);
+}
+
+function ensureScFloatingTransformSource(fl = sc.floating) {
+  if (!fl) return null;
+  if (Array.isArray(fl.srcPixels) && Number.isFinite(fl.srcW)) {
+    if (!Number.isFinite(fl.dstW) || fl.dstW < 1) fl.dstW = Math.max(1, fl.srcW);
+    if (!Number.isFinite(fl.dstH) || fl.dstH < 1) fl.dstH = Math.max(1, fl.srcH);
+    if (typeof fl.flipH !== 'boolean') fl.flipH = false;
+    if (typeof fl.flipV !== 'boolean') fl.flipV = false;
+    return fl;
+  }
+  const px = fl.basePixels;
+  const mask = fl.baseMask;
+  let minX = W, maxX = -1, minY = H, maxY = -1;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      if (mask && !mask[row + x]) continue;
+      if (!px || !px[row + x]) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    fl.srcPixels = [];
+    fl.srcW = 0;
+    fl.srcH = 0;
+    fl.srcMinX = 0;
+    fl.srcMinY = 0;
+    fl.dstW = 0;
+    fl.dstH = 0;
+    fl.flipH = false;
+    fl.flipV = false;
+    fl.angle = 0;
+    fl.rotPixels = [];
+    fl.rotW = 0;
+    fl.rotH = 0;
+    fl.rotOx = 0;
+    fl.rotOy = 0;
+    fl.rotCache = null;
+    return fl;
+  }
+  const sw = maxX - minX + 1;
+  const sh = maxY - minY + 1;
+  const srcPixels = new Array(sw * sh).fill(null);
+  for (let y = 0; y < sh; y++) {
+    const sRow = (minY + y) * W + minX;
+    const dRow = y * sw;
+    for (let x = 0; x < sw; x++) {
+      if (mask && !mask[sRow + x]) continue;
+      srcPixels[dRow + x] = px[sRow + x];
+    }
+  }
+  fl.srcPixels = srcPixels;
+  fl.srcW = sw;
+  fl.srcH = sh;
+  fl.srcMinX = minX;
+  fl.srcMinY = minY;
+  fl.dstW = sw;
+  fl.dstH = sh;
+  fl.flipH = false;
+  fl.flipV = false;
+  fl.angle = Number(fl.angle) || 0;
+  fl.rotPixels = srcPixels.slice();
+  fl.rotW = sw;
+  fl.rotH = sh;
+  fl.rotOx = 0;
+  fl.rotOy = 0;
+  fl.rotCache = null;
+  return fl;
+}
+
+function rebuildScFloatingTransformed(fl = sc.floating) {
+  if (!fl) return false;
+  ensureScFloatingTransformSource(fl);
+  if (!fl.srcW || !fl.srcH) {
+    fl.rotPixels = [];
+    fl.rotW = 0;
+    fl.rotH = 0;
+    fl.rotOx = 0;
+    fl.rotOy = 0;
+    return false;
+  }
+  const res = transformSpriteBuffer(
+    fl.srcPixels,
+    fl.srcW,
+    fl.srcH,
+    {
+      dstW: fl.dstW,
+      dstH: fl.dstH,
+      angleDeg: fl.angle || 0,
+      flipH: Boolean(fl.flipH),
+      flipV: Boolean(fl.flipV),
+      mode: 'rotsprite'
+    },
+    fl.rotCache
+  );
+  fl.rotPixels = res.pixels;
+  fl.rotW = res.w;
+  fl.rotH = res.h;
+  fl.rotOx = res.offsetX;
+  fl.rotOy = res.offsetY;
+  fl.rotCache = res.cache;
+  return true;
+}
+
+function syncScFloatingMask(tileX) {
+  const fl = sc.floating;
+  if (!fl) return;
+  if (!isScFloatingUsingRotBuffer(fl)) {
+    sc.selection = shiftScMask(fl.baseMask, fl.ox || 0, fl.oy || 0, tileX);
+    return;
+  }
+  const mask = new Uint8Array(W * H);
+  let any = false;
+  if (fl.rotPixels && fl.rotW > 0 && fl.rotH > 0) {
+    const baseX = fl.srcMinX + fl.rotOx + (fl.ox || 0);
+    const baseY = fl.srcMinY + fl.rotOy + (fl.oy || 0);
+    for (let y = 0; y < fl.rotH; y++) {
+      const ny = baseY + y;
+      if (ny < 0 || ny >= H) continue;
+      const srcRow = y * fl.rotW;
+      const dstRow = ny * W;
+      for (let x = 0; x < fl.rotW; x++) {
+        if (!fl.rotPixels[srcRow + x]) continue;
+        let nx = baseX + x;
+        if (tileX) nx = ((nx % W) + W) % W;
+        else if (nx < 0 || nx >= W) continue;
+        mask[dstRow + nx] = 1;
+        any = true;
+      }
+    }
+  }
+  sc.selection = any ? mask : null;
+}
+
 function rebuildScFloatCanvas() {
   if (!scFloatCtx) return;
   scFloatCtx.clearRect(0, 0, W, H);
   if (!sc.floating) return;
   const img = scFloatCtx.createImageData(W, H);
   const data = img.data;
-  const px = sc.floating.basePixels;
-  const mask = sc.floating.baseMask;
+  const fl = sc.floating;
+  if (isScFloatingUsingRotBuffer(fl)) {
+    const layer = getActiveLayer();
+    const tileX = layer ? (layer.tileX !== false) : true;
+    const baseX = fl.srcMinX + fl.rotOx + (fl.ox || 0);
+    const baseY = fl.srcMinY + fl.rotOy + (fl.oy || 0);
+    for (let y = 0; y < fl.rotH; y++) {
+      const ny = baseY + y;
+      if (ny < 0 || ny >= H) continue;
+      const srcRow = y * fl.rotW;
+      for (let x = 0; x < fl.rotW; x++) {
+        const hex = fl.rotPixels[srcRow + x];
+        if (!hex) continue;
+        let nx = baseX + x;
+        if (tileX) nx = ((nx % W) + W) % W;
+        else if (nx < 0 || nx >= W) continue;
+        const rgb = hexToRgb(hex);
+        const a255 = Math.round(clamp(rgb.a, 0, 1) * 255);
+        if (a255 <= 0) continue;
+        const off = (ny * W + nx) * 4;
+        data[off] = rgb.r;
+        data[off + 1] = rgb.g;
+        data[off + 2] = rgb.b;
+        data[off + 3] = a255;
+      }
+    }
+    scFloatCtx.putImageData(img, 0, 0);
+    return;
+  }
+  const px = fl.basePixels;
+  const mask = fl.baseMask;
   for (let i = 0; i < W * H; i++) {
     if (!mask[i]) continue;
     const hex = px[i];
@@ -549,6 +746,25 @@ function shiftScMask(baseMask, ox, oy, tileX) {
 function compositeFloatingInto(basePixels, floating, tileX) {
   const out = basePixels.slice();
   if (!floating) return out;
+  if (isScFloatingUsingRotBuffer(floating)) {
+    const baseX = floating.srcMinX + floating.rotOx + (floating.ox || 0);
+    const baseY = floating.srcMinY + floating.rotOy + (floating.oy || 0);
+    for (let y = 0; y < floating.rotH; y++) {
+      const ny = baseY + y;
+      if (ny < 0 || ny >= H) continue;
+      const srcRow = y * floating.rotW;
+      const dstRow = ny * W;
+      for (let x = 0; x < floating.rotW; x++) {
+        const hex = floating.rotPixels[srcRow + x];
+        if (!hex) continue;
+        let nx = baseX + x;
+        if (tileX) nx = ((nx % W) + W) % W;
+        else if (nx < 0 || nx >= W) continue;
+        out[dstRow + nx] = hex;
+      }
+    }
+    return out;
+  }
   const { basePixels: fp, baseMask: fm, ox, oy } = floating;
   for (let y = 0; y < H; y++) {
     const ny = y + oy;
@@ -577,11 +793,43 @@ function commitScFloating(persist = true) {
   if (layer && sc.activePixels) {
     sc.activePixels = compositeFloatingInto(sc.activePixels, sc.floating, layer.tileX !== false);
     sc.floating = null;
+    sc.hoverTransformHandle = null;
+    sc.transformDrag = null;
     commitActivePixels(persist);
   } else {
     sc.floating = null;
+    sc.hoverTransformHandle = null;
+    sc.transformDrag = null;
   }
   updateSelectionUI();
+  return true;
+}
+
+function cancelScFloatingTransform() {
+  const fl = sc.floating;
+  if (!fl) return false;
+  const layer = getActiveLayer();
+  if (fl.preLiftPixels && layer) {
+    sc.activePixels = fl.preLiftPixels.slice();
+    sc.selection = fl.hadPriorSelection === false ? null : (fl.baseMask ? fl.baseMask.slice() : null);
+    if (fl.undoPushed && sc.undoStack.length > 0) {
+      sc.undoStack.pop();
+      updateUndoRedoButtons();
+    }
+    syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
+  } else {
+    if (fl.undoPushed && sc.undoStack.length > 0) {
+      sc.undoStack.pop();
+      updateUndoRedoButtons();
+    }
+    sc.selection = null;
+  }
+  sc.floating = null;
+  sc.hoverTransformHandle = null;
+  sc.transformDrag = null;
+  updateSelectionUI();
+  renderSceneryStudioCanvas();
+  setStatus('TRANSFORM CANCELED');
   return true;
 }
 
@@ -589,12 +837,15 @@ function clearScSelection(commitFloat = true, render = true) {
   if (commitFloat && sc.floating) commitScFloating(true);
   sc.selection = null;
   sc.floating = null;
+  sc.hoverTransformHandle = null;
+  sc.transformDrag = null;
   updateSelectionUI();
   if (render) renderSceneryStudioCanvas();
 }
 
-function liftScSelectionToFloating() {
+function liftScSelectionToFloating(opts = null) {
   if (!sc.selection || !sc.activePixels) return false;
+  const preLiftPixels = sc.activePixels.slice();
   const basePixels = new Array(W * H).fill(null);
   const baseMask = new Uint8Array(W * H);
   let any = false;
@@ -607,6 +858,9 @@ function liftScSelectionToFloating() {
       any = true;
     }
   }
+  if (opts && opts.requirePixels && !any) {
+    return false;
+  }
   sc.floating = {
     basePixels,
     baseMask,
@@ -615,13 +869,302 @@ function liftScSelectionToFloating() {
     startOx: 0,
     startOy: 0,
     fromStamp: false,
-    label: 'SELECTION'
+    label: 'SELECTION',
+    preLiftPixels,
+    undoPushed: Boolean(opts && opts.undoPushed),
+    hadPriorSelection: opts && opts.hadPriorSelection === false ? false : true,
+    transformActive: Boolean(opts && opts.transformActive)
   };
+  ensureScFloatingTransformSource(sc.floating);
   rebuildScFloatCanvas();
   const layer = getActiveLayer();
   if (layer) syncSceneryLayerCanvasFromPixels(layer, sc.activePixels);
   updateSelectionUI();
   return any;
+}
+
+function beginScFreeTransform() {
+  if (sc.preview) setScPreviewMode(false);
+  const layer = getActiveLayer();
+  if (!layer || !sc.activePixels) {
+    SFX.playError();
+    return false;
+  }
+  if (sc.floating) {
+    ensureScFloatingTransformSource(sc.floating);
+    sc.floating.transformActive = true;
+    updateContextBarUI();
+    renderSceneryStudioCanvas();
+    setStatus(`TRANSFORM ${sc.floating.dstW}X${sc.floating.dstH}`);
+    return true;
+  }
+  const hadPriorSelection = scHasSelection();
+  if (!hadPriorSelection) {
+    const mask = new Uint8Array(W * H);
+    let count = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (sc.activePixels[i]) {
+        mask[i] = 1;
+        count++;
+      }
+    }
+    if (count === 0) {
+      SFX.playError();
+      setStatus('NOTHING TO TRANSFORM');
+      return false;
+    }
+    sc.selection = mask;
+  }
+  pushUndoSnapshot();
+  const ok = liftScSelectionToFloating({
+    undoPushed: true,
+    requirePixels: true,
+    transformActive: true,
+    hadPriorSelection
+  });
+  if (!ok) {
+    sc.undoStack.pop();
+    updateUndoRedoButtons();
+    if (!hadPriorSelection) sc.selection = null;
+    SFX.playError();
+    setStatus('SELECTION EMPTY');
+    return false;
+  }
+  updateContextBarUI();
+  renderSceneryStudioCanvas();
+  setStatus(`TRANSFORM ${sc.floating.dstW}X${sc.floating.dstH}`);
+  return true;
+}
+
+function setScFloatingBoxTransform(next) {
+  const fl = sc.floating ? ensureScFloatingTransformSource(sc.floating) : null;
+  if (!fl || !fl.srcW || !fl.srcH) return false;
+  const nextW = clamp(Math.round(Number(next.dstW) || fl.dstW || fl.srcW), 1, W * 2);
+  const nextH = clamp(Math.round(Number(next.dstH) || fl.dstH || fl.srcH), 1, H * 2);
+  const nextOx = Number.isFinite(next.ox) ? Math.round(next.ox) : (fl.ox || 0);
+  const nextOy = Number.isFinite(next.oy) ? Math.round(next.oy) : (fl.oy || 0);
+  const nextFlipH = typeof next.flipH === 'boolean' ? next.flipH : Boolean(fl.flipH);
+  const nextFlipV = typeof next.flipV === 'boolean' ? next.flipV : Boolean(fl.flipV);
+  const changed =
+    nextW !== fl.dstW ||
+    nextH !== fl.dstH ||
+    nextOx !== fl.ox ||
+    nextOy !== fl.oy ||
+    nextFlipH !== fl.flipH ||
+    nextFlipV !== fl.flipV;
+  fl.dstW = nextW;
+  fl.dstH = nextH;
+  fl.ox = nextOx;
+  fl.oy = nextOy;
+  fl.flipH = nextFlipH;
+  fl.flipV = nextFlipV;
+  fl.transformActive = true;
+  if (!changed) return true;
+  const layer = getActiveLayer();
+  const tileX = layer ? (layer.tileX !== false) : true;
+  rebuildScFloatingTransformed(fl);
+  rebuildScFloatCanvas();
+  syncScFloatingMask(tileX);
+  renderSceneryStudioCanvas();
+  setStatus(`SIZE ${fl.dstW}X${fl.dstH}${fl.flipH || fl.flipV ? ' FLIP' : ''}`);
+  return true;
+}
+
+function setScFloatingRotation(angleDeg) {
+  const fl = sc.floating ? ensureScFloatingTransformSource(sc.floating) : null;
+  if (!fl || !fl.srcW || !fl.srcH) return false;
+  const norm = normalizeAngleDeg(angleDeg);
+  if (Math.abs((fl.angle || 0) - norm) < 0.001 && fl.transformActive) return true;
+  fl.angle = norm;
+  fl.transformActive = true;
+  const layer = getActiveLayer();
+  const tileX = layer ? (layer.tileX !== false) : true;
+  rebuildScFloatingTransformed(fl);
+  rebuildScFloatCanvas();
+  syncScFloatingMask(tileX);
+  renderSceneryStudioCanvas();
+  setStatus(`ROTATE ${Math.round(norm)}°`);
+  return true;
+}
+
+function getScSelectionTransformGeometry(pxScale = getBackingScale(sc.zoom)) {
+  if (!scHasSelection() && !sc.floating) return null;
+  const cw = W * pxScale;
+  const ch = H * pxScale;
+  const fl = sc.floating;
+
+  let minX;
+  let minY;
+  let maxX;
+  let maxY;
+  let angle = 0;
+
+  if (fl) {
+    ensureScFloatingTransformSource(fl);
+    if (fl.srcW > 0 && fl.srcH > 0) {
+      const boxW = Math.max(1, Number(fl.dstW) || fl.srcW);
+      const boxH = Math.max(1, Number(fl.dstH) || fl.srcH);
+      minX = fl.srcMinX + (fl.ox || 0);
+      minY = fl.srcMinY + (fl.oy || 0);
+      maxX = minX + boxW - 1;
+      maxY = minY + boxH - 1;
+      angle = Number(fl.angle) || 0;
+    }
+  }
+
+  if (minX === undefined) {
+    if (!sc.selection) return null;
+    minX = W; maxX = -1; minY = H; maxY = -1;
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let x = 0; x < W; x++) {
+        if (!sc.selection[row + x]) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+  }
+
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
+  const x0 = minX * pxScale;
+  const y0 = minY * pxScale;
+  const x1 = (maxX + 1) * pxScale;
+  const y1 = (maxY + 1) * pxScale;
+  const cx = (x0 + x1) * 0.5;
+  const cy = (y0 + y1) * 0.5;
+  const rad = (angle * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  const rotPt = (px, py) => {
+    const dx = px - cx;
+    const dy = py - cy;
+    return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+  };
+
+  const rawCorners = [rotPt(x0, y0), rotPt(x1, y0), rotPt(x1, y1), rotPt(x0, y1)];
+  const cornerDefs = [
+    { kind: 'scale-nw', hx: -1, hy: -1 },
+    { kind: 'scale-ne', hx: 1, hy: -1 },
+    { kind: 'scale-se', hx: 1, hy: 1 },
+    { kind: 'scale-sw', hx: -1, hy: 1 }
+  ];
+  const handlePad = 5;
+  const cornerHandles = rawCorners.map((pt, i) => ({
+    x: clamp(pt.x, handlePad, Math.max(handlePad, cw - handlePad)),
+    y: clamp(pt.y, handlePad, Math.max(handlePad, ch - handlePad)),
+    kind: cornerDefs[i].kind,
+    hx: cornerDefs[i].hx,
+    hy: cornerDefs[i].hy
+  }));
+
+  const rawEdges = [rotPt(cx, y0), rotPt(x1, cy), rotPt(cx, y1), rotPt(x0, cy)];
+  const edgeDefs = [
+    { kind: 'scale-n', hx: 0, hy: -1, span: x1 - x0 },
+    { kind: 'scale-e', hx: 1, hy: 0, span: y1 - y0 },
+    { kind: 'scale-s', hx: 0, hy: 1, span: x1 - x0 },
+    { kind: 'scale-w', hx: -1, hy: 0, span: y1 - y0 }
+  ];
+  const edgeHandles = rawEdges.map((pt, i) => ({
+    x: clamp(pt.x, handlePad, Math.max(handlePad, cw - handlePad)),
+    y: clamp(pt.y, handlePad, Math.max(handlePad, ch - handlePad)),
+    kind: edgeDefs[i].kind,
+    hx: edgeDefs[i].hx,
+    hy: edgeDefs[i].hy,
+    show: edgeDefs[i].span >= 18
+  }));
+
+  const topMid = rawEdges[0];
+  let stemEndX = topMid.x + sin * 18;
+  let stemEndY = topMid.y - cos * 18;
+  const topPad = 8;
+  if (stemEndY < topPad && Math.abs(angle) < 35 && y0 < 16) {
+    stemEndY = Math.min(ch - topPad, Math.max(topPad, y0 + 18));
+  }
+  const topHandle = {
+    x: clamp(stemEndX, topPad, Math.max(topPad, cw - topPad)),
+    y: clamp(stemEndY, topPad, Math.max(topPad, ch - topPad))
+  };
+
+  return {
+    minX, minY, maxX, maxY, w, h, x0, y0, x1, y1, cx, cy, angle, rad, cos, sin,
+    corners: rawCorners, cornerHandles, edgeHandles, topMid, topHandle,
+    isFloating: Boolean(fl), pxScale
+  };
+}
+
+function hitTestScSelectionHandle(clientX, clientY) {
+  if (!scCanvas || sc.preview || (!scHasSelection() && !sc.floating)) return null;
+  const pxScale = getBackingScale(sc.zoom);
+  const geom = getScSelectionTransformGeometry(pxScale);
+  if (!geom) return null;
+  const rect = scCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const px = ((clientX - rect.left) / rect.width) * scCanvas.width;
+  const py = ((clientY - rect.top) / rect.height) * scCanvas.height;
+
+  if (Math.hypot(px - geom.topHandle.x, py - geom.topHandle.y) <= 10) {
+    return { kind: 'rotate-top', geom, px, py };
+  }
+
+  let bestCorner = null;
+  let bestCornerDist = 9.5;
+  for (let i = 0; i < geom.cornerHandles.length; i++) {
+    const ch = geom.cornerHandles[i];
+    const d = Math.hypot(px - ch.x, py - ch.y);
+    if (d <= bestCornerDist) { bestCornerDist = d; bestCorner = ch; }
+  }
+  if (bestCorner) {
+    return { kind: bestCorner.kind, hx: bestCorner.hx, hy: bestCorner.hy, geom, px, py };
+  }
+
+  let bestEdge = null;
+  let bestEdgeDist = 9.5;
+  for (let i = 0; i < geom.edgeHandles.length; i++) {
+    const eh = geom.edgeHandles[i];
+    if (!eh.show) continue;
+    const d = Math.hypot(px - eh.x, py - eh.y);
+    if (d <= bestEdgeDist) { bestEdgeDist = d; bestEdge = eh; }
+  }
+  if (bestEdge) {
+    return { kind: bestEdge.kind, hx: bestEdge.hx, hy: bestEdge.hy, geom, px, py };
+  }
+
+  const dx = px - geom.cx;
+  const dy = py - geom.cy;
+  const lx = geom.cx + dx * geom.cos + dy * geom.sin;
+  const ly = geom.cy - dx * geom.sin + dy * geom.cos;
+
+  const edgeGrabPad = 6;
+  const cornerInset = Math.min(8, Math.max(2, Math.min(geom.x1 - geom.x0, geom.y1 - geom.y0) * 0.25));
+  if (lx >= geom.x0 + cornerInset && lx <= geom.x1 - cornerInset) {
+    if (Math.abs(ly - geom.y0) <= edgeGrabPad) return { kind: 'scale-n', hx: 0, hy: -1, geom, px, py };
+    if (Math.abs(ly - geom.y1) <= edgeGrabPad) return { kind: 'scale-s', hx: 0, hy: 1, geom, px, py };
+  }
+  if (ly >= geom.y0 + cornerInset && ly <= geom.y1 - cornerInset) {
+    if (Math.abs(lx - geom.x0) <= edgeGrabPad) return { kind: 'scale-w', hx: -1, hy: 0, geom, px, py };
+    if (Math.abs(lx - geom.x1) <= edgeGrabPad) return { kind: 'scale-e', hx: 1, hy: 0, geom, px, py };
+  }
+
+  const outsideBox = lx < geom.x0 - 4 || lx > geom.x1 + 4 || ly < geom.y0 - 4 || ly > geom.y1 + 4;
+  if (outsideBox) {
+    for (let i = 0; i < geom.corners.length; i++) {
+      const c = geom.corners[i];
+      const d = Math.hypot(px - c.x, py - c.y);
+      if (d > 8 && d <= 22) {
+        return { kind: 'rotate-corner', idx: i, geom, px, py };
+      }
+    }
+  }
+
+  if (sc.floating && lx >= geom.x0 && lx <= geom.x1 && ly >= geom.y0 && ly <= geom.y1) {
+    return { kind: 'move', geom, px, py };
+  }
+  return null;
 }
 
 function buildScRectMask(x0, y0, x1, y1) {
@@ -931,8 +1474,10 @@ function pasteScClipboard() {
     startOx: 0,
     startOy: 0,
     fromStamp: false,
+    undoPushed: true,
     label: `PASTE ${cw}X${ch}`
   };
+  ensureScFloatingTransformSource(sc.floating);
   sc.selection = baseMask.slice();
   rebuildScFloatCanvas();
   updateSelectionUI();
@@ -943,37 +1488,11 @@ function pasteScClipboard() {
 
 function flipFloatingHorizontal() {
   if (!sc.floating) return false;
-  const { basePixels, baseMask } = sc.floating;
-  let minX = W, maxX = -1, minY = H, maxY = -1;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (!baseMask[y * W + x]) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-    }
+  const fl = ensureScFloatingTransformSource(sc.floating);
+  if (fl.srcW > 0 && fl.srcH > 0) {
+    return setScFloatingBoxTransform({ flipH: !fl.flipH });
   }
-  if (maxX < minX) return false;
-  const nextPx = new Array(W * H).fill(null);
-  const nextMask = new Uint8Array(W * H);
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
-      const fx = minX + (maxX - x);
-      const si = y * W + x;
-      const di = y * W + fx;
-      nextPx[di] = basePixels[si];
-      nextMask[di] = baseMask[si];
-    }
-  }
-  sc.floating.basePixels = nextPx;
-  sc.floating.baseMask = nextMask;
-  const layer = getActiveLayer();
-  const tileX = layer ? (layer.tileX !== false) : true;
-  sc.selection = shiftScMask(nextMask, sc.floating.ox, sc.floating.oy, tileX);
-  rebuildScFloatCanvas();
-  renderSceneryStudioCanvas();
-  return true;
+  return false;
 }
 
 function placeSpriteAsFloating(sp, cx, cy) {
@@ -1024,8 +1543,10 @@ function placeSpriteAsFloating(sp, cx, cy) {
     startOx: 0,
     startOy: 0,
     fromStamp: true,
+    undoPushed: true,
     label: sp.name
   };
+  ensureScFloatingTransformSource(sc.floating);
   sc.selection = baseMask.slice();
   rebuildScFloatCanvas();
   updateSelectionUI();
@@ -1046,7 +1567,8 @@ function nudgeScActive(dx, dy) {
     }
     sc.floating.ox += dx;
     sc.floating.oy += dy;
-    sc.selection = shiftScMask(sc.floating.baseMask, sc.floating.ox, sc.floating.oy, tileX);
+    if (isScFloatingUsingRotBuffer(sc.floating)) rebuildScFloatCanvas();
+    syncScFloatingMask(tileX);
     updateSelectionUI();
     renderSceneryStudioCanvas();
     return;
@@ -1865,10 +2387,23 @@ function syncScModifierUI() {
   const cursorTool = sc.preview ? '' : eff;
   if (scStageWrap) scStageWrap.dataset.cursorTool = cursorTool;
   if (scCanvasFrame) scCanvasFrame.dataset.cursorTool = cursorTool;
-  setScStageCursorClass('move-cursor', !sc.preview && eff === 'move');
-  setScStageCursorClass('eyedrop-cursor', !sc.preview && eff === 'pick');
-  setScStageCursorClass('fill-cursor', !sc.preview && eff === 'fill');
-  setScStageCursorClass('select-cursor', !sc.preview && isScSelectionTool(eff));
+  const activeHandle = (sc.drawing && sc.activeStrokeTool === 'scale' && sc.transformDrag)
+    ? sc.transformDrag.handle
+    : sc.hoverTransformHandle;
+  const hoverRot = !sc.preview && (activeHandle === 'rotate-top' || activeHandle === 'rotate-corner' || (sc.drawing && sc.activeStrokeTool === 'rotate'));
+  const hoverScale = !sc.preview && isScScaleHandle(activeHandle);
+  const hoverMove = !sc.preview && activeHandle === 'move';
+  const angleNow = sc.floating ? (Number(sc.floating.angle) || 0) : 0;
+  const resizeCls = hoverScale ? getResizeCursorClassForHandle(activeHandle, angleNow) : null;
+  setScStageCursorClass('rotate-cursor', hoverRot);
+  setScStageCursorClass('resize-ew', resizeCls === 'resize-ew');
+  setScStageCursorClass('resize-ns', resizeCls === 'resize-ns');
+  setScStageCursorClass('resize-nwse', resizeCls === 'resize-nwse');
+  setScStageCursorClass('resize-nesw', resizeCls === 'resize-nesw');
+  setScStageCursorClass('move-cursor', !sc.preview && !hoverRot && !hoverScale && (eff === 'move' || hoverMove));
+  setScStageCursorClass('eyedrop-cursor', !sc.preview && !hoverRot && !hoverScale && eff === 'pick');
+  setScStageCursorClass('fill-cursor', !sc.preview && !hoverRot && !hoverScale && eff === 'fill');
+  setScStageCursorClass('select-cursor', !sc.preview && !hoverRot && !hoverScale && !hoverMove && isScSelectionTool(eff));
   if (scToolGroup) {
     scToolGroup.querySelectorAll('button[data-sctool]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.sctool === eff);
@@ -2088,17 +2623,21 @@ export function renderSceneryStudioCanvas() {
     const drawY0 = Math.round(yShiftLogical * pxScale);
     if (img) scCtx.drawImage(img, 0, drawY0, cw, ch);
 
-    // Draw movable floating selection / stamped asset directly over active layer
+    // Draw movable / transformed floating selection or stamped asset directly over active layer
     if (isAct && sc.floating) {
-      const fy = Math.round(sc.floating.oy * pxScale);
-      if (layer.tileX !== false) {
-        const wrapOx = ((sc.floating.ox % W) + W) % W;
-        const fx = Math.round(wrapOx * pxScale);
-        scCtx.drawImage(scFloatCanvas, fx, fy, cw, ch);
-        if (wrapOx > 0) scCtx.drawImage(scFloatCanvas, fx - cw, fy, cw, ch);
+      if (isScFloatingUsingRotBuffer(sc.floating)) {
+        scCtx.drawImage(scFloatCanvas, 0, 0, cw, ch);
       } else {
-        const fx = Math.round(sc.floating.ox * pxScale);
-        scCtx.drawImage(scFloatCanvas, fx, fy, cw, ch);
+        const fy = Math.round(sc.floating.oy * pxScale);
+        if (layer.tileX !== false) {
+          const wrapOx = ((sc.floating.ox % W) + W) % W;
+          const fx = Math.round(wrapOx * pxScale);
+          scCtx.drawImage(scFloatCanvas, fx, fy, cw, ch);
+          if (wrapOx > 0) scCtx.drawImage(scFloatCanvas, fx - cw, fy, cw, ch);
+        } else {
+          const fx = Math.round(sc.floating.ox * pxScale);
+          scCtx.drawImage(scFloatCanvas, fx, fy, cw, ch);
+        }
       }
     }
     scCtx.restore();
@@ -2117,9 +2656,110 @@ export function renderSceneryStudioCanvas() {
     scCtx.restore();
   }
 
-  // 3. Active Selection Marching Ants & Drag Selection Previews
+  // 3. Active Selection Marching Ants, Free-Transform Handles & Drag Selection Previews
   if (sc.selection) {
     drawSelectionMarchingAnts(scCtx, sc.selection, pxScale);
+  }
+
+  const showScTransformHandles = Boolean(
+    (scHasSelection() || sc.floating) &&
+    !(sc.drawing && (sc.activeStrokeTool === 'marquee' || sc.activeStrokeTool === 'lassoSel')) &&
+    (isScSelectionTool(sc.tool) || sc.tool === 'move' || sc.floating)
+  );
+  if (showScTransformHandles) {
+    const geom = getScSelectionTransformGeometry(pxScale);
+    if (geom) {
+      const isRotActive = sc.drawing && sc.activeStrokeTool === 'rotate';
+      const isScaleActive = sc.drawing && sc.activeStrokeTool === 'scale';
+      const activeScaleKind = isScaleActive && sc.transformDrag ? sc.transformDrag.handle : null;
+      const hoverKind = sc.hoverTransformHandle;
+      scCtx.save();
+
+      scCtx.beginPath();
+      scCtx.moveTo(geom.corners[0].x, geom.corners[0].y);
+      scCtx.lineTo(geom.corners[1].x, geom.corners[1].y);
+      scCtx.lineTo(geom.corners[2].x, geom.corners[2].y);
+      scCtx.lineTo(geom.corners[3].x, geom.corners[3].y);
+      scCtx.closePath();
+      scCtx.lineWidth = 1;
+      scCtx.strokeStyle = 'rgba(13, 14, 17, 0.72)';
+      scCtx.stroke();
+      scCtx.strokeStyle = (geom.isFloating || isRotActive || isScaleActive)
+        ? 'rgba(242, 140, 56, 0.90)'
+        : 'rgba(255, 255, 255, 0.55)';
+      scCtx.setLineDash([3, 3]);
+      scCtx.stroke();
+      scCtx.setLineDash([]);
+
+      scCtx.beginPath();
+      scCtx.moveTo(geom.topMid.x, geom.topMid.y);
+      scCtx.lineTo(geom.topHandle.x, geom.topHandle.y);
+      scCtx.lineWidth = 2;
+      scCtx.strokeStyle = '#0d0e11';
+      scCtx.stroke();
+      scCtx.lineWidth = 1;
+      scCtx.strokeStyle = (isRotActive || hoverKind === 'rotate-top') ? '#ffd48c' : '#f28c38';
+      scCtx.stroke();
+
+      for (let i = 0; i < geom.edgeHandles.length; i++) {
+        const eh = geom.edgeHandles[i];
+        if (!eh.show) continue;
+        const hot = hoverKind === eh.kind || activeScaleKind === eh.kind;
+        const rx = Math.round(eh.x);
+        const ry = Math.round(eh.y);
+        scCtx.fillStyle = '#0d0e11';
+        scCtx.fillRect(rx - 4, ry - 4, 8, 8);
+        scCtx.fillStyle = hot ? '#ffd48c' : (geom.isFloating ? '#f28c38' : '#e6ecf5');
+        scCtx.fillRect(rx - 3, ry - 3, 6, 6);
+        scCtx.fillStyle = '#0d0e11';
+        scCtx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      for (let i = 0; i < geom.cornerHandles.length; i++) {
+        const ch = geom.cornerHandles[i];
+        const hot = hoverKind === ch.kind || activeScaleKind === ch.kind;
+        const rx = Math.round(ch.x);
+        const ry = Math.round(ch.y);
+        scCtx.fillStyle = '#0d0e11';
+        scCtx.fillRect(rx - 4, ry - 4, 8, 8);
+        scCtx.fillStyle = hot ? '#ffffff' : (geom.isFloating ? '#ffd48c' : '#ffffff');
+        scCtx.fillRect(rx - 3, ry - 3, 6, 6);
+        scCtx.fillStyle = hot ? '#f28c38' : '#0d0e11';
+        scCtx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      const tx = Math.round(geom.topHandle.x);
+      const ty = Math.round(geom.topHandle.y);
+      const topHot = isRotActive || hoverKind === 'rotate-top';
+      scCtx.fillStyle = '#0d0e11';
+      scCtx.fillRect(tx - 5, ty - 5, 10, 10);
+      scCtx.fillStyle = topHot ? '#ffffff' : '#ffd48c';
+      scCtx.fillRect(tx - 4, ty - 4, 8, 8);
+      scCtx.fillStyle = '#f28c38';
+      scCtx.fillRect(tx - 3, ty - 3, 6, 6);
+      scCtx.fillStyle = '#0d0e11';
+      scCtx.fillRect(tx - 1, ty - 1, 2, 2);
+
+      if (isRotActive || isScaleActive) {
+        const tag = isRotActive
+          ? `${Math.round(geom.angle || 0)}°`
+          : `${geom.w}×${geom.h}${(sc.modShift && sc.transformDrag && sc.transformDrag.hx !== 0 && sc.transformDrag.hy !== 0) ? ' LOCK' : ''}${sc.floating && (sc.floating.flipH || sc.floating.flipV) ? ' FLIP' : ''}`;
+        scCtx.font = '12px "ArkPixel12", monospace';
+        const tw = Math.ceil(scCtx.measureText(tag).width) + 10;
+        const bx = clamp(Math.round(geom.cx - tw * 0.5), 4, Math.max(4, cw - tw - 4));
+        const by = clamp(Math.round(geom.topHandle.y - 24), 4, Math.max(4, ch - 20));
+        scCtx.fillStyle = 'rgba(13, 14, 17, 0.92)';
+        scCtx.fillRect(bx, by, tw, 17);
+        scCtx.strokeStyle = '#f28c38';
+        scCtx.lineWidth = 1;
+        scCtx.strokeRect(bx + 0.5, by + 0.5, tw - 1, 16);
+        scCtx.fillStyle = '#ffd48c';
+        scCtx.textBaseline = 'middle';
+        scCtx.fillText(tag, bx + 5, by + 9);
+      }
+
+      scCtx.restore();
+    }
   }
 
   if (sc.drawing && sc.activeStrokeTool === 'marquee') {
@@ -2488,6 +3128,87 @@ function handleCanvasPointerDown(e) {
   const tileX = layer.tileX !== false;
   const effTool = getEffectiveScTool();
 
+  // 0. Free-Transform Handles (4 sides, 4 corners, top rotate knob, outer corner rotate & floating move)
+  if (e.button === 0 && (scHasSelection() || sc.floating) &&
+      (isScSelectionTool(effTool) || effTool === 'move' || sc.floating)) {
+    const hit = hitTestScSelectionHandle(e.clientX, e.clientY);
+    if (hit && isScScaleHandle(hit.kind)) {
+      if (!sc.floating) {
+        pushUndoSnapshot();
+        const ok = liftScSelectionToFloating({ undoPushed: true, requirePixels: true, transformActive: true });
+        if (!ok) {
+          sc.undoStack.pop();
+          updateUndoRedoButtons();
+          SFX.playError();
+          setStatus('SELECTION EMPTY');
+          return;
+        }
+      }
+      const fl = ensureScFloatingTransformSource(sc.floating);
+      const startW = Math.max(1, Number(fl.dstW) || fl.srcW || 1);
+      const startH = Math.max(1, Number(fl.dstH) || fl.srcH || 1);
+      const startLeft = fl.srcMinX + (fl.ox || 0);
+      const startTop = fl.srcMinY + (fl.oy || 0);
+      const angle = Number(fl.angle) || 0;
+      const rad = (angle * Math.PI) / 180;
+      const ps = Math.max(1, hit.geom.pxScale);
+      sc.transformDrag = {
+        handle: hit.kind,
+        hx: hit.hx,
+        hy: hit.hy,
+        startPtrPx: hit.px / ps,
+        startPtrPy: hit.py / ps,
+        startLeft,
+        startTop,
+        startW,
+        startH,
+        startCx: startLeft + startW * 0.5,
+        startCy: startTop + startH * 0.5,
+        startFlipH: Boolean(fl.flipH),
+        startFlipV: Boolean(fl.flipV),
+        angle,
+        cos: Math.cos(rad),
+        sin: Math.sin(rad)
+      };
+      sc.drawing = true;
+      sc.drawBtn = e.button;
+      sc.activeStrokeTool = 'scale';
+      sc.hoverTransformHandle = hit.kind;
+      syncScModifierUI();
+      renderSceneryStudioCanvas();
+      captureScPointer(e.pointerId);
+      return;
+    }
+    if (hit && (hit.kind === 'rotate-top' || hit.kind === 'rotate-corner')) {
+      if (!sc.floating) {
+        pushUndoSnapshot();
+        const ok = liftScSelectionToFloating({ undoPushed: true, requirePixels: true, transformActive: true });
+        if (!ok) {
+          sc.undoStack.pop();
+          updateUndoRedoButtons();
+          SFX.playError();
+          setStatus('SELECTION EMPTY');
+          return;
+        }
+      }
+      const geom = hit.geom;
+      sc.rotDragStartPtrAngle = Math.atan2(hit.py - geom.cy, hit.px - geom.cx) * 180 / Math.PI;
+      sc.rotDragStartAngle = Number(sc.floating.angle) || 0;
+      sc.drawing = true;
+      sc.drawBtn = e.button;
+      sc.activeStrokeTool = 'rotate';
+      sc.hoverTransformHandle = hit.kind;
+      syncScModifierUI();
+      renderSceneryStudioCanvas();
+      captureScPointer(e.pointerId);
+      return;
+    }
+    if (hit && hit.kind === 'move' && sc.floating && !e.shiftKey && !e.altKey) {
+      beginFloatingDrag(e, x, y);
+      return;
+    }
+  }
+
   // 1. Direct drag of an active floating asset when clicking inside it with Stamp or Selection tools
   if (sc.floating && e.button === 0 && !sc.modAlt && !sc.modShift &&
       (effTool === 'stamp' || isScSelectionTool(effTool)) && isCellInScFloatingHitbox(x, y)) {
@@ -2611,7 +3332,15 @@ function handleCanvasPointerDown(e) {
   }
 
   // Commit any floating asset before painting, filling, or drawing shapes
-  if (sc.floating) commitScFloating(true);
+  if (sc.floating) {
+    const wasExplicitTransform = Boolean(sc.floating.transformActive);
+    commitScFloating(true);
+    if (wasExplicitTransform) {
+      renderSceneryStudioCanvas();
+      setStatus('APPLIED TRANSFORM');
+      return;
+    }
+  }
 
   // 7. Polygon Fill (P) — vertices may be placed off-canvas for clean edge runoff!
   if (effTool === 'poly') {
@@ -2735,13 +3464,23 @@ function handleCanvasPointerMove(e) {
   sc.hoverY = y;
   if (scCoordEl) scCoordEl.textContent = `${x}, ${y}`;
 
-  // Show grab cursor when hovering over a movable floating asset in stamp/select tools
-  if (!sc.drawing && sc.floating && (sc.tool === 'stamp' || isScSelectionTool(sc.tool))) {
-    setScStageCursorClass('move-cursor', isCellInScFloatingHitbox(x, y) || getEffectiveScTool() === 'move');
-  }
-
+  // Live transform handle hover feedback & directional resize/rotate/move cursors
   if (!sc.drawing) {
-    if (moved) renderSceneryStudioCanvas();
+    const eff = getEffectiveScTool();
+    let nextHover = null;
+    if ((scHasSelection() || sc.floating) && (isScSelectionTool(eff) || eff === 'move' || sc.floating)) {
+      const hit = hitTestScSelectionHandle(e.clientX, e.clientY);
+      nextHover = hit ? hit.kind : null;
+    }
+    if (!nextHover && sc.floating && (sc.tool === 'stamp' || isScSelectionTool(sc.tool)) && isCellInScFloatingHitbox(x, y)) {
+      nextHover = 'move';
+    }
+    const hoverChanged = nextHover !== sc.hoverTransformHandle;
+    if (hoverChanged) {
+      sc.hoverTransformHandle = nextHover;
+      syncScModifierUI();
+    }
+    if (moved || hoverChanged) renderSceneryStudioCanvas();
     return;
   }
 
@@ -2749,6 +3488,83 @@ function handleCanvasPointerMove(e) {
   if (!layer || !sc.activePixels) return;
   const tileX = layer.tileX !== false;
   const tool = sc.activeStrokeTool;
+
+  if (tool === 'scale' && sc.floating && sc.transformDrag) {
+    sc.modShift = e.shiftKey;
+    sc.modAlt = e.altKey;
+    const rect = scCanvas.getBoundingClientRect();
+    const ps = Math.max(1, getBackingScale(sc.zoom));
+    const curPtrPx = (((e.clientX - rect.left) / Math.max(1, rect.width)) * scCanvas.width) / ps;
+    const curPtrPy = (((e.clientY - rect.top) / Math.max(1, rect.height)) * scCanvas.height) / ps;
+    const td = sc.transformDrag;
+    const fl = sc.floating;
+    const dx = curPtrPx - td.startPtrPx;
+    const dy = curPtrPy - td.startPtrPy;
+    const dU = dx * td.cos + dy * td.sin;
+    const dV = -dx * td.sin + dy * td.cos;
+    const symMult = e.altKey ? 2 : 1;
+
+    let signedW = td.hx !== 0 ? (td.startW + td.hx * dU * symMult) : td.startW;
+    let signedH = td.hy !== 0 ? (td.startH + td.hy * dV * symMult) : td.startH;
+
+    const flipH = td.hx !== 0 && signedW < 0 ? !td.startFlipH : td.startFlipH;
+    const flipV = td.hy !== 0 && signedH < 0 ? !td.startFlipV : td.startFlipV;
+
+    let newW = td.hx !== 0 ? Math.max(1, Math.round(Math.abs(signedW))) : td.startW;
+    let newH = td.hy !== 0 ? Math.max(1, Math.round(Math.abs(signedH))) : td.startH;
+
+    if (e.shiftKey && td.hx !== 0 && td.hy !== 0) {
+      const scaleW = Math.abs(signedW) / Math.max(1, td.startW);
+      const scaleH = Math.abs(signedH) / Math.max(1, td.startH);
+      const bestScale = Math.abs(scaleW - 1) >= Math.abs(scaleH - 1) ? scaleW : scaleH;
+      newW = Math.max(1, Math.round(bestScale * td.startW));
+      newH = Math.max(1, Math.round(bestScale * td.startH));
+    }
+
+    let newCx = td.startCx;
+    let newCy = td.startCy;
+    if (!e.altKey) {
+      const aLocalX = -td.hx * td.startW * 0.5;
+      const aLocalY = -td.hy * td.startH * 0.5;
+      const anchorWx = td.startCx + aLocalX * td.cos - aLocalY * td.sin;
+      const anchorWy = td.startCy + aLocalX * td.sin + aLocalY * td.cos;
+      const dirX = td.hx === 0 ? 0 : (signedW < 0 ? -td.hx : td.hx);
+      const dirY = td.hy === 0 ? 0 : (signedH < 0 ? -td.hy : td.hy);
+      const cLocalX = dirX * newW * 0.5;
+      const cLocalY = dirY * newH * 0.5;
+      newCx = anchorWx + cLocalX * td.cos - cLocalY * td.sin;
+      newCy = anchorWy + cLocalX * td.sin + cLocalY * td.cos;
+    }
+
+    const newLeft = Math.round(newCx - newW * 0.5);
+    const newTop = Math.round(newCy - newH * 0.5);
+    setScFloatingBoxTransform({
+      ox: newLeft - fl.srcMinX,
+      oy: newTop - fl.srcMinY,
+      dstW: newW,
+      dstH: newH,
+      flipH,
+      flipV
+    });
+    return;
+  }
+
+  if (tool === 'rotate' && sc.floating) {
+    const rect = scCanvas.getBoundingClientRect();
+    const ps = Math.max(1, getBackingScale(sc.zoom));
+    const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * scCanvas.width;
+    const py = ((e.clientY - rect.top) / Math.max(1, rect.height)) * scCanvas.height;
+    const fl = sc.floating;
+    const boxW = Math.max(1, Number(fl.dstW) || fl.srcW || 1);
+    const boxH = Math.max(1, Number(fl.dstH) || fl.srcH || 1);
+    const cx = (fl.srcMinX + boxW * 0.5 + (fl.ox || 0)) * ps;
+    const cy = (fl.srcMinY + boxH * 0.5 + (fl.oy || 0)) * ps;
+    const curPtrAngle = Math.atan2(py - cy, px - cx) * 180 / Math.PI;
+    let nextAngle = sc.rotDragStartAngle + (curPtrAngle - sc.rotDragStartPtrAngle);
+    nextAngle = e.shiftKey ? Math.round(nextAngle / 15) * 15 : Math.round(nextAngle);
+    setScFloatingRotation(nextAngle);
+    return;
+  }
 
   if (tool === 'pick') {
     if (moved && inBounds) {
@@ -2783,7 +3599,8 @@ function handleCanvasPointerMove(e) {
     if (sc.floating) {
       sc.floating.ox = sc.floating.startOx + dx;
       sc.floating.oy = sc.floating.startOy + dy;
-      sc.selection = shiftScMask(sc.floating.baseMask, sc.floating.ox, sc.floating.oy, tileX);
+      if (isScFloatingUsingRotBuffer(sc.floating)) rebuildScFloatCanvas();
+      syncScFloatingMask(tileX);
       renderSceneryStudioCanvas();
       return;
     }
@@ -2866,18 +3683,21 @@ function handleCanvasPointerUp(e) {
   const fillTouched = sc.fillDragTouched;
   sc.drawing = false;
   sc.activeStrokeTool = null;
+  sc.transformDrag = null;
   sc.lastX = null;
   sc.lastY = null;
   sc.fillDragTarget = undefined;
   sc.fillDragChanged = false;
   sc.fillDragTouched = false;
   setScStageCursorClass('dragging-move', false);
+  syncScModifierUI();
   releaseScPointer(e.pointerId);
 
   const layer = getActiveLayer();
   if (!layer || !sc.activePixels) return;
 
-  if (tool === 'pick') {
+  if (tool === 'pick' || tool === 'scale' || tool === 'rotate') {
+    renderSceneryStudioCanvas();
     return;
   }
 
@@ -3169,6 +3989,10 @@ export function handleSceneryKeydown(e, inTextField) {
       cancelPolygonShape();
       return true;
     }
+    if (sc.floating && isScFloatingTransformed(sc.floating)) {
+      cancelScFloatingTransform();
+      return true;
+    }
     if (sc.floating || scHasSelection()) {
       clearScSelection(true, true);
       setStatus('COMMITTED & DESELECTED');
@@ -3261,6 +4085,11 @@ export function handleSceneryKeydown(e, inTextField) {
       e.preventDefault();
       clearScSelection(true, true);
       setStatus('DESELECTED');
+      return true;
+    }
+    if (e.code === 'KeyT') {
+      e.preventDefault();
+      beginScFreeTransform();
       return true;
     }
     if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeScActive(-1, 0); return true; }

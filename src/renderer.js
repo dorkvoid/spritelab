@@ -2224,6 +2224,35 @@ function drawLayeredDynamic(ctx, sp, evalRes, footCx, footY, cfg = null) {
   const popScale = (cfg && Number.isFinite(cfg.popScale)) ? cfg.popScale : 1;
   const baseLeft = footCx - s * 0.5;
   const baseTop = footY - s;
+  const centerX = footCx;
+  const centerY = footY - s * 0.5;
+  const oTr = orient ? orientToTransform(orient) : null;
+
+  // Resolve exact physical-pixel transform so axis-aligned Dynamic cels & adjacent Dynamic tiles
+  // snap seamlessly to integer device pixels (zero 1px hairline seams under fractional DPR/zoom).
+  let canSnapTransform = false;
+  let trScaleX = 1;
+  let trScaleY = 1;
+  let trOriginX = 0;
+  let trOriginY = 0;
+  if (cfg && cfg.useScreenTransform) {
+    if (Number.isFinite(cfg.scale) && cfg.scale > 0 && Number.isFinite(cfg.originX) && Number.isFinite(cfg.originY)) {
+      canSnapTransform = true;
+      trScaleX = cfg.scale;
+      trScaleY = cfg.scale;
+      trOriginX = cfg.originX;
+      trOriginY = cfg.originY;
+    }
+  } else if (ctx.getTransform) {
+    const curTr = ctx.getTransform();
+    if (curTr && Math.abs(curTr.b) < 1e-6 && Math.abs(curTr.c) < 1e-6 && curTr.a > 0 && curTr.d > 0) {
+      canSnapTransform = true;
+      trScaleX = curTr.a;
+      trScaleY = curTr.d;
+      trOriginX = curTr.e;
+      trOriginY = curTr.f;
+    }
+  }
 
   ctx.save();
   if (cfg && cfg.useScreenTransform) {
@@ -2232,21 +2261,20 @@ function drawLayeredDynamic(ctx, sp, evalRes, footCx, footY, cfg = null) {
   ctx.imageSmoothingEnabled = false;
 
   if (Math.abs(popScale - 1) > 0.002) {
-    ctx.translate(footCx, footY - s * 0.5);
+    ctx.translate(centerX, centerY);
     ctx.scale(popScale, popScale);
-    ctx.translate(-footCx, -(footY - s * 0.5));
+    ctx.translate(-centerX, -centerY);
   }
 
   let flippedTotal = false;
-  if (orient) {
-    const oTr = orientToTransform(orient);
-    ctx.translate(footCx, footY - s * 0.5);
+  if (oTr) {
+    ctx.translate(centerX, centerY);
     if (oTr.rot) ctx.rotate(oTr.rot * Math.PI * 0.5);
     if (oTr.flip) {
       ctx.scale(-1, 1);
       flippedTotal = !flippedTotal;
     }
-    ctx.translate(-footCx, -(footY - s * 0.5));
+    ctx.translate(-centerX, -centerY);
   }
 
   if (facing < 0) {
@@ -2255,6 +2283,9 @@ function drawLayeredDynamic(ctx, sp, evalRes, footCx, footY, cfg = null) {
     ctx.translate(-footCx, 0);
     flippedTotal = !flippedTotal;
   }
+
+  const canSnapPop = canSnapTransform && Math.abs(popScale - 1) <= 0.002;
+  const oRot = oTr ? (oTr.rot & 3) : 0;
 
   for (let i = 0; i < evalRes.cels.length; i++) {
     const cState = evalRes.cels[i];
@@ -2285,7 +2316,77 @@ function drawLayeredDynamic(ctx, sp, evalRes, footCx, footY, cfg = null) {
     }
 
     if (canvas) {
-      ctx.drawImage(canvas, -cState.pivotX, -cState.pivotY, s, s);
+      const normRot = ((cState.rot % 360) + 360) % 360;
+      const isZeroRot = normRot <= 0.01 || normRot >= 359.99;
+      if (canSnapPop && isZeroRot && Math.abs(cState.scale) > 0.002) {
+        const lpX = cState.pivotX - s * 0.5;
+        const lpY = cState.pivotY - s * 0.5;
+        const xa = lpX + cState.x + (-cState.pivotX) * sx;
+        const xb = lpX + cState.x + (s - cState.pivotX) * sx;
+        const ya = lpY + cState.y + (-cState.pivotY) * sy;
+        const yb = lpY + cState.y + (s - cState.pivotY) * sy;
+        let lx0 = Math.min(xa, xb);
+        let lx1 = Math.max(xa, xb);
+        let ly0 = Math.min(ya, yb);
+        let ly1 = Math.max(ya, yb);
+        let effFlipH = sx < 0;
+        const effFlipV = sy < 0;
+
+        if (facing < 0) {
+          const n0 = -lx1;
+          const n1 = -lx0;
+          lx0 = n0;
+          lx1 = n1;
+          effFlipH = !effFlipH;
+        }
+        if (oTr && oTr.flip) {
+          const n0 = -lx1;
+          const n1 = -lx0;
+          lx0 = n0;
+          lx1 = n1;
+          effFlipH = !effFlipH;
+        }
+
+        let rx0, rx1, ry0, ry1;
+        if (oRot === 1) {
+          rx0 = -ly1; rx1 = -ly0;
+          ry0 = lx0;  ry1 = lx1;
+        } else if (oRot === 2) {
+          rx0 = -lx1; rx1 = -lx0;
+          ry0 = -ly1; ry1 = -ly0;
+        } else if (oRot === 3) {
+          rx0 = ly0;  rx1 = ly1;
+          ry0 = -lx1; ry1 = -lx0;
+        } else {
+          rx0 = lx0;  rx1 = lx1;
+          ry0 = ly0;  ry1 = ly1;
+        }
+
+        const px0 = Math.round(trOriginX + (centerX + rx0) * trScaleX);
+        const py0 = Math.round(trOriginY + (centerY + ry0) * trScaleY);
+        const px1 = Math.round(trOriginX + (centerX + rx1) * trScaleX);
+        const py1 = Math.round(trOriginY + (centerY + ry1) * trScaleY);
+        const pw = px1 - px0;
+        const ph = py1 - py0;
+        if (pw > 0 && ph > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          if (!oRot && !effFlipH && !effFlipV) {
+            ctx.drawImage(canvas, px0, py0, pw, ph);
+          } else {
+            const drawW = (oRot & 1) ? ph : pw;
+            const drawH = (oRot & 1) ? pw : ph;
+            ctx.translate((px0 + px1) * 0.5, (py0 + py1) * 0.5);
+            if (oRot) ctx.rotate(oRot * Math.PI * 0.5);
+            if (effFlipH || effFlipV) ctx.scale(effFlipH ? -1 : 1, effFlipV ? -1 : 1);
+            ctx.drawImage(canvas, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+          }
+          ctx.restore();
+        }
+      } else {
+        ctx.drawImage(canvas, -cState.pivotX, -cState.pivotY, s, s);
+      }
     }
 
     if (!shadowOnly && cState.text) {
@@ -2991,12 +3092,49 @@ export function drawLayerTiles(world, layer, minTx, maxTx, minTy, maxTy, originX
   return hasInFront;
 }
 
-export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
+export function drawRuntimeEntities(world, alpha = 1, passMode = 'all', originX = null, originY = null, scale = null) {
   const mode = passMode === true ? 'front' : (passMode === false ? 'all' : passMode);
   const drawNonSolid = mode === 'all' || mode === 'nonSolid';
   const drawSolid = mode === 'all' || mode === 'solid';
   const drawFront = mode === 'front';
   let hasInFront = false;
+
+  // Snap axis-aligned moving platforms, physics rigid bodies & critters to exact integer device pixels
+  // so multi-tile MOVING bridges and stacked/adjacent PHYSICS crates share seamless zero-gap boundaries.
+  let useSnap = Number.isFinite(originX) && Number.isFinite(originY) && Number.isFinite(scale) && scale > 0;
+  let snapOx = originX;
+  let snapOy = originY;
+  let snapScale = scale;
+  if (!useSnap && wCtx.getTransform) {
+    const tr = wCtx.getTransform();
+    if (tr && Math.abs(tr.b) < 1e-6 && Math.abs(tr.c) < 1e-6 && tr.a > 0 && Math.abs(tr.a - tr.d) < 1e-5) {
+      useSnap = true;
+      snapOx = tr.e;
+      snapOy = tr.f;
+      snapScale = tr.a;
+    }
+  }
+  const drawSnappedEntity = (img, wx, wy, ww, wh, orient = 0, flipH = false) => {
+    if (!useSnap) {
+      if (flipH) {
+        wCtx.save();
+        wCtx.translate(wx + ww * 0.5, wy + wh * 0.5);
+        wCtx.scale(-1, 1);
+        wCtx.drawImage(img, -ww * 0.5, -wh * 0.5, ww, wh);
+        wCtx.restore();
+      } else if (orient) {
+        drawOrientedCanvas(wCtx, img, wx + ww * 0.5, wy + wh * 0.5, ww, wh, orient);
+      } else {
+        wCtx.drawImage(img, wx, wy, ww, wh);
+      }
+      return;
+    }
+    wCtx.save();
+    wCtx.setTransform(1, 0, 0, 1, 0, 0);
+    wCtx.imageSmoothingEnabled = false;
+    drawSnappedOrientedWorldImage(wCtx, img, wx, wy, ww, wh, (flipH && !orient) ? 4 : orient, snapOx, snapOy, snapScale);
+    wCtx.restore();
+  };
 
   // Patrolling DEADLY MOVING hazards (supports IN FRONT / SOLID / behind-player rendering order + orientation)
   for (const dm of runtime.deadlyMoving.values()) {
@@ -3016,7 +3154,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     const dmx = (dm.prevX !== undefined ? dm.prevX : dm.x) + (dm.x - (dm.prevX !== undefined ? dm.prevX : dm.x)) * alpha;
     const dmy = (dm.prevY !== undefined ? dm.prevY : dm.y) + (dm.y - (dm.prevY !== undefined ? dm.prevY : dm.y)) * alpha;
     const dmSz = getSpriteWorldDrawSize(sp);
-    drawOrientedCanvas(wCtx, c, dmx + TILE * 0.5, dmy + TILE - dmSz * 0.5, dmSz, dmSz, dm.orient || 0);
+    drawSnappedEntity(c, dmx + (TILE - dmSz) * 0.5, dmy + TILE - dmSz, dmSz, dmSz, dm.orient || 0);
   }
   if (drawFront) return hasInFront;
 
@@ -3034,11 +3172,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       const isMoving = lv.subType === 'WANDER' && Math.abs(lv.vx) > 2 && Math.abs(lv.vy) < 4;
       const hopY = isMoving ? -Math.abs(Math.sin(state.simTime * 10 + (lv.hopPhase || 0))) * 1.15 : 0;
       const lSz = getSpriteWorldDrawSize(sp);
-      wCtx.save();
-      wCtx.translate(lx + TILE * 0.5, ly + TILE - lSz * 0.5 + hopY);
-      if (lv.facing < 0) wCtx.scale(-1, 1);
-      wCtx.drawImage(c, -lSz * 0.5, -lSz * 0.5, lSz, lSz);
-      wCtx.restore();
+      drawSnappedEntity(c, lx + (TILE - lSz) * 0.5, ly + TILE - lSz + hopY, lSz, lSz, 0, lv.facing < 0);
     }
   }
 
@@ -3053,7 +3187,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     const mx = (m.prevX !== undefined ? m.prevX : m.x) + (m.x - (m.prevX !== undefined ? m.prevX : m.x)) * alpha;
     const my = (m.prevY !== undefined ? m.prevY : m.y) + (m.y - (m.prevY !== undefined ? m.prevY : m.y)) * alpha;
     const mSz = getSpriteWorldDrawSize(sp);
-    drawOrientedCanvas(wCtx, c, mx + TILE * 0.5, my + TILE - mSz * 0.5, mSz, mSz, m.orient || 0);
+    drawSnappedEntity(c, mx + (TILE - mSz) * 0.5, my + TILE - mSz, mSz, mSz, m.orient || 0);
   }
 
   if (!drawSolid) return hasInFront;
@@ -3074,9 +3208,9 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
     const sy = dyn.scaleY || 1;
     const rot = (dyn.prevRot !== undefined ? dyn.prevRot : (dyn.rot || 0))
       + ((dyn.rot || 0) - (dyn.prevRot !== undefined ? dyn.prevRot : (dyn.rot || 0))) * alpha;
-    const dynTr = dyn.orient ? orientToTransform(dyn.orient) : null;
-    const totalRot = rot + (dynTr ? dynTr.rot * Math.PI * 0.5 : 0);
-    if (Math.abs(totalRot) > 0.004 || Math.abs(sx - 1) > 0.004 || Math.abs(sy - 1) > 0.004 || (dynTr && dynTr.flip)) {
+    if (Math.abs(rot) > 0.004 || Math.abs(sx - 1) > 0.004 || Math.abs(sy - 1) > 0.004) {
+      const dynTr = dyn.orient ? orientToTransform(dyn.orient) : null;
+      const totalRot = rot + (dynTr ? dynTr.rot * Math.PI * 0.5 : 0);
       wCtx.save();
       wCtx.translate(dx + TILE * 0.5, dy + TILE);
       wCtx.scale(sx, sy);
@@ -3086,7 +3220,7 @@ export function drawRuntimeEntities(world, alpha = 1, passMode = 'all') {
       wCtx.drawImage(c, -dSz * 0.5, -dSz * 0.5, dSz, dSz);
       wCtx.restore();
     } else {
-      wCtx.drawImage(c, drawLeft, drawTop, dSz, dSz);
+      drawSnappedEntity(c, drawLeft, drawTop, dSz, dSz, dyn.orient || 0);
     }
 
     // Cyan pin corners on frozen mid-air PHYSICS rigid bodies
@@ -9591,7 +9725,7 @@ export function renderWorld(alpha) {
   const hasBgFront = drawLayerTiles(world, 'bg', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'props');
   drawThingParticles('bg');
   const hasMainFront1 = drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'nonSolid');
-  const hasRtFront1 = drawRuntimeEntities(world, alpha, 'nonSolid');
+  const hasRtFront1 = drawRuntimeEntities(world, alpha, 'nonSolid', worldOriginX, worldOriginY, worldScale);
   drawRemotePeersBackdropShadows(world, topLeft, botRight);
   drawPlayerBackdropShadow(world, alpha);
   drawCompanionDynamic(world, alpha, true);
@@ -9603,10 +9737,10 @@ export function renderWorld(alpha) {
   drawMotionEffectList(wCtx, runtime.motionEffects, false);
   drawFrontWorldDynamics(world, worldOriginX, worldOriginY, worldScale);
   const hasMainFront2 = drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false, 'solid');
-  const hasRtFront2 = drawRuntimeEntities(world, alpha, 'solid');
+  const hasRtFront2 = drawRuntimeEntities(world, alpha, 'solid', worldOriginX, worldOriginY, worldScale);
   if (hasBgFront) drawLayerTiles(world, 'bg', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, true);
   if (hasMainFront1 || hasMainFront2) drawLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, true);
-  if (hasRtFront1 || hasRtFront2) drawRuntimeEntities(world, alpha, 'front');
+  if (hasRtFront1 || hasRtFront2) drawRuntimeEntities(world, alpha, 'front', worldOriginX, worldOriginY, worldScale);
   drawLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, worldOriginX, worldOriginY, worldScale, false);
   _frameVisReady = false;
   drawThingParticles('fg');

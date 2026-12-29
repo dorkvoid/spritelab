@@ -253,6 +253,34 @@ input[type="range"] {
   cursor: var(--cur-grabbing);
 }
 
+.ed-stage-scroll.resize-ew,
+.sc-stage-wrap.resize-ew {
+  cursor: var(--cur-ew) !important;
+}
+
+.ed-stage-scroll.resize-ns,
+.sc-stage-wrap.resize-ns {
+  cursor: ns-resize !important;
+}
+
+.ed-stage-scroll.resize-nwse,
+.sc-stage-wrap.resize-nwse {
+  cursor: nwse-resize !important;
+}
+
+.ed-stage-scroll.resize-nesw,
+.sc-stage-wrap.resize-nesw {
+  cursor: nesw-resize !important;
+}
+
+.sc-stage-wrap.rotate-cursor {
+  cursor: var(--cur-grab) !important;
+}
+
+.sc-stage-wrap.rotate-cursor:active {
+  cursor: var(--cur-grabbing) !important;
+}
+
 /* Farback Studio Stage & Canvas Tool Cursors (active across the stage margin for off-canvas runoff strokes) */
 .sc-stage-wrap {
   cursor: var(--cur-pencil);

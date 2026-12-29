@@ -398,8 +398,6 @@ function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
   const zoomResponse = 0.22 + depth * 0.65;
   const layerZoomMult = hasExplicitUnit ? 1.0 : Math.pow(zoomRatio, zoomResponse);
   const pxScale = Math.max(0.5, refUnit * autoScaleMult * layerZoomMult);
-  const drawW = Math.max(8, Math.round(img.width * pxScale));
-  const drawH = Math.max(4, Math.round(img.height * pxScale));
 
   // Express camera offset in zoom-invariant layer pixels anchored at screen center (cx, cy)
   const driftPx = computeLayerDriftPx(layer, timeSec);
@@ -407,16 +405,63 @@ function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
   const scrollRateY = (depth * 0.24) / autoScaleMult;
   const layerCenterX = camX * scrollRateX + driftPx;
   const layerCenterY = camY * scrollRateY - (Number(layer.yOffset) || 0) * 0.55;
+  const layerAlpha = clamp((layer.opacity ?? 95) / 100, 0.05, 1) * masterAlpha;
 
+  // Snap tiled & untiled copies directly to integer physical backing-store pixels (e.g. under fractional DPR 1.25/1.5)
+  // so adjacent tile boundaries never land on half-pixels (eliminating 1px AA sky-bleed seams and alpha double-blends).
+  const tr = ctx.getTransform ? ctx.getTransform() : null;
+  const canSnapPhys = !tr || (Math.abs(tr.b) < 1e-6 && Math.abs(tr.c) < 1e-6 && tr.a > 0 && tr.d > 0);
+  if (canSnapPhys) {
+    const scaleX = tr ? tr.a : 1;
+    const scaleY = tr ? tr.d : 1;
+    const offX = tr ? tr.e : 0;
+    const offY = tr ? tr.f : 0;
+    const physVpW = vpW * scaleX;
+    const physVpH = vpH * scaleY;
+    const physDrawW = Math.max(8, Math.round(img.width * pxScale * scaleX));
+    const physDrawH = Math.max(4, Math.round(img.height * pxScale * scaleY));
+    const physDrawY = Math.round(offY + (cy - (img.height * 0.5 + layerCenterY) * pxScale) * scaleY);
+    if (physDrawY + physDrawH <= offY - 16 * scaleY || physDrawY >= offY + physVpH + 16 * scaleY) return;
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = layerAlpha;
+
+    if (layer.tileX !== false) {
+      const wrappedCenterX = (((img.width * 0.5 + layerCenterX) % img.width) + img.width) % img.width;
+      const anchorPhysX = offX + cx * scaleX - (wrappedCenterX / img.width) * physDrawW;
+      const relAnchor = (((anchorPhysX - offX) % physDrawW) + physDrawW) % physDrawW;
+      let startPhysX = Math.round(offX + relAnchor) - physDrawW;
+      const minLeft = Math.floor(offX);
+      while (startPhysX > minLeft) startPhysX -= physDrawW;
+      const endPhysX = Math.ceil(offX + physVpW) + physDrawW;
+      for (let px = startPhysX; px < endPhysX; px += physDrawW) {
+        if (px + physDrawW <= minLeft) continue;
+        ctx.drawImage(img, px, physDrawY, physDrawW, physDrawH);
+      }
+    } else {
+      const physDrawX = Math.round(offX + (cx - (img.width * 0.5 + layerCenterX) * pxScale) * scaleX);
+      if (physDrawX + physDrawW >= offX - 16 * scaleX && physDrawX <= offX + physVpW + 16 * scaleX) {
+        ctx.drawImage(img, physDrawX, physDrawY, physDrawW, physDrawH);
+      }
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  const drawW = Math.max(8, Math.round(img.width * pxScale));
+  const drawH = Math.max(4, Math.round(img.height * pxScale));
   const drawY = Math.round(cy - (img.height * 0.5 + layerCenterY) * pxScale);
   const imgVisibleY = drawY + drawH > -16 && drawY < vpH + 16;
   if (!imgVisibleY) return;
 
-  ctx.globalAlpha = clamp((layer.opacity ?? 95) / 100, 0.05, 1) * masterAlpha;
-
+  ctx.save();
+  ctx.globalAlpha = layerAlpha;
   if (layer.tileX !== false) {
     const wrappedCenterX = (((img.width * 0.5 + layerCenterX) % img.width) + img.width) % img.width;
-    const anchorScrX = cx - wrappedCenterX * pxScale;
+    const anchorScrX = cx - (wrappedCenterX / img.width) * drawW;
     const startX = Math.round(((anchorScrX % drawW) + drawW) % drawW) - drawW;
     for (let x = startX; x < vpW + drawW; x += drawW) {
       if (x + drawW <= 0) continue;
@@ -428,6 +473,7 @@ function drawSceneryLayer(ctx, vpW, vpH, layer, renderData, params) {
       ctx.drawImage(img, drawX, drawY, drawW, drawH);
     }
   }
+  ctx.restore();
 }
 
 /* Shared multi-depth parallax composite pass (used by live world, Studio preview & Worlds thumbnails) */

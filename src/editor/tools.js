@@ -39,6 +39,7 @@ import {
   updateColorSwatchUI
 } from './palette.js';
 import { drawEditorCanvas, refreshEditorAll, renderEditorPreview, updatePreviewHeaderUI } from './render.js';
+import { getResizeCursorClassForHandle } from './rotsprite.js';
 import {
   applySelectionMaskOp,
   buildLassoMask,
@@ -50,8 +51,10 @@ import {
   getCompositeFramePixels,
   hasAnySelectedCell,
   hitTestSelectionHandle,
+  isScaleTransformHandle,
   isSelectionTool,
   liftSelectionToFloating,
+  setFloatingBoxTransform,
   setFloatingRotation,
   syncFloatingSelectionMask,
   updateSelectionUI
@@ -132,13 +135,23 @@ export function syncEditorModifierUI() {
   const displayCursor = (eff === 'pencil' && (editor.transparent || editor.alpha <= 0.002)) ? 'eraser' : eff;
   if (editorStageScroll) editorStageScroll.dataset.cursorTool = displayCursor;
   if (editorCanvasFrame) editorCanvasFrame.dataset.cursorTool = displayCursor;
-  const hoverRot = editor.hoverTransformHandle === 'rotate-top' || editor.hoverTransformHandle === 'rotate-corner';
-  const hoverMove = editor.hoverTransformHandle === 'move';
+  const activeHandle = (editor.drawing && editor.activeStrokeTool === 'scale' && editor.transformDrag)
+    ? editor.transformDrag.handle
+    : editor.hoverTransformHandle;
+  const hoverRot = activeHandle === 'rotate-top' || activeHandle === 'rotate-corner';
+  const hoverScale = isScaleTransformHandle(activeHandle);
+  const hoverMove = activeHandle === 'move';
+  const angleNow = editor.floating ? (Number(editor.floating.angle) || 0) : 0;
+  const resizeCls = hoverScale ? getResizeCursorClassForHandle(activeHandle, angleNow) : null;
   setEditorStageCursorClass('rotate-cursor', hoverRot || (editor.drawing && editor.activeStrokeTool === 'rotate'));
-  setEditorStageCursorClass('move-cursor', !hoverRot && (eff === 'move' || hoverMove));
-  setEditorStageCursorClass('eyedrop-cursor', eff === 'eyedropper');
-  setEditorStageCursorClass('fill-cursor', eff === 'fill');
-  setEditorStageCursorClass('select-cursor', !hoverRot && !hoverMove && isSelectionTool(eff));
+  setEditorStageCursorClass('resize-ew', resizeCls === 'resize-ew');
+  setEditorStageCursorClass('resize-ns', resizeCls === 'resize-ns');
+  setEditorStageCursorClass('resize-nwse', resizeCls === 'resize-nwse');
+  setEditorStageCursorClass('resize-nesw', resizeCls === 'resize-nesw');
+  setEditorStageCursorClass('move-cursor', !hoverRot && !hoverScale && (eff === 'move' || hoverMove));
+  setEditorStageCursorClass('eyedrop-cursor', !hoverRot && !hoverScale && eff === 'eyedropper');
+  setEditorStageCursorClass('fill-cursor', !hoverRot && !hoverScale && eff === 'fill');
+  setEditorStageCursorClass('select-cursor', !hoverRot && !hoverScale && !hoverMove && isSelectionTool(eff));
   document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tool === eff);
   });
@@ -317,6 +330,8 @@ export function captureUndoSnapshot(scopeArg = false) {
 export function applyUndoSnapshot(snap) {
   if (!snap) return;
   editor.floating = null;
+  editor.hoverTransformHandle = null;
+  editor.transformDrag = null;
   if (snap.lightGlowBoth && isLightGlowMode()) {
     editor.baseLightPixels = snap.lightGlowBoth.cell0.slice();
     editor.glowPixels = snap.lightGlowBoth.cell1.slice();
@@ -780,6 +795,7 @@ export function stopEditorDraw(e) {
   const wasEyedropper = activeTool === 'eyedropper';
   const wasSelection = activeTool === 'marquee' || activeTool === 'lasso';
   const wasRotate = activeTool === 'rotate';
+  const wasScale = activeTool === 'scale';
   const wasFill = activeTool === 'fill';
   const wasPaintOrShape = activeTool === 'pencil' || activeTool === 'eraser' || activeTool === 'line' || activeTool === 'rect' || activeTool === 'circle';
   const fillChanged = editor.fillDragChanged;
@@ -787,6 +803,7 @@ export function stopEditorDraw(e) {
   editor.drawing = false;
   editor.strokeBase = null;
   editor.activeStrokeTool = null;
+  editor.transformDrag = null;
   editor.lastX = null;
   editor.lastY = null;
   editor.fillDragTarget = undefined;
@@ -798,7 +815,7 @@ export function stopEditorDraw(e) {
     releaseEditorPointer(e.pointerId);
   }
 
-  if (wasRotate) {
+  if (wasRotate || wasScale) {
     drawEditorCanvas();
     return;
   }
@@ -895,19 +912,63 @@ export function initEditorCanvasEvents() {
 
     const effTool = getEffectiveEditorTool();
 
-    // On-Canvas Rotation & Floating Move Handles (including rotation knobs protruding into the stage margin!)
+    // On-Canvas Free-Transform Handles (sides, corners, rotate knob, outer corner rotate & floating move)
     if (
       e.button === 0 &&
-      !e.shiftKey &&
-      !e.altKey &&
       editorHasSelection() &&
       (isSelectionTool(effTool) || effTool === 'move' || editor.floating)
     ) {
       const hit = hitTestSelectionHandle(e.clientX, e.clientY);
+      if (hit && isScaleTransformHandle(hit.kind)) {
+        if (!editor.floating) {
+          pushUndo();
+          const ok = liftSelectionToFloating({ undoPushed: true, requirePixels: true, transformActive: true });
+          if (!ok) {
+            editor.undoStack.pop();
+            setEditorMsg('SELECTION EMPTY');
+            SFX.playError();
+            return;
+          }
+        }
+        const fl = editor.floating;
+        const startW = Math.max(1, Number(fl.dstW) || fl.srcW || 1);
+        const startH = Math.max(1, Number(fl.dstH) || fl.srcH || 1);
+        const startLeft = fl.srcMinX + (fl.ox || 0);
+        const startTop = fl.srcMinY + (fl.oy || 0);
+        const angle = Number(fl.angle) || 0;
+        const rad = (angle * Math.PI) / 180;
+        const z = Math.max(1, editor.zoom);
+        editor.transformDrag = {
+          handle: hit.kind,
+          hx: hit.hx,
+          hy: hit.hy,
+          startPtrPx: hit.px / z,
+          startPtrPy: hit.py / z,
+          startLeft,
+          startTop,
+          startW,
+          startH,
+          startCx: startLeft + startW * 0.5,
+          startCy: startTop + startH * 0.5,
+          startFlipH: Boolean(fl.flipH),
+          startFlipV: Boolean(fl.flipV),
+          angle,
+          cos: Math.cos(rad),
+          sin: Math.sin(rad)
+        };
+        editor.drawing = true;
+        editor.drawButton = e.button;
+        editor.activeStrokeTool = 'scale';
+        editor.hoverTransformHandle = hit.kind;
+        syncEditorModifierUI();
+        drawEditorCanvas();
+        captureEditorPointer(e.pointerId);
+        return;
+      }
       if (hit && (hit.kind === 'rotate-top' || hit.kind === 'rotate-corner')) {
         if (!editor.floating) {
           pushUndo();
-          const ok = liftSelectionToFloating({ undoPushed: true, requirePixels: true });
+          const ok = liftSelectionToFloating({ undoPushed: true, requirePixels: true, transformActive: true });
           if (!ok) {
             editor.undoStack.pop();
             setEditorMsg('SELECTION EMPTY');
@@ -927,7 +988,7 @@ export function initEditorCanvasEvents() {
         captureEditorPointer(e.pointerId);
         return;
       }
-      if (hit && hit.kind === 'move' && editor.floating) {
+      if (hit && hit.kind === 'move' && editor.floating && !e.shiftKey && !e.altKey) {
         editor.floating.startOx = editor.floating.ox;
         editor.floating.startOy = editor.floating.oy;
         editor.drawing = true;
@@ -1041,7 +1102,16 @@ export function initEditorCanvasEvents() {
     }
 
     // Commit any active floating selection before painting or filling
-    if (editor.floating) commitFloatingSelection(true);
+    // (When explicit Free Transform is active, clicking outside simply applies it without leaving a stray stroke.)
+    if (editor.floating) {
+      const wasExplicitTransform = Boolean(editor.floating.transformActive);
+      commitFloatingSelection(true);
+      if (wasExplicitTransform) {
+        refreshEditorAll();
+        setEditorMsg('APPLIED TRANSFORM');
+        return;
+      }
+    }
 
     // Contiguous Flood Fill (tool or Alt hold) — click or drag across matching spaces (protects outlines, supports symmetry)
     if (effTool === 'fill') {
@@ -1090,13 +1160,74 @@ export function initEditorCanvasEvents() {
     edCursorCoord.textContent = `${x}, ${y}`;
 
     if (editor.drawing) {
+      if (editor.activeStrokeTool === 'scale' && editor.floating && editor.transformDrag) {
+        editor.modShift = e.shiftKey;
+        editor.modAlt = e.altKey;
+        const rect = editorCanvas.getBoundingClientRect();
+        const z = Math.max(1, editor.zoom);
+        const curPtrPx = (((e.clientX - rect.left) / Math.max(1, rect.width)) * editorCanvas.width) / z;
+        const curPtrPy = (((e.clientY - rect.top) / Math.max(1, rect.height)) * editorCanvas.height) / z;
+        const td = editor.transformDrag;
+        const fl = editor.floating;
+        const dx = curPtrPx - td.startPtrPx;
+        const dy = curPtrPy - td.startPtrPy;
+        const dU = dx * td.cos + dy * td.sin;
+        const dV = -dx * td.sin + dy * td.cos;
+        const symMult = e.altKey ? 2 : 1;
+
+        let signedW = td.hx !== 0 ? (td.startW + td.hx * dU * symMult) : td.startW;
+        let signedH = td.hy !== 0 ? (td.startH + td.hy * dV * symMult) : td.startH;
+
+        const flipH = td.hx !== 0 && signedW < 0 ? !td.startFlipH : td.startFlipH;
+        const flipV = td.hy !== 0 && signedH < 0 ? !td.startFlipV : td.startFlipV;
+
+        let newW = td.hx !== 0 ? Math.max(1, Math.round(Math.abs(signedW))) : td.startW;
+        let newH = td.hy !== 0 ? Math.max(1, Math.round(Math.abs(signedH))) : td.startH;
+
+        if (e.shiftKey && td.hx !== 0 && td.hy !== 0) {
+          const scaleW = Math.abs(signedW) / Math.max(1, td.startW);
+          const scaleH = Math.abs(signedH) / Math.max(1, td.startH);
+          const bestScale = Math.abs(scaleW - 1) >= Math.abs(scaleH - 1) ? scaleW : scaleH;
+          newW = Math.max(1, Math.round(bestScale * td.startW));
+          newH = Math.max(1, Math.round(bestScale * td.startH));
+        }
+
+        let newCx = td.startCx;
+        let newCy = td.startCy;
+        if (!e.altKey) {
+          const aLocalX = -td.hx * td.startW * 0.5;
+          const aLocalY = -td.hy * td.startH * 0.5;
+          const anchorWx = td.startCx + aLocalX * td.cos - aLocalY * td.sin;
+          const anchorWy = td.startCy + aLocalX * td.sin + aLocalY * td.cos;
+          const dirX = td.hx === 0 ? 0 : (signedW < 0 ? -td.hx : td.hx);
+          const dirY = td.hy === 0 ? 0 : (signedH < 0 ? -td.hy : td.hy);
+          const cLocalX = dirX * newW * 0.5;
+          const cLocalY = dirY * newH * 0.5;
+          newCx = anchorWx + cLocalX * td.cos - cLocalY * td.sin;
+          newCy = anchorWy + cLocalX * td.sin + cLocalY * td.cos;
+        }
+
+        const newLeft = Math.round(newCx - newW * 0.5);
+        const newTop = Math.round(newCy - newH * 0.5);
+        setFloatingBoxTransform({
+          ox: newLeft - fl.srcMinX,
+          oy: newTop - fl.srcMinY,
+          dstW: newW,
+          dstH: newH,
+          flipH,
+          flipV
+        }, true);
+        return;
+      }
       if (editor.activeStrokeTool === 'rotate' && editor.floating) {
         const rect = editorCanvas.getBoundingClientRect();
         const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * editorCanvas.width;
         const py = ((e.clientY - rect.top) / Math.max(1, rect.height)) * editorCanvas.height;
         const fl = editor.floating;
-        const cx = (fl.srcMinX + fl.srcW * 0.5 + (fl.ox || 0)) * editor.zoom;
-        const cy = (fl.srcMinY + fl.srcH * 0.5 + (fl.oy || 0)) * editor.zoom;
+        const boxW = Math.max(1, Number(fl.dstW) || fl.srcW || 1);
+        const boxH = Math.max(1, Number(fl.dstH) || fl.srcH || 1);
+        const cx = (fl.srcMinX + boxW * 0.5 + (fl.ox || 0)) * editor.zoom;
+        const cy = (fl.srcMinY + boxH * 0.5 + (fl.oy || 0)) * editor.zoom;
         const curPtrAngle = Math.atan2(py - cy, px - cx) * 180 / Math.PI;
         let nextAngle = editor.rotDragStartAngle + (curPtrAngle - editor.rotDragStartPtrAngle);
         if (e.shiftKey) {

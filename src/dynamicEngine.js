@@ -671,8 +671,8 @@ export function drawDynamicSpriteToThumb(ctx, sp, tSec = 0) {
     area: 'PREVIEW'
   });
 
-  const offX = (cw - s) * 0.5;
-  const offY = (ch - s) * 0.5;
+  const offX = Math.round((cw - s) * 0.5);
+  const offY = Math.round((ch - s) * 0.5);
   for (let i = 0; i < evalRes.cels.length; i++) {
     const cState = evalRes.cels[i];
     if (!cState) continue;
@@ -702,7 +702,35 @@ export function drawDynamicSpriteToThumb(ctx, sp, tSec = 0) {
     }
 
     if (hasArt) {
-      ctx.drawImage(cv, -cState.pivotX, -cState.pivotY, s, s);
+      const normRot = ((cState.rot % 360) + 360) % 360;
+      const isZeroRot = normRot <= 0.01 || normRot >= 359.99;
+      if (isZeroRot && Math.abs(cState.scale) > 0.002) {
+        const xa = offX + cState.pivotX + cState.x + (-cState.pivotX) * sx;
+        const xb = offX + cState.pivotX + cState.x + (s - cState.pivotX) * sx;
+        const ya = offY + cState.pivotY + cState.y + (-cState.pivotY) * sy;
+        const yb = offY + cState.pivotY + cState.y + (s - cState.pivotY) * sy;
+        const px0 = Math.round(Math.min(xa, xb));
+        const px1 = Math.round(Math.max(xa, xb));
+        const py0 = Math.round(Math.min(ya, yb));
+        const py1 = Math.round(Math.max(ya, yb));
+        const pw = px1 - px0;
+        const ph = py1 - py0;
+        if (pw > 0 && ph > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          if (!cState.flipH && !cState.flipV) {
+            ctx.drawImage(cv, px0, py0, pw, ph);
+          } else {
+            ctx.translate((px0 + px1) * 0.5, (py0 + py1) * 0.5);
+            ctx.scale(cState.flipH ? -1 : 1, cState.flipV ? -1 : 1);
+            ctx.drawImage(cv, -pw * 0.5, -ph * 0.5, pw, ph);
+          }
+          ctx.restore();
+        }
+      } else {
+        ctx.drawImage(cv, -cState.pivotX, -cState.pivotY, s, s);
+      }
     }
 
     if (cState.text) {

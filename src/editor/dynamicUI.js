@@ -425,8 +425,10 @@ export function renderDynamicStudioPreview() {
 
     const pvX = cState.pivotX * fitScale;
     const pvY = cState.pivotY * fitScale;
-    const baseLeft = footCx - drawDim * 0.5;
-    const baseTop = footY - drawDim;
+    const baseLeft = Math.round(footCx - drawDim * 0.5);
+    const baseTop = Math.round(footY - drawDim);
+    const normRot = ((cState.rot % 360) + 360) % 360;
+    const isZeroRot = normRot <= 0.01 || normRot >= 359.99;
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -452,7 +454,33 @@ export function renderDynamicStudioPreview() {
 
     if (hasArt) {
       const cCanvas = pixelsToCanvas(pxArr, s);
-      ctx.drawImage(cCanvas, -pvX, -pvY, drawDim, drawDim);
+      if (isZeroRot && Math.abs(cState.scale) > 0.002) {
+        const xa = baseLeft + pvX + cState.x * fitScale + (-pvX) * sx;
+        const xb = baseLeft + pvX + cState.x * fitScale + (drawDim - pvX) * sx;
+        const ya = baseTop + pvY + cState.y * fitScale + (-pvY) * sy;
+        const yb = baseTop + pvY + cState.y * fitScale + (drawDim - pvY) * sy;
+        const px0 = Math.round(Math.min(xa, xb));
+        const px1 = Math.round(Math.max(xa, xb));
+        const py0 = Math.round(Math.min(ya, yb));
+        const py1 = Math.round(Math.max(ya, yb));
+        const pw = px1 - px0;
+        const ph = py1 - py0;
+        if (pw > 0 && ph > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          if (!cState.flipH && !cState.flipV) {
+            ctx.drawImage(cCanvas, px0, py0, pw, ph);
+          } else {
+            ctx.translate((px0 + px1) * 0.5, (py0 + py1) * 0.5);
+            ctx.scale(cState.flipH ? -1 : 1, cState.flipV ? -1 : 1);
+            ctx.drawImage(cCanvas, -pw * 0.5, -ph * 0.5, pw, ph);
+          }
+          ctx.restore();
+        }
+      } else {
+        ctx.drawImage(cCanvas, -pvX, -pvY, drawDim, drawDim);
+      }
     }
 
     if (cState.text) {

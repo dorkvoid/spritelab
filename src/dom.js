@@ -388,6 +388,8 @@ export const fxRepTolSlider = document.getElementById('fxRepTolSlider');
 export const fxRepTolVal = document.getElementById('fxRepTolVal');
 
 export const selTransformBar = document.getElementById('selTransformBar');
+export const selSizeVal = document.getElementById('selSizeVal');
+export const selScaleResetBtn = document.getElementById('selScaleResetBtn');
 export const rotAlgoRotSpriteBtn = document.getElementById('rotAlgoRotSpriteBtn');
 export const rotAlgoFastBtn = document.getElementById('rotAlgoFastBtn');
 export const rotStepM90Btn = document.getElementById('rotStepM90Btn');

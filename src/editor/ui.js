@@ -180,6 +180,7 @@ import {
   selRotApplyBtn,
   selRotCancelBtn,
   selRotSlider,
+  selScaleResetBtn,
   setFirstPaletteBtn,
   shapeFillBtn,
   showToast,
@@ -290,6 +291,7 @@ import {
   editorHasSelection,
   getCompositeFramePixels,
   pasteEditorClipboard,
+  resetFloatingTransform,
   setEditorRotMode,
   setFloatingRotation,
   stepFloatingRotation,
@@ -1336,6 +1338,9 @@ export function initEditorStaticUI() {
   }
   if (rotStepP90Btn) {
     rotStepP90Btn.addEventListener('click', () => stepFloatingRotation(90));
+  }
+  if (selScaleResetBtn) {
+    selScaleResetBtn.addEventListener('click', () => resetFloatingTransform(false));
   }
   if (rotResetBtn) {
     rotResetBtn.addEventListener('click', () => setFloatingRotation(0, true));

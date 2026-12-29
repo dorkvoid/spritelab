@@ -1929,7 +1929,7 @@ export function drawEditorCanvas() {
     eCtx.restore();
   }
 
-  // Interactive Selection Rotation Handles (4 corners + top lollipop knob + pivot)
+  // Interactive Selection Free-Transform Handles (4 corners + 4 sides + top rotate knob + pivot)
   const showTransformHandles = Boolean(
     editorHasSelection() &&
     !(editor.drawing && (editor.activeStrokeTool === 'marquee' || editor.activeStrokeTool === 'lasso')) &&
@@ -1939,6 +1939,8 @@ export function drawEditorCanvas() {
     const geom = getSelectionTransformGeometry();
     if (geom) {
       const isRotActive = editor.drawing && editor.activeStrokeTool === 'rotate';
+      const isScaleActive = editor.drawing && editor.activeStrokeTool === 'scale';
+      const activeScaleKind = isScaleActive && editor.transformDrag ? editor.transformDrag.handle : null;
       const hoverKind = editor.hoverTransformHandle;
       eCtx.save();
 
@@ -1952,9 +1954,9 @@ export function drawEditorCanvas() {
       eCtx.lineWidth = 1;
       eCtx.strokeStyle = 'rgba(13, 14, 17, 0.72)';
       eCtx.stroke();
-      eCtx.strokeStyle = (geom.isFloating || isRotActive)
-        ? 'rgba(242, 140, 56, 0.85)'
-        : 'rgba(255, 255, 255, 0.45)';
+      eCtx.strokeStyle = (geom.isFloating || isRotActive || isScaleActive)
+        ? 'rgba(242, 140, 56, 0.90)'
+        : 'rgba(255, 255, 255, 0.55)';
       eCtx.setLineDash([3, 3]);
       eCtx.stroke();
       eCtx.setLineDash([]);
@@ -1970,7 +1972,7 @@ export function drawEditorCanvas() {
       eCtx.strokeStyle = (isRotActive || hoverKind === 'rotate-top') ? '#ffd48c' : '#f28c38';
       eCtx.stroke();
 
-      // Center rotation pivot crosshair
+      // Center pivot crosshair
       const pcx = Math.round(geom.cx);
       const pcy = Math.round(geom.cy);
       eCtx.lineWidth = 1;
@@ -1979,23 +1981,38 @@ export function drawEditorCanvas() {
       eCtx.moveTo(pcx - 5, pcy + 0.5); eCtx.lineTo(pcx + 6, pcy + 0.5);
       eCtx.moveTo(pcx + 0.5, pcy - 5); eCtx.lineTo(pcx + 0.5, pcy + 6);
       eCtx.stroke();
-      eCtx.strokeStyle = (geom.isFloating || isRotActive) ? '#ffd48c' : '#f28c38';
+      eCtx.strokeStyle = (geom.isFloating || isRotActive || isScaleActive) ? '#ffd48c' : '#f28c38';
       eCtx.beginPath();
       eCtx.moveTo(pcx - 4, pcy + 0.5); eCtx.lineTo(pcx + 5, pcy + 0.5);
       eCtx.moveTo(pcx + 0.5, pcy - 4); eCtx.lineTo(pcx + 0.5, pcy + 5);
       eCtx.stroke();
 
-      // 4 crisp corner rotate handles
-      for (let i = 0; i < geom.cornerHandles.length; i++) {
-        const ch = geom.cornerHandles[i];
-        const hot = isRotActive || hoverKind === 'rotate-corner';
-        const rx = Math.round(ch.x);
-        const ry = Math.round(ch.y);
+      // 4 side midpoint resize handles (pull any side to stretch/squash)
+      for (let i = 0; i < geom.edgeHandles.length; i++) {
+        const eh = geom.edgeHandles[i];
+        if (!eh.show) continue;
+        const hot = hoverKind === eh.kind || activeScaleKind === eh.kind;
+        const rx = Math.round(eh.x);
+        const ry = Math.round(eh.y);
         eCtx.fillStyle = '#0d0e11';
         eCtx.fillRect(rx - 4, ry - 4, 8, 8);
         eCtx.fillStyle = hot ? '#ffd48c' : (geom.isFloating ? '#f28c38' : '#e6ecf5');
         eCtx.fillRect(rx - 3, ry - 3, 6, 6);
         eCtx.fillStyle = '#0d0e11';
+        eCtx.fillRect(rx - 1, ry - 1, 2, 2);
+      }
+
+      // 4 crisp corner resize handles (pull any corner to scale; Shift locks aspect)
+      for (let i = 0; i < geom.cornerHandles.length; i++) {
+        const ch = geom.cornerHandles[i];
+        const hot = hoverKind === ch.kind || activeScaleKind === ch.kind;
+        const rx = Math.round(ch.x);
+        const ry = Math.round(ch.y);
+        eCtx.fillStyle = '#0d0e11';
+        eCtx.fillRect(rx - 4, ry - 4, 8, 8);
+        eCtx.fillStyle = hot ? '#ffffff' : (geom.isFloating ? '#ffd48c' : '#ffffff');
+        eCtx.fillRect(rx - 3, ry - 3, 6, 6);
+        eCtx.fillStyle = hot ? '#f28c38' : '#0d0e11';
         eCtx.fillRect(rx - 1, ry - 1, 2, 2);
       }
 
@@ -2012,10 +2029,18 @@ export function drawEditorCanvas() {
       eCtx.fillStyle = '#0d0e11';
       eCtx.fillRect(tx - 1, ty - 1, 2, 2);
 
-      // Live angle badge while actively dragging a rotation handle
-      if (isRotActive) {
-        const deg = Math.round(geom.angle || 0);
-        const tag = `${deg}° ${editor.rotMode === 'nearest' ? 'FAST' : 'ROTSPRITE'}`;
+      // Live angle or dimensions badge while actively dragging a transform handle
+      if (isRotActive || isScaleActive) {
+        let tag;
+        if (isRotActive) {
+          const deg = Math.round(geom.angle || 0);
+          tag = `${deg}° ${editor.rotMode === 'nearest' ? 'FAST' : 'ROTSPRITE'}`;
+        } else {
+          const fl = editor.floating;
+          const lockTag = (editor.modShift && editor.transformDrag && editor.transformDrag.hx !== 0 && editor.transformDrag.hy !== 0) ? ' LOCK' : '';
+          const flipTag = (fl && (fl.flipH || fl.flipV)) ? ' FLIP' : '';
+          tag = `${geom.w}×${geom.h}${lockTag}${flipTag}`;
+        }
         eCtx.font = '12px "ArkPixel12", monospace';
         const tw = Math.ceil(eCtx.measureText(tag).width) + 10;
         const bx = clamp(Math.round(geom.cx - tw * 0.5), 4, Math.max(4, editorCanvas.width - tw - 4));
@@ -2907,8 +2932,10 @@ export function renderEditorPreview() {
 
       const pvX = cState.pivotX * fitScale;
       const pvY = cState.pivotY * fitScale;
-      const baseLeft = footCx - drawDim * 0.5;
-      const baseTop = footY - drawDim;
+      const baseLeft = Math.round(footCx - drawDim * 0.5);
+      const baseTop = Math.round(footY - drawDim);
+      const normRot = ((cState.rot % 360) + 360) % 360;
+      const isZeroRot = normRot <= 0.01 || normRot >= 359.99;
 
       pCtx.save();
       pCtx.imageSmoothingEnabled = false;
@@ -2934,7 +2961,33 @@ export function renderEditorPreview() {
 
       if (hasArt) {
         const cCanvas = pixelsToCanvas(pxArr, s);
-        pCtx.drawImage(cCanvas, -pvX, -pvY, drawDim, drawDim);
+        if (isZeroRot && Math.abs(cState.scale) > 0.002) {
+          const xa = baseLeft + pvX + cState.x * fitScale + (-pvX) * sx;
+          const xb = baseLeft + pvX + cState.x * fitScale + (drawDim - pvX) * sx;
+          const ya = baseTop + pvY + cState.y * fitScale + (-pvY) * sy;
+          const yb = baseTop + pvY + cState.y * fitScale + (drawDim - pvY) * sy;
+          const px0 = Math.round(Math.min(xa, xb));
+          const px1 = Math.round(Math.max(xa, xb));
+          const py0 = Math.round(Math.min(ya, yb));
+          const py1 = Math.round(Math.max(ya, yb));
+          const pw = px1 - px0;
+          const ph = py1 - py0;
+          if (pw > 0 && ph > 0) {
+            pCtx.save();
+            pCtx.setTransform(1, 0, 0, 1, 0, 0);
+            pCtx.imageSmoothingEnabled = false;
+            if (!cState.flipH && !cState.flipV) {
+              pCtx.drawImage(cCanvas, px0, py0, pw, ph);
+            } else {
+              pCtx.translate((px0 + px1) * 0.5, (py0 + py1) * 0.5);
+              pCtx.scale(cState.flipH ? -1 : 1, cState.flipV ? -1 : 1);
+              pCtx.drawImage(cCanvas, -pw * 0.5, -ph * 0.5, pw, ph);
+            }
+            pCtx.restore();
+          }
+        } else {
+          pCtx.drawImage(cCanvas, -pvX, -pvY, drawDim, drawDim);
+        }
       }
 
       if (cState.text) {

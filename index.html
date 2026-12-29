@@ -1820,9 +1820,11 @@
         </div>
 
         <!-- Selection Transform & RotSprite Context Bar -->
-        <div class="sel-rot-bar" id="selTransformBar" role="region" aria-label="Selection Rotate">
+        <div class="sel-rot-bar" id="selTransformBar" role="region" aria-label="Selection Transform">
           <div class="sel-rot-group">
-            <span class="sel-rot-lbl">ROTATE</span>
+            <span class="sel-rot-lbl">TRANSFORM</span>
+            <span class="sel-rot-val" id="selSizeVal" style="min-width:48px;text-align:center;">0×0</span>
+            <button type="button" class="btn sel-rot-btn" id="selScaleResetBtn" style="display:none;">1:1</button>
             <div class="seg-group" aria-label="Rotation Algorithm">
               <button type="button" class="btn sel-rot-btn active" id="rotAlgoRotSpriteBtn">ROTSPRITE</button>
               <button type="button" class="btn sel-rot-btn" id="rotAlgoFastBtn">FAST</button>

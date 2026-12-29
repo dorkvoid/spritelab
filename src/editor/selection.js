@@ -8,12 +8,14 @@ import {
   selRotCommitGroup,
   selRotSlider,
   selRotVal,
+  selScaleResetBtn,
+  selSizeVal,
   selTransformBar
 } from '../dom.js';
 import { emitWorldEvent } from '../events.js';
 import { markEditorDirty } from './draft.js';
 import { drawEditorCanvas, refreshEditorAll, renderEditorPreview } from './render.js';
-import { normalizeAngleDeg, rotateSpriteBuffer } from './rotsprite.js';
+import { normalizeAngleDeg, transformSpriteBuffer } from './rotsprite.js';
 import { editor, setEditorMsg, syncLightGlowBuffers } from './state.js';
 import { pushUndo } from './tools.js';
 import { clamp, createEmptyPixels } from '../utils.js';
@@ -65,9 +67,27 @@ function extractTightSourceFromGrid(grid, s) {
   return { pixels, w, h, minX, minY };
 }
 
+export function isScaleTransformHandle(kind) {
+  return typeof kind === 'string' && kind.startsWith('scale-');
+}
+
+export function isFloatingTransformed(fl = editor.floating) {
+  if (!fl) return false;
+  if (fl.transformActive) return true;
+  if (Math.abs(Number(fl.angle) || 0) > 0.001) return true;
+  if (fl.flipH || fl.flipV) return true;
+  if (Number.isFinite(fl.dstW) && Number.isFinite(fl.srcW) && fl.dstW !== fl.srcW) return true;
+  if (Number.isFinite(fl.dstH) && Number.isFinite(fl.srcH) && fl.dstH !== fl.srcH) return true;
+  return false;
+}
+
 export function ensureFloatingTransformSource(fl = editor.floating) {
   if (!fl) return null;
   if (Array.isArray(fl.srcPixels) && Number.isFinite(fl.srcW)) {
+    if (!Number.isFinite(fl.dstW) || fl.dstW < 1) fl.dstW = Math.max(1, fl.srcW);
+    if (!Number.isFinite(fl.dstH) || fl.dstH < 1) fl.dstH = Math.max(1, fl.srcH);
+    if (typeof fl.flipH !== 'boolean') fl.flipH = false;
+    if (typeof fl.flipV !== 'boolean') fl.flipV = false;
     return fl;
   }
   const s = editor.size;
@@ -77,6 +97,10 @@ export function ensureFloatingTransformSource(fl = editor.floating) {
   fl.srcH = ext.h;
   fl.srcMinX = ext.minX;
   fl.srcMinY = ext.minY;
+  fl.dstW = Math.max(1, ext.w);
+  fl.dstH = Math.max(1, ext.h);
+  fl.flipH = false;
+  fl.flipV = false;
   fl.angle = Number(fl.angle) || 0;
   fl.rotMode = fl.rotMode || editor.rotMode || 'rotsprite';
   fl.rotPixels = ext.pixels.slice();
@@ -100,7 +124,20 @@ export function rebuildFloatingRotatedPixels(fl = editor.floating) {
     return false;
   }
   const mode = fl.rotMode || editor.rotMode || 'rotsprite';
-  const res = rotateSpriteBuffer(fl.srcPixels, fl.srcW, fl.srcH, fl.angle || 0, mode, fl.rotCache);
+  const res = transformSpriteBuffer(
+    fl.srcPixels,
+    fl.srcW,
+    fl.srcH,
+    {
+      dstW: fl.dstW,
+      dstH: fl.dstH,
+      angleDeg: fl.angle || 0,
+      flipH: Boolean(fl.flipH),
+      flipV: Boolean(fl.flipV),
+      mode
+    },
+    fl.rotCache
+  );
   fl.rotPixels = res.pixels;
   fl.rotW = res.w;
   fl.rotH = res.h;
@@ -114,12 +151,17 @@ export function syncFloatingSelectionMask() {
   const fl = editor.floating;
   if (!fl) return;
   const s = editor.size;
-  const angle = Number(fl.angle) || 0;
-  if (Math.abs(angle) < 0.001 && fl.baseMask) {
+  ensureFloatingTransformSource(fl);
+  const isGeometricIdentity =
+    Math.abs(Number(fl.angle) || 0) < 0.001 &&
+    !fl.flipH &&
+    !fl.flipV &&
+    fl.dstW === fl.srcW &&
+    fl.dstH === fl.srcH;
+  if (isGeometricIdentity && fl.baseMask) {
     editor.selection = shiftSelectionMask(fl.baseMask, fl.ox || 0, fl.oy || 0, s);
     return;
   }
-  ensureFloatingTransformSource(fl);
   const mask = new Uint8Array(s * s);
   let any = false;
   if (fl.rotPixels && fl.rotW > 0 && fl.rotH > 0) {
@@ -153,12 +195,21 @@ export function updateSelectionUI() {
   if (selTransformBar) {
     selTransformBar.classList.toggle('visible', hasSel && !fxOpen);
   }
-  const curAngle = editor.floating ? Math.round(normalizeAngleDeg(editor.floating.angle || 0)) : 0;
+  const fl = editor.floating ? ensureFloatingTransformSource(editor.floating) : null;
+  const curAngle = fl ? Math.round(normalizeAngleDeg(fl.angle || 0)) : 0;
   if (selRotSlider) {
     selRotSlider.value = String(curAngle);
   }
   if (selRotVal) {
     selRotVal.textContent = `${curAngle}°`;
+  }
+  if (selSizeVal) {
+    const geom = hasSel ? getSelectionTransformGeometry() : null;
+    selSizeVal.textContent = geom ? `${geom.w}×${geom.h}` : '0×0';
+  }
+  if (selScaleResetBtn) {
+    const isScaledOrFlipped = Boolean(fl && (fl.dstW !== fl.srcW || fl.dstH !== fl.srcH || fl.flipH || fl.flipV));
+    selScaleResetBtn.style.display = isScaledOrFlipped ? '' : 'none';
   }
   const mode = editor.rotMode || 'rotsprite';
   if (rotAlgoRotSpriteBtn) rotAlgoRotSpriteBtn.classList.toggle('active', mode !== 'nearest');
@@ -219,6 +270,7 @@ export function commitFloatingSelection(markDirty = true) {
   editor.frames[editor.frameIdx] = getCompositeFramePixels();
   editor.floating = null;
   editor.hoverTransformHandle = null;
+  editor.transformDrag = null;
   syncLightGlowBuffers();
   updateSelectionUI();
   if (markDirty) markEditorDirty();
@@ -230,7 +282,7 @@ export function cancelFloatingSelection(showMsg = true) {
   if (!fl) return false;
   if (fl.preLiftFrame) {
     editor.frames[editor.frameIdx] = fl.preLiftFrame.slice();
-    editor.selection = fl.baseMask ? fl.baseMask.slice() : null;
+    editor.selection = (fl.hadPriorSelection === false) ? null : (fl.baseMask ? fl.baseMask.slice() : null);
     if (fl.undoPushed && editor.undoStack.length > 0) {
       editor.undoStack.pop();
     }
@@ -239,6 +291,7 @@ export function cancelFloatingSelection(showMsg = true) {
   }
   editor.floating = null;
   editor.hoverTransformHandle = null;
+  editor.transformDrag = null;
   syncLightGlowBuffers();
   updateSelectionUI();
   refreshEditorAll();
@@ -253,6 +306,7 @@ export function clearEditorSelection(commit = true, showMsg = false) {
   editor.selection = null;
   editor.selDragPoints = [];
   editor.hoverTransformHandle = null;
+  editor.transformDrag = null;
   updateSelectionUI();
   if (hadSel) {
     refreshEditorAll();
@@ -313,13 +367,19 @@ export function liftSelectionToFloating(opts = null) {
     startOx: 0,
     startOy: 0,
     baseMask: editor.selection.slice(),
+    hadPriorSelection: opts && opts.hadPriorSelection === false ? false : true,
     preLiftFrame,
     undoPushed: Boolean(opts && opts.undoPushed),
+    transformActive: Boolean(opts && opts.transformActive),
     srcPixels: ext.pixels,
     srcW: ext.w,
     srcH: ext.h,
     srcMinX: ext.minX,
     srcMinY: ext.minY,
+    dstW: Math.max(1, ext.w),
+    dstH: Math.max(1, ext.h),
+    flipH: false,
+    flipV: false,
     angle: 0,
     rotMode: editor.rotMode || 'rotsprite',
     rotPixels: ext.pixels.slice(),
@@ -330,6 +390,125 @@ export function liftSelectionToFloating(opts = null) {
     rotCache: null
   };
   updateSelectionUI();
+  return true;
+}
+
+export function beginFreeTransform() {
+  emitWorldEvent('editor:fx-cancel-before-mutate');
+  if (editor.floating) {
+    ensureFloatingTransformSource(editor.floating);
+    editor.floating.transformActive = true;
+    updateSelectionUI();
+    drawEditorCanvas();
+    setEditorMsg(`TRANSFORM ${editor.floating.dstW}×${editor.floating.dstH}`);
+    return true;
+  }
+
+  let hadPriorSelection = hasAnySelectedCell(editor.selection);
+  if (!hadPriorSelection) {
+    const s = editor.size;
+    const cur = editor.frames[editor.frameIdx];
+    const mask = new Uint8Array(s * s);
+    let count = 0;
+    for (let i = 0; i < s * s; i++) {
+      if (cur && cur[i]) {
+        mask[i] = 1;
+        count++;
+      }
+    }
+    if (count === 0) {
+      setEditorMsg('NOTHING TO TRANSFORM');
+      SFX.playError();
+      return false;
+    }
+    editor.selection = mask;
+  }
+
+  pushUndo();
+  const ok = liftSelectionToFloating({
+    undoPushed: true,
+    requirePixels: true,
+    transformActive: true,
+    hadPriorSelection
+  });
+  if (!ok) {
+    editor.undoStack.pop();
+    if (!hadPriorSelection) editor.selection = null;
+    setEditorMsg('SELECTION EMPTY');
+    SFX.playError();
+    return false;
+  }
+  syncLightGlowBuffers();
+  updateSelectionUI();
+  drawEditorCanvas();
+  renderEditorPreview();
+  setEditorMsg(`TRANSFORM ${editor.floating.dstW}×${editor.floating.dstH}`);
+  return true;
+}
+
+export function setFloatingBoxTransform(next, showMsg = true) {
+  const fl = editor.floating ? ensureFloatingTransformSource(editor.floating) : null;
+  if (!fl || !fl.srcW || !fl.srcH) return false;
+  const maxDim = Math.max(editor.size * 4, 256);
+  const nextW = clamp(Math.round(Number(next.dstW) || fl.dstW || fl.srcW), 1, maxDim);
+  const nextH = clamp(Math.round(Number(next.dstH) || fl.dstH || fl.srcH), 1, maxDim);
+  const nextOx = Number.isFinite(next.ox) ? Math.round(next.ox) : (fl.ox || 0);
+  const nextOy = Number.isFinite(next.oy) ? Math.round(next.oy) : (fl.oy || 0);
+  const nextFlipH = typeof next.flipH === 'boolean' ? next.flipH : Boolean(fl.flipH);
+  const nextFlipV = typeof next.flipV === 'boolean' ? next.flipV : Boolean(fl.flipV);
+
+  const changed =
+    nextW !== fl.dstW ||
+    nextH !== fl.dstH ||
+    nextOx !== fl.ox ||
+    nextOy !== fl.oy ||
+    nextFlipH !== fl.flipH ||
+    nextFlipV !== fl.flipV;
+
+  fl.dstW = nextW;
+  fl.dstH = nextH;
+  fl.ox = nextOx;
+  fl.oy = nextOy;
+  fl.flipH = nextFlipH;
+  fl.flipV = nextFlipV;
+  fl.transformActive = true;
+
+  if (!changed) return true;
+
+  rebuildFloatingRotatedPixels(fl);
+  syncFloatingSelectionMask();
+  syncLightGlowBuffers();
+  updateSelectionUI();
+  drawEditorCanvas();
+  renderEditorPreview();
+  markEditorDirty();
+  if (showMsg) {
+    const flipTag = (fl.flipH || fl.flipV) ? ' FLIP' : '';
+    setEditorMsg(`SIZE ${fl.dstW}×${fl.dstH}${flipTag}`);
+  }
+  return true;
+}
+
+export function resetFloatingTransform(resetAngleToo = false) {
+  const fl = editor.floating ? ensureFloatingTransformSource(editor.floating) : null;
+  if (!fl || !fl.srcW || !fl.srcH) return false;
+  const curCx = fl.srcMinX + (fl.ox || 0) + (fl.dstW || fl.srcW) * 0.5;
+  const curCy = fl.srcMinY + (fl.oy || 0) + (fl.dstH || fl.srcH) * 0.5;
+  fl.dstW = fl.srcW;
+  fl.dstH = fl.srcH;
+  fl.flipH = false;
+  fl.flipV = false;
+  if (resetAngleToo) fl.angle = 0;
+  fl.ox = Math.round(curCx - fl.srcW * 0.5) - fl.srcMinX;
+  fl.oy = Math.round(curCy - fl.srcH * 0.5) - fl.srcMinY;
+  rebuildFloatingRotatedPixels(fl);
+  syncFloatingSelectionMask();
+  syncLightGlowBuffers();
+  updateSelectionUI();
+  drawEditorCanvas();
+  renderEditorPreview();
+  markEditorDirty();
+  setEditorMsg(`SIZE ${fl.dstW}×${fl.dstH}`);
   return true;
 }
 
@@ -409,10 +588,12 @@ export function getSelectionTransformGeometry() {
   if (fl) {
     ensureFloatingTransformSource(fl);
     if (fl.srcW > 0 && fl.srcH > 0) {
+      const boxW = Math.max(1, Number(fl.dstW) || fl.srcW);
+      const boxH = Math.max(1, Number(fl.dstH) || fl.srcH);
       minX = fl.srcMinX + (fl.ox || 0);
       minY = fl.srcMinY + (fl.oy || 0);
-      maxX = minX + fl.srcW - 1;
-      maxY = minY + fl.srcH - 1;
+      maxX = minX + boxW - 1;
+      maxY = minY + boxH - 1;
       angle = Number(fl.angle) || 0;
     }
   }
@@ -437,6 +618,8 @@ export function getSelectionTransformGeometry() {
     if (maxX < minX || maxY < minY) return null;
   }
 
+  const w = maxX - minX + 1;
+  const h = maxY - minY + 1;
   const x0 = minX * z;
   const y0 = minY * z;
   const x1 = (maxX + 1) * z;
@@ -457,36 +640,59 @@ export function getSelectionTransformGeometry() {
   };
 
   const rawCorners = [
-    rotPt(x0, y0),
-    rotPt(x1, y0),
-    rotPt(x1, y1),
-    rotPt(x0, y1)
+    rotPt(x0, y0), // NW
+    rotPt(x1, y0), // NE
+    rotPt(x1, y1), // SE
+    rotPt(x0, y1)  // SW
+  ];
+  const cornerDefs = [
+    { kind: 'scale-nw', hx: -1, hy: -1 },
+    { kind: 'scale-ne', hx: 1, hy: -1 },
+    { kind: 'scale-se', hx: 1, hy: 1 },
+    { kind: 'scale-sw', hx: -1, hy: 1 }
   ];
 
-  // Clamp visible corner handle knobs safely inside editorCanvas so they stay grabbable even on Select All
-  const handlePad = 6;
-  const cornerHandles = rawCorners.map(pt => {
-    const vx = pt.x - cx;
-    const vy = pt.y - cy;
-    const len = Math.hypot(vx, vy) || 1;
-    const hx = pt.x + (vx / len) * 6;
-    const hy = pt.y + (vy / len) * 6;
-    return {
-      x: clamp(hx, handlePad, Math.max(handlePad, cw - handlePad)),
-      y: clamp(hy, handlePad, Math.max(handlePad, ch - handlePad))
-    };
-  });
+  // Clamp visible handle knobs safely inside editorCanvas so even Select All stays grabbable
+  const handlePad = 5;
+  const cornerHandles = rawCorners.map((pt, i) => ({
+    x: clamp(pt.x, handlePad, Math.max(handlePad, cw - handlePad)),
+    y: clamp(pt.y, handlePad, Math.max(handlePad, ch - handlePad)),
+    kind: cornerDefs[i].kind,
+    hx: cornerDefs[i].hx,
+    hy: cornerDefs[i].hy
+  }));
 
-  // Top-center rotation lollipop knob along the rotated upward normal
-  const topMid = rotPt(cx, y0);
+  const rawEdges = [
+    rotPt(cx, y0), // N
+    rotPt(x1, cy), // E
+    rotPt(cx, y1), // S
+    rotPt(x0, cy)  // W
+  ];
+  const edgeDefs = [
+    { kind: 'scale-n', hx: 0, hy: -1, span: x1 - x0 },
+    { kind: 'scale-e', hx: 1, hy: 0, span: y1 - y0 },
+    { kind: 'scale-s', hx: 0, hy: 1, span: x1 - x0 },
+    { kind: 'scale-w', hx: -1, hy: 0, span: y1 - y0 }
+  ];
+  const edgeHandles = rawEdges.map((pt, i) => ({
+    x: clamp(pt.x, handlePad, Math.max(handlePad, cw - handlePad)),
+    y: clamp(pt.y, handlePad, Math.max(handlePad, ch - handlePad)),
+    kind: edgeDefs[i].kind,
+    hx: edgeDefs[i].hx,
+    hy: edgeDefs[i].hy,
+    show: edgeDefs[i].span >= 18
+  }));
+
+  // Top-center rotation lollipop knob along the rotated upward normal (spaced cleanly off the N resize handle)
+  const topMid = rawEdges[0];
   const upNx = sin;
   const upNy = -cos;
-  let stemEndX = topMid.x + upNx * 16;
-  let stemEndY = topMid.y + upNy * 16;
+  let stemEndX = topMid.x + upNx * 18;
+  let stemEndY = topMid.y + upNy * 18;
   const topPad = 8;
-  // If top edge is flush with the canvas ceiling, tuck the lollipop handle just inside the top edge so it stays grabbable
-  if (stemEndY < topPad && Math.abs(angle) < 35 && y0 < 14) {
-    stemEndY = Math.min(ch - topPad, Math.max(topPad, y0 + 12));
+  // If top edge is flush with the canvas ceiling, tuck the lollipop handle just inside below the top edge
+  if (stemEndY < topPad && Math.abs(angle) < 35 && y0 < 16) {
+    stemEndY = Math.min(ch - topPad, Math.max(topPad, y0 + 18));
   }
   const topHandle = {
     x: clamp(stemEndX, topPad, Math.max(topPad, cw - topPad)),
@@ -498,6 +704,8 @@ export function getSelectionTransformGeometry() {
     minY,
     maxX,
     maxY,
+    w,
+    h,
     x0,
     y0,
     x1,
@@ -510,6 +718,7 @@ export function getSelectionTransformGeometry() {
     sin,
     corners: rawCorners,
     cornerHandles,
+    edgeHandles,
     topMid,
     topHandle,
     isFloating: Boolean(fl)
@@ -525,26 +734,75 @@ export function hitTestSelectionHandle(clientX, clientY) {
   const px = ((clientX - rect.left) / rect.width) * editorCanvas.width;
   const py = ((clientY - rect.top) / rect.height) * editorCanvas.height;
 
-  const knobRadius = 11;
-  if (Math.hypot(px - geom.topHandle.x, py - geom.topHandle.y) <= knobRadius) {
+  // 1. Top lollipop rotation knob
+  if (Math.hypot(px - geom.topHandle.x, py - geom.topHandle.y) <= 10) {
     return { kind: 'rotate-top', geom, px, py };
   }
+
+  // 2. 4 corner scale handles (closest wins if box is small)
+  let bestCorner = null;
+  let bestCornerDist = 9.5;
   for (let i = 0; i < geom.cornerHandles.length; i++) {
     const ch = geom.cornerHandles[i];
-    if (Math.hypot(px - ch.x, py - ch.y) <= knobRadius) {
-      return { kind: 'rotate-corner', idx: i, geom, px, py };
+    const d = Math.hypot(px - ch.x, py - ch.y);
+    if (d <= bestCornerDist) {
+      bestCornerDist = d;
+      bestCorner = ch;
+    }
+  }
+  if (bestCorner) {
+    return { kind: bestCorner.kind, hx: bestCorner.hx, hy: bestCorner.hy, geom, px, py };
+  }
+
+  // 3. 4 side midpoint scale handles
+  let bestEdge = null;
+  let bestEdgeDist = 9.5;
+  for (let i = 0; i < geom.edgeHandles.length; i++) {
+    const eh = geom.edgeHandles[i];
+    if (!eh.show) continue;
+    const d = Math.hypot(px - eh.x, py - eh.y);
+    if (d <= bestEdgeDist) {
+      bestEdgeDist = d;
+      bestEdge = eh;
+    }
+  }
+  if (bestEdge) {
+    return { kind: bestEdge.kind, hx: bestEdge.hx, hy: bestEdge.hy, geom, px, py };
+  }
+
+  // Inverse-rotate pointer into local unrotated box coords for direct edge-pulling, outer rotate & inside move
+  const dx = px - geom.cx;
+  const dy = py - geom.cy;
+  const lx = geom.cx + dx * geom.cos + dy * geom.sin;
+  const ly = geom.cy - dx * geom.sin + dy * geom.cos;
+
+  // 4. Direct grab anywhere along any of the 4 side edges (inset from corners so corners stay crisp)
+  const edgeGrabPad = 6;
+  const cornerInset = Math.min(8, Math.max(2, Math.min(geom.x1 - geom.x0, geom.y1 - geom.y0) * 0.25));
+  if (lx >= geom.x0 + cornerInset && lx <= geom.x1 - cornerInset) {
+    if (Math.abs(ly - geom.y0) <= edgeGrabPad) return { kind: 'scale-n', hx: 0, hy: -1, geom, px, py };
+    if (Math.abs(ly - geom.y1) <= edgeGrabPad) return { kind: 'scale-s', hx: 0, hy: 1, geom, px, py };
+  }
+  if (ly >= geom.y0 + cornerInset && ly <= geom.y1 - cornerInset) {
+    if (Math.abs(lx - geom.x0) <= edgeGrabPad) return { kind: 'scale-w', hx: -1, hy: 0, geom, px, py };
+    if (Math.abs(lx - geom.x1) <= edgeGrabPad) return { kind: 'scale-e', hx: 1, hy: 0, geom, px, py };
+  }
+
+  // 5. Outer corner rotate zone (just outside any corner, like Photoshop/Aseprite)
+  const outsideBox = lx < geom.x0 - 4 || lx > geom.x1 + 4 || ly < geom.y0 - 4 || ly > geom.y1 + 4;
+  if (outsideBox) {
+    for (let i = 0; i < geom.corners.length; i++) {
+      const c = geom.corners[i];
+      const d = Math.hypot(px - c.x, py - c.y);
+      if (d > 8 && d <= 22) {
+        return { kind: 'rotate-corner', idx: i, geom, px, py };
+      }
     }
   }
 
-  if (editor.floating) {
-    // Inverse-rotate pointer into local unrotated box to allow smooth repositioning
-    const dx = px - geom.cx;
-    const dy = py - geom.cy;
-    const lx = geom.cx + dx * geom.cos + dy * geom.sin;
-    const ly = geom.cy - dx * geom.sin + dy * geom.cos;
-    if (lx >= geom.x0 && lx <= geom.x1 && ly >= geom.y0 && ly <= geom.y1) {
-      return { kind: 'move', geom, px, py };
-    }
+  // 6. Inside box move (when lifted/floating)
+  if (editor.floating && lx >= geom.x0 && lx <= geom.x1 && ly >= geom.y0 && ly <= geom.y1) {
+    return { kind: 'move', geom, px, py };
   }
   return null;
 }
@@ -894,13 +1152,19 @@ export function pasteEditorClipboard() {
     startOx: 0,
     startOy: 0,
     baseMask: mask.slice(),
+    hadPriorSelection: false,
     preLiftFrame: null,
     undoPushed: true,
+    transformActive: false,
     srcPixels: ext.pixels,
     srcW: ext.w,
     srcH: ext.h,
     srcMinX: ext.minX,
     srcMinY: ext.minY,
+    dstW: Math.max(1, ext.w),
+    dstH: Math.max(1, ext.h),
+    flipH: false,
+    flipV: false,
     angle: 0,
     rotMode: editor.rotMode || 'rotsprite',
     rotPixels: ext.pixels.slice(),
@@ -922,6 +1186,14 @@ export function pasteEditorClipboard() {
 export function transformSelectedPixels(kind) {
   if (kind === 'rotate') {
     return stepFloatingRotation(90);
+  }
+
+  if (editor.floating && (kind === 'flipH' || kind === 'flipV')) {
+    const fl = ensureFloatingTransformSource(editor.floating);
+    return setFloatingBoxTransform({
+      flipH: kind === 'flipH' ? !fl.flipH : fl.flipH,
+      flipV: kind === 'flipV' ? !fl.flipV : fl.flipV
+    }, true);
   }
 
   commitFloatingSelection(true);
