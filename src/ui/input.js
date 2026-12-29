@@ -1104,9 +1104,15 @@ export function initGlobalInputEvents() {
           if (e.code === 'KeyT') { e.preventDefault(); beginFreeTransform(); return; }
           if (e.code === 'KeyU') { e.preventDefault(); openEditorFx('hsl'); return; }
         }
+        if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyT') {
+          e.preventDefault();
+          beginFreeTransform();
+          return;
+        }
         if (!e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey) {
           if (e.code === 'KeyO') { e.preventDefault(); openEditorFx('outline'); return; }
           if (e.code === 'KeyR') { e.preventDefault(); openEditorFx('replace'); return; }
+          if (e.code === 'KeyT') { e.preventDefault(); beginFreeTransform(); return; }
         }
         if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
           e.preventDefault();

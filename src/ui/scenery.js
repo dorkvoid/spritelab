@@ -4098,6 +4098,18 @@ export function handleSceneryKeydown(e, inTextField) {
     if (e.key === 'ArrowDown') { e.preventDefault(); nudgeScActive(0, 1); return true; }
   }
 
+  if ((e.ctrlKey || e.metaKey) && e.altKey && e.code === 'KeyT') {
+    e.preventDefault();
+    beginScFreeTransform();
+    return true;
+  }
+
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && e.shiftKey && e.code === 'KeyT') {
+    e.preventDefault();
+    beginScFreeTransform();
+    return true;
+  }
+
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
     if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
       e.preventDefault();
