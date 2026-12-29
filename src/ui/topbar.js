@@ -50,6 +50,7 @@ import {
   sfxVolVal,
   showToast,
   tabRestoreChip,
+  toolCaptureBtn,
   toolEraseBtn,
   toolLineBtn,
   toolLinkBtn,
@@ -200,6 +201,10 @@ export function setMode(nextMode, persist = true) {
       // Cleanly put away any held brush when entering PLAY mode
       deselectHeldBlock(pointer.inWorld);
     }
+    if (state.selectedStructureId) {
+      state.selectedStructureId = null;
+      state.structureFlipX = false;
+    }
     notifyPixoEvent('play');
   }
 
@@ -211,7 +216,7 @@ export function setMode(nextMode, persist = true) {
 }
 
 export function syncWorldToolCursorClass() {
-  worldStage.classList.remove('btool-stamp', 'btool-rect', 'btool-line', 'btool-erase', 'btool-spawn', 'btool-wire', 'btool-link', 'play-holding');
+  worldStage.classList.remove('btool-stamp', 'btool-rect', 'btool-line', 'btool-erase', 'btool-spawn', 'btool-wire', 'btool-link', 'btool-capture', 'play-holding');
   const cls = {
     STAMP: 'btool-stamp',
     RECT: 'btool-rect',
@@ -219,10 +224,11 @@ export function syncWorldToolCursorClass() {
     ERASE: 'btool-erase',
     SPAWN: 'btool-spawn',
     WIRE: 'btool-wire',
-    LINK: 'btool-link'
+    LINK: 'btool-link',
+    CAPTURE: 'btool-capture'
   }[state.buildTool] || 'btool-stamp';
   worldStage.classList.add(cls);
-  if (state.mode === 'PLAY' && state.selectedSpriteId) {
+  if (state.mode === 'PLAY' && (state.selectedSpriteId || state.selectedStructureId)) {
     worldStage.classList.add('play-holding');
   }
 }
@@ -260,12 +266,13 @@ export function setBuildTool(tool) {
     ERASE: toolEraseBtn,
     SPAWN: toolSpawnBtn,
     WIRE: toolWireBtn,
-    LINK: toolLinkBtn
+    LINK: toolLinkBtn,
+    CAPTURE: toolCaptureBtn
   };
   for (const [k, btn] of Object.entries(map)) {
     if (btn) btn.classList.toggle('active', k === tool);
   }
-  const extraLabels = { SPAWN: 'SPAWN', WIRE: 'WIRES', LINK: 'LINKS' };
+  const extraLabels = { SPAWN: 'SPAWN', WIRE: 'WIRES', LINK: 'LINKS', CAPTURE: 'CAPTURE' };
   const isExtra = Boolean(extraLabels[tool]);
   if (buildMoreBtn) buildMoreBtn.classList.toggle('active', isExtra);
   if (buildMoreLabel) buildMoreLabel.textContent = isExtra ? extraLabels[tool] : 'MORE';
@@ -699,6 +706,7 @@ export function initTopbarUI() {
     });
   }
   if (toolLinkBtn) toolLinkBtn.addEventListener('click', () => setBuildTool('LINK'));
+  if (toolCaptureBtn) toolCaptureBtn.addEventListener('click', () => setBuildTool('CAPTURE'));
 
   if (bpNormBtn) {
     bpNormBtn.addEventListener('click', () => {

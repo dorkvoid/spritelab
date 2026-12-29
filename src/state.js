@@ -24,7 +24,7 @@ export const state = {
   activeWorldId: null,
   lastPersonalWorldId: null,
   mode: 'PLAY',               // 'PLAY' | 'BUILD'
-  buildTool: 'STAMP',         // 'STAMP' | 'RECT' | 'LINE' | 'ERASE' | 'SPAWN' | 'WIRE' | 'LINK'
+  buildTool: 'STAMP',         // 'STAMP' | 'RECT' | 'LINE' | 'ERASE' | 'SPAWN' | 'WIRE' | 'LINK' | 'CAPTURE'
   jointKind: 'ROPE',          // 'ROPE' | 'ROD' | 'SPRING' for LINK physics joint tool
   timeScale: 1.0,             // 1.0 | 0.5 | 0.25 People Playground slow-mo physics
   gravityScale: 1.0,          // 1.0 | 0.4 | 0.0 | 1.8 sandbox gravity multiplier
@@ -32,10 +32,13 @@ export const state = {
   showLiveCreateView: true,   // Show floating live canvas previews above other players while they create
   shareLiveCreate: true,      // Broadcast your live canvas strokes to nearby players while the Create Editor is open
   wireInvertMode: false,      // Blueprint Wire tool polarity toggle (false = normal, true = inverted !)
-  sidebarLibrary: 'CREATIONS', // 'CREATIONS' | 'COLLECTION'
+  sidebarLibrary: 'CREATIONS', // 'CREATIONS' | 'BUILDS' | 'COLLECTION'
   sidebarFilter: 'ALL',       // 'ALL' | 'TILES' | 'BODIES'
   sidebarSearch: '',          // Live search query across sprite name & creation type/subtype
   selectedSpriteId: null,
+  structures: [],             // Saved multi-tile structures ("Builds"): [{ id, name, w, h, tiles, wires, joints, createdAt }]
+  selectedStructureId: null,  // Active saved structure held on cursor for one-click auto-placement
+  structureFlipX: false,      // Horizontal mirror toggle for held structure (R / X / RMB)
   brushOrient: 0,             // 0..7 (0/90/180/270 CW, then horizontal flip + CCW 0/-90/-180/-270)
   brushAnim: {
     angle: 0,

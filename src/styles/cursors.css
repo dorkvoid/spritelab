@@ -139,7 +139,8 @@ input[type="range"] {
 
 .world-stage.build-mode.btool-spawn,
 .world-stage.build-mode.btool-wire,
-.world-stage.build-mode.btool-link {
+.world-stage.build-mode.btool-link,
+.world-stage.build-mode.btool-capture {
   cursor: var(--cur-spawn);
 }
 

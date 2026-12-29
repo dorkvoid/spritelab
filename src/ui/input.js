@@ -91,6 +91,7 @@ import {
   worldHistory
 } from '../state.js';
 import { savePrefsNow, scheduleWorldAutoSave, sessionGuard } from '../storage.js';
+import { captureWorldStructure, getStructureById, MAX_SAVED_STRUCTURES, placeStructureAt } from '../structures.js';
 import { closeChatBar, openChatBar } from './chat.js';
 import { closePlayerProfile, openPlayerProfile } from './profileModal.js';
 import {
@@ -103,8 +104,8 @@ import {
 import { closeMotionBar, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
-import { beginSpriteDragToCreate } from './sidebar.js';
-import { closeTopbarPopovers, setBuildTool, setMode, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
+import { beginSpriteDragToCreate, renderSidebar, setSidebarLibrary } from './sidebar.js';
+import { closeTopbarPopovers, setBuildTool, setMode, syncWorldToolCursorClass, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
 import { handleDiscoverEscape } from './discoverUI.js';
 import { closeHolderModal, stepHolderModalPage } from './holderModal.js';
 import { activatePocketSlot } from './pocketBar.js';
@@ -251,10 +252,41 @@ export function finishWorldPointer(e) {
   }
 
   if (act === 'midPending') {
-    // Single middle mouse click without drag -> deselect held block with animation
+    // Single middle mouse click without drag -> deselect held block or structure
     if (state.selectedSpriteId) {
       deselectHeldBlock(true);
+    } else if (state.selectedStructureId) {
+      state.selectedStructureId = null;
+      state.structureFlipX = false;
+      syncWorldToolCursorClass();
+      SFX.playDeselect();
+      renderSidebar();
     }
+    return;
+  }
+
+  if (act === 'captureBox') {
+    const res = captureWorldStructure(getActiveWorld(), pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY);
+    if (!res.ok) {
+      SFX.playError();
+      showToast(res.reason || 'NO BLOCKS SELECTED');
+    } else if ((state.structures || []).length >= MAX_SAVED_STRUCTURES) {
+      SFX.playError();
+      showToast(`MAX ${MAX_SAVED_STRUCTURES} SAVED BUILDS`);
+    } else {
+      if (!Array.isArray(state.structures)) state.structures = [];
+      state.structures.push(res.structure);
+      state.selectedSpriteId = null;
+      state.selectedStructureId = res.structure.id;
+      state.structureFlipX = false;
+      savePrefsNow();
+      setBuildTool('STAMP');
+      setSidebarLibrary('BUILDS');
+      syncWorldToolCursorClass();
+      SFX.playCollect();
+      showToast(`SAVED ${res.structure.name} (${res.structure.w}×${res.structure.h})`);
+    }
+    updateCoordReadout();
     return;
   }
 
@@ -424,6 +456,13 @@ export function initWorldPointerEvents() {
       if (e.button === 1) {
         e.preventDefault();
         if (state.selectedSpriteId) deselectHeldBlock(true);
+        else if (state.selectedStructureId) {
+          state.selectedStructureId = null;
+          state.structureFlipX = false;
+          syncWorldToolCursorClass();
+          SFX.playDeselect();
+          renderSidebar();
+        }
         return;
       }
       if (e.button === 2) {
@@ -435,6 +474,11 @@ export function initWorldPointerEvents() {
             if (dyn.frozen) { dyn.vx = 0; dyn.vy = 0; dyn.omega = 0; }
             SFX.playFreeze(dyn.frozen);
           }
+          return;
+        }
+        if (state.selectedStructureId) {
+          state.structureFlipX = !state.structureFlipX;
+          SFX.playRotate(true);
           return;
         }
         if (state.selectedSpriteId) {
@@ -474,14 +518,14 @@ export function initWorldPointerEvents() {
       const playTy = pointer.tileY;
 
       // Empty-handed Left-Click over the in-world Media Badge above an active INTERACTING -> open Watch Modal!
-      if (!state.selectedSpriteId && hitTestMediaBadge(pointer.screenX, pointer.screenY)) {
+      if (!state.selectedSpriteId && !state.selectedStructureId && hitTestMediaBadge(pointer.screenX, pointer.screenY)) {
         SFX.playButton('soft');
         openMediaWatchModal();
         return;
       }
 
       // Empty-handed Left-Click over another live player in the world -> open their Profile Card!
-      if (!state.selectedSpriteId) {
+      if (!state.selectedSpriteId && !state.selectedStructureId) {
         const hitPeer = findRemotePeerAtWorld(playWorld, wPos.wx, wPos.wy);
         if (hitPeer) {
           SFX.playButton('soft');
@@ -497,10 +541,21 @@ export function initWorldPointerEvents() {
       }
 
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
-      if (tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
+      if (!state.selectedStructureId && tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
         return;
       }
       recordLeftClickSnapshot(playWorld, playTx, playTy, playNow, pointer.screenX, pointer.screenY);
+
+      // Held saved Structure in PLAY mode -> one-click auto-place!
+      if (state.selectedStructureId) {
+        const st = getStructureById(state.selectedStructureId);
+        if (st) {
+          const res = placeStructureAt(playTx, playTy, st, Boolean(state.structureFlipX));
+          if (res.blockedReason) showToast(res.blockedReason);
+          else if (res.placedCount > 0) scheduleWorldAutoSave();
+        }
+        return;
+      }
 
       // Empty-handed Left-Click over any PHYSICS PROP body -> GRAB, LIFT & FLING!
       if (!state.selectedSpriteId) {
@@ -571,9 +626,9 @@ export function initWorldPointerEvents() {
       return;
     }
 
-    // Right click: cancels active drag, handles WIRE/LINK tools, rotates held block, or erases when empty-handed
+    // Right click: cancels active drag, handles WIRE/LINK tools, rotates/flips held block or structure, or erases when empty-handed
     if (e.button === 2) {
-      if (pointer.action === 'rect' || pointer.action === 'line' || pointer.action === 'eraseBox' || pointer.action === 'wire' || pointer.action === 'joint') {
+      if (pointer.action === 'rect' || pointer.action === 'line' || pointer.action === 'eraseBox' || pointer.action === 'captureBox' || pointer.action === 'wire' || pointer.action === 'joint') {
         worldHistory.activeBatch = null;
         pointer.action = null;
         pointer.wireStartKey = null;
@@ -606,7 +661,12 @@ export function initWorldPointerEvents() {
         SFX.playRotate(false);
         return;
       }
-      if (state.selectedSpriteId && state.buildTool !== 'ERASE' && state.buildTool !== 'SPAWN') {
+      if (state.selectedStructureId && state.buildTool !== 'ERASE' && state.buildTool !== 'SPAWN' && state.buildTool !== 'CAPTURE') {
+        state.structureFlipX = !state.structureFlipX;
+        SFX.playRotate(true);
+        return;
+      }
+      if (state.selectedSpriteId && state.buildTool !== 'ERASE' && state.buildTool !== 'SPAWN' && state.buildTool !== 'CAPTURE') {
         rotateHeldBrush();
         return;
       }
@@ -678,15 +738,24 @@ export function initWorldPointerEvents() {
     const ty = pointer.tileY;
     const world = getActiveWorld();
 
-    // BUILD mode double-click pickup (disabled while in Blueprint WIRE mode so testing switches never picks up blocks)
+    // BUILD mode double-click pickup (disabled in WIRE/CAPTURE mode or while stamping a saved Structure)
     const now = performance.now();
-    if (state.buildTool !== 'WIRE' && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY), e.clientX, e.clientY)) {
+    if (state.buildTool !== 'WIRE' && state.buildTool !== 'CAPTURE' && !state.selectedStructureId && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY), e.clientX, e.clientY)) {
       return;
     }
 
     // Snapshot cell state before applying first click so a quick 2nd click can undo it cleanly
     const key = tileKey(tx, ty);
     recordLeftClickSnapshot(world, tx, ty, now, pointer.screenX, pointer.screenY);
+
+    if (state.buildTool === 'CAPTURE') {
+      pointer.action = 'captureBox';
+      pointer.dragStartTx = tx;
+      pointer.dragStartTy = ty;
+      updateCoordReadout();
+      try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      return;
+    }
 
     if (state.buildTool === 'SPAWN') {
       const guard = canEditWorldNow(world);
@@ -758,6 +827,17 @@ export function initWorldPointerEvents() {
       return;
     }
 
+    // Held saved Structure -> one-click auto-place in STAMP / RECT / LINE tools!
+    if (state.selectedStructureId) {
+      const st = getStructureById(state.selectedStructureId);
+      if (st) {
+        const res = placeStructureAt(tx, ty, st, Boolean(state.structureFlipX));
+        if (res.blockedReason) showToast(res.blockedReason);
+        else if (res.placedCount > 0) scheduleWorldAutoSave();
+      }
+      return;
+    }
+
     if (state.buildTool === 'RECT') {
       if (!state.selectedSpriteId) {
         SFX.playError();
@@ -824,7 +904,7 @@ export function initWorldPointerEvents() {
     }
 
     // Highlight hovered in-world Media Badge, remote peer, or DYNAMIC physics body in PLAY mode when empty-handed
-    if (state.mode === 'PLAY' && !pointer.action && !state.selectedSpriteId && !pointer.ctrlKey && !e.altKey) {
+    if (state.mode === 'PLAY' && !pointer.action && !state.selectedSpriteId && !state.selectedStructureId && !pointer.ctrlKey && !e.altKey) {
       const hitMedia = hitTestMediaBadge(pointer.screenX, pointer.screenY);
       pointer.hoverMediaBadge = hitMedia;
       worldStage.classList.toggle('play-media-ready', hitMedia);
@@ -1342,14 +1422,15 @@ export function initGlobalInputEvents() {
       worldStage.classList.add('ctrl-erase-ready');
     }
 
-    // World Undo / Redo (Ctrl+Z / Ctrl+Y) — works for both BUILD & live PLAY placements
+    // World Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z) — works for both BUILD & live PLAY placements
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-      if (e.code === 'KeyZ') {
+      const kLow = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+      if (e.code === 'KeyZ' || kLow === 'z') {
         e.preventDefault();
         if (e.shiftKey) redoWorldEdit(); else undoWorldEdit();
         return;
       }
-      if (e.code === 'KeyY') {
+      if (e.code === 'KeyY' || kLow === 'y') {
         e.preventDefault();
         redoWorldEdit();
         return;
@@ -1391,11 +1472,16 @@ export function initGlobalInputEvents() {
         hideDialogue();
         return;
       }
-      if (pointer.action === 'rect' || pointer.action === 'line' || pointer.action === 'eraseBox') {
+      if (pointer.action === 'rect' || pointer.action === 'line' || pointer.action === 'eraseBox' || pointer.action === 'captureBox') {
         e.preventDefault();
         worldHistory.activeBatch = null;
         pointer.action = null;
         updateCoordReadout();
+        return;
+      }
+      if (state.mode === 'BUILD' && state.buildTool === 'CAPTURE') {
+        e.preventDefault();
+        setBuildTool('STAMP');
         return;
       }
       if (state.mode === 'BUILD' && state.buildTool === 'WIRE') {
@@ -1407,6 +1493,15 @@ export function initGlobalInputEvents() {
         } else {
           setBuildTool('STAMP');
         }
+        return;
+      }
+      if (state.selectedStructureId) {
+        e.preventDefault();
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        syncWorldToolCursorClass();
+        SFX.playDeselect();
+        renderSidebar();
         return;
       }
       if (state.selectedSpriteId) {
@@ -1445,11 +1540,16 @@ export function initGlobalInputEvents() {
       return;
     }
 
-    // Laptop-friendly keyboard rotate/flip for held block (R in BUILD, or X in PLAY/BUILD — no RMB needed!)
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && state.selectedSpriteId) {
+    // Laptop-friendly keyboard rotate/flip for held block or saved structure (R in BUILD, or X in PLAY/BUILD)
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (state.selectedSpriteId || state.selectedStructureId)) {
       if ((e.code === 'KeyR' && state.mode === 'BUILD') || e.code === 'KeyX') {
         e.preventDefault();
-        rotateHeldBrush();
+        if (state.selectedStructureId) {
+          state.structureFlipX = !state.structureFlipX;
+          SFX.playRotate(true);
+        } else {
+          rotateHeldBrush();
+        }
         return;
       }
     }
@@ -1488,6 +1588,7 @@ export function initGlobalInputEvents() {
       if (e.key === '5') { setBuildTool('SPAWN'); return; }
       if (e.key === '6') { setBuildTool(state.buildTool === 'WIRE' ? 'STAMP' : 'WIRE'); return; }
       if (e.key === '7') { setBuildTool('LINK'); return; }
+      if (e.key === '8') { setBuildTool('CAPTURE'); return; }
     } else if (state.mode === 'PLAY' && !e.ctrlKey && !e.metaKey && !e.altKey && !state.motionBarOpen && !state.chatOpen) {
       if (e.key >= '1' && e.key <= '9') {
         if (activatePocketSlot(parseInt(e.key, 10) - 1)) {
@@ -1556,6 +1657,15 @@ export function initGlobalInputEvents() {
       }
 
       if (e.code === 'KeyQ' && !e.repeat) {
+        if (state.selectedStructureId) {
+          e.preventDefault();
+          state.selectedStructureId = null;
+          state.structureFlipX = false;
+          syncWorldToolCursorClass();
+          SFX.playDeselect();
+          renderSidebar();
+          return;
+        }
         if (state.selectedSpriteId) {
           e.preventDefault();
           deselectHeldBlock(true);
@@ -1569,10 +1679,21 @@ export function initGlobalInputEvents() {
       }
     }
 
-    if (state.mode === 'BUILD' && e.code === 'KeyQ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && state.selectedSpriteId) {
-      e.preventDefault();
-      deselectHeldBlock(true);
-      return;
+    if (state.mode === 'BUILD' && e.code === 'KeyQ' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (state.selectedStructureId) {
+        e.preventDefault();
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        syncWorldToolCursorClass();
+        SFX.playDeselect();
+        renderSidebar();
+        return;
+      }
+      if (state.selectedSpriteId) {
+        e.preventDefault();
+        deselectHeldBlock(true);
+        return;
+      }
     }
 
     // Movement & Interact controls (PLAY character / BUILD camera)

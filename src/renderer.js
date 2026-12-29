@@ -38,6 +38,7 @@ import {
 } from './interactingEngine.js';
 import { getActiveMediaInfo, setMediaBadgeScreenRect } from './mediaPlayer.js';
 import { drawMotionEffectList, hasCanvasPixels, resolveSpriteMotionFrameState } from './motionEngine.js';
+import { countTilesInBox, drawStructureGhost, getStructureById, MAX_STRUCTURE_SPAN } from './structures.js';
 import {
   camera,
   collectVisibleLayerTiles,
@@ -8062,7 +8063,7 @@ function drawBlueprintScreenFrame() {
 
 export function drawBrushPreview() {
   if (!pointer.inWorld || isAnyModalOpen() || runtime.spriteDragActive) return;
-  const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId) || pointer.ctrlKey || pointer.action === 'erase');
+  const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId || state.selectedStructureId) || pointer.ctrlKey || pointer.action === 'erase');
   if (state.mode !== 'BUILD' && !playQuickEdit) return;
   if (pointer.action === 'pan') return;
 
@@ -8078,6 +8079,34 @@ export function drawBrushPreview() {
   if (Math.abs(anim.targetScaleX - anim.scaleX) < 0.004) anim.scaleX = anim.targetScaleX;
 
   const meta = getTileMeta(state.selectedSpriteId);
+
+  // BUILD mode CAPTURE structure drag selection marquee
+  if (pointer.action === 'captureBox') {
+    const minX = Math.min(pointer.dragStartTx, pointer.tileX);
+    const maxX = Math.max(pointer.dragStartTx, pointer.tileX);
+    const minY = Math.min(pointer.dragStartTy, pointer.tileY);
+    const maxY = Math.max(pointer.dragStartTy, pointer.tileY);
+    const wTiles = maxX - minX + 1;
+    const hTiles = maxY - minY + 1;
+    const tooBig = wTiles > MAX_STRUCTURE_SPAN || hTiles > MAX_STRUCTURE_SPAN;
+    const cnt = tooBig ? 0 : countTilesInBox(getActiveWorld(), minX, minY, maxX, maxY);
+
+    wCtx.save();
+    wCtx.fillStyle = tooBig ? 'rgba(207, 89, 89, 0.18)' : 'rgba(111, 211, 255, 0.16)';
+    wCtx.fillRect(minX * TILE, minY * TILE, wTiles * TILE, hTiles * TILE);
+    wCtx.strokeStyle = tooBig ? '#cf5959' : '#6fd3ff';
+    wCtx.lineWidth = 1.5 / Math.max(0.5, camera.zoom);
+    wCtx.setLineDash([4 / Math.max(0.5, camera.zoom), 3 / Math.max(0.5, camera.zoom)]);
+    wCtx.strokeRect(minX * TILE, minY * TILE, wTiles * TILE, hTiles * TILE);
+    wCtx.setLineDash([]);
+    wCtx.restore();
+
+    const badge = tooBig
+      ? `MAX ${MAX_STRUCTURE_SPAN}×${MAX_STRUCTURE_SPAN}`
+      : `CAPTURE ${wTiles}×${hTiles} · ${cnt}`;
+    drawBrushDimBadge(badge, (maxX + 1) * TILE, minY * TILE, tooBig);
+    return;
+  }
 
   // BUILD mode active drag previews (RECT, LINE, ERASE BOX)
   if (pointer.action === 'eraseBox') {
@@ -8214,6 +8243,22 @@ export function drawBrushPreview() {
       badgeTxt = 'LMB: INVERT | RMB: CUT';
     }
     drawBrushDimBadge(badgeTxt, (tx + 1) * TILE, ty * TILE, isInvWire);
+    return;
+  } else if (effectiveTool === 'CAPTURE') {
+    wCtx.strokeStyle = '#6fd3ff';
+    wCtx.lineWidth = 1.3 / Math.max(0.5, camera.zoom);
+    wCtx.setLineDash([3 / Math.max(0.5, camera.zoom), 2 / Math.max(0.5, camera.zoom)]);
+    wCtx.strokeRect(tx * TILE + 1, ty * TILE + 1, TILE - 2, TILE - 2);
+    wCtx.setLineDash([]);
+    wCtx.restore();
+    drawBrushDimBadge('DRAG TO CAPTURE', (tx + 1) * TILE, ty * TILE, false);
+    return;
+  } else if (state.selectedStructureId) {
+    const struct = getStructureById(state.selectedStructureId);
+    wCtx.restore();
+    if (struct) {
+      drawStructureGhost(wCtx, struct, tx, ty, Boolean(state.structureFlipX), drawBrushDimBadge);
+    }
     return;
   } else if (meta && meta.canvas) {
     // Draw translucent preview frame (or crisp Farback horizon badge when placing a FARBACK emitter)

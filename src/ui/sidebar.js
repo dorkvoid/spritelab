@@ -2,6 +2,8 @@ import { SFX } from '../audio.js';
 import { farbackHasArt, getLiquidOpacity, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
+  buildsCountBadge,
+  captureStructureBtn,
   collectionCountBadge,
   collectDropOverlay,
   collectDropSub,
@@ -30,6 +32,7 @@ import {
   spriteListWrap,
   spriteSearchClearBtn,
   spriteSearchInput,
+  tabBuildsBtn,
   tabCollectionBtn,
   tabCreationsBtn,
   wireframeResetBtn,
@@ -63,7 +66,8 @@ import {
   worldFX
 } from '../state.js';
 import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow, serializeSprite } from '../storage.js';
-import { setBuildTool, syncWorldToolCursorClass, updateTopUI } from './topbar.js';
+import { MAX_SAVED_STRUCTURES, renderStructureThumb } from '../structures.js';
+import { setBuildTool, setMode, syncWorldToolCursorClass, updateTopUI } from './topbar.js';
 import { evalLivelyFrameIndex, evalSparklingFadeAlpha, generateUniqueName, getCameraGadgetCanvas, spriteHasCustomPixels } from '../utils.js';
 import {
   cleanupRuntimeSpriteRefs,
@@ -152,12 +156,32 @@ function findExistingCollectedSprite(sp) {
   return null;
 }
 
+let editingStructureId = null;
+
+export function startCaptureStructureMode() {
+  if (state.mode !== 'BUILD') {
+    setMode('BUILD', true);
+    if (state.mode !== 'BUILD') return;
+  }
+  state.selectedSpriteId = null;
+  state.selectedStructureId = null;
+  state.structureFlipX = false;
+  setBuildTool('CAPTURE');
+  SFX.playButton('soft');
+  renderSidebar();
+  showToast('DRAG OVER BLOCKS TO SAVE BUILD');
+}
+
 export function setSidebarLibrary(lib) {
-  const next = lib === 'COLLECTION' ? 'COLLECTION' : 'CREATIONS';
+  const next = (lib === 'COLLECTION' || lib === 'BUILDS') ? lib : 'CREATIONS';
   state.sidebarLibrary = next;
   if (tabCreationsBtn) {
     tabCreationsBtn.classList.toggle('active', next === 'CREATIONS');
     tabCreationsBtn.setAttribute('aria-selected', next === 'CREATIONS' ? 'true' : 'false');
+  }
+  if (tabBuildsBtn) {
+    tabBuildsBtn.classList.toggle('active', next === 'BUILDS');
+    tabBuildsBtn.setAttribute('aria-selected', next === 'BUILDS' ? 'true' : 'false');
   }
   if (tabCollectionBtn) {
     tabCollectionBtn.classList.toggle('active', next === 'COLLECTION');
@@ -559,11 +583,17 @@ export function initSidebarUI() {
       }
     });
   }
+  if (captureStructureBtn) {
+    captureStructureBtn.addEventListener('click', () => {
+      startCaptureStructureMode();
+    });
+  }
   if (libraryTabBar) {
     libraryTabBar.addEventListener('click', e => {
       const btn = e.target.closest('button[data-lib]');
       if (!btn) return;
-      const lib = btn.dataset.lib === 'COLLECTION' ? 'COLLECTION' : 'CREATIONS';
+      const rawLib = btn.dataset.lib;
+      const lib = (rawLib === 'COLLECTION' || rawLib === 'BUILDS') ? rawLib : 'CREATIONS';
       if (lib === 'COLLECTION') {
         const carried = getCarriedWorldSprite();
         if (carried && canCollectSprite(carried) && !findExistingCollectedSprite(carried)) {
@@ -820,13 +850,237 @@ export function deleteSprite(spriteId) {
 
 export const animatedDockThumbs = []; // [{ canvas, ctx, spriteId, lastFrame }]
 
+function renderBuildsSidebar(rawQuery) {
+  const allBuilds = Array.isArray(state.structures) ? state.structures : [];
+  const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+  const filtered = allBuilds
+    .filter(st => {
+      if (!st) return false;
+      if (tokens.length === 0) return true;
+      const hay = `${st.name} ${st.w}X${st.h}`.toUpperCase();
+      for (let i = 0; i < tokens.length; i++) {
+        if (!hay.includes(tokens[i])) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+  spriteCount.textContent = String(filtered.length);
+
+  if (filtered.length === 0) {
+    emptyState.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'struct-empty-wrap';
+    const msg = document.createElement('span');
+    msg.textContent = allBuilds.length > 0
+      ? 'No matching builds'
+      : 'Save groups of blocks to stamp whole structures';
+    wrap.appendChild(msg);
+    if (allBuilds.length === 0) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn primary struct-capture-cta';
+      btn.textContent = '+ Capture Build';
+      btn.addEventListener('click', () => startCaptureStructureMode());
+      wrap.appendChild(btn);
+    }
+    emptyState.appendChild(wrap);
+    emptyState.style.display = 'flex';
+    spriteGrid.style.display = 'none';
+    spriteGrid.innerHTML = '';
+    return;
+  }
+
+  emptyState.style.display = 'none';
+  spriteGrid.style.display = 'grid';
+  spriteGrid.innerHTML = '';
+
+  for (let i = 0; i < filtered.length; i++) {
+    const st = filtered[i];
+    const isSelected = state.selectedStructureId === st.id;
+    const card = document.createElement('div');
+    card.className = 'sprite-card' + (isSelected ? ' selected' : '');
+
+    const thumbBox = document.createElement('div');
+    thumbBox.className = 'sprite-thumb-box';
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 56;
+    thumbCanvas.height = 56;
+    renderStructureThumb(thumbCanvas, st);
+    thumbBox.appendChild(thumbCanvas);
+
+    const meta = document.createElement('div');
+    meta.className = 'sprite-meta';
+
+    if (editingStructureId === st.id) {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'struct-rename-input';
+      inp.maxLength = 24;
+      inp.value = st.name || 'BUILD';
+      inp.spellcheck = false;
+      const commitRename = () => {
+        const nextName = inp.value.replace(/[\r\n]+/g, ' ').trim().toUpperCase().slice(0, 24);
+        if (nextName) st.name = nextName;
+        editingStructureId = null;
+        savePrefsNow();
+        renderSidebar();
+      };
+      inp.addEventListener('click', e => e.stopPropagation());
+      inp.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitRename();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          editingStructureId = null;
+          renderSidebar();
+        }
+      });
+      inp.addEventListener('blur', commitRename);
+      meta.appendChild(inp);
+      setTimeout(() => {
+        try {
+          inp.focus();
+          inp.select();
+        } catch (_) {}
+      }, 10);
+    } else {
+      const nameEl = document.createElement('div');
+      nameEl.className = 'sprite-name';
+      nameEl.textContent = st.name;
+      meta.appendChild(nameEl);
+    }
+
+    const tagsEl = document.createElement('div');
+    tagsEl.className = 'sprite-tags';
+    const dimTag = document.createElement('span');
+    dimTag.className = 'type-tag';
+    dimTag.textContent = `${st.w}×${st.h} · ${st.tiles.length}`;
+    tagsEl.appendChild(dimTag);
+    meta.appendChild(tagsEl);
+
+    const acts = document.createElement('div');
+    acts.className = 'card-actions';
+
+    const renBtn = document.createElement('button');
+    renBtn.type = 'button';
+    renBtn.className = 'mini-act';
+    renBtn.title = 'Rename Build';
+    renBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>';
+    renBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      editingStructureId = st.id;
+      renderSidebar();
+    });
+
+    const dupBtn = document.createElement('button');
+    dupBtn.type = 'button';
+    dupBtn.className = 'mini-act';
+    dupBtn.title = 'Duplicate Build';
+    dupBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="1" y="1" width="7" height="7"/><rect x="2" y="2" width="5" height="5" fill="#16181d"/><rect x="4" y="4" width="7" height="7"/><rect x="5" y="5" width="5" height="5" fill="#16181d"/></svg>';
+    dupBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if ((state.structures || []).length >= MAX_SAVED_STRUCTURES) {
+        SFX.playError();
+        showToast(`MAX ${MAX_SAVED_STRUCTURES} SAVED BUILDS`);
+        return;
+      }
+      const copy = {
+        ...st,
+        id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+        name: generateUniqueName(st.name, state.structures.map(x => x.name), 24, false),
+        tiles: st.tiles.map(t => ({ ...t })),
+        wires: (st.wires || []).map(w => ({ ...w })),
+        joints: (st.joints || []).map(j => ({ ...j })),
+        createdAt: Date.now()
+      };
+      state.structures.push(copy);
+      savePrefsNow();
+      SFX.playButton('soft');
+      renderSidebar();
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mini-act danger';
+    delBtn.title = 'Delete Build';
+    delBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
+    delBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (delBtn.dataset.armed !== '1') {
+        delBtn.dataset.armed = '1';
+        card.classList.add('confirming-del');
+        delBtn.textContent = '?';
+        setTimeout(() => {
+          if (delBtn.isConnected && delBtn.dataset.armed === '1') {
+            delBtn.dataset.armed = '';
+            card.classList.remove('confirming-del');
+            delBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
+          }
+        }, 2600);
+        return;
+      }
+      state.structures = (state.structures || []).filter(x => x && x.id !== st.id);
+      if (state.selectedStructureId === st.id) {
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        syncWorldToolCursorClass();
+      }
+      savePrefsNow();
+      SFX.playDelete();
+      renderSidebar();
+    });
+
+    acts.appendChild(renBtn);
+    acts.appendChild(dupBtn);
+    acts.appendChild(delBtn);
+
+    card.appendChild(thumbBox);
+    card.appendChild(meta);
+    card.appendChild(acts);
+
+    card.addEventListener('click', () => {
+      if (editingStructureId === st.id) return;
+      if (state.selectedStructureId === st.id) {
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        SFX.playDeselect();
+      } else {
+        state.selectedStructureId = st.id;
+        state.structureFlipX = false;
+        state.selectedSpriteId = null;
+        runtime.heldForeignSprite = null;
+        runtime.worldPickedSpriteId = null;
+        if (state.mode === 'BUILD' && state.buildTool !== 'STAMP') {
+          setBuildTool('STAMP');
+        }
+        SFX.playButton('soft');
+      }
+      syncWorldToolCursorClass();
+      renderSidebar();
+    });
+
+    spriteGrid.appendChild(card);
+  }
+}
+
 export function renderSidebar() {
   syncHeldPickupBar();
   animatedDockThumbs.length = 0;
-  const activeLib = state.sidebarLibrary === 'COLLECTION' ? 'COLLECTION' : 'CREATIONS';
+  const activeLib = (state.sidebarLibrary === 'COLLECTION' || state.sidebarLibrary === 'BUILDS')
+    ? state.sidebarLibrary
+    : 'CREATIONS';
   if (tabCreationsBtn) {
     tabCreationsBtn.classList.toggle('active', activeLib === 'CREATIONS');
     tabCreationsBtn.setAttribute('aria-selected', activeLib === 'CREATIONS' ? 'true' : 'false');
+  }
+  if (tabBuildsBtn) {
+    tabBuildsBtn.classList.toggle('active', activeLib === 'BUILDS');
+    tabBuildsBtn.setAttribute('aria-selected', activeLib === 'BUILDS' ? 'true' : 'false');
   }
   if (tabCollectionBtn) {
     tabCollectionBtn.classList.toggle('active', activeLib === 'COLLECTION');
@@ -839,10 +1093,23 @@ export function renderSidebar() {
     if (isCollectedSprite(state.sprites[i])) totalCollected++;
     else totalOwned++;
   }
+  if (buildsCountBadge) buildsCountBadge.textContent = String((state.structures || []).length);
   if (collectionCountBadge) collectionCountBadge.textContent = String(totalCollected);
-  if (sidebarCountLabel) sidebarCountLabel.textContent = activeLib === 'COLLECTION' ? 'Collection' : 'Creations';
+  if (sidebarCountLabel) {
+    sidebarCountLabel.textContent = activeLib === 'BUILDS'
+      ? 'Builds'
+      : (activeLib === 'COLLECTION' ? 'Collection' : 'Creations');
+  }
+  if (filterBar) filterBar.style.display = activeLib === 'BUILDS' ? 'none' : '';
+  if (captureStructureBtn) captureStructureBtn.style.display = activeLib === 'BUILDS' ? 'inline-flex' : 'none';
+  if (wireframeResetBtn) wireframeResetBtn.style.display = activeLib === 'BUILDS' ? 'none' : '';
 
   const rawQuery = String(state.sidebarSearch || '').trim().toUpperCase();
+  if (activeLib === 'BUILDS') {
+    renderBuildsSidebar(rawQuery);
+    return;
+  }
+
   const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
 
   const matched = [];
@@ -1187,13 +1454,15 @@ export function renderSidebar() {
         deselectHeldBlock(pointer.inWorld);
       } else {
         state.selectedSpriteId = sp.id;
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
         runtime.worldPickedSpriteId = null;
         if (isOwnedByCurrentUser(sp)) runtime.heldForeignSprite = null;
         hideDragGhost();
         setCreateBtnDropState(null, false);
         setCollectDropState(null, false);
         resetBrushOrient(0);
-        if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN')) {
+        if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
           setBuildTool('STAMP');
         }
         syncWorldToolCursorClass();

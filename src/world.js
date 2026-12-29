@@ -2536,9 +2536,11 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   }
 
   state.selectedSpriteId = sp.id;
+  state.selectedStructureId = null;
+  state.structureFlipX = false;
   runtime.worldPickedSpriteId = sp.id;
   resetBrushOrient(pickedOrient, pickedOrient !== 0);
-  if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN')) {
+  if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
     setBuildTool('STAMP');
   }
   syncWorldToolCursorClass();

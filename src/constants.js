@@ -1295,6 +1295,95 @@ export function sanitizeProfileCard(raw) {
 
 export const JOINT_KINDS = ['ROPE', 'ROD', 'SPRING'];
 
+export const MAX_SAVED_STRUCTURES = 48;
+export const MAX_STRUCTURE_SPAN = 32;
+export const MAX_STRUCTURE_TILES = 400;
+
+export function sanitizeStructure(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = (typeof raw.id === 'string' && raw.id.trim())
+    ? raw.id.trim().slice(0, 64)
+    : ('st_' + Date.now() + '_' + Math.floor(Math.random() * 9999));
+  const nameRaw = typeof raw.name === 'string' ? raw.name.replace(/[\r\n]+/g, ' ').trim() : '';
+  const name = (nameRaw || 'BUILD').toUpperCase().slice(0, 24);
+  const w = Math.max(1, Math.min(MAX_STRUCTURE_SPAN, Math.round(Number(raw.w) || 1)));
+  const h = Math.max(1, Math.min(MAX_STRUCTURE_SPAN, Math.round(Number(raw.h) || 1)));
+
+  const tiles = [];
+  if (Array.isArray(raw.tiles)) {
+    for (let i = 0; i < raw.tiles.length && tiles.length < MAX_STRUCTURE_TILES; i++) {
+      const t = raw.tiles[i];
+      if (!t || typeof t !== 'object') continue;
+      const layer = (t.layer === 'bg' || t.layer === 'fg') ? t.layer : 'main';
+      const sid = typeof t.id === 'string' ? t.id.trim().slice(0, 80) : '';
+      if (!sid) continue;
+      const dx = Math.round(Number(t.dx));
+      const dy = Math.round(Number(t.dy));
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+      if (dx < 0 || dx >= w || dy < 0 || dy >= h) continue;
+      const o = Number.isFinite(Number(t.o)) ? (Math.round(Number(t.o)) & 7) : 0;
+      tiles.push(o ? { dx, dy, layer, id: sid, o } : { dx, dy, layer, id: sid });
+    }
+  }
+  if (tiles.length === 0) return null;
+
+  const wires = [];
+  if (Array.isArray(raw.wires)) {
+    for (let i = 0; i < raw.wires.length && wires.length < 64; i++) {
+      const wr = raw.wires[i];
+      if (!wr || typeof wr !== 'object') continue;
+      const fx = Math.round(Number(wr.fx));
+      const fy = Math.round(Number(wr.fy));
+      const tx = Math.round(Number(wr.tx));
+      const ty = Math.round(Number(wr.ty));
+      if (
+        !Number.isFinite(fx) || !Number.isFinite(fy) || !Number.isFinite(tx) || !Number.isFinite(ty) ||
+        fx < 0 || fx >= w || fy < 0 || fy >= h || tx < 0 || tx >= w || ty < 0 || ty >= h
+      ) continue;
+      const entry = { fx, fy, tx, ty };
+      if (wr.inv) entry.inv = true;
+      wires.push(entry);
+    }
+  }
+
+  const joints = [];
+  if (Array.isArray(raw.joints)) {
+    for (let i = 0; i < raw.joints.length && joints.length < 48; i++) {
+      const jt = raw.joints[i];
+      if (!jt || typeof jt !== 'object') continue;
+      const ax = Math.round(Number(jt.ax));
+      const ay = Math.round(Number(jt.ay));
+      const bx = Math.round(Number(jt.bx));
+      const by = Math.round(Number(jt.by));
+      if (
+        !Number.isFinite(ax) || !Number.isFinite(ay) || !Number.isFinite(bx) || !Number.isFinite(by) ||
+        ax < 0 || ax >= w || ay < 0 || ay >= h || bx < 0 || bx >= w || by < 0 || by >= h
+      ) continue;
+      const kind = JOINT_KINDS.includes(jt.kind) ? jt.kind : 'ROPE';
+      joints.push({ ax, ay, bx, by, kind });
+    }
+  }
+
+  const createdAt = Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0
+    ? Math.floor(Number(raw.createdAt))
+    : Date.now();
+
+  return { id, name, w, h, tiles, wires, joints, createdAt };
+}
+
+export function sanitizeStructuresList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < rawList.length && out.length < MAX_SAVED_STRUCTURES; i++) {
+    const clean = sanitizeStructure(rawList[i]);
+    if (!clean || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function getPhysicsSpec(subType) {
   switch (subType) {
     case 'BOUNCY BALL':

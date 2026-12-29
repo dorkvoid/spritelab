@@ -199,6 +199,11 @@
       <span>Ropes &amp; Links</span>
       <span class="build-more-key">7</span>
     </button>
+    <button type="button" class="btn build-more-item" id="toolCaptureBtn" data-btool="CAPTURE">
+      <svg class="tool-ico" viewBox="0 0 12 12"><rect x="1" y="1" width="3" height="1"/><rect x="1" y="1" width="1" height="3"/><rect x="8" y="1" width="3" height="1"/><rect x="10" y="1" width="1" height="3"/><rect x="1" y="10" width="3" height="1"/><rect x="1" y="8" width="1" height="3"/><rect x="8" y="10" width="3" height="1"/><rect x="10" y="8" width="1" height="3"/><rect x="4" y="4" width="4" height="4"/></svg>
+      <span>Capture Build</span>
+      <span class="build-more-key">8</span>
+    </button>
     <div class="menu-div"></div>
     <button type="button" class="btn build-more-item" id="centerCamBtn">
       <svg class="tool-ico" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="2"/><rect x="5" y="9" width="2" height="2"/><rect x="1" y="5" width="2" height="2"/><rect x="9" y="5" width="2" height="2"/><rect x="5" y="5" width="2" height="2"/></svg>
@@ -356,6 +361,10 @@
         <button type="button" class="btn active" id="tabCreationsBtn" data-lib="CREATIONS" role="tab" aria-selected="true">
           <span>Creations</span>
         </button>
+        <button type="button" class="btn" id="tabBuildsBtn" data-lib="BUILDS" role="tab" aria-selected="false" data-tip="Saved multi-block structures">
+          <span>Builds</span>
+          <span class="lib-tab-count" id="buildsCountBadge">0</span>
+        </button>
         <button type="button" class="btn" id="tabCollectionBtn" data-lib="COLLECTION" role="tab" aria-selected="false" data-tip="Collected items">
           <span>Collection</span>
           <span class="lib-tab-count" id="collectionCountBadge">0</span>
@@ -376,6 +385,7 @@
 
       <div class="sidebar-sub">
         <span><span id="sidebarCountLabel">Creations</span> (<span id="spriteCount">0</span>)</span>
+        <button class="btn capture-build-btn" id="captureStructureBtn" style="display:none;" data-tip="Drag a box over blocks to save a reusable structure">+ Capture</button>
         <button class="btn wireframe-btn" id="wireframeResetBtn" data-tip="Unequip all gear">Reset Gear</button>
       </div>
     </div>

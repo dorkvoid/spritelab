@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MOTION_BAR_SLOTS, sanitizeProfileCard, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MAX_SAVED_STRUCTURES, MOTION_BAR_SLOTS, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -1072,6 +1072,7 @@ function buildCloudPrefsPayload() {
     equippedHoldableId: state.equippedHoldableId,
     equippedDynamicId: state.equippedDynamicId,
     bodyMotionBars: state.bodyMotionBars || {},
+    structures: sanitizeStructuresList(state.structures),
     showLiveCreateView: Boolean(state.showLiveCreateView),
     shareLiveCreate: Boolean(state.shareLiveCreate),
     targetZoom: camera.targetZoom
@@ -1459,6 +1460,25 @@ async function runSyncCloudNow(opts = null) {
       }
       if (addedFromCloud) {
         state.bodyMotionBars = mergedBars;
+        prefsChanged = true;
+      }
+    }
+
+    // Safely merge cloud saved structures (union by id without clobbering local builds)
+    if (profile && profile.prefs && Array.isArray(profile.prefs.structures)) {
+      const cloudStructs = sanitizeStructuresList(profile.prefs.structures);
+      const localStructs = wasFreshLocal ? [] : sanitizeStructuresList(state.structures);
+      const seenIds = new Set(localStructs.map(s => s.id));
+      let addedStruct = false;
+      for (let i = 0; i < cloudStructs.length && localStructs.length < MAX_SAVED_STRUCTURES; i++) {
+        if (!seenIds.has(cloudStructs[i].id)) {
+          seenIds.add(cloudStructs[i].id);
+          localStructs.push(cloudStructs[i]);
+          addedStruct = true;
+        }
+      }
+      if (addedStruct || (wasFreshLocal && cloudStructs.length > 0)) {
+        state.structures = localStructs;
         prefsChanged = true;
       }
     }
