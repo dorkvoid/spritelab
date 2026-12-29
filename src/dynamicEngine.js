@@ -746,6 +746,121 @@ export function drawDynamicSpriteToThumb(ctx, sp, tSec = 0) {
   ctx.restore();
 }
 
+/* Renders a full-card unclipped Profile Dynamic at (originX, originY) in logical card pixels */
+export function drawDynamicSpriteToCard(ctx, sp, tSec = 0, originX = 0, originY = 0, ctxInfo = null) {
+  if (!ctx || !sp || !sp._canvases || sp._canvases.length === 0) return;
+  const cw = ctx.canvas ? ctx.canvas.width : 200;
+  const ch = ctx.canvas ? ctx.canvas.height : 160;
+  const s = sp.size || 29;
+  const half = s * 0.5;
+  const celCount = sp._canvases.length;
+  const dOpts = sp.dynamicOpts || {};
+  const prog = compileDynamicProgram(dOpts.script || '');
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cw, ch);
+
+  if (prog.stepCount === 0) {
+    const idx = celCount > 1
+      ? (Math.floor(Math.max(0, Number(tSec) || 0) * Math.max(1, sp.fps || 6)) % celCount)
+      : 0;
+    const cv = sp._canvases[idx] || sp._canvases[0];
+    if (cv) ctx.drawImage(cv, Math.round(originX - half), Math.round(originY - half), s, s);
+    ctx.restore();
+    return;
+  }
+
+  const dur = getDynamicDuration(prog, 'DEFAULT', dOpts.loopSec);
+  const rawT = Math.max(0, Number(tSec) || 0);
+  const tLoop = dur > 0.05 ? (((rawT % dur) + dur) % dur) : rawT;
+  const evalRes = evaluateDynamicFrame(prog, 'DEFAULT', tLoop, celCount, s, dOpts.pivots, ctxInfo || {
+    name: 'PLAYER',
+    area: 'PROFILE'
+  });
+
+  const offX = originX - half;
+  const offY = originY - half;
+  for (let i = 0; i < evalRes.cels.length; i++) {
+    const cState = evalRes.cels[i];
+    if (!cState) continue;
+    const cv = sp._canvases[cState.idx];
+    const hasArt = Boolean(cv && cState.opacity > 0.004);
+    if (!hasArt && !cState.light && !cState.text) continue;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(cState.opacity > 0.004 ? cState.opacity : 1, 0, 1);
+    if (cState.bright) ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(offX + cState.pivotX + cState.x, offY + cState.pivotY + cState.y);
+    if (Math.abs(cState.rot) > 0.01) ctx.rotate((cState.rot * Math.PI) / 180);
+    const sx = (cState.flipH ? -1 : 1) * cState.scale;
+    const sy = (cState.flipV ? -1 : 1) * cState.scale;
+    if (Math.abs(sx - 1) > 0.002 || Math.abs(sy - 1) > 0.002) ctx.scale(sx, sy);
+
+    if (cState.light) {
+      const lr = Array.isArray(cState.light) ? cState.light[0] : (cState.light.r ?? 255);
+      const lg = Array.isArray(cState.light) ? cState.light[1] : (cState.light.g ?? 226);
+      const lb = Array.isArray(cState.light) ? cState.light[2] : (cState.light.b ?? 160);
+      const glowRad = Math.max(8, s * 0.65);
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, glowRad);
+      g.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, 0.50)`);
+      g.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(-glowRad, -glowRad, glowRad * 2, glowRad * 2);
+    }
+
+    if (hasArt) {
+      const normRot = ((cState.rot % 360) + 360) % 360;
+      const isZeroRot = normRot <= 0.01 || normRot >= 359.99;
+      if (isZeroRot && Math.abs(cState.scale) > 0.002) {
+        const xa = offX + cState.pivotX + cState.x + (-cState.pivotX) * sx;
+        const xb = offX + cState.pivotX + cState.x + (s - cState.pivotX) * sx;
+        const ya = offY + cState.pivotY + cState.y + (-cState.pivotY) * sy;
+        const yb = offY + cState.pivotY + cState.y + (s - cState.pivotY) * sy;
+        const px0 = Math.round(Math.min(xa, xb));
+        const px1 = Math.round(Math.max(xa, xb));
+        const py0 = Math.round(Math.min(ya, yb));
+        const py1 = Math.round(Math.max(ya, yb));
+        const pw = px1 - px0;
+        const ph = py1 - py0;
+        if (pw > 0 && ph > 0) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.imageSmoothingEnabled = false;
+          if (!cState.flipH && !cState.flipV) {
+            ctx.drawImage(cv, px0, py0, pw, ph);
+          } else {
+            ctx.translate((px0 + px1) * 0.5, (py0 + py1) * 0.5);
+            ctx.scale(cState.flipH ? -1 : 1, cState.flipV ? -1 : 1);
+            ctx.drawImage(cv, -pw * 0.5, -ph * 0.5, pw, ph);
+          }
+          ctx.restore();
+        }
+      } else {
+        ctx.drawImage(cv, -cState.pivotX, -cState.pivotY, s, s);
+      }
+    }
+
+    if (cState.text) {
+      const fnt = String(cState.font || 'small white').toLowerCase();
+      const pxFont = fnt.includes('large') ? 13 : (fnt.includes('medium') ? 10 : 8);
+      ctx.font = `${pxFont}px "Pixellari", monospace`;
+      ctx.textAlign = cState.align === 'left' ? 'left' : (cState.align === 'right' ? 'right' : 'center');
+      ctx.textBaseline = 'middle';
+      const txt = String(cState.text).slice(0, 48);
+      const isBlack = fnt.includes('black');
+      if (fnt.includes('shadow') || !isBlack) {
+        ctx.fillStyle = isBlack ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.75)';
+        ctx.fillText(txt, 1, 1);
+      }
+      ctx.fillStyle = isBlack ? '#0d0e11' : '#f4eee6';
+      ctx.fillText(txt, 0, 0);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 /* =========================================================================
    VISUAL ACTION CARDS -> CLEAN DYNAMIC SCRIPT COMPILER
    Lets beginners author layered cel animations via simple UI cards while

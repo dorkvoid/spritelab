@@ -173,6 +173,7 @@ import {
   motionCelTabs,
   motionEquipAnimCheck,
   motionFrameSpeedSelect,
+  motionTimeSelect,
   motionFxAmountSelect,
   motionFxAtOnceCheck,
   motionFxBehindBodyCheck,
@@ -271,6 +272,7 @@ import {
 import {
   drawMotionEffectList,
   getMotionFrameDuration,
+  getMotionPlayDuration,
   resolveMotionFrameState,
   stepMotionEffectList,
   tickMotionEmitter
@@ -1046,6 +1048,10 @@ export function updateMotionOptionsUI() {
   if (motionFrameSpeedSelect) {
     motionFrameSpeedSelect.value = opts.frameSpeed || 'NORMAL';
     syncCustomSelect(motionFrameSpeedSelect);
+  }
+  if (motionTimeSelect) {
+    motionTimeSelect.value = opts.motionTime || 'NORMAL';
+    syncCustomSelect(motionTimeSelect);
   }
   if (motionSoundSelect) {
     const curVal = opts.sound || '';
@@ -2250,7 +2256,7 @@ export function renderEditorPreview() {
     const drawDim = s * fitScale;
     const cx = outDim * 0.5;
 
-    const sig = `${s}|${mOpts.frameSpeed}|${mOpts.replacesBody ? 1 : 0}|${mOpts.stops ? 1 : 0}|${mOpts.softlyAppears ? 1 : 0}|${mOpts.fxStyle}|${mOpts.fxDir}|${mOpts.fxSpeed}|${mOpts.fxLifetime}|${mOpts.fxAmount}|${mOpts.fxRotates ? 1 : 0}|${mOpts.fxLightweight ? 1 : 0}|${mOpts.fxBright ? 1 : 0}|${mOpts.fxBehindBody ? 1 : 0}|${mOpts.fxFadeIn ? 1 : 0}|${mOpts.fxZigZag ? 1 : 0}|${mOpts.fxAtOnce ? 1 : 0}|${mOpts.fxDelayedStart ? 1 : 0}|${mOpts.fxRandomPos ? 1 : 0}|${mOpts.fxNonFlipping ? 1 : 0}|${mOpts.fxInvisible ? 1 : 0}`;
+    const sig = `${s}|${mOpts.frameSpeed}|${mOpts.motionTime || 'NORMAL'}|${mOpts.replacesBody ? 1 : 0}|${mOpts.stops ? 1 : 0}|${mOpts.softlyAppears ? 1 : 0}|${mOpts.fxStyle}|${mOpts.fxDir}|${mOpts.fxSpeed}|${mOpts.fxLifetime}|${mOpts.fxAmount}|${mOpts.fxRotates ? 1 : 0}|${mOpts.fxLightweight ? 1 : 0}|${mOpts.fxBright ? 1 : 0}|${mOpts.fxBehindBody ? 1 : 0}|${mOpts.fxFadeIn ? 1 : 0}|${mOpts.fxZigZag ? 1 : 0}|${mOpts.fxAtOnce ? 1 : 0}|${mOpts.fxDelayedStart ? 1 : 0}|${mOpts.fxRandomPos ? 1 : 0}|${mOpts.fxNonFlipping ? 1 : 0}|${mOpts.fxInvisible ? 1 : 0}`;
     const tNow = state.uiTime;
     const dt = _motionPreviewSim.lastT > 0 ? clamp(tNow - _motionPreviewSim.lastT, 0, 0.05) : 0;
     if (_motionPreviewSim.lastT === 0 || (tNow - _motionPreviewSim.lastT) > 0.45 || _motionPreviewSim.sig !== sig) {
@@ -2277,18 +2283,29 @@ export function renderEditorPreview() {
     const effCanvas = buildCelCanvas(2);
 
     const frameDur = getMotionFrameDuration(mOpts);
+    const totalDur = getMotionPlayDuration(mOpts, Boolean(f1Canvas && f2Canvas));
     let elapsed = editor.playing ? Math.max(0, tNow - _motionPreviewSim.cycleStart) : 0;
-    if (editor.playing && mOpts.stops) {
-      const cycleLen = Math.max(2.2, frameDur * 2 + 1.65);
-      if (elapsed >= cycleLen) {
-        _motionPreviewSim.cycleStart = tNow;
-        _motionPreviewSim.emitter = { started: false, fxTick: 0 };
-        elapsed = 0;
+    if (editor.playing) {
+      if (Number.isFinite(totalDur)) {
+        const restGap = 0.85;
+        if (elapsed >= totalDur + restGap) {
+          _motionPreviewSim.cycleStart = tNow;
+          _motionPreviewSim.emitter = { started: false, fxTick: 0 };
+          elapsed = 0;
+        }
+      } else if (mOpts.stops) {
+        const cycleLen = Math.max(2.2, frameDur * 2 + 1.5);
+        if (elapsed >= cycleLen) {
+          _motionPreviewSim.cycleStart = tNow;
+          _motionPreviewSim.emitter = { started: false, fxTick: 0 };
+          elapsed = 0;
+        }
       }
     }
 
+    const motionActiveInPreview = editor.playing && (!Number.isFinite(totalDur) || elapsed < totalDur);
     if (editor.playing) {
-      if (effCanvas) {
+      if (effCanvas && motionActiveInPreview) {
         tickMotionEmitter(_motionPreviewSim.emitter, effCanvas, s, mOpts, _motionPreviewSim.particles, cx, footY, 1, dt, elapsed, {
           scale: fitScale,
           maxCount: 40
@@ -2302,18 +2319,20 @@ export function renderEditorPreview() {
       drawMotionEffectList(pCtx, _motionPreviewSim.particles, true);
     }
 
-    // 2. Resolve 2-frame pose state
-    const fState = editor.playing
-      ? resolveMotionFrameState(f1Canvas, f2Canvas, s, elapsed, mOpts)
+    // 2. Resolve 2-frame pose state (returns null once finished so Base Body returns cleanly!)
+    const fState = motionActiveInPreview
+      ? resolveMotionFrameState(f1Canvas, f2Canvas, s, elapsed, mOpts, totalDur)
       : null;
 
-    // 3. Base Body reference (full if OVERLAY, crossfading out during SOFTLY APPEARS, or faint fallback if no pose art)
+    // 3. Base Body reference (returns cleanly at full opacity once finite motion finishes!)
     const ghost = getBodyGhostSource();
     if (ghost && ghost.canvas) {
       const bDim = (ghost.size || TILE) * fitScale;
       let ghostAlpha = 0;
       if (!editor.playing) {
         ghostAlpha = (mOpts.replacesBody === false || editor.frameIdx === 2 || (!f1Canvas && !f2Canvas)) ? 0.55 : 0;
+      } else if (!motionActiveInPreview) {
+        ghostAlpha = 0.96;
       } else if (!fState) {
         ghostAlpha = 0.52;
       } else if (!fState.replacesBody) {

@@ -3701,7 +3701,8 @@ export function resolveBodyPose(sp) {
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
       const am = runtime.activeMotion && runtime.activeMotion.id === mSp.id ? runtime.activeMotion : null;
       const elapsed = am ? Math.max(0, state.simTime - am.startTime) : 0;
-      const mState = resolveSpriteMotionFrameState(mSp, elapsed);
+      const totalDur = am && Number.isFinite(am.duration) ? am.duration : Infinity;
+      const mState = resolveSpriteMotionFrameState(mSp, elapsed, totalDur);
       if (mState) {
         motionOverlay = {
           canvas: mState.canvasA,
@@ -9030,7 +9031,8 @@ function resolvePeerBodyPose(bodySp, peer) {
     const mSp = getSpriteById(peer.motionId);
     if (mSp && mSp._canvases && mSp._canvases.length > 0) {
       const elapsed = Math.max(0, state.uiTime - (peer.motionStartAt || 0));
-      const mState = resolveSpriteMotionFrameState(mSp, elapsed);
+      const totalDur = (peer.motionDuration > 0) ? peer.motionDuration : Infinity;
+      const mState = resolveSpriteMotionFrameState(mSp, elapsed, totalDur);
       if (mState) {
         motionOverlay = {
           canvas: mState.canvasA,

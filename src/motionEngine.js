@@ -51,12 +51,43 @@ export function hasCanvasPixels(canvas) {
 export function getMotionFrameDuration(mOpts) {
   const spd = (mOpts && mOpts.frameSpeed) || 'NORMAL';
   if (spd === 'QUICK') return 0.14;
-  if (spd === 'LONG') return 0.65;
+  if (spd === 'LONG') return 0.60;
   return 0.30;
 }
 
-export function getMotionSpokenDuration(mOpts) {
-  const spd = (mOpts && mOpts.frameSpeed) || 'NORMAL';
+export function getMotionPlayDuration(mOpts, hasTwoFrames = true) {
+  const opts = mOpts && mOpts.v === 2 ? mOpts : sanitizeMotionOpts(mOpts);
+  const mode = opts.motionTime || 'NORMAL';
+  if (mode === 'HOLD') return Infinity;
+
+  const frameDur = getMotionFrameDuration(opts);
+  const singlePass = hasTwoFrames ? frameDur * 2 : frameDur;
+  if (mode === 'ONCE') {
+    return Math.max(0.24, singlePass);
+  }
+  if (mode === 'SHORT') {
+    return opts.stops
+      ? Math.max(singlePass, 0.85)
+      : Math.max(singlePass, 1.0);
+  }
+  if (mode === 'LONG') {
+    return opts.stops
+      ? Math.max(frameDur + 2.4, singlePass * 2)
+      : Math.max(frameDur * 6, 3.2);
+  }
+  // NORMAL (default): plays cleanly then automatically returns to the player's body
+  if (opts.stops) {
+    return Math.max(singlePass, frameDur + Math.max(0.9, frameDur * 2.5));
+  }
+  return Math.max(frameDur * 4, 1.8);
+}
+
+export function getMotionSpokenDuration(mOpts, hasTwoFrames = true) {
+  const opts = mOpts && mOpts.v === 2 ? mOpts : sanitizeMotionOpts(mOpts);
+  if (opts.motionTime && opts.motionTime !== 'HOLD') {
+    return getMotionPlayDuration(opts, hasTwoFrames);
+  }
+  const spd = (opts && opts.frameSpeed) || 'NORMAL';
   if (spd === 'QUICK') return 1.15;
   if (spd === 'LONG') return 3.2;
   return 2.0;
@@ -70,21 +101,31 @@ export function getMotionEffectCanvas(sp) {
   return (c && hasCanvasPixels(c)) ? c : null;
 }
 
-/* Evaluates the 2 pose frames (Cel 0 & Cel 1) with timing, STOPS, and SOFTLY APPEARS */
-export function resolveMotionFrameState(f1Canvas, f2Canvas, size, elapsed, rawOpts) {
+/* Evaluates the 2 pose frames (Cel 0 & Cel 1) with timing, STOPS, SOFTLY APPEARS, and clean return to body */
+export function resolveMotionFrameState(f1Canvas, f2Canvas, size, elapsed, rawOpts, totalDur = Infinity) {
   const opts = rawOpts && rawOpts.v === 2 ? rawOpts : sanitizeMotionOpts(rawOpts);
   const t = Math.max(0, Number(elapsed) || 0);
+  if (Number.isFinite(totalDur) && totalDur > 0 && t >= totalDur) return null;
+
   const frameDur = getMotionFrameDuration(opts);
   const hasF1 = Boolean(f1Canvas && hasCanvasPixels(f1Canvas));
   const hasF2 = Boolean(f2Canvas && hasCanvasPixels(f2Canvas));
   const primary = hasF1 ? f1Canvas : (hasF2 ? f2Canvas : null);
   if (!primary) return null;
 
-  const softDur = opts.frameSpeed === 'QUICK' ? 0.20 : (opts.frameSpeed === 'LONG' ? 0.58 : 0.36);
+  const rawSoft = opts.frameSpeed === 'QUICK' ? 0.18 : (opts.frameSpeed === 'LONG' ? 0.45 : 0.30);
+  const softDur = Number.isFinite(totalDur) ? Math.min(rawSoft, totalDur * 0.28) : rawSoft;
   let overallAlpha = 1;
-  if (opts.softlyAppears) {
-    const p = clamp(t / softDur, 0, 1);
-    overallAlpha = p * p * (3 - 2 * p); // smoothstep
+  if (opts.softlyAppears && softDur > 0.01) {
+    const pIn = clamp(t / softDur, 0, 1);
+    overallAlpha = pIn * pIn * (3 - 2 * pIn);
+    if (Number.isFinite(totalDur) && totalDur > softDur * 1.2) {
+      const rem = totalDur - t;
+      if (rem < softDur) {
+        const pOut = clamp(rem / softDur, 0, 1);
+        overallAlpha *= pOut * pOut * (3 - 2 * pOut);
+      }
+    }
   }
 
   if (!hasF1 || !hasF2) {
@@ -164,11 +205,11 @@ export function resolveMotionFrameState(f1Canvas, f2Canvas, size, elapsed, rawOp
   };
 }
 
-export function resolveSpriteMotionFrameState(mSp, elapsed) {
+export function resolveSpriteMotionFrameState(mSp, elapsed, totalDur = Infinity) {
   if (!mSp || !mSp._canvases || mSp._canvases.length === 0) return null;
   const f1 = mSp._canvases[0] || null;
   const f2 = mSp._canvases.length > 1 ? mSp._canvases[1] : null;
-  return resolveMotionFrameState(f1, f2, mSp.size || TILE, elapsed, mSp.motionOpts);
+  return resolveMotionFrameState(f1, f2, mSp.size || TILE, elapsed, mSp.motionOpts, totalDur);
 }
 
 /* =========================================================================

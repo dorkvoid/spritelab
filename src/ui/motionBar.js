@@ -21,7 +21,7 @@ import {
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { drawDynamicSpriteToThumb } from '../dynamicEngine.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
-import { getMotionEffectCanvas, getMotionSpokenDuration, hasCanvasPixels, resolveMotionSoundPayload, tickMotionEmitter } from '../motionEngine.js';
+import { getMotionEffectCanvas, getMotionPlayDuration, getMotionSpokenDuration, hasCanvasPixels, resolveMotionSoundPayload, tickMotionEmitter } from '../motionEngine.js';
 import { captureCompanionVisual, captureCurrentCharVisual, triggerBodyAnim, triggerGearAnim } from '../renderer.js';
 import { getSpriteById, player, runtime, state } from '../state.js';
 import { savePrefsNow } from '../storage.js';
@@ -239,7 +239,13 @@ export function triggerPlayerMotion(spriteId, opts = null) {
   }
 
   const forcedQuick = Boolean(opts && opts.forceQuick);
-  const duration = forcedQuick ? getMotionSpokenDuration(mOpts) : Infinity;
+  const hasTwoFrames = Boolean(
+    sp._canvases && sp._canvases.length >= 2 &&
+    hasCanvasPixels(sp._canvases[0]) && hasCanvasPixels(sp._canvases[1])
+  );
+  const duration = forcedQuick
+    ? getMotionSpokenDuration(mOpts, hasTwoFrames)
+    : getMotionPlayDuration(mOpts, hasTwoFrames);
 
   const prevVis = mOpts.equipAnim ? captureCurrentCharVisual() : null;
   const emitter = { started: false, fxTick: 0 };
@@ -324,10 +330,14 @@ export function stepActiveMotion(dt) {
 
   const mOpts = sanitizeMotionOpts(sp.motionOpts);
   if (!runtime.activeMotion || runtime.activeMotion.id !== sp.id) {
+    const hasTwoFrames = Boolean(
+      sp._canvases && sp._canvases.length >= 2 &&
+      hasCanvasPixels(sp._canvases[0]) && hasCanvasPixels(sp._canvases[1])
+    );
     runtime.activeMotion = {
       id: sp.id,
       startTime: state.simTime,
-      duration: Infinity,
+      duration: getMotionPlayDuration(mOpts, hasTwoFrames),
       replacesBody: mOpts.replacesBody !== false,
       allowMove: Boolean(mOpts.allowMove),
       equipAnim: Boolean(mOpts.equipAnim),
@@ -338,7 +348,11 @@ export function stepActiveMotion(dt) {
   const am = runtime.activeMotion;
   const elapsed = Math.max(0, state.simTime - am.startTime);
   if (Number.isFinite(am.duration) && elapsed >= am.duration) {
+    const prevVis = am.equipAnim ? captureCurrentCharVisual() : null;
     stopActiveMotion(true, true);
+    if (am.equipAnim && prevVis) {
+      triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp, isMotion: true });
+    }
     return;
   }
 

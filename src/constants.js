@@ -1140,7 +1140,10 @@ export function defaultProfileCard() {
     iconFps: 6,
     dynamicSpriteId: '',
     dynamicName: '',
-    dynamicPlacement: 'header',
+    dynamicLayer: 'front',
+    dynamicScale: 2,
+    dynamicX: 50,
+    dynamicY: 50,
     dynamicPayload: null,
     featuredSpriteId: '',
     featuredName: '',
@@ -1207,8 +1210,13 @@ export function sanitizeProfileCard(raw) {
   const dynamicName = typeof raw.dynamicName === 'string'
     ? raw.dynamicName.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
     : '';
-  const rawDynPlace = typeof raw.dynamicPlacement === 'string' ? raw.dynamicPlacement.trim().toLowerCase() : '';
-  const dynamicPlacement = (rawDynPlace === 'stage' || rawDynPlace === 'corner') ? rawDynPlace : 'header';
+  const dynamicLayer = raw.dynamicLayer === 'back' ? 'back' : 'front';
+  const rawDynScale = Number(raw.dynamicScale);
+  const dynamicScale = Number.isFinite(rawDynScale) ? Math.max(1, Math.min(3, Math.round(rawDynScale))) : 2;
+  const rawDynX = Number(raw.dynamicX);
+  const dynamicX = Number.isFinite(rawDynX) ? Math.max(0, Math.min(100, Math.round(rawDynX))) : 50;
+  const rawDynY = Number(raw.dynamicY);
+  const dynamicY = Number.isFinite(rawDynY) ? Math.max(0, Math.min(100, Math.round(rawDynY))) : 50;
   let dynamicPayload = null;
   if (raw.dynamicPayload && typeof raw.dynamicPayload === 'object' && Array.isArray(raw.dynamicPayload.cels)) {
     const dp = raw.dynamicPayload;
@@ -1273,7 +1281,10 @@ export function sanitizeProfileCard(raw) {
     iconFps,
     dynamicSpriteId,
     dynamicName,
-    dynamicPlacement,
+    dynamicLayer,
+    dynamicScale,
+    dynamicX,
+    dynamicY,
     dynamicPayload,
     featuredSpriteId,
     featuredName,
@@ -1308,6 +1319,7 @@ export const MOTION_RENDER_MODES = ['REPLACE', 'OVERLAY'];
 export const MOTION_PLAY_MODES = ['HOLD', 'HOLD_LAST', 'QUICK', 'SPOKEN'];
 export const MOTION_PARTICLES = ['NONE', 'HEARTS', 'SPARKLES', 'SWEAT', 'NOTES', 'POOF'];
 export const MOTION_FRAME_SPEEDS = ['NORMAL', 'QUICK', 'LONG'];
+export const MOTION_DURATIONS = ['ONCE', 'SHORT', 'NORMAL', 'LONG', 'HOLD'];
 export const MOTION_FX_STYLES = ['RISE', 'BURSTS', 'FLOWS', 'BRISTLES'];
 export const MOTION_FX_DIRS = ['UPWARD', 'FORWARD', 'DIAGONAL', 'BACKWARD', 'DOWNWARD'];
 export const MOTION_FX_SPEEDS = ['NORMAL', 'SLOW', 'FAST'];
@@ -1321,6 +1333,7 @@ export function defaultMotionOpts() {
     // How the 2 pose frames act
     replacesBody: true,
     frameSpeed: 'NORMAL',
+    motionTime: 'NORMAL',
     stops: false,
     softlyAppears: false,
     spoken: false,
@@ -1361,6 +1374,8 @@ export function sanitizeMotionOpts(raw) {
     : (raw.renderMode === 'OVERLAY' ? false : true);
   let frameSpeed = MOTION_FRAME_SPEEDS.includes(raw.frameSpeed) ? raw.frameSpeed : base.frameSpeed;
   if (!raw.frameSpeed && raw.playMode === 'QUICK') frameSpeed = 'QUICK';
+  let motionTime = MOTION_DURATIONS.includes(raw.motionTime) ? raw.motionTime : base.motionTime;
+  if (!raw.motionTime && raw.playMode === 'HOLD') motionTime = 'HOLD';
   const stops = typeof raw.stops === 'boolean'
     ? raw.stops
     : (raw.playMode === 'HOLD_LAST' || raw.playMode === 'QUICK');
@@ -1376,6 +1391,7 @@ export function sanitizeMotionOpts(raw) {
     v: 2,
     replacesBody,
     frameSpeed,
+    motionTime,
     stops,
     softlyAppears: Boolean(raw.softlyAppears),
     spoken,

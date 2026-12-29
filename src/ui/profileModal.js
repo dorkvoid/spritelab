@@ -9,6 +9,7 @@ import {
 } from '../constants.js';
 import {
   compileDynamicProgram,
+  drawDynamicSpriteToCard,
   drawDynamicSpriteToThumb,
   getDynamicDuration,
   shouldAnimateDynamicThumb
@@ -44,10 +45,13 @@ import {
   profDrawDynBtn,
   profDrawIconBtn,
   profDrawTileBtn,
+  profDynCenterBtn,
+  profDynLayerBack,
+  profDynLayerFront,
   profDynOptsRow,
-  profDynPosCorner,
-  profDynPosHeader,
-  profDynPosStage,
+  profDynScale1,
+  profDynScale2,
+  profDynScale3,
   profDynTrigger,
   profDynTriggerLabel,
   profDynTriggerThumb,
@@ -73,13 +77,7 @@ import {
   profileCreationsCount,
   profileCreationsGrid,
   profileCreationsWrap,
-  profileDynCorner,
-  profileDynCornerCanvas,
-  profileDynHeader,
-  profileDynHeaderCanvas,
-  profileDynStage,
-  profileDynStageCanvas,
-  profileDynStageName,
+  profileDynCanvas,
   profileLoadingEl,
   profileMetaEl,
   profileModal,
@@ -96,7 +94,6 @@ import {
   profileWorldsWrap,
   profMiniBgLayer,
   profMiniCard,
-  profMiniDynBox,
   profPreviewAnimTag,
   profPreviewAvatarCanvas,
   profPreviewAvatarImg,
@@ -275,6 +272,28 @@ function drawDynamicToStageCanvas(canvas, sp, tSec = 0, fullSquare = false) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
   drawDynamicSpriteToThumb(ctx, sp, tSec);
+  return true;
+}
+
+function renderCardDynamicOverlay(canvas, hostEl, sp, card, tSec = 0, displayName = 'PLAYER', isMini = false) {
+  if (!canvas || !hostEl || !sp || !sp._canvases || sp._canvases.length === 0) return false;
+  const w = hostEl.clientWidth || (isMini ? 340 : 404);
+  const h = hostEl.clientHeight || (isMini ? 76 : 240);
+  const scaleSetting = clamp(Number(card && card.dynamicScale) || 2, 1, 3);
+  const effScale = isMini
+    ? Math.max(1, scaleSetting * clamp(w / 404, 0.55, 1))
+    : scaleSetting;
+  const cw = Math.max(48, Math.round(w / effScale));
+  const ch = Math.max(32, Math.round(h / effScale));
+  if (canvas.width !== cw || canvas.height !== ch) {
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  const ox = cw * (clamp(Number.isFinite(Number(card && card.dynamicX)) ? Number(card.dynamicX) : 50, 0, 100) / 100);
+  const oy = ch * (clamp(Number.isFinite(Number(card && card.dynamicY)) ? Number(card.dynamicY) : 50, 0, 100) / 100);
+  drawDynamicSpriteToCard(ctx, sp, tSec, ox, oy, { name: displayName || 'PLAYER', area: 'PROFILE' });
   return true;
 }
 
@@ -700,7 +719,7 @@ export function tickProfileAnimations(force = false) {
       renderAnimSpecFrame(profileAvatarCanvas, modalAnimSpec, t, force);
     }
     if (modalDynSpec && modalDynSpec.canvas && modalDynSpec.sp) {
-      drawDynamicToStageCanvas(modalDynSpec.canvas, modalDynSpec.sp, t, false);
+      renderCardDynamicOverlay(modalDynSpec.canvas, modalDynSpec.hostEl, modalDynSpec.sp, modalDynSpec.card, t, modalDynSpec.displayName, false);
     }
     if (modalBgAnimSpec && modalBgAnimSpec.el && modalBgAnimSpec.urls.length > 1) {
       const idx = Math.floor(t * Math.max(1, modalBgAnimSpec.fps)) % modalBgAnimSpec.urls.length;
@@ -716,7 +735,7 @@ export function tickProfileAnimations(force = false) {
       renderAnimSpecFrame(profPreviewAvatarCanvas, previewAnimSpec, t, force);
     }
     if (previewDynSpec && previewDynSpec.canvas && previewDynSpec.sp) {
-      drawDynamicToStageCanvas(previewDynSpec.canvas, previewDynSpec.sp, t, false);
+      renderCardDynamicOverlay(previewDynSpec.canvas, previewDynSpec.hostEl, previewDynSpec.sp, previewDynSpec.card, t, previewDynSpec.displayName, true);
     }
     if (previewBgAnimSpec && previewBgAnimSpec.el && previewBgAnimSpec.urls.length > 1) {
       const idx = Math.floor(t * Math.max(1, previewBgAnimSpec.fps)) % previewBgAnimSpec.urls.length;
@@ -1073,34 +1092,24 @@ function renderActiveProfileModal(loading = false) {
     slot: 'modal'
   });
 
-  // Live Profile Dynamic placement (Header / Stage / Corner)
+  // Freeform Full-Card Profile Dynamic Overlay (can span anywhere across the entire profile!)
   const dynSp = resolveCardDynamicSprite(card, isSelf);
-  const dynPlace = card.dynamicPlacement || 'header';
-  if (profileDynHeader) profileDynHeader.style.display = 'none';
-  if (profileDynStage) profileDynStage.style.display = 'none';
-  if (profileDynCorner) profileDynCorner.style.display = 'none';
   modalDynSpec = null;
-
-  if (dynSp) {
-    const dynLabel = card.dynamicName || (dynSp.name ? String(dynSp.name).toUpperCase() : '');
-    if (dynPlace === 'stage' && profileDynStage && profileDynStageCanvas) {
-      profileDynStage.style.display = 'flex';
-      if (profileDynStageName) {
-        profileDynStageName.textContent = dynLabel;
-        profileDynStageName.style.display = dynLabel ? 'block' : 'none';
-      }
-      modalDynSpec = { canvas: profileDynStageCanvas, sp: dynSp };
-      drawDynamicToStageCanvas(profileDynStageCanvas, dynSp, state.uiTime, false);
-    } else if (dynPlace === 'corner' && profileDynCorner && profileDynCornerCanvas) {
-      profileDynCorner.style.display = 'flex';
-      profileDynCorner.title = dynLabel;
-      modalDynSpec = { canvas: profileDynCornerCanvas, sp: dynSp };
-      drawDynamicToStageCanvas(profileDynCornerCanvas, dynSp, state.uiTime, false);
-    } else if (profileDynHeader && profileDynHeaderCanvas) {
-      profileDynHeader.style.display = 'flex';
-      profileDynHeader.title = dynLabel;
-      modalDynSpec = { canvas: profileDynHeaderCanvas, sp: dynSp };
-      drawDynamicToStageCanvas(profileDynHeaderCanvas, dynSp, state.uiTime, false);
+  if (profileDynCanvas && profileModalBox) {
+    if (dynSp) {
+      const isBack = card.dynamicLayer === 'back';
+      profileDynCanvas.classList.toggle('is-back', isBack);
+      profileDynCanvas.classList.toggle('is-front', !isBack);
+      profileDynCanvas.style.display = 'block';
+      modalDynSpec = { canvas: profileDynCanvas, hostEl: profileModalBox, sp: dynSp, card, displayName };
+      renderCardDynamicOverlay(profileDynCanvas, profileModalBox, dynSp, card, state.uiTime, displayName, false);
+      requestAnimationFrame(() => {
+        if (modalDynSpec && modalDynSpec.canvas === profileDynCanvas) {
+          renderCardDynamicOverlay(profileDynCanvas, profileModalBox, dynSp, card, state.uiTime, displayName, false);
+        }
+      });
+    } else {
+      profileDynCanvas.style.display = 'none';
     }
   }
 
@@ -1297,10 +1306,8 @@ function renderActiveProfileModal(loading = false) {
   }
 
   if (profileBodyEl) {
-    const hasStageDyn = Boolean(dynSp && dynPlace === 'stage');
     const hasAnyBody = Boolean(
       loading ||
-      hasStageDyn ||
       card.bio ||
       (profilePinWrap && profilePinWrap.style.display !== 'none') ||
       worlds.length > 0 ||
@@ -1862,7 +1869,7 @@ function renderCustomizerTriggers() {
   }
   if (profBgOpacityVal) profBgOpacityVal.textContent = `${opPct}%`;
 
-  // 3. Profile Dynamic trigger & placement options
+  // 3. Profile Dynamic trigger & full-card overlay controls (Front/Back, 1x/2x/3x, Center)
   const dynSp = resolveCardDynamicSprite(draftCard, true);
   const hasDyn = Boolean(dynSp);
   if (profDynTriggerLabel) {
@@ -1886,10 +1893,17 @@ function renderCustomizerTriggers() {
   if (profDynOptsRow) {
     profDynOptsRow.style.display = hasDyn ? 'flex' : 'none';
   }
-  const dPos = draftCard.dynamicPlacement || 'header';
-  if (profDynPosHeader) profDynPosHeader.classList.toggle('active', dPos === 'header');
-  if (profDynPosStage) profDynPosStage.classList.toggle('active', dPos === 'stage');
-  if (profDynPosCorner) profDynPosCorner.classList.toggle('active', dPos === 'corner');
+  const isDynBack = draftCard.dynamicLayer === 'back';
+  if (profDynLayerFront) profDynLayerFront.classList.toggle('active', !isDynBack);
+  if (profDynLayerBack) profDynLayerBack.classList.toggle('active', isDynBack);
+  const dScale = clamp(Number(draftCard.dynamicScale) || 2, 1, 3);
+  if (profDynScale1) profDynScale1.classList.toggle('active', dScale === 1);
+  if (profDynScale2) profDynScale2.classList.toggle('active', dScale === 2);
+  if (profDynScale3) profDynScale3.classList.toggle('active', dScale === 3);
+  if (profDynCenterBtn) {
+    const moved = (draftCard.dynamicX !== 50 || draftCard.dynamicY !== 50);
+    profDynCenterBtn.classList.toggle('active', !moved);
+  }
 
   // 4. Pinned trigger
   if (profFeaturedTriggerLabel) {
@@ -1930,15 +1944,22 @@ function renderCustomizerPreview() {
     slot: 'preview'
   });
 
-  // Live Dynamic inside mini preview
+  // Freeform Full-Card Dynamic inside mini preview (draggable anywhere on the card!)
   const dynSp = resolveCardDynamicSprite(draftCard, true);
-  if (profMiniDynBox && profPreviewDynCanvas) {
+  const dispName = (cloudState.displayName || 'PLAYER').toUpperCase().slice(0, 20);
+  if (profMiniCard) {
+    profMiniCard.classList.toggle('has-dyn-drag', Boolean(dynSp));
+  }
+  if (profPreviewDynCanvas && profMiniCard) {
     if (dynSp) {
-      profMiniDynBox.style.display = 'flex';
-      previewDynSpec = { canvas: profPreviewDynCanvas, sp: dynSp };
-      drawDynamicToStageCanvas(profPreviewDynCanvas, dynSp, state.uiTime, false);
+      const isBack = draftCard.dynamicLayer === 'back';
+      profPreviewDynCanvas.classList.toggle('is-back', isBack);
+      profPreviewDynCanvas.classList.toggle('is-front', !isBack);
+      profPreviewDynCanvas.style.display = 'block';
+      previewDynSpec = { canvas: profPreviewDynCanvas, hostEl: profMiniCard, sp: dynSp, card: draftCard, displayName: dispName };
+      renderCardDynamicOverlay(profPreviewDynCanvas, profMiniCard, dynSp, draftCard, state.uiTime, dispName, true);
     } else {
-      profMiniDynBox.style.display = 'none';
+      profPreviewDynCanvas.style.display = 'none';
       previewDynSpec = null;
     }
   }
@@ -2131,19 +2152,76 @@ export function initProfileUI() {
     });
   }
 
-  // Dynamic placement sub-options (Header / Stage / Corner)
-  const bindDynPos = (btn, pos) => {
+  // Full-card Dynamic overlay options (Front / Back, 1x / 2x / 3x, Center, Drag-to-place on mini preview)
+  if (profDynLayerFront) {
+    profDynLayerFront.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.dynamicLayer = 'front';
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+  if (profDynLayerBack) {
+    profDynLayerBack.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.dynamicLayer = 'back';
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+  const bindDynScale = (btn, val) => {
     if (!btn) return;
     btn.addEventListener('click', () => {
       SFX.playButton('soft');
-      draftCard.dynamicPlacement = pos;
+      draftCard.dynamicScale = val;
       customizerDirty = true;
       renderCustomizerPreview();
     });
   };
-  bindDynPos(profDynPosHeader, 'header');
-  bindDynPos(profDynPosStage, 'stage');
-  bindDynPos(profDynPosCorner, 'corner');
+  bindDynScale(profDynScale1, 1);
+  bindDynScale(profDynScale2, 2);
+  bindDynScale(profDynScale3, 3);
+
+  if (profDynCenterBtn) {
+    profDynCenterBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.dynamicX = 50;
+      draftCard.dynamicY = 50;
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+
+  // Drag directly anywhere on the live mini preview card to position the Dynamic origin freely!
+  if (profMiniCard) {
+    let draggingDyn = false;
+    const updateDynPosFromPointer = e => {
+      const rect = profMiniCard.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      draftCard.dynamicX = Math.round(clamp(((e.clientX - rect.left) / rect.width) * 100, 0, 100));
+      draftCard.dynamicY = Math.round(clamp(((e.clientY - rect.top) / rect.height) * 100, 0, 100));
+      customizerDirty = true;
+      renderCustomizerPreview();
+    };
+    profMiniCard.addEventListener('pointerdown', e => {
+      if (!resolveCardDynamicSprite(draftCard, true)) return;
+      draggingDyn = true;
+      profMiniCard.classList.add('is-dragging');
+      try { profMiniCard.setPointerCapture(e.pointerId); } catch (_) {}
+      updateDynPosFromPointer(e);
+    });
+    profMiniCard.addEventListener('pointermove', e => {
+      if (draggingDyn) updateDynPosFromPointer(e);
+    });
+    const endDynDrag = e => {
+      if (!draggingDyn) return;
+      draggingDyn = false;
+      profMiniCard.classList.remove('is-dragging');
+      try { profMiniCard.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    profMiniCard.addEventListener('pointerup', endDynDrag);
+    profMiniCard.addEventListener('pointercancel', endDynDrag);
+  }
 
   // Close floating popouts cleanly on outside click or viewport resize
   window.addEventListener('pointerdown', e => {

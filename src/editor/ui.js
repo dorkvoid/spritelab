@@ -127,6 +127,7 @@ import {
   motionCelTabs,
   motionEquipAnimCheck,
   motionFrameSpeedSelect,
+  motionTimeSelect,
   motionFxAmountSelect,
   motionFxAtOnceCheck,
   motionFxBehindBodyCheck,
@@ -966,6 +967,7 @@ export function initEditorStaticUI() {
   const onMotionOptChange = () => {
     editor.motionOpts.v = 2;
     editor.motionOpts.frameSpeed = motionFrameSpeedSelect ? motionFrameSpeedSelect.value : 'NORMAL';
+    editor.motionOpts.motionTime = motionTimeSelect ? motionTimeSelect.value : 'NORMAL';
     if (motionSoundSelect) {
       const nextSnd = motionSoundSelect.value || '';
       editor.motionOpts.sound = nextSnd;
@@ -1009,6 +1011,7 @@ export function initEditorStaticUI() {
   };
   [
     motionFrameSpeedSelect,
+    motionTimeSelect,
     motionReplacesBodyCheck,
     motionStopsCheck,
     motionSoftAppearCheck,

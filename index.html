@@ -777,6 +777,7 @@
 
             <div class="prof-mini-card" id="profMiniCard">
               <div class="prof-bg-layer" id="profMiniBgLayer"></div>
+              <canvas class="prof-dyn-layer is-front" id="profPreviewDynCanvas" style="display:none;"></canvas>
               <div class="prof-mini-avatar-box" id="profMiniAvatarBox">
                 <canvas id="profPreviewAvatarCanvas" width="64" height="64"></canvas>
                 <img id="profPreviewAvatarImg" alt="" style="display:none;">
@@ -787,9 +788,6 @@
                   <span class="prof-mini-anim-tag" id="profPreviewAnimTag" style="display:none;"></span>
                 </div>
                 <span class="prof-mini-status" id="profPreviewStatus"></span>
-              </div>
-              <div class="prof-mini-dyn-box" id="profMiniDynBox" style="display:none;">
-                <canvas id="profPreviewDynCanvas" width="44" height="44"></canvas>
               </div>
             </div>
 
@@ -861,11 +859,16 @@
             </div>
 
             <div class="prof-subopts-row" id="profDynOptsRow" style="display:none;">
-              <div class="prof-seg-group" role="group" aria-label="Dynamic position">
-                <button type="button" class="prof-seg-btn active" id="profDynPosHeader">Header</button>
-                <button type="button" class="prof-seg-btn" id="profDynPosStage">Stage</button>
-                <button type="button" class="prof-seg-btn" id="profDynPosCorner">Corner</button>
+              <div class="prof-seg-group" role="group" aria-label="Dynamic layer">
+                <button type="button" class="prof-seg-btn active" id="profDynLayerFront">Front</button>
+                <button type="button" class="prof-seg-btn" id="profDynLayerBack">Back</button>
               </div>
+              <div class="prof-seg-group" role="group" aria-label="Dynamic scale">
+                <button type="button" class="prof-seg-btn" id="profDynScale1">1×</button>
+                <button type="button" class="prof-seg-btn active" id="profDynScale2">2×</button>
+                <button type="button" class="prof-seg-btn" id="profDynScale3">3×</button>
+              </div>
+              <button type="button" class="prof-seg-btn prof-center-btn" id="profDynCenterBtn" data-tip="Drag on preview to move, click to center">Center</button>
             </div>
 
             <div class="prof-field-row">
@@ -983,6 +986,7 @@
 <div class="modal-backdrop profile-backdrop" id="profileModal" role="dialog" aria-modal="true" aria-label="Player profile">
   <div class="modal-box profile-modal" id="profileModalBox">
     <div class="profile-bg-layer" id="profileBgLayer"></div>
+    <canvas class="profile-dyn-layer is-front" id="profileDynCanvas" style="display:none;"></canvas>
     <div class="profile-card-head">
       <div class="profile-avatar-frame" id="profileAvatarFrame">
         <div class="profile-avatar-inner">
@@ -999,9 +1003,6 @@
         <div class="profile-status-line" id="profileStatusEl" style="display:none;"></div>
         <div class="profile-meta-line" id="profileMetaEl"></div>
       </div>
-      <div class="profile-dyn-header" id="profileDynHeader" style="display:none;">
-        <canvas id="profileDynHeaderCanvas" width="44" height="44"></canvas>
-      </div>
       <button type="button" class="btn btn-icon profile-close-x" id="closeProfileX" title="Close" aria-label="Close profile">
         <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
       </button>
@@ -1010,11 +1011,6 @@
     <div class="profile-actions-bar" id="profileActionsEl" style="display:none;"></div>
 
     <div class="modal-body profile-body" id="profileBodyEl">
-      <div class="profile-dyn-stage" id="profileDynStage" style="display:none;">
-        <canvas id="profileDynStageCanvas" width="56" height="56"></canvas>
-        <span class="profile-dyn-caption" id="profileDynStageName"></span>
-      </div>
-
       <div class="profile-bio" id="profileBioEl" style="display:none;"></div>
 
       <div class="profile-pin-card" id="profilePinWrap" style="display:none;">
@@ -1042,10 +1038,6 @@
         </div>
         <div class="profile-creations-grid" id="profileCreationsGrid"></div>
       </div>
-    </div>
-
-    <div class="profile-dyn-corner" id="profileDynCorner" style="display:none;">
-      <canvas id="profileDynCornerCanvas" width="48" height="48"></canvas>
     </div>
   </div>
 </div>
@@ -2594,11 +2586,21 @@
 
             <div class="motion-section-hdr">Frames (1–2)</div>
             <div class="light-opt-row">
-              <span class="lbl">Timing</span>
+              <span class="lbl">Speed</span>
               <select class="light-opt-select" id="motionFrameSpeedSelect">
                 <option value="NORMAL">Normal</option>
                 <option value="QUICK">Quick</option>
                 <option value="LONG">Long</option>
+              </select>
+            </div>
+            <div class="light-opt-row">
+              <span class="lbl">Time</span>
+              <select class="light-opt-select" id="motionTimeSelect">
+                <option value="ONCE">Once</option>
+                <option value="SHORT">Short</option>
+                <option value="NORMAL" selected>Normal</option>
+                <option value="LONG">Long</option>
+                <option value="HOLD">Hold</option>
               </select>
             </div>
             <div class="light-opt-row">
