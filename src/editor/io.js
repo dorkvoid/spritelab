@@ -748,7 +748,7 @@ export async function readSystemClipboardIntoEditor(allowInternalFallback = true
   return { handled: false, allowInternalFallback };
 }
 
-export function openEditor(spriteId = null) {
+export function openEditor(spriteId = null, launchOpts = null) {
   cancelEditorFx(true);
   closeInstrumentDock(true);
   if (SFX.isCustomMusicPlaying()) SFX.stopCustomMusic();
@@ -905,9 +905,14 @@ export function openEditor(spriteId = null) {
     editor.originName = '';
     editor.originCreatorId = '';
     editor.originCreatorName = '';
-    editor.size = 19;
-    editor.type = 'SOLID';
-    editor.subType = 'SOLID';
+    const initType = launchOpts && typeof launchOpts.initialType === 'string' ? launchOpts.initialType : 'SOLID';
+    const initTd = getTypeDef(initType);
+    const safeType = initTd ? initTd.id : 'SOLID';
+    const safeSub = (launchOpts && launchOpts.initialSubType) || (initTd && initTd.subTypes && initTd.subTypes[0]) || 'SOLID';
+    const initSize = safeType === 'DYNAMIC' ? 29 : 19;
+    editor.size = initSize;
+    editor.type = safeType;
+    editor.subType = safeSub;
     editor.customText = '';
     editor.lightOpts = defaultLightOpts();
     editor.envOpts = defaultEnvOpts();
@@ -942,11 +947,11 @@ export function openEditor(spriteId = null) {
     editor.animMode = 'LOOP';
     editor.fps = 6;
     editor.bodyState = 'STAND';
-    editor.frames = [createEmptyPixels(19)];
+    editor.frames = [createEmptyPixels(editor.size)];
     editor.stateFrames = {};
     editor.stateFps = {};
     editor.stateModes = defaultBodyStateModes();
-    spriteNameInput.value = generateUniqueName('SPRITE', state.sprites.map(s => s.name), 20, true);
+    spriteNameInput.value = generateUniqueName(editor.type === 'DYNAMIC' ? 'DYNAMIC' : 'SPRITE', state.sprites.map(s => s.name), 20, true);
   }
 
   editor.frameIdx = 0;
@@ -970,7 +975,8 @@ export function openEditor(spriteId = null) {
   resetSymmetryCenter();
   updateSymmetryUI();
   onionBtn.classList.toggle('active', editor.onionSkin);
-  setEditorPreviewTileMode('1x1');
+  const initTilePreview = (!existing && launchOpts && launchOpts.tilePreview === '3x3') ? '3x3' : '1x1';
+  setEditorPreviewTileMode(initTilePreview);
   updatePreviewHeaderUI();
   updateEditorSaveControls();
   updateEditorRightsUI();

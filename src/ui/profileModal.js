@@ -1,23 +1,56 @@
 import { SFX } from '../audio.js';
 import {
   defaultProfileCard,
+  DYNAMIC_DEFAULT_SIZE,
+  DYNAMIC_MAX_CELS,
   farbackHasArt,
   getTypeDef,
   sanitizeProfileCard
 } from '../constants.js';
 import {
+  compileDynamicProgram,
+  drawDynamicSpriteToThumb,
+  getDynamicDuration,
+  shouldAnimateDynamicThumb
+} from '../dynamicEngine.js';
+import {
   closeProfileX,
   discoverAccountPane,
   discoverBody,
   discoverModal,
+  profBgColorChip,
+  profBgColorTrigger,
+  profBgModeCover,
+  profBgModeTile,
+  profBgOpacityInput,
+  profBgOpacityVal,
+  profBgScale1,
+  profBgScale2,
+  profBgScale3,
+  profBgScaleGroup,
+  profBgTileOptsRow,
+  profBgTileTrigger,
+  profBgTileTriggerLabel,
+  profBgTileTriggerThumb,
   profBioCount,
   profBioInput,
   profColorChip,
   profColorCloseBtn,
   profColorHexInput,
   profColorPopover,
+  profColorPopTitle,
+  profColorResetBtn,
   profColorTrigger,
+  profDrawDynBtn,
   profDrawIconBtn,
+  profDrawTileBtn,
+  profDynOptsRow,
+  profDynPosCorner,
+  profDynPosHeader,
+  profDynPosStage,
+  profDynTrigger,
+  profDynTriggerLabel,
+  profDynTriggerThumb,
   profFeaturedTrigger,
   profFeaturedTriggerLabel,
   profFeaturedTriggerThumb,
@@ -34,10 +67,19 @@ import {
   profileActionsEl,
   profileAvatarCanvas,
   profileAvatarImg,
+  profileBgLayer,
   profileBioEl,
+  profileBodyEl,
   profileCreationsCount,
   profileCreationsGrid,
   profileCreationsWrap,
+  profileDynCorner,
+  profileDynCornerCanvas,
+  profileDynHeader,
+  profileDynHeaderCanvas,
+  profileDynStage,
+  profileDynStageCanvas,
+  profileDynStageName,
   profileLoadingEl,
   profileMetaEl,
   profileModal,
@@ -52,11 +94,14 @@ import {
   profileWorldsCount,
   profileWorldsGrid,
   profileWorldsWrap,
+  profMiniBgLayer,
   profMiniCard,
+  profMiniDynBox,
   profPreviewAnimTag,
   profPreviewAvatarCanvas,
   profPreviewAvatarImg,
   profPreviewBtn,
+  profPreviewDynCanvas,
   profPreviewName,
   profPreviewStatus,
   profSaveBtn,
@@ -90,11 +135,16 @@ import { getSpriteById, runtime, state } from '../state.js';
 import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from '../utils.js';
 
 /* =========================================================================
-   CLEAN MANYLAND / PICTORBIT-INSPIRED PLAYER PROFILE CARDS & CUSTOMIZER
-   - Custom static OR animated creation/object icons (plays live!)
-   - Freeform dark-studio HSV accent color picker + hex input
-   - Add / Accept / Decline / Cancel / Unfriend right on any player's card
+   MANYLAND / PICTORBIT-INSPIRED PLAYER PROFILE CARDS & CUSTOMIZER
+   - Full-bleed square pixel icons (static, animated, or scripted Dynamic)
+   - Custom Accent + Background Color (adaptive light/dark contrast)
+   - Seamless pixel-art Background Tiling / Farback wallpaper (1x/2x/3x, Fill, Opacity)
+   - Live animated Profile Dynamic (Header / Stage / Corner) synced across players
+   - Floating side popouts with live pixel previews (zero layout shift)
    ========================================================================= */
+const DEFAULT_ACCENT = '#f28c38';
+const DEFAULT_DARK_BG = '#14161b';
+
 let activeProfileTarget = null;
 let activeProfileData = null;
 let profileFetchSeq = 0;
@@ -103,21 +153,29 @@ let draftCard = defaultProfileCard();
 let customizerDirty = false;
 let saveFeedbackTimer = null;
 
-// Live HSV color picker state
+// Shared HSV floating color picker state ('accent' | 'bg')
+let activeColorTarget = 'accent';
 let pickerH = 27;
 let pickerS = 0.77;
 let pickerV = 0.95;
 let hueDrawn = false;
 
-// Animated icon playback sources (drawn at fps in tickProfileAnimations)
-let modalAnimSpec = null;   // { canvases?, urls?, fps, lastIdx }
-let previewAnimSpec = null; // { canvases?, urls?, fps, lastIdx }
-let popoutAnimTiles = [];   // [{ canvas, canvases, fps, lastIdx }]
-let activeItemPopMode = null; // null | 'icon' | 'featured'
+// Live animation playback specs (driven in tickProfileAnimations)
+let modalAnimSpec = null;     // { canvases?, urls?, dynSprite?, fps, lastIdx }
+let previewAnimSpec = null;   // { canvases?, urls?, dynSprite?, fps, lastIdx }
+let modalBgAnimSpec = null;   // { el, urls, fps, lastIdx }
+let previewBgAnimSpec = null; // { el, urls, fps, lastIdx }
+let modalDynSpec = null;      // { canvas, sp }
+let previewDynSpec = null;    // { canvas, sp }
+let popoutAnimTiles = [];     // [{ canvas, canvases?, dynSprite?, fps, lastIdx }]
+
+let activeItemPopMode = null; // null | 'icon' | 'bgtile' | 'dynamic' | 'featured'
 let activePopAnchor = null;
 let lastProfAnimAt = 0;
 
-const decodedIconCache = new Map(); // dataUrl -> { img, ready }
+const decodedIconCache = new Map();     // dataUrl -> { img, ready }
+const localTileUrlCache = new WeakMap(); // sprite -> { framesRef, urls, size, fps }
+const remoteDynCache = new Map();       // payloadKey -> hydrated sprite
 
 function getDecodedIconImage(url) {
   if (!url) return null;
@@ -132,18 +190,19 @@ function getDecodedIconImage(url) {
       tickProfileAnimations(true);
     };
     img.src = url;
-    if (decodedIconCache.size > 160) decodedIconCache.clear();
+    if (decodedIconCache.size > 180) decodedIconCache.clear();
     decodedIconCache.set(url, entry);
   }
   return entry.ready ? entry.img : null;
 }
 
+/* Draws a pixel source centered with comfortable padding (for picker tiles / thumbs) */
 function drawPixelSourceCentered(canvas, src) {
   if (!canvas || !src) return false;
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
-  const cw = canvas.width || 58;
-  const ch = canvas.height || 58;
+  const cw = canvas.width || 40;
+  const ch = canvas.height || 40;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cw, ch);
@@ -151,7 +210,7 @@ function drawPixelSourceCentered(canvas, src) {
   const sw = src.naturalWidth || src.width || 19;
   const sh = src.naturalHeight || src.height || 19;
   if (sw <= 0 || sh <= 0) return false;
-  const pad = 4;
+  const pad = cw >= 40 ? 3 : 1;
   const availW = Math.max(1, cw - pad * 2);
   const availH = Math.max(1, ch - pad * 2);
   const maxScale = Math.min(availW / sw, availH / sh);
@@ -164,16 +223,71 @@ function drawPixelSourceCentered(canvas, src) {
   return true;
 }
 
-function getSpriteIconCanvases(sp) {
+/* Draws a pixel source EDGE-TO-EDGE filling 100% of the square canvas with crisp pixels */
+function drawPixelSourceFullSquare(canvas, src) {
+  if (!canvas || !src) return false;
+  const sw = src.naturalWidth || src.width || 19;
+  const sh = src.naturalHeight || src.height || 19;
+  if (sw <= 0 || sh <= 0) return false;
+
+  if (sw === sh) {
+    const side = clamp(sw, 8, 64);
+    if (canvas.width !== side || canvas.height !== side) {
+      canvas.width = side;
+      canvas.height = side;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, side, side);
+    ctx.drawImage(src, 0, 0, side, side);
+    return true;
+  }
+
+  const side = clamp(Math.max(sw, sh), 16, 64);
+  if (canvas.width !== side || canvas.height !== side) {
+    canvas.width = side;
+    canvas.height = side;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, side, side);
+  const scale = Math.max(side / sw, side / sh);
+  const dw = Math.round(sw * scale);
+  const dh = Math.round(sh * scale);
+  const dx = Math.round((side - dw) * 0.5);
+  const dy = Math.round((side - dh) * 0.5);
+  ctx.drawImage(src, dx, dy, dw, dh);
+  return true;
+}
+
+function drawDynamicToStageCanvas(canvas, sp, tSec = 0, fullSquare = false) {
+  if (!canvas || !sp || !sp._canvases || sp._canvases.length === 0) return false;
+  const s = clamp(Number(sp.size) || DYNAMIC_DEFAULT_SIZE, 8, 57);
+  const dim = fullSquare ? s : clamp(Math.round(s * 1.38), 28, 72);
+  if (canvas.width !== dim || canvas.height !== dim) {
+    canvas.width = dim;
+    canvas.height = dim;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  drawDynamicSpriteToThumb(ctx, sp, tSec);
+  return true;
+}
+
+function getSpriteIconCanvases(sp, farbackDim = 32) {
   if (!sp) return [];
   if (sp.type === 'FARBACK' && sp.farbackOpts && farbackHasArt(sp.farbackOpts)) {
     const c = document.createElement('canvas');
-    c.width = 32;
-    c.height = 32;
+    c.width = farbackDim;
+    c.height = farbackDim;
     const ctx = c.getContext('2d');
     if (ctx) {
       ctx.imageSmoothingEnabled = false;
-      renderFarbackPreviewToCanvas(ctx, 32, 32, sp.farbackOpts.layers);
+      renderFarbackPreviewToCanvas(ctx, farbackDim, farbackDim, sp.farbackOpts.layers);
       return [c];
     }
     return [];
@@ -188,7 +302,39 @@ function getSpriteIconCanvases(sp) {
 }
 
 function captureSpriteIconPayload(sp) {
-  const srcList = getSpriteIconCanvases(sp);
+  if (!sp) return { iconFrames: [], iconFps: 6, avatar: '' };
+
+  // Scripted / animated Dynamic used as Icon: sample live rendered playback frames!
+  if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
+    const s = clamp(Number(sp.size) || DYNAMIC_DEFAULT_SIZE, 8, 32);
+    const anim = shouldAnimateDynamicThumb(sp);
+    const dOpts = sp.dynamicOpts || {};
+    const prog = compileDynamicProgram(dOpts.script || '');
+    const dur = Math.max(0.4, getDynamicDuration(prog, 'DEFAULT', dOpts.loopSec || 2));
+    const count = anim ? 8 : 1;
+    const frames = [];
+    let totalBytes = 0;
+    const c = document.createElement('canvas');
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      for (let i = 0; i < count; i++) {
+        const t = anim ? (i / count) * dur : 0;
+        drawDynamicSpriteToThumb(ctx, sp, t);
+        let url = '';
+        try { url = c.toDataURL('image/png'); } catch (_) { url = ''; }
+        if (!url || url.length > 6000) continue;
+        if (totalBytes + url.length > 14000 && frames.length > 0) break;
+        frames.push(url);
+        totalBytes += url.length;
+      }
+    }
+    const fps = anim ? clamp(Math.round(count / dur), 2, 12) : 6;
+    return { iconFrames: frames, iconFps: fps, avatar: frames[0] || '' };
+  }
+
+  const srcList = getSpriteIconCanvases(sp, 32);
   if (!srcList || srcList.length === 0) {
     return { iconFrames: [], iconFps: 6, avatar: '' };
   }
@@ -235,11 +381,176 @@ function captureSpriteIconPayload(sp) {
   };
 }
 
+function captureBgTilePayload(sp) {
+  if (!sp) return { bgTileFrames: [], bgTileFps: 4, bgTileSize: 19 };
+  const isFarback = sp.type === 'FARBACK';
+  const srcList = getSpriteIconCanvases(sp, 64);
+  if (!srcList || srcList.length === 0) {
+    return { bgTileFrames: [], bgTileFps: 4, bgTileSize: 19 };
+  }
+  const maxFrames = isFarback ? 1 : 4;
+  const picked = [];
+  if (srcList.length <= maxFrames) {
+    for (let i = 0; i < srcList.length; i++) picked.push(srcList[i]);
+  } else {
+    for (let i = 0; i < maxFrames; i++) {
+      picked.push(srcList[Math.floor((i * srcList.length) / maxFrames)]);
+    }
+  }
+
+  const frames = [];
+  let totalBytes = 0;
+  let outDim = isFarback ? 64 : clamp(Number(sp.size) || 19, 8, 32);
+  for (let i = 0; i < picked.length; i++) {
+    const src = picked[i];
+    const sw = src.width || outDim;
+    const sh = src.height || outDim;
+    const maxDim = isFarback ? 64 : 32;
+    const w = Math.min(maxDim, sw);
+    const h = Math.min(maxDim, sh);
+    outDim = Math.max(w, h);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) continue;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(src, 0, 0, w, h);
+    let url = '';
+    try { url = c.toDataURL('image/png'); } catch (_) { url = ''; }
+    if (!url || url.length > 6000) continue;
+    if (totalBytes + url.length > 12000 && frames.length > 0) break;
+    frames.push(url);
+    totalBytes += url.length;
+  }
+
+  const fps = clamp(Math.round(Number(sp.fps) || 4), 1, 12);
+  return {
+    bgTileFrames: frames,
+    bgTileFps: fps,
+    bgTileSize: clamp(outDim, 8, 64)
+  };
+}
+
+function getLocalTileUrls(sp) {
+  if (!sp) return null;
+  const cached = localTileUrlCache.get(sp);
+  const ref = sp._canvases || sp.farbackOpts;
+  if (cached && cached.ref === ref && cached.urls.length > 0) return cached;
+  const pay = captureBgTilePayload(sp);
+  if (!pay.bgTileFrames.length) return null;
+  const entry = { ref, urls: pay.bgTileFrames, size: pay.bgTileSize, fps: pay.bgTileFps };
+  localTileUrlCache.set(sp, entry);
+  return entry;
+}
+
+function captureDynamicPayload(sp) {
+  if (!sp || sp.type !== 'DYNAMIC' || !Array.isArray(sp._canvases) || sp._canvases.length === 0) {
+    return null;
+  }
+  const srcList = sp._canvases.filter(Boolean).slice(0, DYNAMIC_MAX_CELS);
+  const size = clamp(Number(sp.size) || DYNAMIC_DEFAULT_SIZE, 8, 57);
+  const cels = [];
+  let totalBytes = 0;
+
+  for (let i = 0; i < srcList.length; i++) {
+    const src = srcList[i];
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    if (!ctx) continue;
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, size, size);
+    ctx.drawImage(src, 0, 0, size, size);
+    let url = '';
+    try { url = c.toDataURL('image/png'); } catch (_) { url = ''; }
+    if (!url || url.length > 6000) continue;
+    if (totalBytes + url.length > 22000 && cels.length > 0) break;
+    cels.push(url);
+    totalBytes += url.length;
+  }
+
+  if (cels.length === 0) return null;
+  const dOpts = sp.dynamicOpts || {};
+  return {
+    size,
+    subType: sp.subType || 'WORLD',
+    fps: clamp(Math.round(Number(sp.fps) || 6), 1, 16),
+    dynamicOpts: {
+      mode: dOpts.mode || sp.subType || 'WORLD',
+      script: String(dOpts.script || '').slice(0, 2400),
+      loopSec: Number.isFinite(Number(dOpts.loopSec)) ? Number(dOpts.loopSec) : 3,
+      loop: typeof dOpts.loop === 'boolean' ? dOpts.loop : true,
+      pivots: dOpts.pivots || {}
+    },
+    cels
+  };
+}
+
+function hydrateRemoteDynamicSprite(payload) {
+  if (!payload || !Array.isArray(payload.cels) || payload.cels.length === 0) return null;
+  const key = `${payload.size}|${payload.fps}|${(payload.dynamicOpts && payload.dynamicOpts.script) || ''}|${payload.cels.join(',')}`;
+  const cached = remoteDynCache.get(key);
+  if (cached) return cached;
+
+  const size = clamp(Number(payload.size) || DYNAMIC_DEFAULT_SIZE, 8, 57);
+  const canvases = payload.cels.map(() => {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    return c;
+  });
+
+  const sp = {
+    type: 'DYNAMIC',
+    subType: payload.subType || 'WORLD',
+    size,
+    fps: clamp(Number(payload.fps) || 6, 1, 16),
+    dynamicOpts: payload.dynamicOpts || {},
+    _canvases: canvases
+  };
+
+  payload.cels.forEach((url, idx) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = canvases[idx];
+      const ctx = c && c.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, size, size);
+        ctx.drawImage(img, 0, 0, size, size);
+      }
+      tickProfileAnimations(true);
+    };
+    img.src = url;
+  });
+
+  if (remoteDynCache.size > 48) remoteDynCache.clear();
+  remoteDynCache.set(key, sp);
+  return sp;
+}
+
+function resolveCardDynamicSprite(card, isSelf) {
+  if (!card) return null;
+  if (isSelf && card.dynamicSpriteId) {
+    const localSp = getSpriteById(card.dynamicSpriteId);
+    if (localSp && localSp.type === 'DYNAMIC' && Array.isArray(localSp._canvases) && localSp._canvases.length > 0) {
+      return localSp;
+    }
+  }
+  if (card.dynamicPayload) {
+    return hydrateRemoteDynamicSprite(card.dynamicPayload);
+  }
+  return null;
+}
+
 export function captureLocalAvatarPng() {
   try {
     const c = document.createElement('canvas');
-    c.width = 58;
-    c.height = 58;
+    c.width = 64;
+    c.height = 64;
     renderCharacterPortraitToCanvas(c, { isSelf: true });
     const url = c.toDataURL('image/png');
     return url.length <= 16000 ? url : '';
@@ -250,6 +561,9 @@ export function captureLocalAvatarPng() {
 
 function drawSpriteToMiniCanvas(canvas, sp) {
   if (!canvas || !sp) return false;
+  if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
+    return drawDynamicToStageCanvas(canvas, sp, 0, false);
+  }
   const list = getSpriteIconCanvases(sp);
   if (!list.length) return false;
   return drawPixelSourceCentered(canvas, list[0]);
@@ -269,14 +583,89 @@ function captureSpriteThumbPng(sp) {
   }
 }
 
+function isLightHexColor(hex) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+  const rgb = hexToRgb(hex);
+  if (!rgb) return false;
+  const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  return lum > 0.58;
+}
+
+function applyCardSurfaceTheme(containerEl, bgLayerEl, card, isSelf, slot = 'modal') {
+  if (!containerEl) return;
+  const c = card || defaultProfileCard();
+
+  containerEl.style.setProperty('--prof-accent', c.accent || DEFAULT_ACCENT);
+
+  const hasCustomBg = Boolean(c.bgColor && /^#[0-9a-f]{6}$/i.test(c.bgColor));
+  if (hasCustomBg) {
+    containerEl.style.setProperty('--prof-bg', c.bgColor);
+  } else {
+    containerEl.style.removeProperty('--prof-bg');
+  }
+  containerEl.classList.toggle('has-custom-bg', hasCustomBg);
+  containerEl.classList.toggle('is-light-bg', hasCustomBg && isLightHexColor(c.bgColor));
+
+  let tileUrls = [];
+  let tileSize = c.bgTileSize || 19;
+  let tileFps = c.bgTileFps || 4;
+  if (isSelf && c.bgTileSpriteId) {
+    const localSp = getSpriteById(c.bgTileSpriteId);
+    const local = localSp ? getLocalTileUrls(localSp) : null;
+    if (local && local.urls.length > 0) {
+      tileUrls = local.urls;
+      tileSize = local.size;
+      tileFps = local.fps;
+    }
+  }
+  if (tileUrls.length === 0 && Array.isArray(c.bgTileFrames) && c.bgTileFrames.length > 0) {
+    tileUrls = c.bgTileFrames;
+  }
+
+  const hasTile = tileUrls.length > 0;
+  containerEl.classList.toggle('has-bg-tile', hasTile);
+
+  if (bgLayerEl) {
+    if (hasTile) {
+      bgLayerEl.style.backgroundImage = `url("${tileUrls[0]}")`;
+      bgLayerEl.style.opacity = String(clamp(Number(c.bgTileOpacity) || 0.55, 0.1, 1));
+      if (c.bgTileMode === 'cover') {
+        bgLayerEl.style.backgroundRepeat = 'no-repeat';
+        bgLayerEl.style.backgroundSize = 'cover';
+        bgLayerEl.style.backgroundPosition = 'center';
+      } else {
+        const scale = clamp(Number(c.bgTileScale) || 2, 1, 3);
+        const px = Math.round(clamp(tileSize, 8, 64) * scale);
+        bgLayerEl.style.backgroundRepeat = 'repeat';
+        bgLayerEl.style.backgroundSize = `${px}px ${px}px`;
+        bgLayerEl.style.backgroundPosition = 'top left';
+      }
+    } else {
+      bgLayerEl.style.backgroundImage = 'none';
+      bgLayerEl.style.opacity = '0';
+    }
+  }
+
+  const bgSpec = (bgLayerEl && tileUrls.length > 1)
+    ? { el: bgLayerEl, urls: tileUrls.slice(), fps: tileFps, lastIdx: 0 }
+    : null;
+  if (slot === 'modal') modalBgAnimSpec = bgSpec;
+  else previewBgAnimSpec = bgSpec;
+}
+
 function renderAnimSpecFrame(canvas, spec, nowTime, force = false) {
   if (!canvas || !spec) return;
+  if (spec.dynSprite) {
+    drawDynamicToStageCanvas(canvas, spec.dynSprite, nowTime, Boolean(spec.fullSquare));
+    return;
+  }
+  const drawFn = spec.fullSquare ? drawPixelSourceFullSquare : drawPixelSourceCentered;
   const fps = Math.max(1, spec.fps || 6);
   if (spec.canvases && spec.canvases.length > 0) {
     const idx = spec.canvases.length > 1 ? (Math.floor(nowTime * fps) % spec.canvases.length) : 0;
     if (!force && idx === spec.lastIdx) return;
     spec.lastIdx = idx;
-    drawPixelSourceCentered(canvas, spec.canvases[idx]);
+    drawFn(canvas, spec.canvases[idx]);
     return;
   }
   if (spec.urls && spec.urls.length > 0) {
@@ -285,7 +674,7 @@ function renderAnimSpecFrame(canvas, spec, nowTime, force = false) {
     const img = getDecodedIconImage(spec.urls[idx]) || getDecodedIconImage(spec.urls[0]);
     if (img) {
       spec.lastIdx = idx;
-      drawPixelSourceCentered(canvas, img);
+      drawFn(canvas, img);
     }
   }
 }
@@ -302,16 +691,42 @@ export function tickProfileAnimations(force = false) {
   if (!modalOpen && !accountOpen && !popOpen) return;
 
   const nowMs = performance.now();
-  if (!force && nowMs - lastProfAnimAt < 50) return;
+  if (!force && nowMs - lastProfAnimAt < 33) return;
   lastProfAnimAt = nowMs;
   const t = state.uiTime;
 
-  if (modalOpen && modalAnimSpec && profileAvatarCanvas) {
-    renderAnimSpecFrame(profileAvatarCanvas, modalAnimSpec, t, force);
+  if (modalOpen) {
+    if (modalAnimSpec && profileAvatarCanvas) {
+      renderAnimSpecFrame(profileAvatarCanvas, modalAnimSpec, t, force);
+    }
+    if (modalDynSpec && modalDynSpec.canvas && modalDynSpec.sp) {
+      drawDynamicToStageCanvas(modalDynSpec.canvas, modalDynSpec.sp, t, false);
+    }
+    if (modalBgAnimSpec && modalBgAnimSpec.el && modalBgAnimSpec.urls.length > 1) {
+      const idx = Math.floor(t * Math.max(1, modalBgAnimSpec.fps)) % modalBgAnimSpec.urls.length;
+      if (force || idx !== modalBgAnimSpec.lastIdx) {
+        modalBgAnimSpec.lastIdx = idx;
+        modalBgAnimSpec.el.style.backgroundImage = `url("${modalBgAnimSpec.urls[idx]}")`;
+      }
+    }
   }
-  if (accountOpen && previewAnimSpec && profPreviewAvatarCanvas) {
-    renderAnimSpecFrame(profPreviewAvatarCanvas, previewAnimSpec, t, force);
+
+  if (accountOpen) {
+    if (previewAnimSpec && profPreviewAvatarCanvas) {
+      renderAnimSpecFrame(profPreviewAvatarCanvas, previewAnimSpec, t, force);
+    }
+    if (previewDynSpec && previewDynSpec.canvas && previewDynSpec.sp) {
+      drawDynamicToStageCanvas(previewDynSpec.canvas, previewDynSpec.sp, t, false);
+    }
+    if (previewBgAnimSpec && previewBgAnimSpec.el && previewBgAnimSpec.urls.length > 1) {
+      const idx = Math.floor(t * Math.max(1, previewBgAnimSpec.fps)) % previewBgAnimSpec.urls.length;
+      if (force || idx !== previewBgAnimSpec.lastIdx) {
+        previewBgAnimSpec.lastIdx = idx;
+        previewBgAnimSpec.el.style.backgroundImage = `url("${previewBgAnimSpec.urls[idx]}")`;
+      }
+    }
   }
+
   if (popOpen) {
     for (let i = 0; i < popoutAnimTiles.length; i++) {
       const item = popoutAnimTiles[i];
@@ -330,14 +745,27 @@ function applyIconVisual(canvasEl, imgEl, { isSelf = false, peer = null, card = 
 
   const c = card || defaultProfileCard();
 
-  // 1. Custom object/animated icon chosen by player (takes precedence!)
+  // 1. Custom object / animated / Dynamic icon chosen by player (fills 100% of square!)
   if (isSelf && c.iconSpriteId) {
     const localSp = getSpriteById(c.iconSpriteId);
+    if (localSp && localSp.type === 'DYNAMIC' && localSp._canvases && localSp._canvases.length > 0) {
+      imgEl.style.display = 'none';
+      canvasEl.style.display = 'block';
+      const spec = { dynSprite: localSp, fullSquare: true, fps: 12, lastIdx: -1 };
+      setSpec(spec);
+      renderAnimSpecFrame(canvasEl, spec, state.uiTime, true);
+      return;
+    }
     const liveCanvases = localSp ? getSpriteIconCanvases(localSp) : [];
     if (liveCanvases.length > 0) {
       imgEl.style.display = 'none';
       canvasEl.style.display = 'block';
-      const spec = { canvases: liveCanvases, fps: clamp(Math.round(Number(localSp.fps) || c.iconFps || 6), 1, 16), lastIdx: -1 };
+      const spec = {
+        canvases: liveCanvases,
+        fullSquare: true,
+        fps: clamp(Math.round(Number(localSp.fps) || c.iconFps || 6), 1, 16),
+        lastIdx: -1
+      };
       setSpec(spec);
       renderAnimSpecFrame(canvasEl, spec, state.uiTime, true);
       return;
@@ -346,9 +774,8 @@ function applyIconVisual(canvasEl, imgEl, { isSelf = false, peer = null, card = 
   if (Array.isArray(c.iconFrames) && c.iconFrames.length > 0) {
     imgEl.style.display = 'none';
     canvasEl.style.display = 'block';
-    const spec = { urls: c.iconFrames.slice(), fps: c.iconFps || 6, lastIdx: -1 };
+    const spec = { urls: c.iconFrames.slice(), fullSquare: true, fps: c.iconFps || 6, lastIdx: -1 };
     setSpec(spec);
-    // Warm up all frames immediately
     for (let i = 0; i < spec.urls.length; i++) getDecodedIconImage(spec.urls[i]);
     renderAnimSpecFrame(canvasEl, spec, state.uiTime, true);
     return;
@@ -358,6 +785,10 @@ function applyIconVisual(canvasEl, imgEl, { isSelf = false, peer = null, card = 
   if (peer) {
     imgEl.style.display = 'none';
     canvasEl.style.display = 'block';
+    if (canvasEl.width !== 64 || canvasEl.height !== 64) {
+      canvasEl.width = 64;
+      canvasEl.height = 64;
+    }
     renderCharacterPortraitToCanvas(canvasEl, { peer, color });
     return;
   }
@@ -373,6 +804,10 @@ function applyIconVisual(canvasEl, imgEl, { isSelf = false, peer = null, card = 
   // 4. Live local character (self) or tinted wireframe fallback
   imgEl.style.display = 'none';
   canvasEl.style.display = 'block';
+  if (canvasEl.width !== 64 || canvasEl.height !== 64) {
+    canvasEl.width = 64;
+    canvasEl.height = 64;
+  }
   renderCharacterPortraitToCanvas(canvasEl, { isSelf, color });
 }
 
@@ -628,9 +1063,7 @@ function renderActiveProfileModal(loading = false) {
     'PLAYER'
   ).toUpperCase().slice(0, 20);
 
-  if (profileModalBox) {
-    profileModalBox.style.setProperty('--prof-accent', card.accent);
-  }
+  applyCardSurfaceTheme(profileModalBox, profileBgLayer, card, isSelf, 'modal');
 
   applyIconVisual(profileAvatarCanvas, profileAvatarImg, {
     isSelf,
@@ -639,6 +1072,37 @@ function renderActiveProfileModal(loading = false) {
     color: (livePeer && livePeer.color) || (onlineMatch && onlineMatch.color) || target.color || card.accent,
     slot: 'modal'
   });
+
+  // Live Profile Dynamic placement (Header / Stage / Corner)
+  const dynSp = resolveCardDynamicSprite(card, isSelf);
+  const dynPlace = card.dynamicPlacement || 'header';
+  if (profileDynHeader) profileDynHeader.style.display = 'none';
+  if (profileDynStage) profileDynStage.style.display = 'none';
+  if (profileDynCorner) profileDynCorner.style.display = 'none';
+  modalDynSpec = null;
+
+  if (dynSp) {
+    const dynLabel = card.dynamicName || (dynSp.name ? String(dynSp.name).toUpperCase() : '');
+    if (dynPlace === 'stage' && profileDynStage && profileDynStageCanvas) {
+      profileDynStage.style.display = 'flex';
+      if (profileDynStageName) {
+        profileDynStageName.textContent = dynLabel;
+        profileDynStageName.style.display = dynLabel ? 'block' : 'none';
+      }
+      modalDynSpec = { canvas: profileDynStageCanvas, sp: dynSp };
+      drawDynamicToStageCanvas(profileDynStageCanvas, dynSp, state.uiTime, false);
+    } else if (dynPlace === 'corner' && profileDynCorner && profileDynCornerCanvas) {
+      profileDynCorner.style.display = 'flex';
+      profileDynCorner.title = dynLabel;
+      modalDynSpec = { canvas: profileDynCornerCanvas, sp: dynSp };
+      drawDynamicToStageCanvas(profileDynCornerCanvas, dynSp, state.uiTime, false);
+    } else if (profileDynHeader && profileDynHeaderCanvas) {
+      profileDynHeader.style.display = 'flex';
+      profileDynHeader.title = dynLabel;
+      modalDynSpec = { canvas: profileDynHeaderCanvas, sp: dynSp };
+      drawDynamicToStageCanvas(profileDynHeaderCanvas, dynSp, state.uiTime, false);
+    }
+  }
 
   const isOnline = isSelf || Boolean(livePeer) || Boolean(onlineMatch);
   if (profileOnlineDot) {
@@ -833,8 +1297,10 @@ function renderActiveProfileModal(loading = false) {
   }
 
   if (profileBodyEl) {
+    const hasStageDyn = Boolean(dynSp && dynPlace === 'stage');
     const hasAnyBody = Boolean(
       loading ||
+      hasStageDyn ||
       card.bio ||
       (profilePinWrap && profilePinWrap.style.display !== 'none') ||
       worlds.length > 0 ||
@@ -880,17 +1346,19 @@ export function closePlayerProfile() {
   activeProfileTarget = null;
   activeProfileData = null;
   modalAnimSpec = null;
+  modalBgAnimSpec = null;
+  modalDynSpec = null;
   if (profileModal) profileModal.classList.remove('open');
 }
 
 /* =========================================================================
-   NATIVE SPRITELAB HSV ACCENT COLOR PICKER
+   SHARED NATIVE SPRITELAB HSV COLOR PICKER (ACCENT & BACKGROUND COLOR)
    ========================================================================= */
 function drawHueBar() {
   if (!profHueCanvas || hueDrawn) return;
   const ctx = profHueCanvas.getContext('2d');
   if (!ctx) return;
-  const w = profHueCanvas.width || 240;
+  const w = profHueCanvas.width || 224;
   const h = profHueCanvas.height || 14;
   const grad = ctx.createLinearGradient(0, 0, w, 0);
   grad.addColorStop(0.00, '#ff0000');
@@ -909,8 +1377,8 @@ function drawSvSquare() {
   if (!profSvCanvas) return;
   const ctx = profSvCanvas.getContext('2d');
   if (!ctx) return;
-  const w = profSvCanvas.width || 240;
-  const h = profSvCanvas.height || 108;
+  const w = profSvCanvas.width || 224;
+  const h = profSvCanvas.height || 116;
   const pure = hsvToRgb(pickerH, 1, 1);
   ctx.fillStyle = rgbToHex(pure.r, pure.g, pure.b);
   ctx.fillRect(0, 0, w, h);
@@ -938,8 +1406,14 @@ function updateHsvCursors() {
   }
 }
 
+function getActiveColorHex() {
+  return activeColorTarget === 'bg'
+    ? (draftCard.bgColor || DEFAULT_DARK_BG)
+    : (draftCard.accent || DEFAULT_ACCENT);
+}
+
 function syncHsvFromHex(hex) {
-  const rgb = hexToRgb(hex || '#f28c38');
+  const rgb = hexToRgb(hex || DEFAULT_ACCENT);
   const hsv = rgbToHsv(rgb.r, rgb.g, rgb.b);
   if (hsv.s > 0.001) pickerH = hsv.h;
   pickerS = hsv.s;
@@ -951,14 +1425,22 @@ function syncHsvFromHex(hex) {
 
 function applyPickedHsv() {
   const rgb = hsvToRgb(pickerH, pickerS, pickerV);
-  draftCard.accent = rgbToHex(rgb.r, rgb.g, rgb.b);
+  const hex = rgbToHex(rgb.r, rgb.g, rgb.b);
+  if (activeColorTarget === 'bg') {
+    draftCard.bgColor = hex;
+  } else {
+    draftCard.accent = hex;
+  }
   customizerDirty = true;
   updateHsvCursors();
+  if (profColorHexInput && document.activeElement !== profColorHexInput) {
+    profColorHexInput.value = hex.toUpperCase();
+  }
   renderCustomizerPreview();
 }
 
 /* =========================================================================
-   FLOATING SIDE POPOUTS (ITEM VISUAL PICKER + HSV COLOR PICKER, ZERO SHIFT)
+   FLOATING SIDE POPOUTS (ZERO LAYOUT SHIFT + LIVE PIXEL PREVIEWS)
    ========================================================================= */
 function positionFloatingPopout(popEl, anchorEl) {
   if (!popEl || !anchorEl) return;
@@ -966,19 +1448,19 @@ function positionFloatingPopout(popEl, anchorEl) {
   const rowEl = anchorEl.closest ? anchorEl.closest('.prof-field-row') : null;
   const rowRect = rowEl ? rowEl.getBoundingClientRect() : rect;
   const popW = popEl.offsetWidth || 260;
-  const popH = popEl.offsetHeight || 220;
+  const popH = popEl.offsetHeight || 240;
   const vw = window.innerWidth || 1280;
   const vh = window.innerHeight || 800;
   const gap = 10;
   const pad = 12;
 
   let left;
-  if (rect.right + gap + popW <= vw - pad) {
-    left = rect.right + gap;
+  if (rowRect.right + gap + popW <= vw - pad) {
+    left = rowRect.right + gap;
   } else if (rowRect.left - gap - popW >= pad) {
     left = rowRect.left - gap - popW;
-  } else if (rect.left - gap - popW >= pad) {
-    left = rect.left - gap - popW;
+  } else if (rect.right + gap + popW <= vw - pad) {
+    left = rect.right + gap;
   } else {
     left = clamp(rect.left, pad, Math.max(pad, vw - popW - pad));
   }
@@ -1005,33 +1487,46 @@ export function closeProfilePopouts() {
     profColorTrigger.classList.remove('open');
     profColorTrigger.setAttribute('aria-expanded', 'false');
   }
-  if (profItemPopover) profItemPopover.style.display = 'none';
-  if (profIconTrigger) {
-    profIconTrigger.classList.remove('open');
-    profIconTrigger.setAttribute('aria-expanded', 'false');
+  if (profBgColorTrigger) {
+    profBgColorTrigger.classList.remove('open');
+    profBgColorTrigger.setAttribute('aria-expanded', 'false');
   }
-  if (profFeaturedTrigger) {
-    profFeaturedTrigger.classList.remove('open');
-    profFeaturedTrigger.setAttribute('aria-expanded', 'false');
+  if (profItemPopover) profItemPopover.style.display = 'none';
+  const itemTriggers = [profIconTrigger, profBgTileTrigger, profDynTrigger, profFeaturedTrigger];
+  for (let i = 0; i < itemTriggers.length; i++) {
+    if (itemTriggers[i]) {
+      itemTriggers[i].classList.remove('open');
+      itemTriggers[i].setAttribute('aria-expanded', 'false');
+    }
   }
   activeItemPopMode = null;
   activePopAnchor = null;
   popoutAnimTiles = [];
 }
 
-function openColorPopout() {
-  if (!profColorPopover || !profColorTrigger) return;
-  const wasOpen = profColorPopover.style.display !== 'none';
+function openColorPopout(targetKind, anchorEl) {
+  if (!profColorPopover || !anchorEl) return;
+  const wasSame = profColorPopover.style.display !== 'none' && activeColorTarget === targetKind;
   closeProfilePopouts();
-  if (wasOpen) return;
+  if (wasSame) return;
+
+  activeColorTarget = targetKind === 'bg' ? 'bg' : 'accent';
+  activePopAnchor = anchorEl;
+  if (profColorPopTitle) {
+    profColorPopTitle.textContent = activeColorTarget === 'bg' ? 'Background Color' : 'Accent Color';
+  }
+  const curHex = getActiveColorHex();
+  if (profColorHexInput) {
+    profColorHexInput.value = curHex.toUpperCase();
+  }
+  anchorEl.classList.add('open');
+  anchorEl.setAttribute('aria-expanded', 'true');
   profColorPopover.style.display = 'flex';
-  profColorTrigger.classList.add('open');
-  profColorTrigger.setAttribute('aria-expanded', 'true');
-  const colorAnchor = profColorHexInput || profColorTrigger;
-  activePopAnchor = colorAnchor;
-  syncHsvFromHex(draftCard.accent);
-  positionFloatingPopout(profColorPopover, colorAnchor);
+  syncHsvFromHex(curHex);
+  positionFloatingPopout(profColorPopover, anchorEl);
 }
+
+const TILE_PRIORITY_TYPES = new Set(['BACK', 'FARBACK', 'SOLID', 'CHANGING', 'LIQUID', 'SLIDEY', 'CRUMBLING']);
 
 function getSelectableSpritesForMode(mode) {
   const out = [];
@@ -1041,26 +1536,52 @@ function getSelectableSpritesForMode(mode) {
     if (!sp || isBuiltinHubSpriteId(sp.id) || sp._remoteLocked) continue;
     if (mode === 'featured') {
       if (sp.collected || !isOwnedByCurrentUser(sp)) continue;
+    } else if (mode === 'dynamic') {
+      if (sp.type !== 'DYNAMIC') continue;
+      if (!sp.collected && !isOwnedByCurrentUser(sp)) continue;
     } else {
       if (!sp.collected && !isOwnedByCurrentUser(sp)) continue;
     }
-    const frames = getSpriteIconCanvases(sp);
+
+    if (sp.type === 'DYNAMIC') {
+      if (!Array.isArray(sp._canvases) || sp._canvases.length === 0) continue;
+      out.push({ sp, frames: sp._canvases.filter(Boolean), frameCount: sp._canvases.length, isDynamic: true });
+      continue;
+    }
+
+    if (sp.type === 'SOUND' || sp.type === 'MUSIC') continue;
+    const frames = getSpriteIconCanvases(sp, mode === 'bgtile' ? 40 : 32);
     if (!frames.length) continue;
-    out.push({ sp, frames, frameCount: frames.length });
+    out.push({ sp, frames, frameCount: frames.length, isDynamic: false });
+  }
+
+  if (mode === 'bgtile') {
+    out.sort((a, b) => {
+      const pa = TILE_PRIORITY_TYPES.has(a.sp.type) ? 0 : 1;
+      const pb = TILE_PRIORITY_TYPES.has(b.sp.type) ? 0 : 1;
+      return pa - pb;
+    });
   }
   return out;
+}
+
+function getCurrentSelectedIdForMode(mode) {
+  if (mode === 'icon') return draftCard.iconSpriteId || '';
+  if (mode === 'bgtile') return draftCard.bgTileSpriteId || '';
+  if (mode === 'dynamic') return draftCard.dynamicSpriteId || '';
+  return draftCard.featuredSpriteId || '';
 }
 
 function renderItemPopoutGrid() {
   if (!profItemGrid || !activeItemPopMode) return;
   const mode = activeItemPopMode;
   const q = (profItemSearch ? profItemSearch.value : '').trim().toLowerCase();
-  const curId = mode === 'icon' ? (draftCard.iconSpriteId || '') : (draftCard.featuredSpriteId || '');
+  const curId = getCurrentSelectedIdForMode(mode);
 
   profItemGrid.innerHTML = '';
   popoutAnimTiles = [];
 
-  // Leading default tile: Character Look (for Icon) or None (for Pinned)
+  // Leading default tile (Character Look for Icon, None for Tile/Dynamic/Pinned)
   const defaultName = mode === 'icon' ? 'Character Look' : 'None';
   if (!q || defaultName.toLowerCase().includes(q)) {
     const tile = document.createElement('button');
@@ -1093,6 +1614,13 @@ function renderItemPopoutGrid() {
         draftCard.iconFrames = [];
         draftCard.iconFps = 6;
         draftCard.avatar = captureLocalAvatarPng();
+      } else if (mode === 'bgtile') {
+        draftCard.bgTileSpriteId = '';
+        draftCard.bgTileFrames = [];
+      } else if (mode === 'dynamic') {
+        draftCard.dynamicSpriteId = '';
+        draftCard.dynamicName = '';
+        draftCard.dynamicPayload = null;
       } else {
         draftCard.featuredSpriteId = '';
         draftCard.featuredName = '';
@@ -1108,7 +1636,7 @@ function renderItemPopoutGrid() {
   const items = getSelectableSpritesForMode(mode);
   let shown = 0;
   for (let i = 0; i < items.length; i++) {
-    const { sp, frames, frameCount } = items[i];
+    const { sp, frames, frameCount, isDynamic } = items[i];
     const spName = String(sp.name || 'SPRITE');
     if (q && !spName.toLowerCase().includes(q)) continue;
     shown++;
@@ -1116,15 +1644,29 @@ function renderItemPopoutGrid() {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'prof-item-tile' + (curId === sp.id ? ' active' : '');
-    tile.title = frameCount > 1 ? `${spName} (${frameCount} frames)` : spName;
+    tile.title = isDynamic
+      ? `${spName} (Dynamic)`
+      : (frameCount > 1 ? `${spName} (${frameCount} frames)` : spName);
 
     const c = document.createElement('canvas');
     c.width = 40;
     c.height = 40;
-    drawPixelSourceCentered(c, frames[0]);
+    if (isDynamic) {
+      drawDynamicToStageCanvas(c, sp, state.uiTime, false);
+    } else if (mode === 'icon' || mode === 'bgtile') {
+      drawPixelSourceFullSquare(c, frames[0]);
+    } else {
+      drawPixelSourceCentered(c, frames[0]);
+    }
     tile.appendChild(c);
 
-    if (frameCount > 1) {
+    if (isDynamic && shouldAnimateDynamicThumb(sp)) {
+      const badge = document.createElement('span');
+      badge.className = 'prof-item-frames';
+      badge.textContent = 'dyn';
+      tile.appendChild(badge);
+      popoutAnimTiles.push({ canvas: c, dynSprite: sp, fullSquare: false, fps: 12, lastIdx: -1 });
+    } else if (frameCount > 1) {
       const badge = document.createElement('span');
       badge.className = 'prof-item-frames';
       badge.textContent = `${frameCount}f`;
@@ -1132,6 +1674,7 @@ function renderItemPopoutGrid() {
       popoutAnimTiles.push({
         canvas: c,
         canvases: frames,
+        fullSquare: mode === 'icon' || mode === 'bgtile',
         fps: clamp(Math.round(Number(sp.fps) || 6), 1, 16),
         lastIdx: 0
       });
@@ -1150,6 +1693,17 @@ function renderItemPopoutGrid() {
         draftCard.iconFrames = pay.iconFrames;
         draftCard.iconFps = pay.iconFps;
         draftCard.avatar = pay.avatar;
+      } else if (mode === 'bgtile') {
+        draftCard.bgTileSpriteId = sp.id;
+        const pay = captureBgTilePayload(sp);
+        draftCard.bgTileFrames = pay.bgTileFrames;
+        draftCard.bgTileFps = pay.bgTileFps;
+        draftCard.bgTileSize = pay.bgTileSize;
+        draftCard.bgTileMode = sp.type === 'FARBACK' ? 'cover' : 'tile';
+      } else if (mode === 'dynamic') {
+        draftCard.dynamicSpriteId = sp.id;
+        draftCard.dynamicName = spName.trim().toUpperCase().slice(0, 24);
+        draftCard.dynamicPayload = captureDynamicPayload(sp);
       } else {
         draftCard.featuredSpriteId = sp.id;
         draftCard.featuredName = spName.trim().toUpperCase().slice(0, 24);
@@ -1170,7 +1724,27 @@ function renderItemPopoutGrid() {
   } else if (shown === 0 && items.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'prof-item-empty';
-    empty.textContent = 'Draw a creation to pick it here';
+    if (mode === 'dynamic') {
+      empty.textContent = 'No Dynamics yet';
+      const mkBtn = document.createElement('button');
+      mkBtn.type = 'button';
+      mkBtn.className = 'btn primary';
+      mkBtn.style.marginTop = '8px';
+      mkBtn.style.height = '24px';
+      mkBtn.style.fontFamily = 'var(--font-px-sm)';
+      mkBtn.style.fontSize = '12px';
+      mkBtn.textContent = '+ Create Dynamic';
+      mkBtn.addEventListener('click', () => {
+        SFX.playButton('soft');
+        closeProfilePopouts();
+        emitWorldEvent('discover:close');
+        openEditor(null, { initialType: 'DYNAMIC' });
+      });
+      empty.appendChild(document.createElement('br'));
+      empty.appendChild(mkBtn);
+    } else {
+      empty.textContent = 'Draw a creation to pick it here';
+    }
     profItemGrid.appendChild(empty);
   }
 }
@@ -1184,7 +1758,13 @@ function openItemPopout(mode, anchorEl) {
   activeItemPopMode = mode;
   activePopAnchor = anchorEl;
   if (profItemPopTitle) {
-    profItemPopTitle.textContent = mode === 'icon' ? 'Choose Icon' : 'Pin Creation';
+    const titles = {
+      icon: 'Choose Icon',
+      bgtile: 'Background Tile',
+      dynamic: 'Profile Dynamic',
+      featured: 'Pin Creation'
+    };
+    profItemPopTitle.textContent = titles[mode] || 'Choose Creation';
   }
   if (profItemSearch) {
     profItemSearch.value = '';
@@ -1203,7 +1783,7 @@ function openItemPopout(mode, anchorEl) {
    ACCOUNT PROFILE CARD CUSTOMIZER
    ========================================================================= */
 function renderCustomizerTriggers() {
-  // Icon trigger preview thumb & label
+  // 1. Icon trigger
   if (profIconTriggerLabel) {
     if (draftCard.iconSpriteId) {
       const sp = getSpriteById(draftCard.iconSpriteId);
@@ -1217,19 +1797,101 @@ function renderCustomizerTriggers() {
   if (profIconTriggerThumb) {
     if (draftCard.iconSpriteId) {
       const sp = getSpriteById(draftCard.iconSpriteId);
-      const frames = sp ? getSpriteIconCanvases(sp) : [];
-      if (frames.length > 0) {
-        drawPixelSourceCentered(profIconTriggerThumb, frames[0]);
-      } else if (draftCard.iconFrames && draftCard.iconFrames[0]) {
-        const img = getDecodedIconImage(draftCard.iconFrames[0]);
-        if (img) drawPixelSourceCentered(profIconTriggerThumb, img);
+      if (sp && sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
+        drawDynamicToStageCanvas(profIconTriggerThumb, sp, state.uiTime, true);
+      } else {
+        const frames = sp ? getSpriteIconCanvases(sp) : [];
+        if (frames.length > 0) {
+          drawPixelSourceFullSquare(profIconTriggerThumb, frames[0]);
+        } else if (draftCard.iconFrames && draftCard.iconFrames[0]) {
+          const img = getDecodedIconImage(draftCard.iconFrames[0]);
+          if (img) drawPixelSourceFullSquare(profIconTriggerThumb, img);
+        }
       }
     } else {
+      profIconTriggerThumb.width = 24;
+      profIconTriggerThumb.height = 24;
       renderCharacterPortraitToCanvas(profIconTriggerThumb, { isSelf: true, color: draftCard.accent });
     }
   }
 
-  // Pinned trigger preview thumb & label
+  // 2. Background Tile trigger & sub-options
+  const hasTile = Boolean(draftCard.bgTileSpriteId || (draftCard.bgTileFrames && draftCard.bgTileFrames.length > 0));
+  if (profBgTileTriggerLabel) {
+    if (draftCard.bgTileSpriteId) {
+      const sp = getSpriteById(draftCard.bgTileSpriteId);
+      profBgTileTriggerLabel.textContent = (sp && sp.name) || 'Custom Tile';
+    } else if (hasTile) {
+      profBgTileTriggerLabel.textContent = 'Custom Tile';
+    } else {
+      profBgTileTriggerLabel.textContent = 'None';
+    }
+  }
+  if (profBgTileTriggerThumb) {
+    if (hasTile) {
+      const sp = draftCard.bgTileSpriteId ? getSpriteById(draftCard.bgTileSpriteId) : null;
+      const frames = sp ? getSpriteIconCanvases(sp, 32) : [];
+      if (frames.length > 0) {
+        profBgTileTriggerThumb.style.display = 'block';
+        drawPixelSourceFullSquare(profBgTileTriggerThumb, frames[0]);
+      } else if (draftCard.bgTileFrames && draftCard.bgTileFrames[0]) {
+        const img = getDecodedIconImage(draftCard.bgTileFrames[0]);
+        profBgTileTriggerThumb.style.display = img ? 'block' : 'none';
+        if (img) drawPixelSourceFullSquare(profBgTileTriggerThumb, img);
+      } else {
+        profBgTileTriggerThumb.style.display = 'none';
+      }
+    } else {
+      profBgTileTriggerThumb.style.display = 'none';
+    }
+  }
+  if (profBgTileOptsRow) {
+    profBgTileOptsRow.style.display = hasTile ? 'flex' : 'none';
+  }
+  const isCover = draftCard.bgTileMode === 'cover';
+  if (profBgModeTile) profBgModeTile.classList.toggle('active', !isCover);
+  if (profBgModeCover) profBgModeCover.classList.toggle('active', isCover);
+  if (profBgScaleGroup) profBgScaleGroup.style.display = isCover ? 'none' : 'inline-flex';
+  const sc = clamp(Number(draftCard.bgTileScale) || 2, 1, 3);
+  if (profBgScale1) profBgScale1.classList.toggle('active', sc === 1);
+  if (profBgScale2) profBgScale2.classList.toggle('active', sc === 2);
+  if (profBgScale3) profBgScale3.classList.toggle('active', sc === 3);
+  const opPct = Math.round(clamp(Number(draftCard.bgTileOpacity) || 0.55, 0.1, 1) * 100);
+  if (profBgOpacityInput && document.activeElement !== profBgOpacityInput) {
+    profBgOpacityInput.value = String(opPct);
+  }
+  if (profBgOpacityVal) profBgOpacityVal.textContent = `${opPct}%`;
+
+  // 3. Profile Dynamic trigger & placement options
+  const dynSp = resolveCardDynamicSprite(draftCard, true);
+  const hasDyn = Boolean(dynSp);
+  if (profDynTriggerLabel) {
+    if (draftCard.dynamicSpriteId) {
+      const sp = getSpriteById(draftCard.dynamicSpriteId);
+      profDynTriggerLabel.textContent = (sp && sp.name) || draftCard.dynamicName || 'Dynamic';
+    } else if (hasDyn) {
+      profDynTriggerLabel.textContent = draftCard.dynamicName || 'Dynamic';
+    } else {
+      profDynTriggerLabel.textContent = 'None';
+    }
+  }
+  if (profDynTriggerThumb) {
+    if (hasDyn) {
+      profDynTriggerThumb.style.display = 'block';
+      drawDynamicToStageCanvas(profDynTriggerThumb, dynSp, state.uiTime, false);
+    } else {
+      profDynTriggerThumb.style.display = 'none';
+    }
+  }
+  if (profDynOptsRow) {
+    profDynOptsRow.style.display = hasDyn ? 'flex' : 'none';
+  }
+  const dPos = draftCard.dynamicPlacement || 'header';
+  if (profDynPosHeader) profDynPosHeader.classList.toggle('active', dPos === 'header');
+  if (profDynPosStage) profDynPosStage.classList.toggle('active', dPos === 'stage');
+  if (profDynPosCorner) profDynPosCorner.classList.toggle('active', dPos === 'corner');
+
+  // 4. Pinned trigger
   if (profFeaturedTriggerLabel) {
     if (draftCard.featuredSpriteId) {
       const sp = getSpriteById(draftCard.featuredSpriteId);
@@ -1259,9 +1921,8 @@ function renderCustomizerTriggers() {
 }
 
 function renderCustomizerPreview() {
-  if (profMiniCard) {
-    profMiniCard.style.setProperty('--prof-accent', draftCard.accent);
-  }
+  applyCardSurfaceTheme(profMiniCard, profMiniBgLayer, draftCard, true, 'preview');
+
   applyIconVisual(profPreviewAvatarCanvas, profPreviewAvatarImg, {
     isSelf: true,
     card: draftCard,
@@ -1269,14 +1930,31 @@ function renderCustomizerPreview() {
     slot: 'preview'
   });
 
+  // Live Dynamic inside mini preview
+  const dynSp = resolveCardDynamicSprite(draftCard, true);
+  if (profMiniDynBox && profPreviewDynCanvas) {
+    if (dynSp) {
+      profMiniDynBox.style.display = 'flex';
+      previewDynSpec = { canvas: profPreviewDynCanvas, sp: dynSp };
+      drawDynamicToStageCanvas(profPreviewDynCanvas, dynSp, state.uiTime, false);
+    } else {
+      profMiniDynBox.style.display = 'none';
+      previewDynSpec = null;
+    }
+  }
+
   if (profSnapLookBtn) {
     profSnapLookBtn.style.display = draftCard.iconSpriteId ? 'none' : '';
   }
 
   if (profPreviewAnimTag) {
     const liveSp = draftCard.iconSpriteId ? getSpriteById(draftCard.iconSpriteId) : null;
+    const isDynIcon = Boolean(liveSp && liveSp.type === 'DYNAMIC' && shouldAnimateDynamicThumb(liveSp));
     const fCount = liveSp ? getSpriteIconCanvases(liveSp).length : (draftCard.iconFrames ? draftCard.iconFrames.length : 0);
-    if (fCount > 1) {
+    if (isDynIcon) {
+      profPreviewAnimTag.textContent = 'dyn';
+      profPreviewAnimTag.style.display = 'inline-flex';
+    } else if (fCount > 1) {
       profPreviewAnimTag.textContent = `${fCount}f`;
       profPreviewAnimTag.style.display = 'inline-flex';
     } else {
@@ -1295,10 +1973,10 @@ function renderCustomizerPreview() {
     profBioCount.textContent = `${(draftCard.bio || '').length}/140`;
   }
   if (profColorChip) {
-    profColorChip.style.background = draftCard.accent;
+    profColorChip.style.background = draftCard.accent || DEFAULT_ACCENT;
   }
-  if (profColorHexInput && document.activeElement !== profColorHexInput) {
-    profColorHexInput.value = draftCard.accent.toUpperCase();
+  if (profBgColorChip) {
+    profBgColorChip.style.background = draftCard.bgColor || DEFAULT_DARK_BG;
   }
   renderCustomizerTriggers();
 }
@@ -1316,7 +1994,7 @@ export function syncProfileCustomizerFromState(force = false) {
   if (profBioInput && document.activeElement !== profBioInput) {
     profBioInput.value = draftCard.bio || '';
   }
-  syncHsvFromHex(draftCard.accent);
+  syncHsvFromHex(getActiveColorHex());
   renderCustomizerPreview();
 }
 
@@ -1336,12 +2014,26 @@ export function initProfileUI() {
     });
   }
 
-  // Floating side popout triggers (Icon, Pinned, Color)
+  // Floating side popout triggers (Icon, Tile, Dynamic, Pinned, Accent Color, Back Color)
   if (profIconTrigger) {
     profIconTrigger.addEventListener('click', e => {
       e.stopPropagation();
       SFX.playButton('soft');
       openItemPopout('icon', profIconTrigger);
+    });
+  }
+  if (profBgTileTrigger) {
+    profBgTileTrigger.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openItemPopout('bgtile', profBgTileTrigger);
+    });
+  }
+  if (profDynTrigger) {
+    profDynTrigger.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openItemPopout('dynamic', profDynTrigger);
     });
   }
   if (profFeaturedTrigger) {
@@ -1355,13 +2047,36 @@ export function initProfileUI() {
     profColorTrigger.addEventListener('click', e => {
       e.stopPropagation();
       SFX.playButton('soft');
-      openColorPopout();
+      openColorPopout('accent', profColorTrigger);
+    });
+  }
+  if (profBgColorTrigger) {
+    profBgColorTrigger.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      openColorPopout('bg', profBgColorTrigger);
     });
   }
   if (profColorCloseBtn) {
     profColorCloseBtn.addEventListener('click', () => {
       SFX.playButton('soft');
       closeProfilePopouts();
+    });
+  }
+  if (profColorResetBtn) {
+    profColorResetBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      if (activeColorTarget === 'bg') {
+        draftCard.bgColor = '';
+        syncHsvFromHex(DEFAULT_DARK_BG);
+        if (profColorHexInput) profColorHexInput.value = DEFAULT_DARK_BG.toUpperCase();
+      } else {
+        draftCard.accent = DEFAULT_ACCENT;
+        syncHsvFromHex(DEFAULT_ACCENT);
+        if (profColorHexInput) profColorHexInput.value = DEFAULT_ACCENT.toUpperCase();
+      }
+      customizerDirty = true;
+      renderCustomizerPreview();
     });
   }
   if (profItemCloseBtn) {
@@ -1376,6 +2091,60 @@ export function initProfileUI() {
     });
   }
 
+  // Background Tile compact sub-options (Tile/Fill, 1x/2x/3x, Opacity)
+  if (profBgModeTile) {
+    profBgModeTile.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.bgTileMode = 'tile';
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+  if (profBgModeCover) {
+    profBgModeCover.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.bgTileMode = 'cover';
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+  const bindScaleBtn = (btn, val) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.bgTileScale = val;
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  };
+  bindScaleBtn(profBgScale1, 1);
+  bindScaleBtn(profBgScale2, 2);
+  bindScaleBtn(profBgScale3, 3);
+
+  if (profBgOpacityInput) {
+    profBgOpacityInput.addEventListener('input', () => {
+      const pct = clamp(Number(profBgOpacityInput.value) || 55, 10, 100);
+      draftCard.bgTileOpacity = Math.round(pct) / 100;
+      if (profBgOpacityVal) profBgOpacityVal.textContent = `${Math.round(pct)}%`;
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  }
+
+  // Dynamic placement sub-options (Header / Stage / Corner)
+  const bindDynPos = (btn, pos) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      draftCard.dynamicPlacement = pos;
+      customizerDirty = true;
+      renderCustomizerPreview();
+    });
+  };
+  bindDynPos(profDynPosHeader, 'header');
+  bindDynPos(profDynPosStage, 'stage');
+  bindDynPos(profDynPosCorner, 'corner');
+
   // Close floating popouts cleanly on outside click or viewport resize
   window.addEventListener('pointerdown', e => {
     if (!isProfilePopoutOpen()) return;
@@ -1383,7 +2152,10 @@ export function initProfileUI() {
     if (profColorPopover && profColorPopover.contains(t)) return;
     if (profItemPopover && profItemPopover.contains(t)) return;
     if (profColorTrigger && profColorTrigger.contains(t)) return;
+    if (profBgColorTrigger && profBgColorTrigger.contains(t)) return;
     if (profIconTrigger && profIconTrigger.contains(t)) return;
+    if (profBgTileTrigger && profBgTileTrigger.contains(t)) return;
+    if (profDynTrigger && profDynTrigger.contains(t)) return;
     if (profFeaturedTrigger && profFeaturedTrigger.contains(t)) return;
     closeProfilePopouts();
   });
@@ -1406,6 +2178,7 @@ export function initProfileUI() {
     }, { passive: true });
   }
 
+  // HSV SV Square + Hue bar drag listeners
   if (profSvCanvas) {
     let svDrag = false;
     const pickSv = e => {
@@ -1462,17 +2235,19 @@ export function initProfileUI() {
     profColorHexInput.addEventListener('input', () => {
       const norm = normalizeHex(profColorHexInput.value);
       if (norm && norm.length === 7) {
-        draftCard.accent = norm;
+        if (activeColorTarget === 'bg') draftCard.bgColor = norm;
+        else draftCard.accent = norm;
         customizerDirty = true;
         syncHsvFromHex(norm);
         renderCustomizerPreview();
       }
     });
     profColorHexInput.addEventListener('blur', () => {
-      profColorHexInput.value = draftCard.accent.toUpperCase();
+      profColorHexInput.value = getActiveColorHex().toUpperCase();
     });
   }
 
+  // Quick creation & refresh buttons
   if (profSnapLookBtn) {
     profSnapLookBtn.addEventListener('click', () => {
       SFX.playButton('soft');
@@ -1492,6 +2267,24 @@ export function initProfileUI() {
       closeProfilePopouts();
       emitWorldEvent('discover:close');
       openEditor(null);
+    });
+  }
+
+  if (profDrawTileBtn) {
+    profDrawTileBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      closeProfilePopouts();
+      emitWorldEvent('discover:close');
+      openEditor(null, { initialType: 'BACK', tilePreview: '3x3' });
+    });
+  }
+
+  if (profDrawDynBtn) {
+    profDrawDynBtn.addEventListener('click', () => {
+      SFX.playButton('soft');
+      closeProfilePopouts();
+      emitWorldEvent('discover:close');
+      openEditor(null, { initialType: 'DYNAMIC' });
     });
   }
 
@@ -1537,6 +2330,22 @@ export function initProfileUI() {
         }
       } else if (!draftCard.avatar) {
         draftCard.avatar = captureLocalAvatarPng();
+      }
+      if (draftCard.bgTileSpriteId) {
+        const sp = getSpriteById(draftCard.bgTileSpriteId);
+        if (sp) {
+          const pay = captureBgTilePayload(sp);
+          draftCard.bgTileFrames = pay.bgTileFrames;
+          draftCard.bgTileFps = pay.bgTileFps;
+          draftCard.bgTileSize = pay.bgTileSize;
+        }
+      }
+      if (draftCard.dynamicSpriteId) {
+        const sp = getSpriteById(draftCard.dynamicSpriteId);
+        if (sp && sp.type === 'DYNAMIC') {
+          draftCard.dynamicName = String(sp.name || '').trim().toUpperCase().slice(0, 24);
+          draftCard.dynamicPayload = captureDynamicPayload(sp);
+        }
       }
       if (draftCard.featuredSpriteId && !draftCard.featuredThumb) {
         const sp = getSpriteById(draftCard.featuredSpriteId);
@@ -1588,7 +2397,7 @@ export function initProfileUI() {
     }
   });
   onWorldEvent('storage:sprites-saved', () => {
-    renderCustomizerTriggers();
+    renderCustomizerPreview();
     if (activeItemPopMode && profItemPopover && profItemPopover.style.display !== 'none') {
       renderItemPopoutGrid();
     }

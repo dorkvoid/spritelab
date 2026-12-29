@@ -776,8 +776,9 @@
             </div>
 
             <div class="prof-mini-card" id="profMiniCard">
+              <div class="prof-bg-layer" id="profMiniBgLayer"></div>
               <div class="prof-mini-avatar-box" id="profMiniAvatarBox">
-                <canvas id="profPreviewAvatarCanvas" width="58" height="58"></canvas>
+                <canvas id="profPreviewAvatarCanvas" width="64" height="64"></canvas>
                 <img id="profPreviewAvatarImg" alt="" style="display:none;">
               </div>
               <div class="prof-mini-text">
@@ -786,6 +787,9 @@
                   <span class="prof-mini-anim-tag" id="profPreviewAnimTag" style="display:none;"></span>
                 </div>
                 <span class="prof-mini-status" id="profPreviewStatus"></span>
+              </div>
+              <div class="prof-mini-dyn-box" id="profMiniDynBox" style="display:none;">
+                <canvas id="profPreviewDynCanvas" width="44" height="44"></canvas>
               </div>
             </div>
 
@@ -803,6 +807,68 @@
             </div>
 
             <div class="prof-field-row">
+              <span class="lbl">Colors</span>
+              <div class="prof-color-row">
+                <button type="button" class="prof-color-trigger" id="profColorTrigger" aria-label="Pick accent color" aria-expanded="false">
+                  <span class="prof-color-chip" id="profColorChip"></span>
+                  <span class="prof-color-trigger-lbl">Accent</span>
+                </button>
+                <button type="button" class="prof-color-trigger" id="profBgColorTrigger" aria-label="Pick background color" aria-expanded="false">
+                  <span class="prof-color-chip" id="profBgColorChip"></span>
+                  <span class="prof-color-trigger-lbl">Back</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Tile</span>
+              <div class="prof-icon-controls">
+                <button type="button" class="prof-picker-trigger" id="profBgTileTrigger" aria-haspopup="dialog" aria-expanded="false">
+                  <canvas class="prof-trigger-thumb" id="profBgTileTriggerThumb" width="24" height="24" style="display:none;"></canvas>
+                  <span class="prof-trigger-label" id="profBgTileTriggerLabel">None</span>
+                  <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+                </button>
+                <button type="button" class="btn prof-icon-btn" id="profDrawTileBtn" data-tip="Draw a seamless background tile">+ Draw</button>
+              </div>
+            </div>
+
+            <div class="prof-subopts-row" id="profBgTileOptsRow" style="display:none;">
+              <div class="prof-seg-group" role="group" aria-label="Background fill mode">
+                <button type="button" class="prof-seg-btn active" id="profBgModeTile">Tile</button>
+                <button type="button" class="prof-seg-btn" id="profBgModeCover">Fill</button>
+              </div>
+              <div class="prof-seg-group" id="profBgScaleGroup" role="group" aria-label="Tile scale">
+                <button type="button" class="prof-seg-btn" id="profBgScale1">1×</button>
+                <button type="button" class="prof-seg-btn active" id="profBgScale2">2×</button>
+                <button type="button" class="prof-seg-btn" id="profBgScale3">3×</button>
+              </div>
+              <label class="prof-opacity-wrap" for="profBgOpacityInput">
+                <input type="range" class="prof-opacity-slider" id="profBgOpacityInput" min="10" max="100" step="5" value="55" aria-label="Tile opacity">
+                <span class="prof-opacity-val" id="profBgOpacityVal">55%</span>
+              </label>
+            </div>
+
+            <div class="prof-field-row">
+              <span class="lbl">Dynamic</span>
+              <div class="prof-icon-controls">
+                <button type="button" class="prof-picker-trigger" id="profDynTrigger" aria-haspopup="dialog" aria-expanded="false">
+                  <canvas class="prof-trigger-thumb" id="profDynTriggerThumb" width="24" height="24" style="display:none;"></canvas>
+                  <span class="prof-trigger-label" id="profDynTriggerLabel">None</span>
+                  <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+                </button>
+                <button type="button" class="btn prof-icon-btn" id="profDrawDynBtn" data-tip="Create a new Dynamic">+ Draw</button>
+              </div>
+            </div>
+
+            <div class="prof-subopts-row" id="profDynOptsRow" style="display:none;">
+              <div class="prof-seg-group" role="group" aria-label="Dynamic position">
+                <button type="button" class="prof-seg-btn active" id="profDynPosHeader">Header</button>
+                <button type="button" class="prof-seg-btn" id="profDynPosStage">Stage</button>
+                <button type="button" class="prof-seg-btn" id="profDynPosCorner">Corner</button>
+              </div>
+            </div>
+
+            <div class="prof-field-row">
               <span class="lbl">Status</span>
               <input type="text" class="cloud-input" id="profStatusInput" maxlength="32" placeholder="Short status..." autocomplete="off" spellcheck="false" aria-label="Profile status">
             </div>
@@ -813,17 +879,6 @@
                 <span class="prof-char-count" id="profBioCount">0/140</span>
               </div>
               <textarea class="cloud-input prof-bio-input" id="profBioInput" maxlength="140" rows="2" placeholder="About you..." spellcheck="false" aria-label="Profile bio"></textarea>
-            </div>
-
-            <div class="prof-field-row">
-              <span class="lbl">Color</span>
-              <div class="prof-color-row">
-                <button type="button" class="prof-color-trigger" id="profColorTrigger" aria-label="Pick accent color" aria-expanded="false">
-                  <span class="prof-color-chip" id="profColorChip"></span>
-                  <span class="prof-color-trigger-lbl">Pick</span>
-                </button>
-                <input type="text" class="cloud-input prof-hex-input" id="profColorHexInput" maxlength="7" value="#f28c38" autocomplete="off" spellcheck="false" aria-label="Hex accent color">
-              </div>
             </div>
 
             <div class="prof-field-row">
@@ -894,9 +949,9 @@
 <!-- =========================================================================
      FLOATING SIDE POPOUTS FOR PROFILE SETTINGS (ZERO LAYOUT SHIFT + PREVIEWS)
      ========================================================================= -->
-<div class="prof-floating-popout prof-color-popover" id="profColorPopover" role="dialog" aria-label="Accent color picker" style="display:none;">
+<div class="prof-floating-popout prof-color-popover" id="profColorPopover" role="dialog" aria-label="Color picker" style="display:none;">
   <div class="prof-pop-head">
-    <span class="prof-pop-title">Accent Color</span>
+    <span class="prof-pop-title" id="profColorPopTitle">Accent Color</span>
     <button type="button" class="btn btn-icon prof-pop-close" id="profColorCloseBtn" aria-label="Close color picker">×</button>
   </div>
   <div class="prof-sv-wrap">
@@ -906,6 +961,10 @@
   <div class="prof-hue-wrap">
     <canvas class="prof-hue-canvas" id="profHueCanvas" width="224" height="14"></canvas>
     <div class="prof-hue-cursor" id="profHueCursor"></div>
+  </div>
+  <div class="prof-color-pop-foot">
+    <input type="text" class="cloud-input prof-hex-input" id="profColorHexInput" maxlength="7" value="#f28c38" autocomplete="off" spellcheck="false" aria-label="Hex color">
+    <button type="button" class="btn prof-color-reset-btn" id="profColorResetBtn">Reset</button>
   </div>
 </div>
 
@@ -923,10 +982,13 @@
      ========================================================================= -->
 <div class="modal-backdrop profile-backdrop" id="profileModal" role="dialog" aria-modal="true" aria-label="Player profile">
   <div class="modal-box profile-modal" id="profileModalBox">
+    <div class="profile-bg-layer" id="profileBgLayer"></div>
     <div class="profile-card-head">
       <div class="profile-avatar-frame" id="profileAvatarFrame">
-        <canvas id="profileAvatarCanvas" width="58" height="58"></canvas>
-        <img id="profileAvatarImg" alt="" style="display:none;">
+        <div class="profile-avatar-inner">
+          <canvas id="profileAvatarCanvas" width="64" height="64"></canvas>
+          <img id="profileAvatarImg" alt="" style="display:none;">
+        </div>
         <span class="profile-online-dot" id="profileOnlineDot"></span>
       </div>
       <div class="profile-ident">
@@ -937,6 +999,9 @@
         <div class="profile-status-line" id="profileStatusEl" style="display:none;"></div>
         <div class="profile-meta-line" id="profileMetaEl"></div>
       </div>
+      <div class="profile-dyn-header" id="profileDynHeader" style="display:none;">
+        <canvas id="profileDynHeaderCanvas" width="44" height="44"></canvas>
+      </div>
       <button type="button" class="btn btn-icon profile-close-x" id="closeProfileX" title="Close" aria-label="Close profile">
         <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
       </button>
@@ -945,6 +1010,11 @@
     <div class="profile-actions-bar" id="profileActionsEl" style="display:none;"></div>
 
     <div class="modal-body profile-body" id="profileBodyEl">
+      <div class="profile-dyn-stage" id="profileDynStage" style="display:none;">
+        <canvas id="profileDynStageCanvas" width="56" height="56"></canvas>
+        <span class="profile-dyn-caption" id="profileDynStageName"></span>
+      </div>
+
       <div class="profile-bio" id="profileBioEl" style="display:none;"></div>
 
       <div class="profile-pin-card" id="profilePinWrap" style="display:none;">
@@ -972,6 +1042,10 @@
         </div>
         <div class="profile-creations-grid" id="profileCreationsGrid"></div>
       </div>
+    </div>
+
+    <div class="profile-dyn-corner" id="profileDynCorner" style="display:none;">
+      <canvas id="profileDynCornerCanvas" width="48" height="48"></canvas>
     </div>
   </div>
 </div>

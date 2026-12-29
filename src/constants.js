@@ -1126,10 +1126,22 @@ export function defaultProfileCard() {
     bio: '',
     status: '',
     accent: '#f28c38',
+    bgColor: '',
+    bgTileSpriteId: '',
+    bgTileFrames: [],
+    bgTileFps: 4,
+    bgTileSize: 19,
+    bgTileMode: 'tile',
+    bgTileScale: 2,
+    bgTileOpacity: 0.55,
     avatar: '',
     iconSpriteId: '',
     iconFrames: [],
     iconFps: 6,
+    dynamicSpriteId: '',
+    dynamicName: '',
+    dynamicPlacement: 'header',
+    dynamicPayload: null,
     featuredSpriteId: '',
     featuredName: '',
     featuredThumb: '',
@@ -1147,6 +1159,33 @@ export function sanitizeProfileCard(raw) {
     : '';
   const accentRaw = typeof raw.accent === 'string' ? raw.accent.trim() : '';
   const accent = /^#[0-9a-fA-F]{6}$/.test(accentRaw) ? accentRaw.toLowerCase() : base.accent;
+  const bgColorRaw = typeof raw.bgColor === 'string' ? raw.bgColor.trim() : '';
+  const bgColor = /^#[0-9a-fA-F]{6}$/.test(bgColorRaw) ? bgColorRaw.toLowerCase() : '';
+
+  const bgTileSpriteId = typeof raw.bgTileSpriteId === 'string' ? raw.bgTileSpriteId.trim().slice(0, 80) : '';
+  const bgTileFrames = [];
+  if (Array.isArray(raw.bgTileFrames)) {
+    let tileBytes = 0;
+    for (let i = 0; i < raw.bgTileFrames.length && bgTileFrames.length < 4; i++) {
+      const f = typeof raw.bgTileFrames[i] === 'string' ? raw.bgTileFrames[i].trim() : '';
+      if (!f.startsWith('data:image/png;base64,') || f.length > 6000) continue;
+      if (tileBytes + f.length > 12000 && bgTileFrames.length > 0) break;
+      bgTileFrames.push(f);
+      tileBytes += f.length;
+    }
+  }
+  const rawTileFps = Number(raw.bgTileFps);
+  const bgTileFps = Number.isFinite(rawTileFps) ? Math.max(1, Math.min(12, Math.round(rawTileFps))) : 4;
+  const rawTileSize = Number(raw.bgTileSize);
+  const bgTileSize = Number.isFinite(rawTileSize) ? Math.max(8, Math.min(64, Math.round(rawTileSize))) : 19;
+  const bgTileMode = raw.bgTileMode === 'cover' ? 'cover' : 'tile';
+  const rawTileScale = Number(raw.bgTileScale);
+  const bgTileScale = Number.isFinite(rawTileScale) ? Math.max(1, Math.min(3, Math.round(rawTileScale))) : 2;
+  const rawTileOpacity = Number(raw.bgTileOpacity);
+  const bgTileOpacity = Number.isFinite(rawTileOpacity)
+    ? Math.max(0.1, Math.min(1, Math.round(rawTileOpacity * 100) / 100))
+    : base.bgTileOpacity;
+
   const avatarRaw = typeof raw.avatar === 'string' ? raw.avatar.trim() : '';
   const avatar = (avatarRaw.startsWith('data:image/png;base64,') && avatarRaw.length <= 16000) ? avatarRaw : '';
   const iconSpriteId = typeof raw.iconSpriteId === 'string' ? raw.iconSpriteId.trim().slice(0, 80) : '';
@@ -1163,6 +1202,48 @@ export function sanitizeProfileCard(raw) {
   }
   const rawFps = Number(raw.iconFps);
   const iconFps = Number.isFinite(rawFps) ? Math.max(1, Math.min(16, Math.round(rawFps))) : 6;
+
+  const dynamicSpriteId = typeof raw.dynamicSpriteId === 'string' ? raw.dynamicSpriteId.trim().slice(0, 80) : '';
+  const dynamicName = typeof raw.dynamicName === 'string'
+    ? raw.dynamicName.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
+    : '';
+  const rawDynPlace = typeof raw.dynamicPlacement === 'string' ? raw.dynamicPlacement.trim().toLowerCase() : '';
+  const dynamicPlacement = (rawDynPlace === 'stage' || rawDynPlace === 'corner') ? rawDynPlace : 'header';
+  let dynamicPayload = null;
+  if (raw.dynamicPayload && typeof raw.dynamicPayload === 'object' && Array.isArray(raw.dynamicPayload.cels)) {
+    const dp = raw.dynamicPayload;
+    const cels = [];
+    let dynBytes = 0;
+    for (let i = 0; i < dp.cels.length && cels.length < DYNAMIC_MAX_CELS; i++) {
+      const cUrl = typeof dp.cels[i] === 'string' ? dp.cels[i].trim() : '';
+      if (!cUrl.startsWith('data:image/png;base64,') || cUrl.length > 6000) continue;
+      if (dynBytes + cUrl.length > 22000 && cels.length > 0) break;
+      cels.push(cUrl);
+      dynBytes += cUrl.length;
+    }
+    if (cels.length > 0) {
+      const rawSize = Number(dp.size);
+      const dSize = Number.isFinite(rawSize) ? Math.max(8, Math.min(DYNAMIC_MAX_SIZE, Math.round(rawSize))) : DYNAMIC_DEFAULT_SIZE;
+      const dSub = DYNAMIC_SUBTYPES.includes(dp.subType) ? dp.subType : 'WORLD';
+      const rawDFps = Number(dp.fps);
+      const dFps = Number.isFinite(rawDFps) ? Math.max(1, Math.min(16, Math.round(rawDFps))) : 6;
+      const dOpts = sanitizeDynamicOpts(dp.dynamicOpts, dSub);
+      dynamicPayload = {
+        size: dSize,
+        subType: dSub,
+        fps: dFps,
+        dynamicOpts: {
+          mode: dOpts.mode,
+          script: String(dOpts.script || '').slice(0, 2400),
+          loopSec: dOpts.loopSec,
+          loop: dOpts.loop,
+          pivots: dOpts.pivots || {}
+        },
+        cels
+      };
+    }
+  }
+
   const featuredSpriteId = typeof raw.featuredSpriteId === 'string' ? raw.featuredSpriteId.trim().slice(0, 80) : '';
   const featuredName = typeof raw.featuredName === 'string'
     ? raw.featuredName.replace(/[\r\n]+/g, ' ').trim().slice(0, 24)
@@ -1178,10 +1259,22 @@ export function sanitizeProfileCard(raw) {
     bio,
     status,
     accent,
+    bgColor,
+    bgTileSpriteId,
+    bgTileFrames,
+    bgTileFps,
+    bgTileSize,
+    bgTileMode,
+    bgTileScale,
+    bgTileOpacity,
     avatar,
     iconSpriteId,
     iconFrames,
     iconFps,
+    dynamicSpriteId,
+    dynamicName,
+    dynamicPlacement,
+    dynamicPayload,
     featuredSpriteId,
     featuredName,
     featuredThumb,
