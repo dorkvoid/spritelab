@@ -146,18 +146,69 @@ const HOME_Q = qNormalize(
   )
 );
 
-// --- 160x160 Pixel-Art Rasterizer State (generous 80px radius so max elastic stretch never clips) ---
+// --- 160x160 Pixel-Art Subdivided Soft-Body Rasterizer (curved rubber-glass deformation, zero clipping) ---
 const CW = 160;
 const CH = 160;
 const CX = 80;
 const CY = 80;
 const SHADOW_Y = 105.5;
+const SUBDIV = 6; // 6x6 micro-quads per face -> smooth curved hourglass necking & jello ripples
+const GRID_N = SUBDIV + 1;
+
+// Precomputed 3D face grid points [face][iy * GRID_N + ix] = [x, y, z]
+const FACE_GRID_3D = CUBE_FACES.map(face => {
+  const p0 = CUBE_VERTS[face.v[0]];
+  const p1 = CUBE_VERTS[face.v[1]];
+  const p2 = CUBE_VERTS[face.v[2]];
+  const p3 = CUBE_VERTS[face.v[3]];
+  const pts = [];
+  for (let iy = 0; iy < GRID_N; iy++) {
+    const v = iy / SUBDIV;
+    for (let ix = 0; ix < GRID_N; ix++) {
+      const u = ix / SUBDIV;
+      const w0 = (1 - u) * (1 - v);
+      const w1 = u * (1 - v);
+      const w2 = u * v;
+      const w3 = (1 - u) * v;
+      pts.push([
+        p0[0] * w0 + p1[0] * w1 + p2[0] * w2 + p3[0] * w3,
+        p0[1] * w0 + p1[1] * w1 + p2[1] * w2 + p3[1] * w3,
+        p0[2] * w0 + p1[2] * w1 + p2[2] * w2 + p3[2] * w3
+      ]);
+    }
+  }
+  return pts;
+});
+
+// Precomputed 3D edge polyline points [edge][i] = [x, y, z] (matches face grid boundary 100%)
+const EDGE_PTS_3D = CUBE_EDGES.map(edge => {
+  const a = CUBE_VERTS[edge[0]];
+  const b = CUBE_VERTS[edge[1]];
+  const pts = [];
+  for (let i = 0; i < GRID_N; i++) {
+    const t = i / SUBDIV;
+    pts.push([
+      a[0] + (b[0] - a[0]) * t,
+      a[1] + (b[1] - a[1]) * t,
+      a[2] + (b[2] - a[2]) * t
+    ]);
+  }
+  return pts;
+});
+
 const frontTierBuf = new Uint8Array(CW * CH);
+const faceStampBuf = new Uint16Array(CW * CH);
+let curStampId = 1;
 const projPts = Array.from({ length: 8 }, () => [0, 0, 0]);
+const faceProjX = Array.from({ length: 6 }, () => new Float32Array(GRID_N * GRID_N));
+const faceProjY = Array.from({ length: 6 }, () => new Float32Array(GRID_N * GRID_N));
+const edgeProjX = Array.from({ length: 12 }, () => new Float32Array(GRID_N));
+const edgeProjY = Array.from({ length: 12 }, () => new Float32Array(GRID_N));
 const faceFront = new Uint8Array(6);
 const faceTier = new Uint8Array(6);
 const scanXs = new Float32Array(8);
-const STRETCH_NOTCHES = [0.20, 0.44, 0.68, 0.86];
+const _deformOut = [0, 0, 0];
+const STRETCH_NOTCHES = [0.22, 0.46, 0.70, 0.88];
 
 let cubeCtx = null;
 let cubeImgData = null;
@@ -188,14 +239,25 @@ const cube = {
   pullVelY: 0,
   targetPullX: 0,
   targetPullY: 0,
-  // 3D directional elastic stretch + asymmetric tip-tug + jello springs
+  // 3D directional elastic stretch + curved hourglass necking + bend + jello wave springs
   stretchX: 0,
   stretchY: 0,
   stretchVelX: 0,
   stretchVelY: 0,
   targetStretchX: 0,
   targetStretchY: 0,
+  bendX: 0,
+  bendY: 0,
+  bendVelX: 0,
+  bendVelY: 0,
+  jelloAmp: 0,
+  jelloPhase: 0,
+  jelloAxisX: 1,
+  jelloAxisY: 0,
   tension: 0,
+  prevTension: 0,
+  stretchSpeedSmooth: 0,
+  stretchSignedVel: 0,
   shearX: 0,
   shearVelX: 0,
   // Tactile vertical squash-and-stretch + hop springs
@@ -307,28 +369,21 @@ function drawGroundShadow(cx, cy, rx, ry) {
   }
 }
 
-function fillQuad(vIndices, r, g, b, alpha, recordTier) {
-  let minY = CH;
-  let maxY = -1;
-  for (let i = 0; i < 4; i++) {
-    const py = projPts[vIndices[i]][1];
-    if (py < minY) minY = py;
-    if (py > maxY) maxY = py;
-  }
+function fillQuadCoords(x0, y0, x1, y1, x2, y2, x3, y3, r, g, b, alpha, recordTier, stampId) {
+  let minY = y0;
+  let maxY = y0;
+  if (y1 < minY) minY = y1; if (y1 > maxY) maxY = y1;
+  if (y2 < minY) minY = y2; if (y2 > maxY) maxY = y2;
+  if (y3 < minY) minY = y3; if (y3 > maxY) maxY = y3;
   const yStart = Math.max(0, Math.ceil(minY - 0.5));
   const yEnd = Math.min(CH - 1, Math.floor(maxY - 0.5));
   for (let y = yStart; y <= yEnd; y++) {
     const sy = y + 0.5;
     let count = 0;
-    for (let i = 0; i < 4; i++) {
-      const a = projPts[vIndices[i]];
-      const bPt = projPts[vIndices[(i + 1) & 3]];
-      const ay = a[1], by = bPt[1];
-      if ((ay <= sy && by > sy) || (by <= sy && ay > sy)) {
-        const t = (sy - ay) / (by - ay);
-        scanXs[count++] = a[0] + t * (bPt[0] - a[0]);
-      }
-    }
+    if ((y0 <= sy && y1 > sy) || (y1 <= sy && y0 > sy)) scanXs[count++] = x0 + ((sy - y0) / (y1 - y0)) * (x1 - x0);
+    if ((y1 <= sy && y2 > sy) || (y2 <= sy && y1 > sy)) scanXs[count++] = x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1);
+    if ((y2 <= sy && y3 > sy) || (y3 <= sy && y2 > sy)) scanXs[count++] = x2 + ((sy - y2) / (y3 - y2)) * (x3 - x2);
+    if ((y3 <= sy && y0 > sy) || (y0 <= sy && y3 > sy)) scanXs[count++] = x3 + ((sy - y3) / (y0 - y3)) * (x0 - x3);
     if (count < 2) continue;
     let xMin = scanXs[0];
     let xMax = scanXs[1];
@@ -346,12 +401,24 @@ function fillQuad(vIndices, r, g, b, alpha, recordTier) {
     const xEnd = Math.min(CW - 1, Math.floor(xMax - 0.5));
     const rowOff = y * CW;
     for (let x = xStart; x <= xEnd; x++) {
+      const pi = rowOff + x;
+      if (faceStampBuf[pi] === stampId) continue;
+      faceStampBuf[pi] = stampId;
       blendPixel(x, y, r, g, b, alpha);
       if (recordTier >= 0) {
-        frontTierBuf[rowOff + x] = recordTier;
+        frontTierBuf[pi] = recordTier;
       }
     }
   }
+}
+
+function nextFaceStamp() {
+  curStampId++;
+  if (curStampId >= 65530) {
+    faceStampBuf.fill(0);
+    curStampId = 1;
+  }
+  return curStampId;
 }
 
 function drawLineBresenham(x0, y0, x1, y1, pixelFn) {
@@ -393,18 +460,18 @@ function renderCubeFrame() {
   cubeBuf.fill(0);
   frontTierBuf.fill(255);
 
-  // Subtle idle float + bounded hop + elastic drag pull + taut high-tension micro-tremor
+  // Subtle idle float + bounded hop + elastic drag pull + delicate high-tension micro-tremor
   const idleBob = cube.dragging ? 0 : Math.sin(cube.time * 2.15) * 1.25;
-  const tremorAmp = cube.dragging && cube.tension > 0.68 ? (cube.tension - 0.68) * 1.35 : 0;
-  const tremorX = tremorAmp > 0 ? Math.sin(cube.time * 74) * tremorAmp : 0;
-  const tremorY = tremorAmp > 0 ? Math.cos(cube.time * 88) * tremorAmp : 0;
+  const tremorAmp = cube.dragging && cube.tension > 0.74 ? (cube.tension - 0.74) * 1.15 : 0;
+  const tremorX = tremorAmp > 0 ? Math.sin(cube.time * 68) * tremorAmp : 0;
+  const tremorY = tremorAmp > 0 ? Math.cos(cube.time * 82) * tremorAmp : 0;
   const centerX = CX + cube.pullX + tremorX;
   const centerY = CY + cube.pullY - cube.hop + idleBob + tremorY;
 
   // Grounding pixel shadow responds dynamically to hop/bob height, elastic pull & stretch width
   const elev = Math.max(0, cube.hop - cube.pullY * 0.45 - idleBob);
-  const shadowScale = clamp(1 - elev * 0.022, 0.54, 1.15);
-  const shadowStretchW = clamp(1 + Math.abs(cube.stretchX) * 0.32 - cube.squash * 0.26, 0.72, 1.48);
+  const shadowScale = clamp(1 - elev * 0.022, 0.52, 1.15);
+  const shadowStretchW = clamp(1 + Math.abs(cube.stretchX) * 0.42 - cube.squash * 0.28, 0.68, 1.62);
   drawGroundShadow(CX + cube.pullX * 0.56, SHADOW_Y, 14.5 * shadowScale * shadowStretchW, 2.8 * shadowScale);
 
   // Combine interactive orientation with subtle hover lean
@@ -420,28 +487,33 @@ function renderCubeFrame() {
   // Volume-preserving vertical squash & stretch + subtle centrifugal bulge during fast spin
   const spinMag = Math.hypot(cube.angVelX, cube.angVelY);
   const spinSquash = clamp(spinMag * 0.006, 0, 0.09);
-  const sY = clamp(1 + cube.squash - spinSquash, 0.66, 1.42);
+  const sY = clamp(1 + cube.squash - spinSquash, 0.64, 1.44);
   const sXZ = 1 / Math.sqrt(sY);
 
-  // 3D directional elastic stretch tensor along the screen pull/rebound vector (3D +Y is up -> negate screen Y)
+  // Nonlinear curved elastic soft-body parameters (3D +Y is up -> negate screen Y)
   const stX = cube.stretchX;
   const stY = -cube.stretchY;
   const stMag = Math.hypot(stX, stY);
   const hasDirStretch = stMag > 0.001;
-  const ux = hasDirStretch ? (stX / stMag) : 1;
-  const uy = hasDirStretch ? (stY / stMag) : 0;
-  const dirLen = 1 + clamp(stMag, 0, 0.74);
-  const dirPinch = 1 / Math.sqrt(dirLen);
-  const tipBoostPos = 1 + clamp(stMag * 0.24, 0, 0.16);
-  const tipBoostNeg = 1 - clamp(stMag * 0.10, 0, 0.07);
+  const ux = hasDirStretch ? (stX / stMag) : cube.jelloAxisX;
+  const uy = hasDirStretch ? (stY / stMag) : -cube.jelloAxisY;
+  const stClamped = clamp(stMag, 0, 0.96);
+  const basePinch = 1 / Math.sqrt(1 + stClamped * 0.60);
   const shear = clamp(cube.shearX, -0.34, 0.34);
+  const bend3X = clamp(cube.bendX, -0.45, 0.45);
+  const bend3Y = clamp(-cube.bendY, -0.45, 0.45);
+  const hasBend = Math.abs(bend3X) > 0.001 || Math.abs(bend3Y) > 0.001;
+  const jAmp = cube.jelloAmp;
+  const jPhase = cube.jelloPhase;
+  const hasJello = jAmp > 0.003;
+  const isDeforming = hasDirStretch || hasBend || hasJello || Math.abs(shear) > 0.001;
 
-  // Project 8 vertices with gentle crisp perspective (preserves exact iconic favicon proportions at rest)
   const focal = 7.4;
   const camDist = 7.4;
   const scalePx = 14.2;
-  for (let i = 0; i < 8; i++) {
-    const rv = qRotateVec(renderQ, CUBE_VERTS[i]);
+
+  const projectDeformedPoint = (pt, outArr, snapToGrid) => {
+    const rv = qRotateVec(renderQ, pt);
     let vx = rv[0] * sXZ;
     let vy = rv[1] * sY;
     let vz = rv[2] * sXZ;
@@ -452,22 +524,65 @@ function renderCubeFrame() {
 
     if (hasDirStretch) {
       const along = vx * ux + vy * uy;
-      const perpX = vx - along * ux;
-      const perpY = vy - along * uy;
-      const newAlong = along * dirLen * (along >= 0 ? tipBoostPos : tipBoostNeg);
-      vx = ux * newAlong + perpX * dirPinch;
-      vy = uy * newAlong + perpY * dirPinch;
-      vz *= dirPinch;
+      const px = -uy;
+      const py = ux;
+      const side = vx * px + vy * py;
+
+      // Smooth asymmetric rubber-taffy stretch: anchored back stays grounded, pulled tip extends smoothly
+      const tNorm = clamp((along + 1.25) / 2.5, 0, 1);
+      const newAlong = along * (1 + stClamped * 0.66) + stClamped * 0.40 * (tNorm * tNorm - 0.22);
+
+      // Curved hourglass waist necking (plump volumetric silicone pinch in the middle + soft tip rounding!)
+      const waistBell = Math.exp(-Math.pow((along - 0.05) * 1.45, 2));
+      const tipRound = 1 + stClamped * 0.16 * Math.max(0, along - 0.50);
+      const perpScale = clamp(basePinch * (1 - stClamped * 0.28 * waistBell) * tipRound, 0.52, 1.32);
+
+      vx = ux * newAlong + px * (side * perpScale);
+      vy = uy * newAlong + py * (side * perpScale);
+      vz *= perpScale;
+    }
+
+    // Organic lateral rubber bend when sweeping the pulled cube in an arc
+    if (hasBend) {
+      const along = vx * ux + vy * uy;
+      const bendCurve = (along + 0.9) * (along + 0.9) * 0.24 - 0.18;
+      vx += bend3X * bendCurve;
+      vy += bend3Y * bendCurve;
+    }
+
+    // Traveling volume-preserving jelly wobble ripple on release!
+    if (hasJello) {
+      const along = vx * ux + vy * uy;
+      const px = -uy;
+      const py = ux;
+      const side = vx * px + vy * py;
+      const wave = Math.sin(jPhase - along * 1.65) * jAmp;
+      const aScale = 1 + wave * 0.26;
+      const pScale = 1 / Math.sqrt(Math.max(0.55, aScale));
+      vx = ux * (along * aScale) + px * (side * pScale);
+      vy = uy * (along * aScale) + py * (side * pScale);
+      vz *= pScale;
     }
 
     const persp = focal / (camDist - vz);
-    // Snap projected vertices to exact pixel centers so quad fills & Bresenham outlines align 100% cleanly
-    projPts[i][0] = Math.round(centerX + vx * scalePx * persp) + 0.5;
-    projPts[i][1] = Math.round(centerY - vy * scalePx * persp) + 0.5;
-    projPts[i][2] = vz;
+    const sx = centerX + vx * scalePx * persp;
+    const sy = centerY - vy * scalePx * persp;
+    if (snapToGrid) {
+      outArr[0] = Math.round(sx) + 0.5;
+      outArr[1] = Math.round(sy) + 0.5;
+    } else {
+      outArr[0] = sx;
+      outArr[1] = sy;
+    }
+    outArr[2] = vz;
+  };
+
+  // Project the 8 primary corners for face winding & lighting classification
+  const snapExact = !isDeforming;
+  for (let i = 0; i < 8; i++) {
+    projectDeformedPoint(CUBE_VERTS[i], projPts[i], snapExact);
   }
 
-  // Classify front vs back faces using exact projected 2D winding + compute lighting tiers
   for (let f = 0; f < 6; f++) {
     const face = CUBE_FACES[f];
     const p0 = projPts[face.v[0]];
@@ -481,30 +596,107 @@ function renderCubeFrame() {
     faceTier[f] = dotToTier(d);
   }
 
+  // Project subdivided 6x6 grids & 6-segment curved edges when deforming (or use crisp 4-corner fast path at rest)
+  const useSubdiv = isDeforming;
+  if (useSubdiv) {
+    for (let f = 0; f < 6; f++) {
+      const g3 = FACE_GRID_3D[f];
+      const fx = faceProjX[f];
+      const fy = faceProjY[f];
+      for (let i = 0; i < g3.length; i++) {
+        projectDeformedPoint(g3[i], _deformOut, false);
+        fx[i] = _deformOut[0];
+        fy[i] = _deformOut[1];
+      }
+    }
+    for (let e = 0; e < 12; e++) {
+      const e3 = EDGE_PTS_3D[e];
+      const ex = edgeProjX[e];
+      const ey = edgeProjY[e];
+      for (let i = 0; i < GRID_N; i++) {
+        projectDeformedPoint(e3[i], _deformOut, false);
+        ex[i] = _deformOut[0];
+        ey[i] = _deformOut[1];
+      }
+    }
+  }
+
+  const drawFaceSurface = (f, r, g, b, alpha, recordTier) => {
+    const stamp = nextFaceStamp();
+    if (!useSubdiv) {
+      const v = CUBE_FACES[f].v;
+      fillQuadCoords(
+        projPts[v[0]][0], projPts[v[0]][1],
+        projPts[v[1]][0], projPts[v[1]][1],
+        projPts[v[2]][0], projPts[v[2]][1],
+        projPts[v[3]][0], projPts[v[3]][1],
+        r, g, b, alpha, recordTier, stamp
+      );
+      return;
+    }
+    const fx = faceProjX[f];
+    const fy = faceProjY[f];
+    for (let iy = 0; iy < SUBDIV; iy++) {
+      const row0 = iy * GRID_N;
+      const row1 = (iy + 1) * GRID_N;
+      for (let ix = 0; ix < SUBDIV; ix++) {
+        const i0 = row0 + ix;
+        const i1 = i0 + 1;
+        const i2 = row1 + ix + 1;
+        const i3 = row1 + ix;
+        fillQuadCoords(
+          fx[i0], fy[i0],
+          fx[i1], fy[i1],
+          fx[i2], fy[i2],
+          fx[i3], fy[i3],
+          r, g, b, alpha, recordTier, stamp
+        );
+      }
+    }
+  };
+
+  const drawCubeEdge = (e, pixelFn, offsetY = 0) => {
+    if (!useSubdiv) {
+      const edge = CUBE_EDGES[e];
+      const a = projPts[edge[0]];
+      const b = projPts[edge[1]];
+      drawLineBresenham(a[0], a[1] + offsetY, b[0], b[1] + offsetY, pixelFn);
+      return;
+    }
+    const ex = edgeProjX[e];
+    const ey = edgeProjY[e];
+    for (let i = 0; i < SUBDIV; i++) {
+      drawLineBresenham(ex[i], ey[i] + offsetY, ex[i + 1], ey[i + 1] + offsetY, pixelFn);
+    }
+  };
+
+  // Subtle translucent glass warming/thinning when stretched taut
+  const strainGlow = clamp((stClamped - 0.16) * 0.42, 0, 0.28);
+
   // Pass 1: Translucent back-face glass interior shell
   for (let f = 0; f < 6; f++) {
     if (faceFront[f]) continue;
     const tier = Math.min(3, faceTier[f] + 1);
     const c = PAL_TIERS[tier];
-    fillQuad(CUBE_FACES[f].v, c[0], c[1], c[2], 0.34, -1);
+    drawFaceSurface(f, c[0], c[1], c[2], 0.34, -1);
   }
 
-  // Pass 2: Luminous translucent front faces (exact favicon palette)
+  // Pass 2: Luminous translucent front faces (exact favicon palette + subtle tension luminosity)
   for (let f = 0; f < 6; f++) {
     if (!faceFront[f]) continue;
     const tier = faceTier[f];
     const c = PAL_TIERS[tier];
-    fillQuad(CUBE_FACES[f].v, c[0], c[1], c[2], 0.86, tier);
+    const r = strainGlow > 0.005 ? Math.round(c[0] + (PAL_TIERS[0][0] - c[0]) * strainGlow) : c[0];
+    const g = strainGlow > 0.005 ? Math.round(c[1] + (PAL_TIERS[0][1] - c[1]) * strainGlow) : c[1];
+    const b = strainGlow > 0.005 ? Math.round(c[2] + (PAL_TIERS[0][2] - c[2]) * strainGlow) : c[2];
+    drawFaceSurface(f, r, g, b, clamp(0.86 - strainGlow * 0.16, 0.78, 0.86), tier);
   }
 
-  // Pass 3: Interior back edges seen THROUGH the translucent orange glass!
-  // Shaded dynamically one palette step darker than whichever front face they pass behind.
+  // Pass 3: Curved interior back edges seen THROUGH the translucent orange glass!
   for (let e = 0; e < 12; e++) {
     const edge = CUBE_EDGES[e];
     if (faceFront[edge[2]] || faceFront[edge[3]]) continue;
-    const a = projPts[edge[0]];
-    const b = projPts[edge[1]];
-    drawLineBresenham(a[0], a[1], b[0], b[1], (px, py) => {
+    drawCubeEdge(e, (px, py) => {
       if (px < 0 || px >= CW || py < 0 || py >= CH) return;
       const ft = frontTierBuf[py * CW + px];
       if (ft > 3) return;
@@ -520,28 +712,24 @@ function renderCubeFrame() {
     const fB = edge[3];
     if (!(faceFront[fA] && faceFront[fB])) continue;
     if (faceTier[fA] !== 0 && faceTier[fB] !== 0) continue;
-    const a = projPts[edge[0]];
-    const b = projPts[edge[1]];
-    drawLineBresenham(a[0], a[1] - 1, b[0], b[1] - 1, (px, py) => {
+    drawCubeEdge(e, (px, py) => {
       if (px < 0 || px >= CW || py < 0 || py >= CH) return;
       if (frontTierBuf[py * CW + px] === 0) {
-        blendPixel(px, py, SPEC_GLINT[0], SPEC_GLINT[1], SPEC_GLINT[2], 0.52);
+        blendPixel(px, py, SPEC_GLINT[0], SPEC_GLINT[1], SPEC_GLINT[2], 0.52 + strainGlow * 0.5);
       }
-    });
+    }, -1);
   }
 
-  // Pass 5: Razor-sharp 1px #000000 exterior silhouette & front edges (matches favicon)
+  // Pass 5: Razor-sharp 1px #000000 curved exterior silhouette & front edges
   for (let e = 0; e < 12; e++) {
     const edge = CUBE_EDGES[e];
     if (!faceFront[edge[2]] && !faceFront[edge[3]]) continue;
-    const a = projPts[edge[0]];
-    const b = projPts[edge[1]];
-    drawLineBresenham(a[0], a[1], b[0], b[1], (px, py) => {
+    drawCubeEdge(e, (px, py) => {
       blendPixel(px, py, 0, 0, 0, 1);
     });
   }
 
-  // Pass 6: Crisp playful pixel sparks when poked/spun
+  // Pass 6: Crisp playful pixel sparks when poked/spun/stretched
   for (let i = 0; i < cube.sparks.length; i++) {
     const sp = cube.sparks[i];
     const alpha = Math.max(0, Math.min(1, sp.life / (sp.maxLife * 0.55)));
@@ -609,9 +797,11 @@ function stepCubePhysics(dt) {
     }
   }
 
-  // Elastic rubber-band tether & directional stretch springs
+  // Elastic rubber-band tether, curved soft-body bend & continuous stretch audio
   if (cube.dragging) {
-    const follow = 1 - Math.exp(-22 * dt);
+    const follow = 1 - Math.exp(-24 * dt);
+    const prevStX = cube.stretchX;
+    const prevStY = cube.stretchY;
     cube.pullX += (cube.targetPullX - cube.pullX) * follow;
     cube.pullY += (cube.targetPullY - cube.pullY) * follow;
     cube.stretchX += (cube.targetStretchX - cube.stretchX) * follow;
@@ -620,6 +810,21 @@ function stepCubePhysics(dt) {
     cube.pullVelY = 0;
     cube.stretchVelX = 0;
     cube.stretchVelY = 0;
+
+    // Continuous velocity-and-tension tracked elastic rubber-glass stretch sound
+    const dSt = Math.hypot(cube.stretchX - prevStX, cube.stretchY - prevStY) / Math.max(0.004, dt);
+    const dTen = (cube.tension - cube.prevTension) / Math.max(0.004, dt);
+    cube.prevTension = cube.tension;
+    const rawSpd = clamp(dSt * 0.55, 0, 1);
+    const spdLerp = 1 - Math.exp(-16 * dt);
+    cube.stretchSpeedSmooth += (rawSpd - cube.stretchSpeedSmooth) * spdLerp;
+    cube.stretchSignedVel += (clamp(dTen * 0.45, -1, 1) - cube.stretchSignedVel) * spdLerp;
+    SFX.updateCubeStretch(
+      cube.tension,
+      cube.stretchSpeedSmooth,
+      cube.stretchSignedVel,
+      clamp(cube.pullX / 22, -0.55, 0.55)
+    );
 
     // Shed tiny taut crystal sparks when stretched near peak tension
     if (cube.tension > 0.72) {
@@ -631,35 +836,55 @@ function stepCubePhysics(dt) {
       }
     }
   } else {
+    cube.stretchSpeedSmooth = 0;
+    cube.stretchSignedVel = 0;
+    cube.prevTension = 0;
+
     const prevPullX = cube.pullX;
     const prevPullY = cube.pullY;
-    const kPull = 235;
-    const dPull = 11.8;
+    const kPull = 230;
+    const dPull = 11.4;
     cube.pullVelX += (-kPull * cube.pullX - dPull * cube.pullVelX) * dt;
     cube.pullVelY += (-kPull * cube.pullY - dPull * cube.pullVelY) * dt;
     cube.pullX += cube.pullVelX * dt;
     cube.pullY += cube.pullVelY * dt;
 
-    // Detect center-crossing snap recoil after a big elastic stretch -> soft rubbery rebound thud!
+    // Detect center-crossing snap recoil after a big elastic stretch -> soft rubbery rebound blup!
     if (cube.recoilArmed) {
       const prevProj = prevPullX * cube.recoilDirX + prevPullY * cube.recoilDirY;
       const curProj = cube.pullX * cube.recoilDirX + cube.pullY * cube.recoilDirY;
       if (prevProj > 0 && curProj <= 0) {
         cube.recoilArmed = false;
-        const pan = clamp(cube.pullX / 18, -0.45, 0.45);
+        const pan = clamp(cube.pullX / 20, -0.45, 0.45);
         SFX.playCubeBounce(clamp(cube.recoilStrength * 0.85, 0.25, 0.95), pan);
         cube.squashVel = clamp(cube.squashVel + (cube.recoilDirY * 3.8 - Math.abs(cube.recoilDirX) * 2.2), -7.2, 7.2);
         spawnSparks(4, 0.75, 0, -cube.recoilDirX * 0.6, -cube.recoilDirY * 0.6);
       }
     }
 
-    const kStretch = 295;
-    const dStretch = 9.8;
+    const kStretch = 285;
+    const dStretch = 9.2;
     cube.stretchVelX += (-kStretch * cube.stretchX - dStretch * cube.stretchVelX) * dt;
     cube.stretchVelY += (-kStretch * cube.stretchY - dStretch * cube.stretchVelY) * dt;
-    cube.stretchX = clamp(cube.stretchX + cube.stretchVelX * dt, -0.78, 0.78);
-    cube.stretchY = clamp(cube.stretchY + cube.stretchVelY * dt, -0.78, 0.78);
+    cube.stretchX = clamp(cube.stretchX + cube.stretchVelX * dt, -1.05, 1.05);
+    cube.stretchY = clamp(cube.stretchY + cube.stretchVelY * dt, -1.05, 1.05);
     cube.tension *= Math.exp(-12 * dt);
+  }
+
+  // Soft-body lateral bend spring (curves the cube gracefully as you wave it side-to-side!)
+  const kBend = 185;
+  const dBend = 9.6;
+  cube.bendVelX += (-kBend * cube.bendX - dBend * cube.bendVelX) * dt;
+  cube.bendVelY += (-kBend * cube.bendY - dBend * cube.bendVelY) * dt;
+  cube.bendX = clamp(cube.bendX + cube.bendVelX * dt, -0.45, 0.45);
+  cube.bendY = clamp(cube.bendY + cube.bendVelY * dt, -0.45, 0.45);
+
+  // Damped traveling jelly wobble wave (synced to the cube's snap-back resonance)
+  if (cube.jelloAmp > 0.002) {
+    cube.jelloPhase += dt * 30;
+    cube.jelloAmp *= Math.exp(-7.2 * dt);
+  } else {
+    cube.jelloAmp = 0;
   }
 
   // Horizontal soft-body shear spring
@@ -748,6 +973,7 @@ function startCubeLoop() {
 }
 
 function stopCubeLoop() {
+  SFX.stopCubeStretch();
   if (cubeRafId) {
     cancelAnimationFrame(cubeRafId);
     cubeRafId = 0;
@@ -861,25 +1087,34 @@ function bindCubeToyInteractions() {
     const stepDist = Math.hypot(dx, dy);
     cube.dragDist += stepDist;
 
-    // Nonlinear elastic rubber-band stretch along drag vector
+    // Nonlinear elastic rubber-band stretch along drag vector (generous curved reach toward cursor)
     const rawOffX = e.clientX - cube.startX;
     const rawOffY = e.clientY - cube.startY;
     const rawDist = Math.hypot(rawOffX, rawOffY);
-    const tension = rawDist > 2 ? Math.tanh(rawDist / 128) : 0;
+    const tension = rawDist > 2 ? Math.tanh(rawDist / 138) : 0;
     const dirX = rawDist > 0.001 ? (rawOffX / rawDist) : 0;
     const dirY = rawDist > 0.001 ? (rawOffY / rawDist) : 0;
 
     cube.tension = tension;
-    cube.targetPullX = dirX * tension * 17.5;
-    cube.targetPullY = dirY * tension * 16.0;
-    cube.targetStretchX = dirX * tension * 0.64;
-    cube.targetStretchY = dirY * tension * 0.64;
+    cube.targetPullX = dirX * tension * 23.5;
+    cube.targetPullY = dirY * tension * 21.0;
+    cube.targetStretchX = dirX * tension * 0.90;
+    cube.targetStretchY = dirY * tension * 0.90;
 
-    // Trackball 3D spin (free spinning on short/circular drags, subtle torque as elastic tension builds)
-    const spinGain = 0.017 * (1 - tension * 0.42);
+    // Lateral velocity bends the stretched rubber body organically in an arc!
+    if (tension > 0.14) {
+      const perpX = -dirY;
+      const perpY = dirX;
+      const latStep = dx * perpX + dy * perpY;
+      cube.bendVelX = clamp(cube.bendVelX + perpX * latStep * 0.055, -5.5, 5.5);
+      cube.bendVelY = clamp(cube.bendVelY + perpY * latStep * 0.055, -5.5, 5.5);
+    }
+
+    // Trackball 3D spin (free spinning on short swipes near center; holds plump 3D angle as tension builds)
+    const spinGain = 0.0155 * Math.pow(1 - tension, 1.75);
     const rotY = dx * spinGain;
     const rotX = dy * spinGain;
-    const torqueZ = (cube.grabOffNx * dy - cube.grabOffNy * dx) * 0.0045;
+    const torqueZ = (cube.grabOffNx * dy - cube.grabOffNy * dx) * 0.0042;
     const dq = qMul(
       qFromAxisAngle(0, 0, 1, -torqueZ),
       qMul(
@@ -892,28 +1127,27 @@ function bindCubeToyInteractions() {
     // Smooth angular velocity estimate for tossing/flinging
     cube.angVelY = cube.angVelY * 0.45 + (rotY * 58) * 0.55;
     cube.angVelX = cube.angVelX * 0.45 + (rotX * 58) * 0.55;
-    cube.shearVelX = clamp(cube.shearVelX + clamp(dx * 0.045, -1.8, 1.8), -6.5, 6.5);
+    cube.shearVelX = clamp(cube.shearVelX + clamp(dx * 0.04, -1.6, 1.6), -6.5, 6.5);
 
-    // Progressive elastic stretch sound notches (rises organically in pitch as you pull farther!)
+    // Subtle crystal micro-sparks when crossing tension milestones (audio runs smoothly & continuously!)
     const now = performance.now();
-    const pan = clamp(cube.targetPullX / 18, -0.5, 0.5);
+    const pan = clamp(cube.targetPullX / 22, -0.5, 0.5);
     let nextNotch = 0;
     for (let i = 0; i < STRETCH_NOTCHES.length; i++) {
       if (tension >= STRETCH_NOTCHES[i]) nextNotch = i + 1;
     }
-    if (nextNotch > cube.stretchNotch && (now - cube.lastStretchSfxAt) > 105) {
+    if (nextNotch > cube.stretchNotch && (now - cube.lastStretchSfxAt) > 120) {
       cube.stretchNotch = nextNotch;
       cube.lastStretchSfxAt = now;
-      SFX.playCubeStretch(tension, pan);
-      spawnSparks(2, 0.68, 0, dirX * 0.8, dirY * 0.8);
+      spawnSparks(2, 0.66, 0, dirX * 0.85, dirY * 0.85);
     } else if (nextNotch < cube.stretchNotch && tension < (STRETCH_NOTCHES[cube.stretchNotch - 1] - 0.10)) {
       cube.stretchNotch = nextNotch;
     }
 
-    // Gentle tactile spin tick when orbiting briskly at low stretch tension
-    if (tension < 0.34) {
+    // Gentle tactile marble-glass spin tick when orbiting briskly at low stretch tension
+    if (tension < 0.30) {
       cube.spinSoundAccum += stepDist;
-      if (cube.spinSoundAccum > 110 && (now - cube.lastSpinSfxAt) > 125) {
+      if (cube.spinSoundAccum > 115 && (now - cube.lastSpinSfxAt) > 130) {
         cube.spinSoundAccum = 0;
         cube.lastSpinSfxAt = now;
         const speedNorm = clamp(Math.hypot(cube.angVelX, cube.angVelY) / 14, 0.1, 1);
@@ -926,6 +1160,7 @@ function bindCubeToyInteractions() {
     if (!cube.dragging) return;
     if (e && e.pointerId != null && cube.pointerId !== e.pointerId) return;
     cube.dragging = false;
+    SFX.stopCubeStretch();
     if (hitTarget.releasePointerCapture && cube.pointerId != null) {
       try { hitTarget.releasePointerCapture(cube.pointerId); } catch (_) {}
     }
@@ -933,7 +1168,7 @@ function bindCubeToyInteractions() {
     welcomeCubeCanvas.classList.remove('grabbing');
     if (welcomeCubeWrap) welcomeCubeWrap.classList.remove('active-toy', 'grabbing');
 
-    const pan = clamp(cube.pullX / 18, -0.5, 0.5);
+    const pan = clamp(cube.pullX / 22, -0.5, 0.5);
 
     if (cube.dragDist < 7) {
       // Quick tap / poke!
@@ -947,21 +1182,29 @@ function bindCubeToyInteractions() {
       cube.lastClickTime = isDouble ? 0 : now;
       pokeCube(isDouble, pan);
     } else {
-      // Elastic rubber-band snap-back + fling!
+      // Elastic rubber-band snap-back + traveling jello ripple + fling!
       cube.angVelX = clamp(cube.angVelX, -18, 18);
       cube.angVelY = clamp(cube.angVelY, -18, 18);
       const flingSpeed = Math.hypot(cube.angVelX, cube.angVelY);
       const stMag = Math.hypot(cube.stretchX, cube.stretchY);
-      const releaseTension = clamp(Math.max(cube.tension, stMag / 0.64), 0, 1);
+      const releaseTension = clamp(Math.max(cube.tension, stMag / 0.90), 0, 1);
 
       // Slingshot inward snap impulse so the cube overshoots through center & wobbles like jelly!
-      const pullSnap = 6.2 + releaseTension * 5.2;
+      const pullSnap = 6.6 + releaseTension * 5.6;
       cube.pullVelX = -cube.pullX * pullSnap;
       cube.pullVelY = -cube.pullY * pullSnap;
 
-      const stretchSnap = 11.2 + releaseTension * 6.8;
+      const stretchSnap = 12.0 + releaseTension * 7.2;
       cube.stretchVelX = -cube.stretchX * stretchSnap;
       cube.stretchVelY = -cube.stretchY * stretchSnap;
+
+      // Launch damped traveling jello wobble wave along the snap axis!
+      if (stMag > 0.06) {
+        cube.jelloAxisX = cube.stretchX / stMag;
+        cube.jelloAxisY = cube.stretchY / stMag;
+        cube.jelloAmp = clamp(0.18 + releaseTension * 0.62, 0.18, 0.80);
+        cube.jelloPhase = 0;
+      }
 
       // Cross-axis jelly coupling & shear recoil
       cube.squashVel = clamp(
@@ -969,7 +1212,7 @@ function bindCubeToyInteractions() {
         -8.2,
         8.2
       );
-      cube.shearVelX = clamp(cube.shearVelX - cube.stretchX * 5.4, -6.5, 6.5);
+      cube.shearVelX = clamp(cube.shearVelX - cube.stretchX * 5.0, -6.5, 6.5);
 
       const pullLen = Math.hypot(cube.pullX, cube.pullY);
       if (releaseTension > 0.34 && pullLen > 2) {
@@ -981,7 +1224,7 @@ function bindCubeToyInteractions() {
         cube.recoilArmed = false;
       }
 
-      if (releaseTension > 0.12 || flingSpeed > 4.2) {
+      if (releaseTension > 0.10 || flingSpeed > 4.2) {
         const rx = pullLen > 0.1 ? (-cube.pullX / pullLen) : 0;
         const ry = pullLen > 0.1 ? (-cube.pullY / pullLen) : 0;
         spawnSparks(Math.round(5 + releaseTension * 10), 0.85 + releaseTension * 0.45, 0, rx, ry);
@@ -1059,7 +1302,9 @@ export function openFirstTimeStartScreen() {
   cube.targetPullX = cube.targetPullY = 0;
   cube.stretchX = cube.stretchY = cube.stretchVelX = cube.stretchVelY = 0;
   cube.targetStretchX = cube.targetStretchY = 0;
-  cube.tension = 0;
+  cube.bendX = cube.bendY = cube.bendVelX = cube.bendVelY = 0;
+  cube.jelloAmp = cube.jelloPhase = 0;
+  cube.tension = cube.prevTension = cube.stretchSpeedSmooth = cube.stretchSignedVel = 0;
   cube.shearX = cube.shearVelX = 0;
   cube.recoilArmed = false;
   cube.stretchNotch = 0;
@@ -1101,6 +1346,7 @@ function launchGame() {
   clearBootTimers();
 
   SFX.unlock();
+  SFX.stopCubeStretch();
   SFX.playSwitchSnap();
 
   // Give the 3D cube a joyful elastic stretch-pop send-off spin & sparkle

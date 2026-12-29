@@ -792,9 +792,11 @@
             <div class="prof-field-row">
               <span class="lbl">Icon</span>
               <div class="prof-icon-controls">
-                <select class="ed-subtype-select prof-icon-select" id="profIconSelect" aria-label="Profile icon">
-                  <option value="">Character Look</option>
-                </select>
+                <button type="button" class="prof-picker-trigger" id="profIconTrigger" aria-haspopup="dialog" aria-expanded="false">
+                  <canvas class="prof-trigger-thumb" id="profIconTriggerThumb" width="24" height="24"></canvas>
+                  <span class="prof-trigger-label" id="profIconTriggerLabel">Character Look</span>
+                  <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+                </button>
                 <button type="button" class="btn prof-icon-btn" id="profSnapLookBtn" data-tip="Capture current outfit">Refresh</button>
                 <button type="button" class="btn prof-icon-btn" id="profDrawIconBtn" data-tip="Create a new pixel icon">+ Draw</button>
               </div>
@@ -824,22 +826,13 @@
               </div>
             </div>
 
-            <div class="prof-color-popover" id="profColorPopover" style="display:none;">
-              <div class="prof-sv-wrap">
-                <canvas class="prof-sv-canvas" id="profSvCanvas" width="240" height="108"></canvas>
-                <div class="prof-sv-cursor" id="profSvCursor"></div>
-              </div>
-              <div class="prof-hue-wrap">
-                <canvas class="prof-hue-canvas" id="profHueCanvas" width="240" height="14"></canvas>
-                <div class="prof-hue-cursor" id="profHueCursor"></div>
-              </div>
-            </div>
-
             <div class="prof-field-row">
               <span class="lbl">Pinned</span>
-              <select class="ed-subtype-select prof-featured-select" id="profFeaturedSelect" aria-label="Pinned creation">
-                <option value="">None</option>
-              </select>
+              <button type="button" class="prof-picker-trigger" id="profFeaturedTrigger" aria-haspopup="dialog" aria-expanded="false">
+                <canvas class="prof-trigger-thumb" id="profFeaturedTriggerThumb" width="24" height="24" style="display:none;"></canvas>
+                <span class="prof-trigger-label" id="profFeaturedTriggerLabel">None</span>
+                <svg class="px-select-caret" viewBox="0 0 8 8" aria-hidden="true"><rect x="1" y="2" width="6" height="1"/><rect x="2" y="3" width="4" height="1"/><rect x="3" y="4" width="2" height="1"/></svg>
+              </button>
             </div>
 
             <div class="cloud-btn-row" style="margin-top:2px;">
@@ -896,6 +889,33 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- =========================================================================
+     FLOATING SIDE POPOUTS FOR PROFILE SETTINGS (ZERO LAYOUT SHIFT + PREVIEWS)
+     ========================================================================= -->
+<div class="prof-floating-popout prof-color-popover" id="profColorPopover" role="dialog" aria-label="Accent color picker" style="display:none;">
+  <div class="prof-pop-head">
+    <span class="prof-pop-title">Accent Color</span>
+    <button type="button" class="btn btn-icon prof-pop-close" id="profColorCloseBtn" aria-label="Close color picker">×</button>
+  </div>
+  <div class="prof-sv-wrap">
+    <canvas class="prof-sv-canvas" id="profSvCanvas" width="224" height="116"></canvas>
+    <div class="prof-sv-cursor" id="profSvCursor"></div>
+  </div>
+  <div class="prof-hue-wrap">
+    <canvas class="prof-hue-canvas" id="profHueCanvas" width="224" height="14"></canvas>
+    <div class="prof-hue-cursor" id="profHueCursor"></div>
+  </div>
+</div>
+
+<div class="prof-floating-popout prof-item-popover" id="profItemPopover" role="dialog" aria-label="Choose creation" style="display:none;">
+  <div class="prof-pop-head">
+    <span class="prof-pop-title" id="profItemPopTitle">Choose Icon</span>
+    <button type="button" class="btn btn-icon prof-pop-close" id="profItemCloseBtn" aria-label="Close picker">×</button>
+  </div>
+  <input type="text" class="cloud-input prof-pop-search" id="profItemSearch" placeholder="Filter..." maxlength="32" autocomplete="off" spellcheck="false" aria-label="Filter items">
+  <div class="prof-item-grid" id="profItemGrid"></div>
 </div>
 
 <!-- =========================================================================
@@ -4343,6 +4363,13 @@
               <span class="credits-sub">Camera shutter, pop sounds, default &amp; armor footsteps</span>
             </div>
             <a class="credits-link" href="https://opengameart.org/content/footsteps-0" target="_blank" rel="noopener noreferrer">OGA &#8599;</a>
+          </div>
+          <div class="credits-row">
+            <div class="credits-item-main">
+              <span class="credits-name">Freesound CC0 Contributors</span>
+              <span class="credits-sub">simosco, hz37, baidonovan, datsinoil, Qvantor &amp; debbicar (rubber &amp; elastic cube foley)</span>
+            </div>
+            <a class="credits-link" href="https://freesound.org/" target="_blank" rel="noopener noreferrer">Freesound &#8599;</a>
           </div>
         </div>
       </div>

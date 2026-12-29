@@ -3607,81 +3607,361 @@ export const SFX = (() => {
     });
   }
 
-  function playCubeStretch(tension = 0.5, pan = 0) {
-    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
-    const t = clamp(tension, 0, 1);
-    const p = clamp(pan, -0.6, 0.6);
-    playSfxSampleSoon('cube_stretch', {
-      vol: 0.14 + t * 0.14,
-      rate: 0.82 + t * 0.64,
-      rateJitter: 0.03,
-      filterType: 'lowpass',
-      filterFreq: 3000 + t * 3600,
-      fadeIn: 0.008,
-      maxDur: 0.19,
-      pan: p,
-      wet: 0.26,
-      echo: 0.04
-    });
-    if (t >= 0.22) {
-      playSfxSampleSoon('cube_creak', {
-        vol: 0.08 + t * 0.14,
-        rate: 0.88 + t * 0.54,
-        rateJitter: 0.04,
-        filterType: 'bandpass',
-        filterFreq: 1100 + t * 1450,
-        filterQ: 0.9,
-        fadeIn: 0.010,
-        maxDur: 0.16,
-        delay: 0.012,
-        pan: p,
-        wet: 0.28
-      });
+  // Continuous real-recorded CC0 rubber foley stretch engine for the 3D start cube
+  // Builds equal-power overlap-crossfaded seamless loops from decoded studio rubber recordings
+  // (cube_stretch: latex/balloon rub, cube_stretch_2: tactile rubber squeeze) and modulates
+  // live playbackRate, lowpass warmth, and volume directly from drag tension & pull speed.
+  const cubeStretch = {
+    busReady: false,
+    masterGain: null,
+    panner: null,
+    hpFilter: null,
+    toneFilter: null,
+    layerA: null, // { src, gain } from cube_stretch (primary rubber rub)
+    layerB: null, // { src, gain } from cube_stretch_2 (secondary rubber squeeze)
+    reqA: false,
+    reqB: false,
+    failA: false,
+    failB: false,
+    lastOnsetAt: -1,
+    prevTension: 0
+  };
+
+  function buildSeamlessFoleyLoop(entry, targetDurSec = 0.56) {
+    const buf = entry && entry.buffer;
+    if (!buf || !ctx) return null;
+    const sr = buf.sampleRate || 44100;
+    const len = buf.length || 0;
+    const chCount = Math.min(2, buf.numberOfChannels || 1);
+    if (len < Math.floor(sr * 0.16) || !chCount) return buf;
+
+    const ch0 = buf.getChannelData(0);
+    const ch1 = chCount > 1 ? buf.getChannelData(1) : null;
+
+    // Scan 20ms blocks to pick the most sustained, gap-free rubber texture slice
+    const hop = Math.max(64, Math.floor(sr * 0.02));
+    const nBlocks = Math.floor(len / hop);
+    if (nBlocks < 10) return buf;
+
+    const blockRms = new Float32Array(nBlocks);
+    for (let b = 0; b < nBlocks; b++) {
+      const s0 = b * hop;
+      let sq = 0;
+      for (let i = 0; i < hop; i++) {
+        const a = ch0[s0 + i];
+        const v = ch1 ? 0.5 * (a * a + ch1[s0 + i] * ch1[s0 + i]) : a * a;
+        sq += v;
+      }
+      blockRms[b] = Math.sqrt(sq / hop);
+    }
+
+    const winBlocks = clamp(Math.round(targetDurSec / 0.02), 10, Math.max(10, nBlocks - 1));
+    let bestB = 0;
+    let bestScore = -1;
+    for (let b = 0; b <= nBlocks - winBlocks; b++) {
+      let sum = 0;
+      let minR = Infinity;
+      for (let k = 0; k < winBlocks; k++) {
+        const r = blockRms[b + k];
+        sum += r;
+        if (r < minR) minR = r;
+      }
+      const meanR = sum / winBlocks;
+      const score = meanR * 0.42 + minR * 0.58;
+      if (score > bestScore) {
+        bestScore = score;
+        bestB = b;
+      }
+    }
+
+    const startIdx = bestB * hop;
+    const rawLen = Math.min(len - startIdx, winBlocks * hop);
+    const xfade = clamp(Math.floor(sr * 0.11), 256, Math.floor(rawLen * 0.34));
+    const outLen = rawLen - xfade;
+    if (outLen < 512) return buf;
+
+    const outBuf = ctx.createBuffer(chCount, outLen, sr);
+    let sqAll = 0;
+    let peakAll = 0;
+    const halfPi = Math.PI * 0.5;
+
+    for (let c = 0; c < chCount; c++) {
+      const src = buf.getChannelData(c);
+      const dst = outBuf.getChannelData(c);
+      for (let i = 0; i < xfade; i++) {
+        const u = i / xfade;
+        const v = src[startIdx + i] * Math.sin(u * halfPi) + src[startIdx + outLen + i] * Math.cos(u * halfPi);
+        dst[i] = v;
+        sqAll += v * v;
+        const av = Math.abs(v);
+        if (av > peakAll) peakAll = av;
+      }
+      for (let i = xfade; i < outLen; i++) {
+        const v = src[startIdx + i];
+        dst[i] = v;
+        sqAll += v * v;
+        const av = Math.abs(v);
+        if (av > peakAll) peakAll = av;
+      }
+    }
+
+    // Gentle studio RMS leveling so layered recordings blend evenly
+    const rms = Math.sqrt(sqAll / Math.max(1, outLen * chCount));
+    let scale = rms > 0.004 ? clamp(0.20 / rms, 0.35, 2.4) : 1.0;
+    if (peakAll * scale > 0.88 && peakAll > 0) scale = 0.88 / peakAll;
+    if (Math.abs(scale - 1.0) > 0.02) {
+      for (let c = 0; c < chCount; c++) {
+        const dst = outBuf.getChannelData(c);
+        for (let i = 0; i < outLen; i++) dst[i] *= scale;
+      }
+    }
+
+    return outBuf;
+  }
+
+  function ensureCubeStretchBus() {
+    if (cubeStretch.busReady) return true;
+    if (!ensureContext() || !sfxGain) return false;
+    try {
+      const now = ctx.currentTime;
+      const master = ctx.createGain();
+      master.gain.setValueAtTime(0.0001, now);
+
+      // Gentle sub-rumble cleanup + dynamic lowpass warmth filter
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(75, now);
+      hp.Q.value = 0.7;
+
+      const toneFilter = ctx.createBiquadFilter();
+      toneFilter.type = 'lowpass';
+      toneFilter.frequency.setValueAtTime(2400, now);
+      toneFilter.Q.value = 0.75;
+
+      hp.connect(toneFilter);
+      toneFilter.connect(master);
+
+      const panner = hasStereoPanner ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.setValueAtTime(0, now);
+        master.connect(panner);
+        panner.connect(sfxGain);
+        if (sfxReverb) {
+          const wet = ctx.createGain();
+          wet.gain.value = 0.24;
+          panner.connect(wet);
+          wet.connect(sfxReverb);
+        }
+      } else {
+        master.connect(sfxGain);
+        if (sfxReverb) {
+          const wet = ctx.createGain();
+          wet.gain.value = 0.24;
+          master.connect(wet);
+          wet.connect(sfxReverb);
+        }
+      }
+
+      cubeStretch.masterGain = master;
+      cubeStretch.panner = panner;
+      cubeStretch.hpFilter = hp;
+      cubeStretch.toneFilter = toneFilter;
+      cubeStretch.busReady = true;
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
-  function playCubeSnap(tension = 0.6, flingSpeed = 0, pan = 0) {
-    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+  function attachCubeStretchLayer(slot, key, targetDurSec, startFrac = 0) {
+    if (!cubeStretch.busReady || !ctx || cubeStretch[slot]) return Boolean(cubeStretch[slot]);
+    const isA = slot === 'layerA';
+    const failFlag = isA ? 'failA' : 'failB';
+    if (cubeStretch[failFlag]) return false;
+    const entry = samples.getDecoded(key);
+    if (!entry || !entry.buffer) {
+      const reqFlag = isA ? 'reqA' : 'reqB';
+      if (!cubeStretch[reqFlag]) {
+        cubeStretch[reqFlag] = true;
+        samples.ensureDecoded(ctx, key).then(res => {
+          cubeStretch[reqFlag] = false;
+          if (!res) cubeStretch[failFlag] = true;
+        });
+      }
+      return false;
+    }
+    try {
+      const loopBuf = buildSeamlessFoleyLoop(entry, targetDurSec);
+      if (!loopBuf) return false;
+      const now = ctx.currentTime;
+      const src = ctx.createBufferSource();
+      src.buffer = loopBuf;
+      src.loop = true;
+      src.loopStart = 0;
+      src.loopEnd = loopBuf.duration;
+      src.playbackRate.setValueAtTime(1.0, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      src.connect(gain);
+      gain.connect(cubeStretch.hpFilter);
+      src.start(now, clamp(startFrac, 0, 0.85) * loopBuf.duration);
+
+      cubeStretch[slot] = { src, gain };
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function ensureCubeStretchVoice() {
+    if (!ensureCubeStretchBus()) return false;
+    const okA = attachCubeStretchLayer('layerA', 'cube_stretch', 0.56, 0.0);
+    const okB = attachCubeStretchLayer('layerB', 'cube_stretch_2', 0.62, 0.37);
+    return okA || okB;
+  }
+
+  function updateCubeStretch(tension = 0, pullSpeed = 0, signedVel = 0, pan = 0) {
+    if (!unlocked || cfg.sfxMuted) {
+      stopCubeStretch();
+      return;
+    }
     const t = clamp(tension, 0, 1);
-    const p = clamp(pan, -0.6, 0.6);
-    playSfxSampleSoon(['cube_snap_1', 'cube_snap_2'], {
-      vol: 0.22 + t * 0.15,
-      rate: 0.88 + t * 0.42,
-      rateJitter: 0.04,
-      pan: p,
-      wet: 0.32,
-      echo: 0.08
-    });
-    playSfxSampleSoon(['cube_pop_1', 'cube_pop_2'], {
-      vol: 0.18 + t * 0.14,
-      rate: 0.90 + t * 0.36,
-      rateJitter: 0.04,
-      delay: 0.016,
-      pan: -p * 0.45,
-      wet: 0.32
-    });
-    if (t >= 0.28) {
-      playSfxSampleSoon('cube_boing', {
-        vol: 0.09 + t * 0.18,
-        rate: 0.88 + t * 0.38,
-        rateJitter: 0.03,
+    const spd = clamp(pullSpeed, 0, 1);
+    if (t < 0.025 && spd < 0.03) {
+      cubeStretch.prevTension = 0;
+      stopCubeStretch();
+      return;
+    }
+    if (!ensureCubeStretchVoice()) return;
+
+    const now = ctx.currentTime;
+    const smooth = 0.028;
+    const velBend = clamp(signedVel, -1, 1) * 0.09;
+
+    // Brisk initial pull onset: subtle real rubber squish grip accent
+    if (cubeStretch.prevTension < 0.14 && t >= 0.16 && spd > 0.28 && (now - cubeStretch.lastOnsetAt) > 0.36) {
+      cubeStretch.lastOnsetAt = now;
+      playSfxSampleSoon('cube_stretch_2', {
+        vol: 0.10 + spd * 0.08,
+        rate: 0.88 + t * 0.26,
+        rateJitter: 0.04,
         filterType: 'lowpass',
-        filterFreq: 3800 + t * 1800,
-        maxDur: 0.44,
-        delay: 0.010,
-        pan: p * 0.5,
-        wet: 0.36,
-        echo: 0.09
+        filterFreq: 2600 + spd * 1400,
+        maxDur: 0.24,
+        pan: clamp(pan, -0.5, 0.5),
+        wet: 0.22
       });
     }
-    if (flingSpeed > 5.5) {
-      playSfxSampleSoon('cube_settle', {
-        vol: clamp(0.11 + (flingSpeed - 5.5) * 0.012, 0.11, 0.22),
-        rate: clamp(1.02 + flingSpeed * 0.025, 1.0, 1.48),
+    cubeStretch.prevTension = t;
+
+    // Pitch & timbre track real elastic stretch tension + pull direction
+    const rateA = clamp(0.76 + t * 0.68 + velBend, 0.62, 1.56);
+    const rateB = clamp((0.72 + t * 0.60 + velBend * 0.85) * 0.89, 0.58, 1.42);
+    const cutoff = clamp(1350 + t * 3400 + spd * 1150, 1100, 6200);
+
+    // Audible strictly while actively stretching/moving, plus a delicate taut strain whisper at peak pull
+    const holdA = t > 0.62 ? (t - 0.62) * 0.048 : 0;
+    const holdB = t > 0.55 ? (t - 0.55) * 0.032 : 0;
+    const gainA = clamp(spd * (0.16 + t * 0.24) + holdA, 0.0001, 0.38);
+    const gainB = clamp(spd * (0.10 + t * 0.16) + holdB, 0.0001, 0.25);
+
+    if (cubeStretch.layerA) {
+      cubeStretch.layerA.src.playbackRate.setTargetAtTime(rateA, now, smooth);
+      cubeStretch.layerA.gain.gain.setTargetAtTime(gainA, now, 0.028);
+    }
+    if (cubeStretch.layerB) {
+      cubeStretch.layerB.src.playbackRate.setTargetAtTime(rateB, now, smooth);
+      cubeStretch.layerB.gain.gain.setTargetAtTime(gainB, now, 0.030);
+    }
+
+    cubeStretch.toneFilter.frequency.setTargetAtTime(cutoff, now, smooth);
+    if (cubeStretch.panner) {
+      cubeStretch.panner.pan.setTargetAtTime(clamp(pan, -0.55, 0.55), now, 0.03);
+    }
+    cubeStretch.masterGain.gain.setTargetAtTime(1.0, now, 0.020);
+  }
+
+  function stopCubeStretch() {
+    cubeStretch.prevTension = 0;
+    if (!cubeStretch.busReady || !ctx) return;
+    const now = ctx.currentTime;
+    cubeStretch.masterGain.gain.setTargetAtTime(0.0001, now, 0.022);
+    if (cubeStretch.layerA) cubeStretch.layerA.gain.gain.setTargetAtTime(0.0001, now, 0.020);
+    if (cubeStretch.layerB) cubeStretch.layerB.gain.gain.setTargetAtTime(0.0001, now, 0.020);
+  }
+
+  function playCubeStretch(tension = 0.5, pan = 0) {
+    // Legacy one-shot alias delegates gently into the real-sample continuous voice
+    updateCubeStretch(tension, 0.55, 0.4, pan);
+  }
+
+  function playCubeSnap(tension = 0.6, flingSpeed = 0, pan = 0) {
+    stopCubeStretch();
+    if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
+    const t = clamp(tension, 0, 1);
+    const p = clamp(pan, -0.55, 0.55);
+
+    // 1. Authentic studio-recorded rubber band snap (scales crispness & pitch with tension)
+    playSfxSampleSoon('cube_rubber_snap', {
+      vol: 0.22 + t * 0.24,
+      rate: 0.86 + t * 0.34,
+      rateJitter: 0.04,
+      filterType: 'lowpass',
+      filterFreq: 4800 + t * 2800,
+      pan: p,
+      wet: 0.26,
+      echo: 0.05
+    });
+
+    // 2. Physical elastic recoil thud (warm low-mid rubber body weight)
+    playSfxSampleSoon('cube_thud', {
+      vol: 0.16 + t * 0.24,
+      rate: 0.84 + t * 0.30,
+      rateJitter: 0.03,
+      filterType: 'lowpass',
+      filterFreq: 2100 + t * 1800,
+      delay: 0.006,
+      pan: p * 0.6,
+      wet: 0.28,
+      echo: 0.04
+    });
+
+    // 3. Genuine rubber band twang on medium-to-high tension snaps
+    if (t >= 0.22) {
+      playSfxSampleSoon('cube_twang', {
+        vol: 0.09 + (t - 0.22) * 0.24,
+        rate: 0.86 + t * 0.28,
+        rateJitter: 0.03,
         filterType: 'lowpass',
-        filterFreq: 4800,
+        filterFreq: 2400 + t * 1600,
+        delay: 0.014,
+        pan: -p * 0.35,
+        wet: 0.30,
+        echo: 0.05
+      });
+    }
+
+    // 4. Subtle crisp pop & translucent crystal sheen on strong releases or flings
+    playSfxSampleSoon(['cube_snap_1', 'cube_snap_2'], {
+      vol: 0.08 + t * 0.09,
+      rate: 0.92 + t * 0.28,
+      rateJitter: 0.04,
+      filterType: 'lowpass',
+      filterFreq: 4400 + t * 1400,
+      pan: -p * 0.25,
+      wet: 0.24
+    });
+    if (t > 0.44 || flingSpeed > 7.5) {
+      playSfxSampleSoon('cube_glass', {
+        vol: clamp(0.06 + t * 0.08, 0.06, 0.14),
+        rate: clamp(0.95 + t * 0.36, 0.9, 1.42),
+        filterType: 'lowpass',
+        filterFreq: 6200,
+        delay: 0.018,
         pan: p,
-        wet: 0.30
+        wet: 0.36
       });
     }
   }
@@ -3690,40 +3970,55 @@ export const SFX = (() => {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const s = clamp(speed, 0, 1);
     const p = clamp(pan, -0.5, 0.5);
-    playSfxSampleSoon('cube_settle', {
-      vol: 0.09 + s * 0.08,
-      rate: 0.98 + s * 0.48,
+    playSfxSampleSoon('cube_grab', {
+      vol: 0.06 + s * 0.06,
+      rate: 1.04 + s * 0.34,
       rateJitter: 0.05,
       filterType: 'lowpass',
-      filterFreq: 3800 + s * 1800,
-      maxDur: 0.14,
+      filterFreq: 3800 + s * 1400,
       pan: p,
-      wet: 0.24
+      wet: 0.22
     });
-    playSfxSampleSoon('cube_grab', {
-      vol: 0.07 + s * 0.05,
-      rate: 1.08 + s * 0.32,
-      rateJitter: 0.04,
-      filterType: 'lowpass',
-      filterFreq: 4200,
-      pan: p,
-      wet: 0.20
-    });
+    if (s > 0.45) {
+      playSfxSampleSoon('cube_glass', {
+        vol: 0.03 + s * 0.04,
+        rate: 1.02 + s * 0.32,
+        filterType: 'lowpass',
+        filterFreq: 5200,
+        delay: 0.008,
+        pan: p,
+        wet: 0.32
+      });
+    }
   }
 
   function playCubeBounce(strength = 0.5, pan = 0) {
     if (!unlocked || cfg.sfxMuted || !ensureContext()) return;
     const s = clamp(strength, 0.1, 1);
     const p = clamp(pan, -0.5, 0.5);
-    playSfxSampleSoon('cube_poke_2', {
-      vol: 0.08 + s * 0.13,
-      rate: 0.74 + s * 0.26,
+
+    // 1. Real hollow rubbery rebound tap (balloon hit foley)
+    playSfxSampleSoon('cube_bounce', {
+      vol: 0.16 + s * 0.22,
+      rate: 0.84 + s * 0.28,
       rateJitter: 0.04,
       filterType: 'lowpass',
-      filterFreq: 2400 + s * 1800,
+      filterFreq: 2200 + s * 1800,
       pan: p,
-      wet: 0.28,
-      echo: 0.05
+      wet: 0.26,
+      echo: 0.04
+    });
+
+    // 2. Soft physical elastic body thud underneath
+    playSfxSampleSoon('cube_thud', {
+      vol: 0.08 + s * 0.14,
+      rate: 0.88 + s * 0.24,
+      rateJitter: 0.03,
+      filterType: 'lowpass',
+      filterFreq: 1500 + s * 1100,
+      delay: 0.006,
+      pan: p * 0.7,
+      wet: 0.24
     });
   }
 
@@ -4786,6 +5081,8 @@ export const SFX = (() => {
     playCubeGrab,
     playCubePoke,
     playCubeStretch,
+    updateCubeStretch,
+    stopCubeStretch,
     playCubeSnap,
     playCubeSpinTick,
     playCubeBounce,

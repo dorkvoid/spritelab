@@ -82,7 +82,7 @@ import { getHubWorld, HUB_WORLD_ID } from '../hubworld.js';
 import { getRemixOriginLabel, isBrowserOnline, isRemixSprite } from '../integrity.js';
 import { getHomePersonalWorld, state } from '../state.js';
 import { setCloudAuthMessage, updateCloudUI } from './cloudUI.js';
-import { openPlayerProfile, syncProfileCustomizerFromState } from './profileModal.js';
+import { closeProfilePopouts, isProfilePopoutOpen, openPlayerProfile, syncProfileCustomizerFromState } from './profileModal.js';
 import { closeTopbarPopovers } from './topbar.js';
 import { countWorldTiles, renderWorldPreviewCanvas } from './worlds.js';
 
@@ -182,6 +182,9 @@ export function tickDiscoverAnimations() {
 }
 
 function updateHeaderTabsUI() {
+  if (activeTab !== 'account' || publishMode) {
+    closeProfilePopouts();
+  }
   const isBrowseTab = activeTab === 'worlds' || activeTab === 'creations';
   if (discoverTabWorlds) {
     const on = !publishMode && activeTab === 'worlds';
@@ -1506,6 +1509,10 @@ export function openDiscoverModal(initialTab = null, opts = null) {
 }
 
 export function handleDiscoverEscape() {
+  if (isProfilePopoutOpen()) {
+    closeProfilePopouts();
+    return;
+  }
   if (inspectedRow) {
     closeInspector();
     return;
@@ -1521,6 +1528,7 @@ export function handleDiscoverEscape() {
 
 export function closeDiscoverModal() {
   if (!discoverModal) return;
+  closeProfilePopouts();
   if (document.activeElement && discoverModal.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }
