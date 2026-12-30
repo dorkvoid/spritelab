@@ -9710,19 +9710,37 @@ function getNameplateSprite(label, dpr) {
   return entry;
 }
 
-function drawPlayerNameplate(footSx, footSy, rawName, _accentColor, maxViewX) {
+function drawPlayerNameplate(footSx, footSy, rawName, _accentColor, maxViewX, hovered = false, outRect = null) {
   const label = String(rawName || 'PLAYER').trim().slice(0, 20);
-  if (!label) return;
+  if (!label) return false;
   const dpr = viewport.dpr || 1;
   const sprite = getNameplateSprite(label, dpr);
   const bx = Math.round(clamp(footSx - sprite.cssW * 0.5, 4, maxViewX - sprite.cssW - 4));
   const by = Math.round(footSy + 5 - sprite.padY);
-  if (by > viewport.height + 28 || by + sprite.cssH < -28) return;
+  if (by > viewport.height + 28 || by + sprite.cssH < -28) return false;
+
+  if (outRect) {
+    outRect.x = bx;
+    outRect.y = by;
+    outRect.w = sprite.cssW;
+    outRect.h = sprite.cssH;
+    outRect.valid = true;
+  }
 
   const prevAlpha = wCtx.globalAlpha;
-  wCtx.globalAlpha = prevAlpha * NAMEPLATE_ALPHA;
+  wCtx.globalAlpha = hovered ? prevAlpha : (prevAlpha * NAMEPLATE_ALPHA);
   wCtx.drawImage(sprite.canvas, 0, 0, sprite.canvas.width, sprite.canvas.height, bx, by, sprite.cssW, sprite.cssH);
+  if (hovered) {
+    const ux = bx + 5;
+    const uw = Math.max(8, sprite.cssW - 10);
+    const uy = by + sprite.cssH - 2;
+    wCtx.fillStyle = '#000000';
+    wCtx.fillRect(ux - 1, uy - 1, uw + 2, 4);
+    wCtx.fillStyle = '#ffd48c';
+    wCtx.fillRect(ux, uy, uw, 2);
+  }
   wCtx.globalAlpha = prevAlpha;
+  return true;
 }
 
 function drawOnlinePlayerOverlays(world, alpha) {
@@ -9744,7 +9762,9 @@ function drawOnlinePlayerOverlays(world, alpha) {
   // Remote peer under-foot nameplates + above-head notes & chat bubbles
   if (hasPeers) {
     for (const peer of runtime.remotePeers.values()) {
-      if (!peer || peer.areaName !== myArea) continue;
+      if (!peer) continue;
+      if (peer._nameRect) peer._nameRect.valid = false;
+      if (peer.areaName !== myArea) continue;
       const pColor = peer.color || '#7be098';
       const pBody = peer.bodyId ? getSpriteById(peer.bodyId) : null;
       const pTopOff = pBody ? Math.max(TILE, pBody.size || TILE) : TILE;
@@ -9753,7 +9773,9 @@ function drawOnlinePlayerOverlays(world, alpha) {
       if (footScr.sx < -120 || footScr.sx > maxViewX + 120 || footScr.sy < -100 || headScr.sy > viewport.height + 100) continue;
 
       if (inOnlineServer) {
-        drawPlayerNameplate(footScr.sx, footScr.sy, peer.name || 'PLAYER', pColor, maxViewX);
+        if (!peer._nameRect) peer._nameRect = { x: 0, y: 0, w: 0, h: 0, valid: false };
+        const isPeerHovered = Boolean(pointer.inWorld && pointer.hoverPeerId && pointer.hoverPeerId === peer.id);
+        drawPlayerNameplate(footScr.sx, footScr.sy, peer.name || 'PLAYER', pColor, maxViewX, isPeerHovered, peer._nameRect);
       }
 
       wCtx.font = '16px "Pixellari", monospace';
@@ -9818,7 +9840,8 @@ function drawOnlinePlayerOverlays(world, alpha) {
     if (selfFoot.sx >= -120 && selfFoot.sx <= maxViewX + 120) {
       wCtx.save();
       wCtx.globalAlpha = selfPlateAlpha;
-      drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX);
+      const isSelfHovered = Boolean(pointer.inWorld && pointer.hoverPeerId === '__self__');
+      drawPlayerNameplate(selfFoot.sx, selfFoot.sy, runtime.onlineRoom.name, runtime.onlineRoom.color, maxViewX, isSelfHovered);
       wCtx.restore();
     }
   }

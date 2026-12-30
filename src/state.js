@@ -340,6 +340,7 @@ export const pointer = {
   wirePickKey: null,          // 'tx,ty' for two-click wiring in Blueprint mode
   hoverWireIdx: -1,           // index into world.wires under cursor in Blueprint mode
   hoverPeer: false,           // hovering a live player in PLAY mode
+  hoverPeerId: null,          // remote peer id currently hovered (or '__self__')
   jointStartKey: null         // 'tx,ty' while dragging LINK physics joint tool
 };
 

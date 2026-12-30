@@ -141,7 +141,8 @@ import {
   toggleWorldJoint,
   toggleWorldWire,
   undoWorldEdit,
-  updateCoordReadout
+  updateCoordReadout,
+  worldToScreen
 } from '../world.js';
 
 let lastManualRespawnUiTime = -10;
@@ -162,41 +163,77 @@ function findDynamicAtWorld(wx, wy) {
   return best;
 }
 
-function findRemotePeerAtWorld(world, wx, wy) {
+function findRemotePeerAtScreen(world, sx, sy) {
   if (!runtime.remotePeers || runtime.remotePeers.size === 0) return null;
   const myArea = getWorldCanonicalAreaKey(world);
+  const inOnline = Boolean(runtime.onlineRoom && runtime.onlineRoom.active);
+  const zoom = Math.max(0.5, camera.zoom || 1);
   let best = null;
-  let bestDist = Infinity;
+  let bestScore = Infinity;
+
   for (const peer of runtime.remotePeers.values()) {
     if (!peer || peer.areaName !== myArea) continue;
     const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
     const drawDim = bodySp ? (bodySp.size || TILE) : TILE;
+    const mountSp = !peer.dead && peer.mountId ? getSpriteById(peer.mountId) : null;
+    const mountLift = mountSp ? Math.round((mountSp.size || TILE) * 0.26) : 0;
+    const hatLift = (!peer.dead && peer.wear && peer.wear.HAT) ? 8 : 0;
+
     const footCx = peer.x + TILE * 0.5;
     const footY = peer.y + TILE;
-    const halfW = Math.max(15, drawDim * 0.58);
-    const topY = footY - Math.max(TILE + 6, drawDim + 4);
-    const botY = footY + 20;
-    if (wx >= footCx - halfW && wx <= footCx + halfW && wy >= topY && wy <= botY) {
-      const cy = (topY + footY) * 0.5;
-      const d = Math.hypot(wx - footCx, wy - cy);
-      if (d < bestDist) {
-        bestDist = d;
-        best = peer;
+    const footScr = worldToScreen(footCx, footY);
+
+    // Generous zoom-independent screen-pixel hitbox around character body (easy to click even when moving or zoomed out)
+    const rawW = (peer.laying ? Math.max(drawDim * 1.15, TILE + 8) : Math.max(drawDim, TILE)) * zoom;
+    const rawH = (Math.max(drawDim, TILE) + mountLift + hatLift) * zoom;
+    const padX = 14;
+    const padTop = 14;
+    const padBot = 10;
+    const halfW = Math.max(22, rawW * 0.5 + padX);
+    const bodyH = Math.max(46, rawH + padTop + padBot);
+    const bodyL = footScr.sx - halfW;
+    const bodyR = footScr.sx + halfW;
+    const bodyT = footScr.sy - (rawH + padTop);
+    const bodyB = Math.max(footScr.sy + padBot, bodyT + bodyH);
+
+    let hit = sx >= bodyL && sx <= bodyR && sy >= bodyT && sy <= bodyB;
+
+    // Exact rendered nameplate hit box so clicking any part of any-length username opens their profile cleanly
+    let hitName = false;
+    if (!hit && inOnline) {
+      const nr = peer._nameRect;
+      if (nr && nr.valid) {
+        hitName = sx >= nr.x - 8 && sx <= nr.x + nr.w + 8 && sy >= nr.y - 6 && sy <= nr.y + nr.h + 6;
+      } else {
+        hitName = sx >= footScr.sx - 44 && sx <= footScr.sx + 44 && sy >= footScr.sy - 2 && sy <= footScr.sy + 32;
       }
+      if (hitName) hit = true;
+    }
+
+    if (!hit) continue;
+
+    const cy = footScr.sy - rawH * 0.5;
+    const score = Math.hypot(sx - footScr.sx, sy - cy) + (hitName ? 18 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      best = peer;
     }
   }
   return best;
 }
 
-function isSelfAtWorld(wx, wy) {
+function isSelfAtScreen(sx, sy) {
   if (player.dead) return false;
   const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
   const drawDim = bodySp ? (bodySp.size || TILE) : TILE;
-  const footCx = player.x + player.w * 0.5;
-  const footY = player.y + player.h;
-  const halfW = Math.max(11, drawDim * 0.48);
-  const topY = footY - Math.max(TILE + 4, drawDim + 2);
-  return wx >= footCx - halfW && wx <= footCx + halfW && wy >= topY && wy <= footY;
+  const zoom = Math.max(0.5, camera.zoom || 1);
+  const footScr = worldToScreen(player.x + player.w * 0.5, player.y + player.h);
+  const rawW = Math.max(drawDim, TILE) * zoom;
+  const rawH = Math.max(drawDim, TILE) * zoom;
+  const halfW = Math.max(18, rawW * 0.5 + 8);
+  const topY = footScr.sy - (rawH + 10);
+  const botY = footScr.sy + 6;
+  return sx >= footScr.sx - halfW && sx <= footScr.sx + halfW && sy >= topY && sy <= botY;
 }
 
 export function updatePointerCoords(e) {
@@ -535,8 +572,8 @@ export function initWorldPointerEvents() {
         return;
       }
 
-      // Left-Click over another live player in PLAY mode -> open unfocused Profile Pop-Out right beside them!
-      const hitPeer = findRemotePeerAtWorld(playWorld, wPos.wx, wPos.wy);
+      // Left-Click over another live player (body or nameplate) in PLAY mode -> open unfocused Profile Popup!
+      const hitPeer = findRemotePeerAtScreen(playWorld, pointer.screenX, pointer.screenY);
       if (hitPeer) {
         SFX.playButton('soft');
         openPlayerProfile({
@@ -551,8 +588,8 @@ export function initWorldPointerEvents() {
         return;
       }
 
-      // Empty-handed Left-Click over your own character in PLAY mode -> open your own unfocused Profile Pop-Out!
-      if (!state.selectedSpriteId && !state.selectedStructureId && isSelfAtWorld(wPos.wx, wPos.wy)) {
+      // Empty-handed Left-Click over your own character in PLAY mode -> open your own unfocused Profile Popup!
+      if (!state.selectedSpriteId && !state.selectedStructureId && isSelfAtScreen(pointer.screenX, pointer.screenY)) {
         SFX.playButton('soft');
         openPlayerProfile({
           isSelf: true,
@@ -933,18 +970,22 @@ export function initWorldPointerEvents() {
       worldStage.classList.toggle('play-media-ready', hitMedia);
       if (hitMedia) {
         pointer.hoverPeer = false;
+        pointer.hoverPeerId = null;
         worldStage.classList.remove('play-peer-ready');
         runtime.hoverDynKey = null;
         worldStage.classList.remove('play-grab-ready');
       } else {
-        const wPos = screenToWorld(pointer.screenX, pointer.screenY);
-        const hPeer = Boolean(findRemotePeerAtWorld(getActiveWorld(), wPos.wx, wPos.wy)) || (emptyHand && isSelfAtWorld(wPos.wx, wPos.wy));
+        const remoteHit = findRemotePeerAtScreen(getActiveWorld(), pointer.screenX, pointer.screenY);
+        const selfHit = !remoteHit && emptyHand && isSelfAtScreen(pointer.screenX, pointer.screenY);
+        const hPeer = Boolean(remoteHit || selfHit);
         pointer.hoverPeer = hPeer;
+        pointer.hoverPeerId = remoteHit ? (remoteHit.id || null) : (selfHit ? '__self__' : null);
         worldStage.classList.toggle('play-peer-ready', hPeer);
         if (hPeer) {
           runtime.hoverDynKey = null;
           worldStage.classList.remove('play-grab-ready');
         } else if (emptyHand) {
+          const wPos = screenToWorld(pointer.screenX, pointer.screenY);
           const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
           runtime.hoverDynKey = hDyn ? hDyn.key : null;
           worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
@@ -956,6 +997,7 @@ export function initWorldPointerEvents() {
     } else if (pointer.action !== 'grabDyn') {
       pointer.hoverMediaBadge = false;
       pointer.hoverPeer = false;
+      pointer.hoverPeerId = null;
       worldStage.classList.remove('play-media-ready');
       worldStage.classList.remove('play-peer-ready');
       runtime.hoverDynKey = null;
@@ -1017,6 +1059,7 @@ export function initWorldPointerEvents() {
     pointer.inWorld = false;
     pointer.hoverMediaBadge = false;
     pointer.hoverPeer = false;
+    pointer.hoverPeerId = null;
     worldStage.classList.remove('play-media-ready', 'play-peer-ready');
   });
 }
