@@ -2,7 +2,7 @@ import { SFX } from '../audio.js';
 import {
   isDynamicCompanion,
   isMotionBarEligible,
-  MOTION_BAR_SLOTS,
+  sanitizeMotionBarIds,
   sanitizeMotionOpts,
   TILE
 } from '../constants.js';
@@ -12,7 +12,10 @@ import {
   motionBarBodyName,
   motionBarCloseBtn,
   motionBarHint,
+  motionBarScrollLeft,
+  motionBarScrollRight,
   motionBarSlots,
+  motionPickerCloseBtn,
   motionPickerList,
   motionPickerPop,
   showToast,
@@ -29,13 +32,15 @@ import { renderSidebar } from './sidebar.js';
 import { updateTopUI } from './topbar.js';
 import { clamp, getTileFxColors } from '../utils.js';
 
-let pickerSlotIdx = -1;
+let pickerOpen = false;
+let hoverPreviewTimer = null;
+let dragSlotFromIdx = -1;
 
 /* =========================================================================
-   PER-BODY MOTION BAR & ENHANCED BODY MOTION PLAYBACK
+   PER-BODY MOTION BAR & ENHANCED BODY MOTION PLAYBACK (UNLIMITED SLOTS)
    Press Down/S while idle on ground to open, Left/Right to pick slot,
-   Space/Enter or 1-8 to trigger, Up/W/Esc to exit.
-   Stores eligible Body Motions & Attachable/Follows Dynamics per Body.
+   Space/Enter or 1-9 to trigger, Ctrl+Click or × to remove, Up/W/Esc to close.
+   Stores unlimited eligible Body Motions & Attachable/Follows Dynamics per Body.
    ========================================================================= */
 export function getActiveBodyBarKey() {
   return state.equippedBodyId || '__wireframe__';
@@ -45,18 +50,12 @@ export function getBodyMotionSlots(bodyKey = getActiveBodyBarKey()) {
   if (!state.bodyMotionBars || typeof state.bodyMotionBars !== 'object') {
     state.bodyMotionBars = {};
   }
-  const raw = state.bodyMotionBars[bodyKey];
-  const slots = new Array(MOTION_BAR_SLOTS).fill(null);
-  if (Array.isArray(raw)) {
-    for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, raw.length); i++) {
-      const id = raw[i];
-      if (!id) continue;
-      const sp = getSpriteById(id);
-      if (isMotionBarEligible(sp)) slots[i] = id;
-    }
-  }
-  state.bodyMotionBars[bodyKey] = slots;
-  return slots;
+  const clean = sanitizeMotionBarIds(
+    state.bodyMotionBars[bodyKey],
+    id => isMotionBarEligible(getSpriteById(id))
+  );
+  state.bodyMotionBars[bodyKey] = clean;
+  return clean;
 }
 
 export function pruneMotionBars() {
@@ -73,11 +72,11 @@ export function pruneMotionBars() {
       changed = true;
       continue;
     }
-    for (let i = 0; i < arr.length; i++) {
-      if (arr[i] && !isMotionBarEligible(getSpriteById(arr[i]))) {
-        arr[i] = null;
-        changed = true;
-      }
+    const cleaned = sanitizeMotionBarIds(arr, id => isMotionBarEligible(getSpriteById(id)));
+    if (cleaned.length !== arr.length) {
+      if (cleaned.length > 0) state.bodyMotionBars[bKey] = cleaned;
+      else delete state.bodyMotionBars[bKey];
+      changed = true;
     }
   }
   if (changed && state.motionBarOpen) {
@@ -85,30 +84,62 @@ export function pruneMotionBars() {
   }
 }
 
-export function assignMotionSlot(slotIdx, spriteId) {
-  const idx = clamp(Math.floor(slotIdx), 0, MOTION_BAR_SLOTS - 1);
-  const slots = getBodyMotionSlots();
-  if (!spriteId) {
-    slots[idx] = null;
-    savePrefsNow();
-    renderMotionBar();
-    return true;
-  }
+export function addMotionToBar(spriteId, insertIdx = -1) {
   const sp = getSpriteById(spriteId);
   if (!isMotionBarEligible(sp)) {
     SFX.playError();
     showToast('ONLY MOTIONS & ATTACHABLE DYNAMICS FIT HERE');
     return false;
   }
-  // Move cleanly if already assigned to another slot on this body
+  const slots = getBodyMotionSlots();
   const prevIdx = slots.indexOf(spriteId);
-  if (prevIdx >= 0 && prevIdx !== idx) slots[prevIdx] = null;
-  slots[idx] = spriteId;
-  state.motionBarSlot = idx;
+  let targetIdx = (Number.isInteger(insertIdx) && insertIdx >= 0 && insertIdx <= slots.length)
+    ? insertIdx
+    : slots.length;
+  if (prevIdx >= 0) {
+    slots.splice(prevIdx, 1);
+    if (targetIdx > prevIdx) targetIdx = Math.max(0, targetIdx - 1);
+  }
+  targetIdx = clamp(targetIdx, 0, slots.length);
+  slots.splice(targetIdx, 0, spriteId);
+  state.motionBarSlot = targetIdx;
   savePrefsNow();
   SFX.playPickup();
-  renderMotionBar();
+  renderMotionBar(true);
+  if (pickerOpen) renderMotionPickerList();
   return true;
+}
+
+export function removeMotionFromBar(slotIdx) {
+  const slots = getBodyMotionSlots();
+  const idx = Math.floor(slotIdx);
+  if (idx < 0 || idx >= slots.length) return false;
+  slots.splice(idx, 1);
+  state.motionBarSlot = clamp(state.motionBarSlot || 0, 0, slots.length);
+  savePrefsNow();
+  SFX.playDeselect();
+  renderMotionBar();
+  if (pickerOpen) renderMotionPickerList();
+  return true;
+}
+
+export function reorderMotionSlot(fromIdx, toIdx) {
+  const slots = getBodyMotionSlots();
+  const from = Math.floor(fromIdx);
+  const to = clamp(Math.floor(toIdx), 0, Math.max(0, slots.length - 1));
+  if (from < 0 || from >= slots.length || from === to) return false;
+  const [moved] = slots.splice(from, 1);
+  slots.splice(to, 0, moved);
+  state.motionBarSlot = to;
+  savePrefsNow();
+  SFX.playButton('soft');
+  renderMotionBar(true);
+  return true;
+}
+
+export function assignMotionSlot(slotIdx, spriteId) {
+  if (!spriteId) return removeMotionFromBar(slotIdx);
+  return addMotionToBar(spriteId, Number.isInteger(slotIdx) ? slotIdx : -1);
 }
 
 export function spawnMotionParticleBurstAt(kind, cx, topY, facing = 1, sp = null) {
@@ -374,146 +405,248 @@ export function stepActiveMotion(dt) {
   }
 }
 
-function closeMotionPicker() {
-  pickerSlotIdx = -1;
-  if (motionPickerPop) motionPickerPop.classList.remove('open');
+function stopHoverPreview() {
+  if (hoverPreviewTimer) {
+    clearInterval(hoverPreviewTimer);
+    hoverPreviewTimer = null;
+  }
 }
 
-function openMotionPickerForSlot(slotIdx) {
-  if (!motionPickerPop || !motionPickerList) return;
-  pickerSlotIdx = slotIdx;
+function drawMotionSpriteFrame(canvas, sp, frameIdx = 0) {
+  if (!canvas || !sp) return;
+  const cCtx = canvas.getContext('2d');
+  if (!cCtx) return;
+  cCtx.setTransform(1, 0, 0, 1, 0, 0);
+  cCtx.imageSmoothingEnabled = false;
+  cCtx.clearRect(0, 0, canvas.width, canvas.height);
+  if (sp.type === 'DYNAMIC' && sp._canvases) {
+    drawDynamicSpriteToThumb(cCtx, sp, frameIdx);
+  } else if (sp._canvases && sp._canvases.length > 0) {
+    if (sp.type === 'BODY' && sp.subType === 'MOTION') {
+      const f0 = sp._canvases[0] && hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
+      const f1 = sp._canvases[1] && hasCanvasPixels(sp._canvases[1]) ? sp._canvases[1] : null;
+      const iconC = (frameIdx & 1) && f1 ? f1 : (f0 || f1 || sp._canvases[0]);
+      if (iconC) cCtx.drawImage(iconC, 0, 0);
+    } else {
+      const iconC = sp._canvases[frameIdx % sp._canvases.length] || sp._canvases[0];
+      if (iconC) cCtx.drawImage(iconC, 0, 0);
+    }
+  }
+}
+
+export function isMotionPickerOpen() {
+  return Boolean(pickerOpen && motionPickerPop && motionPickerPop.classList.contains('open'));
+}
+
+export function closeMotionPicker() {
+  const wasOpen = pickerOpen;
+  pickerOpen = false;
+  if (motionPickerPop) motionPickerPop.classList.remove('open');
+  return wasOpen;
+}
+
+function renderMotionPickerList() {
+  if (!motionPickerList) return;
   const eligible = state.sprites.filter(isMotionBarEligible);
+  const currentIds = new Set(getBodyMotionSlots());
   motionPickerList.innerHTML = '';
 
   if (eligible.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'motion-picker-empty';
-    empty.textContent = 'Create a Motion or Attachable Dynamic first!';
+    empty.textContent = 'Create a Motion or Attachable Dynamic first.';
     motionPickerList.appendChild(empty);
-  } else {
-    for (const sp of eligible) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn motion-picker-item';
-      const c = document.createElement('canvas');
-      c.width = sp.size;
-      c.height = sp.size;
-      const cCtx = c.getContext('2d');
-      cCtx.imageSmoothingEnabled = false;
-      if (sp.type === 'DYNAMIC' && sp._canvases) {
-        drawDynamicSpriteToThumb(cCtx, sp, 0);
-      } else if (sp._canvases && sp._canvases.length > 0) {
-        const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
-          ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])
-          : sp._canvases[0];
-        if (iconC) cCtx.drawImage(iconC, 0, 0);
-      }
-      const lbl = document.createElement('span');
-      lbl.textContent = sp.name;
-      btn.appendChild(c);
-      btn.appendChild(lbl);
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        assignMotionSlot(slotIdx, sp.id);
-        closeMotionPicker();
-      });
-      motionPickerList.appendChild(btn);
-    }
+    return;
   }
 
+  for (let i = 0; i < eligible.length; i++) {
+    const sp = eligible[i];
+    const isAdded = currentIds.has(sp.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn motion-picker-item' + (isAdded ? ' is-added' : '');
+    btn.title = isAdded ? `${sp.name} (Click to remove)` : `${sp.name} (Click to add)`;
+
+    const c = document.createElement('canvas');
+    c.width = sp.size;
+    c.height = sp.size;
+    drawMotionSpriteFrame(c, sp, 0);
+
+    const lbl = document.createElement('span');
+    lbl.textContent = sp.name;
+
+    btn.appendChild(c);
+    btn.appendChild(lbl);
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const slots = getBodyMotionSlots();
+      const existingIdx = slots.indexOf(sp.id);
+      if (existingIdx >= 0) {
+        removeMotionFromBar(existingIdx);
+      } else {
+        addMotionToBar(sp.id);
+      }
+    });
+    motionPickerList.appendChild(btn);
+  }
+}
+
+function openMotionPicker() {
+  if (!motionPickerPop || !motionPickerList) return;
+  if (pickerOpen && motionPickerPop.classList.contains('open')) {
+    closeMotionPicker();
+    return;
+  }
+  pickerOpen = true;
+  renderMotionPickerList();
   motionPickerPop.classList.add('open');
 }
 
-export function renderMotionBar() {
-  if (!motionBar || !motionBarSlots) return;
-  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
-  if (motionBarBodyName) {
-    motionBarBodyName.textContent = bodySp ? bodySp.name : 'WIREFRAME';
+function updateMotionBarScrollArrows() {
+  if (!motionBarSlots || !motionBarScrollLeft || !motionBarScrollRight) return;
+  const maxScroll = Math.max(0, motionBarSlots.scrollWidth - motionBarSlots.clientWidth);
+  const overflows = maxScroll > 4;
+  motionBarScrollLeft.classList.toggle('visible', overflows);
+  motionBarScrollRight.classList.toggle('visible', overflows);
+  if (overflows) {
+    motionBarScrollLeft.disabled = motionBarSlots.scrollLeft <= 2;
+    motionBarScrollRight.disabled = motionBarSlots.scrollLeft >= maxScroll - 2;
   }
+}
+
+function setMotionBarLabel(sp, isAddSlot = false, totalCount = 0) {
+  if (!motionBarHint) return;
+  if (sp) {
+    const activeTag = (state.activeMotionId === sp.id || state.equippedDynamicId === sp.id) ? ' · ON' : '';
+    motionBarHint.textContent = `${sp.name}${activeTag}`;
+  } else if (isAddSlot) {
+    motionBarHint.textContent = totalCount > 0 ? 'ADD MOTION' : 'ADD OR DROP MOTIONS';
+  } else {
+    motionBarHint.textContent = 'MOTIONS';
+  }
+}
+
+export function renderMotionBar(scrollSelectedIntoView = false) {
+  if (!motionBar || !motionBarSlots) return;
+  stopHoverPreview();
 
   const slots = getBodyMotionSlots();
-  if (motionBarHint) {
-    const selIdx = clamp(state.motionBarSlot || 0, 0, MOTION_BAR_SLOTS - 1);
-    const selSp = slots[selIdx] ? getSpriteById(slots[selIdx]) : null;
-    if (selSp) {
-      const activeTag = (state.activeMotionId === selSp.id || state.equippedDynamicId === selSp.id) ? ' · ON' : '';
-      motionBarHint.textContent = `${selIdx + 1}. ${selSp.name}${activeTag} · SPACE USE`;
-    } else {
-      motionBarHint.textContent = 'A/D PICK · SPACE USE · S/ESC CLOSE';
-    }
+  const totalItems = slots.length + 1; // all assigned motions + trailing '+' add tile
+  const selIdx = clamp(state.motionBarSlot || 0, 0, totalItems - 1);
+  state.motionBarSlot = selIdx;
+
+  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+  if (motionBarBodyName) {
+    const bName = bodySp ? bodySp.name : 'WIREFRAME';
+    motionBarBodyName.textContent = slots.length > 0 ? `${bName} · ${slots.length}` : bName;
   }
+
+  const selSp = selIdx < slots.length ? getSpriteById(slots[selIdx]) : null;
+  setMotionBarLabel(selSp, selIdx === slots.length, slots.length);
+
+  const prevScrollLeft = motionBarSlots.scrollLeft;
   motionBarSlots.innerHTML = '';
 
-  for (let i = 0; i < MOTION_BAR_SLOTS; i++) {
+  let selectedEl = null;
+
+  for (let i = 0; i < slots.length; i++) {
     const sid = slots[i];
     const sp = sid ? getSpriteById(sid) : null;
-    const isSel = state.motionBarSlot === i;
-    const isActive = Boolean(sp && (state.activeMotionId === sp.id || state.equippedDynamicId === sp.id));
+    if (!sp) continue;
+    const isSel = selIdx === i;
+    const isActive = Boolean(state.activeMotionId === sp.id || state.equippedDynamicId === sp.id);
 
     const slot = document.createElement('div');
-    slot.className = 'motion-slot'
+    slot.className = 'motion-slot filled'
       + (isSel ? ' selected' : '')
-      + (isActive ? ' active' : '')
-      + (sp ? ' filled' : ' empty');
+      + (isActive ? ' active' : '');
     slot.dataset.slot = String(i);
-    slot.title = sp
-      ? `${sp.name} (Click or Space to play)`
-      : `Empty slot ${i + 1} (Click or drop a Motion here)`;
+    slot.draggable = true;
+    slot.title = `${sp.name} · Click to play · Ctrl+Click to remove`;
 
-    const num = document.createElement('span');
-    num.className = 'motion-slot-num';
-    num.textContent = String(i + 1);
-    slot.appendChild(num);
-
-    if (sp) {
-      const c = document.createElement('canvas');
-      c.width = sp.size;
-      c.height = sp.size;
-      c.className = 'px-art';
-      const cCtx = c.getContext('2d');
-      cCtx.imageSmoothingEnabled = false;
-      if (sp.type === 'DYNAMIC' && sp._canvases) {
-        drawDynamicSpriteToThumb(cCtx, sp, 0);
-      } else if (sp._canvases && sp._canvases.length > 0) {
-        const iconC = (sp.type === 'BODY' && sp.subType === 'MOTION')
-          ? (sp._canvases.find(hasCanvasPixels) || sp._canvases[0])
-          : sp._canvases[0];
-        if (iconC) cCtx.drawImage(iconC, 0, 0);
-      }
-      slot.appendChild(c);
-
-      const clr = document.createElement('button');
-      clr.type = 'button';
-      clr.className = 'motion-slot-clear';
-      clr.setAttribute('aria-label', 'Remove from slot');
-      clr.innerHTML = '<svg class="px-ico px-ico-12" style="width:10px;height:10px" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
-      clr.title = 'Remove from slot';
-      clr.addEventListener('click', e => {
-        e.stopPropagation();
-        assignMotionSlot(i, null);
-      });
-      slot.appendChild(clr);
-    } else {
-      const plus = document.createElement('span');
-      plus.className = 'motion-slot-plus';
-      plus.innerHTML = '<svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg>';
-      slot.appendChild(plus);
+    if (i < 9) {
+      const num = document.createElement('span');
+      num.className = 'motion-slot-num';
+      num.textContent = String(i + 1);
+      slot.appendChild(num);
     }
+
+    const c = document.createElement('canvas');
+    c.width = sp.size;
+    c.height = sp.size;
+    c.className = 'px-art';
+    const intScale = Math.max(1, Math.floor(64 / Math.max(1, sp.size)));
+    c.style.width = `${sp.size * intScale}px`;
+    c.style.height = `${sp.size * intScale}px`;
+    drawMotionSpriteFrame(c, sp, 0);
+    slot.appendChild(c);
+
+    const clr = document.createElement('button');
+    clr.type = 'button';
+    clr.className = 'motion-slot-clear';
+    clr.setAttribute('aria-label', 'Remove motion');
+    clr.innerHTML = '<svg class="px-ico px-ico-12" style="width:10px;height:10px" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
+    clr.title = 'Remove (Ctrl+Click)';
+    clr.addEventListener('click', e => {
+      e.stopPropagation();
+      removeMotionFromBar(i);
+    });
+    slot.appendChild(clr);
+
+    const hasAnimFrames = Boolean(
+      sp.type === 'BODY' && sp.subType === 'MOTION' &&
+      sp._canvases && sp._canvases.length >= 2 &&
+      hasCanvasPixels(sp._canvases[0]) && hasCanvasPixels(sp._canvases[1])
+    );
+
+    slot.addEventListener('mouseenter', () => {
+      setMotionBarLabel(sp, false, slots.length);
+      stopHoverPreview();
+      if (hasAnimFrames) {
+        let f = 1;
+        drawMotionSpriteFrame(c, sp, f);
+        hoverPreviewTimer = setInterval(() => {
+          f ^= 1;
+          drawMotionSpriteFrame(c, sp, f);
+        }, 280);
+      }
+    });
+    slot.addEventListener('mouseleave', () => {
+      stopHoverPreview();
+      if (hasAnimFrames) drawMotionSpriteFrame(c, sp, 0);
+      const curSlots = getBodyMotionSlots();
+      const curIdx = clamp(state.motionBarSlot || 0, 0, curSlots.length);
+      const curSp = curIdx < curSlots.length ? getSpriteById(curSlots[curIdx]) : null;
+      setMotionBarLabel(curSp, curIdx === curSlots.length, curSlots.length);
+    });
 
     slot.addEventListener('click', e => {
       e.stopPropagation();
-      state.motionBarSlot = i;
-      if (sp) {
-        closeMotionPicker();
-        triggerSlotSprite(sp);
-      } else {
-        renderMotionBar();
-        openMotionPickerForSlot(i);
+      if (e.ctrlKey || e.metaKey) {
+        removeMotionFromBar(i);
+        return;
       }
+      state.motionBarSlot = i;
+      closeMotionPicker();
+      triggerSlotSprite(sp);
+    });
+
+    slot.addEventListener('dragstart', e => {
+      dragSlotFromIdx = i;
+      slot.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.setData('text/spritelab-motion-idx', String(i));
+        e.dataTransfer.effectAllowed = 'move';
+      }
+    });
+    slot.addEventListener('dragend', () => {
+      dragSlotFromIdx = -1;
+      slot.classList.remove('is-dragging');
     });
 
     slot.addEventListener('dragover', e => {
       e.preventDefault();
+      e.stopPropagation();
       slot.classList.add('drag-over');
     });
     slot.addEventListener('dragleave', () => {
@@ -521,16 +654,89 @@ export function renderMotionBar() {
     });
     slot.addEventListener('drop', e => {
       e.preventDefault();
+      e.stopPropagation();
       slot.classList.remove('drag-over');
+      motionBarSlots.classList.remove('drag-over-rail');
+      const fromRaw = e.dataTransfer ? e.dataTransfer.getData('text/spritelab-motion-idx') : '';
+      if (fromRaw !== '') {
+        reorderMotionSlot(parseInt(fromRaw, 10), i);
+        return;
+      }
+      if (dragSlotFromIdx >= 0) {
+        const src = dragSlotFromIdx;
+        dragSlotFromIdx = -1;
+        reorderMotionSlot(src, i);
+        return;
+      }
       const droppedId = e.dataTransfer ? e.dataTransfer.getData('text/spritelab-id') : '';
       if (droppedId) {
         closeMotionPicker();
-        assignMotionSlot(i, droppedId);
+        addMotionToBar(droppedId, i);
       }
     });
 
+    if (isSel) selectedEl = slot;
     motionBarSlots.appendChild(slot);
   }
+
+  // Always show one clean trailing '+' Add / Drop tile (unlimited motions!)
+  const addSlot = document.createElement('div');
+  const isAddSel = selIdx === slots.length;
+  addSlot.className = 'motion-slot is-add' + (isAddSel ? ' selected' : '');
+  addSlot.dataset.slot = String(slots.length);
+  addSlot.title = 'Add motion (or drag from sidebar)';
+  const plus = document.createElement('span');
+  plus.className = 'motion-slot-plus';
+  plus.innerHTML = '<svg class="px-ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="5" y="2" width="2" height="8"/><rect x="2" y="5" width="8" height="2"/></svg>';
+  addSlot.appendChild(plus);
+
+  addSlot.addEventListener('mouseenter', () => {
+    setMotionBarLabel(null, true, slots.length);
+  });
+  addSlot.addEventListener('mouseleave', () => {
+    const curSlots = getBodyMotionSlots();
+    const curIdx = clamp(state.motionBarSlot || 0, 0, curSlots.length);
+    const curSp = curIdx < curSlots.length ? getSpriteById(curSlots[curIdx]) : null;
+    setMotionBarLabel(curSp, curIdx === curSlots.length, curSlots.length);
+  });
+  addSlot.addEventListener('click', e => {
+    e.stopPropagation();
+    state.motionBarSlot = slots.length;
+    openMotionPicker();
+  });
+  addSlot.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    addSlot.classList.add('drag-over');
+  });
+  addSlot.addEventListener('dragleave', () => {
+    addSlot.classList.remove('drag-over');
+  });
+  addSlot.addEventListener('drop', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    addSlot.classList.remove('drag-over');
+    motionBarSlots.classList.remove('drag-over-rail');
+    const fromRaw = e.dataTransfer ? e.dataTransfer.getData('text/spritelab-motion-idx') : '';
+    if (fromRaw !== '') {
+      reorderMotionSlot(parseInt(fromRaw, 10), Math.max(0, slots.length - 1));
+      return;
+    }
+    const droppedId = e.dataTransfer ? e.dataTransfer.getData('text/spritelab-id') : '';
+    if (droppedId) {
+      closeMotionPicker();
+      addMotionToBar(droppedId);
+    }
+  });
+
+  if (isAddSel) selectedEl = addSlot;
+  motionBarSlots.appendChild(addSlot);
+
+  motionBarSlots.scrollLeft = prevScrollLeft;
+  if (scrollSelectedIntoView && selectedEl && typeof selectedEl.scrollIntoView === 'function') {
+    try { selectedEl.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }); } catch (_) {}
+  }
+  requestAnimationFrame(updateMotionBarScrollArrows);
 }
 
 function triggerSlotSprite(sp) {
@@ -566,7 +772,7 @@ export function openMotionBar() {
   if (state.mode !== 'PLAY' || isAnyModalOpen() || player.dead) return false;
   state.motionBarOpen = true;
   closeMotionPicker();
-  renderMotionBar();
+  renderMotionBar(true);
   motionBar.classList.add('open');
   emitWorldEvent('pocket:sync');
   SFX.playMotionBar(true);
@@ -574,6 +780,7 @@ export function openMotionBar() {
 }
 
 export function closeMotionBar(silent = false) {
+  stopHoverPreview();
   closeMotionPicker();
   if (!motionBar) return false;
   const wasOpen = Boolean(state.motionBarOpen || motionBar.classList.contains('open'));
@@ -587,22 +794,30 @@ export function closeMotionBar(silent = false) {
 export function navigateMotionBar(delta) {
   if (!state.motionBarOpen) return;
   closeMotionPicker();
-  state.motionBarSlot = (state.motionBarSlot + delta + MOTION_BAR_SLOTS) % MOTION_BAR_SLOTS;
+  const totalItems = getBodyMotionSlots().length + 1;
+  state.motionBarSlot = ((state.motionBarSlot || 0) + delta + totalItems) % totalItems;
   SFX.playButton('soft');
-  renderMotionBar();
+  renderMotionBar(true);
 }
 
 export function triggerSelectedMotionSlot(explicitIdx = null) {
-  const idx = explicitIdx !== null
-    ? clamp(Math.floor(explicitIdx), 0, MOTION_BAR_SLOTS - 1)
-    : clamp(state.motionBarSlot || 0, 0, MOTION_BAR_SLOTS - 1);
-  state.motionBarSlot = idx;
   const slots = getBodyMotionSlots();
-  const sid = slots[idx];
-  const sp = sid ? getSpriteById(sid) : null;
+  if (explicitIdx !== null) {
+    const idx = Math.floor(explicitIdx);
+    if (idx < 0 || idx >= slots.length) return false;
+    state.motionBarSlot = idx;
+    const sp = getSpriteById(slots[idx]);
+    return sp ? triggerSlotSprite(sp) : false;
+  }
+  const idx = clamp(state.motionBarSlot || 0, 0, slots.length);
+  state.motionBarSlot = idx;
+  if (idx >= slots.length) {
+    openMotionPicker();
+    return false;
+  }
+  const sp = getSpriteById(slots[idx]);
   if (!sp) {
-    renderMotionBar();
-    openMotionPickerForSlot(idx);
+    openMotionPicker();
     return false;
   }
   return triggerSlotSprite(sp);
@@ -655,10 +870,61 @@ export function initMotionBarUI() {
       closeMotionBar();
     });
   }
+  if (motionPickerCloseBtn) {
+    motionPickerCloseBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      closeMotionPicker();
+    });
+  }
+  if (motionBarScrollLeft && motionBarSlots) {
+    motionBarScrollLeft.addEventListener('click', e => {
+      e.stopPropagation();
+      motionBarSlots.scrollBy({ left: -240, behavior: 'smooth' });
+    });
+  }
+  if (motionBarScrollRight && motionBarSlots) {
+    motionBarScrollRight.addEventListener('click', e => {
+      e.stopPropagation();
+      motionBarSlots.scrollBy({ left: 240, behavior: 'smooth' });
+    });
+  }
+  if (motionBarSlots) {
+    motionBarSlots.addEventListener('scroll', updateMotionBarScrollArrows, { passive: true });
+    motionBarSlots.addEventListener('wheel', e => {
+      if (motionBarSlots.scrollWidth <= motionBarSlots.clientWidth + 4) return;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        e.preventDefault();
+        motionBarSlots.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+    motionBarSlots.addEventListener('dragover', e => {
+      e.preventDefault();
+      motionBarSlots.classList.add('drag-over-rail');
+    });
+    motionBarSlots.addEventListener('dragleave', e => {
+      if (!motionBarSlots.contains(e.relatedTarget)) {
+        motionBarSlots.classList.remove('drag-over-rail');
+      }
+    });
+    motionBarSlots.addEventListener('drop', e => {
+      e.preventDefault();
+      motionBarSlots.classList.remove('drag-over-rail');
+      const droppedId = e.dataTransfer ? e.dataTransfer.getData('text/spritelab-id') : '';
+      if (droppedId) {
+        closeMotionPicker();
+        addMotionToBar(droppedId);
+      }
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    if (state.motionBarOpen) updateMotionBarScrollArrows();
+  });
 
   document.addEventListener('pointerdown', e => {
     if (!motionBar) return;
-    if (pickerSlotIdx >= 0 && motionPickerPop && !motionPickerPop.contains(e.target) && !motionBar.contains(e.target)) {
+    if (pickerOpen && motionPickerPop && !motionPickerPop.contains(e.target) && !motionBar.contains(e.target)) {
       closeMotionPicker();
       return;
     }

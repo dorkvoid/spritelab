@@ -454,21 +454,27 @@
     </div>
   </div>
 
-  <!-- PER-BODY MOTION BAR (DOWN / S WHILE IDLE ON GROUND) -->
+  <!-- PER-BODY MOTION BAR (DOWN / S WHILE IDLE ON GROUND; UNLIMITED PICTORBIT-STYLE TRAY) -->
   <div class="motion-bar" id="motionBar" role="region" aria-label="Motion Bar">
-    <div class="motion-picker-pop" id="motionPickerPop" role="dialog" aria-label="Assign Motion">
-      <div class="motion-picker-head">Pick a motion for this slot</div>
+    <div class="motion-picker-pop" id="motionPickerPop" role="dialog" aria-label="Add Motions">
+      <div class="motion-picker-head">
+        <span>Add Motions</span>
+        <button type="button" class="btn btn-icon motion-picker-close" id="motionPickerCloseBtn" title="Close" aria-label="Close motion picker"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
+      </div>
       <div class="motion-picker-list" id="motionPickerList"></div>
     </div>
     <div class="motion-bar-head">
-      <div class="row-inline" style="gap:6px;">
-        <span class="motion-bar-title">Motions</span>
-        <span class="motion-bar-body" id="motionBarBodyName">Wireframe</span>
+      <span class="motion-bar-hint" id="motionBarHint">MOTIONS</span>
+      <div class="motion-bar-head-right">
+        <span class="motion-bar-body" id="motionBarBodyName">WIREFRAME</span>
+        <button type="button" class="btn btn-icon motion-bar-close" id="motionBarCloseBtn" title="Close (Esc)" aria-label="Close Motion Bar"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
       </div>
-      <span class="motion-bar-hint" id="motionBarHint">A/D · Space · Esc</span>
-      <button type="button" class="btn btn-icon motion-bar-close" id="motionBarCloseBtn" title="Close (Esc)" aria-label="Close Motion Bar"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg></button>
     </div>
-    <div class="motion-bar-slots" id="motionBarSlots"></div>
+    <div class="motion-bar-rail">
+      <button type="button" class="motion-bar-scroll-btn" id="motionBarScrollLeft" aria-label="Scroll motions left" title="Scroll left"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="7" y="2" width="2" height="2"/><rect x="5" y="4" width="2" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="7" y="8" width="2" height="2"/></svg></button>
+      <div class="motion-bar-slots" id="motionBarSlots"></div>
+      <button type="button" class="motion-bar-scroll-btn" id="motionBarScrollRight" aria-label="Scroll motions right" title="Scroll right"><svg class="px-ico px-ico-12" viewBox="0 0 12 12" aria-hidden="true"><rect x="3" y="2" width="2" height="2"/><rect x="5" y="4" width="2" height="2"/><rect x="7" y="5" width="2" height="2"/><rect x="5" y="6" width="2" height="2"/><rect x="3" y="8" width="2" height="2"/></svg></button>
+    </div>
   </div>
 
   <!-- PLAY-MODE POCKET / HOTBAR (GATHERED ITEMS, QUEST GIFTS, HOLDABLES & WORN SLOTS) -->

@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, MOTION_BAR_SLOTS, PLAYER_CAM_Y_OFFSET, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeMotionBarIds, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -1816,13 +1816,8 @@ export function initWorldsUI() {
           if (data.bodyMotionBars && typeof data.bodyMotionBars === 'object') {
             const cleanBars = {};
             for (const [bKey, arr] of Object.entries(data.bodyMotionBars)) {
-              if (!Array.isArray(arr)) continue;
-              const slots = new Array(MOTION_BAR_SLOTS).fill(null);
-              for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
-                const sid = arr[i];
-                if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
-              }
-              if (slots.some(Boolean)) cleanBars[bKey] = slots;
+              const slots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
+              if (slots.length > 0) cleanBars[bKey] = slots;
             }
             state.bodyMotionBars = cleanBars;
           } else {

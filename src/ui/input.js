@@ -101,7 +101,7 @@ import {
   handleInstrumentDockKeyup,
   isInstrumentDockOpen
 } from './instrumentPlay.js';
-import { closeMotionBar, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
+import { closeMotionBar, closeMotionPicker, isMotionPickerOpen, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { beginSpriteDragToCreate, renderSidebar, setSidebarLibrary } from './sidebar.js';
@@ -562,11 +562,6 @@ export function initWorldPointerEvents() {
         return;
       }
 
-      // Left-clicking elsewhere in the world cleanly dismisses any open unfocused profile pop-out
-      if (isWorldProfilePopoutOpen()) {
-        closePlayerProfile();
-      }
-
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
       if (!state.selectedStructureId && tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
         return;
@@ -640,9 +635,6 @@ export function initWorldPointerEvents() {
     }
 
     // Space + Left drag pans camera in BUILD mode
-    if (e.button === 0 && isWorldProfilePopoutOpen()) {
-      closePlayerProfile();
-    }
     if (e.button === 0 && keys.space) {
       e.preventDefault();
       pointer.action = 'pan';
@@ -1400,15 +1392,13 @@ export function initGlobalInputEvents() {
       return;
     }
 
-    if (profileModal && profileModal.classList.contains('open')) {
+    if (profileModal && profileModal.classList.contains('open') && !profileModal.classList.contains('is-popout')) {
       if (e.key === 'Escape') {
         e.preventDefault();
         closePlayerProfile();
         return;
       }
-      if (!profileModal.classList.contains('is-popout')) {
-        return;
-      }
+      return;
     }
 
     if (discoverModal && discoverModal.classList.contains('open')) {
@@ -1495,8 +1485,18 @@ export function initGlobalInputEvents() {
         e.preventDefault();
         return;
       }
+      if (isMotionPickerOpen()) {
+        e.preventDefault();
+        closeMotionPicker();
+        return;
+      }
       if (closeMotionBar()) {
         e.preventDefault();
+        return;
+      }
+      if (isWorldProfilePopoutOpen()) {
+        e.preventDefault();
+        closePlayerProfile();
         return;
       }
       if (state.mode === 'PLAY' && state.activeMotionId && stopActiveMotion(true)) {
@@ -1677,7 +1677,7 @@ export function initGlobalInputEvents() {
           if (!e.repeat) triggerSelectedMotionSlot();
           return;
         }
-        if (e.key >= '1' && e.key <= '8') {
+        if (e.key >= '1' && e.key <= '9') {
           e.preventDefault();
           if (!e.repeat) triggerSelectedMotionSlot(parseInt(e.key, 10) - 1);
           return;

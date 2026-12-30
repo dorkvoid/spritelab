@@ -130,7 +130,7 @@ import { renderFarbackPreviewToCanvas } from '../farback.js';
 import { isBuiltinHubSpriteId } from '../hubworld.js';
 import { isOwnedByCurrentUser } from '../integrity.js';
 import { renderCharacterPortraitToCanvas } from '../renderer.js';
-import { camera, getActiveWorld, getSpriteById, getWorldCanonicalAreaKey, player, runtime, state, viewport } from '../state.js';
+import { camera, getSpriteById, player, runtime, state, viewport } from '../state.js';
 import { clamp, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv } from '../utils.js';
 import { worldToScreen } from '../world.js';
 
@@ -149,11 +149,9 @@ let activeProfileTarget = null;
 let activeProfileData = null;
 let profileFetchSeq = 0;
 let profilePopoutActive = false;
-let popoutSide = null;
-let _lastPopLeft = null;
-let _lastPopTop = null;
-let _lastPopW = 0;
-let _lastPopH = 0;
+let popoutFixedLeft = null;
+let popoutFixedTop = null;
+let popoutDragState = null;
 
 let draftCard = defaultProfileCard();
 let customizerDirty = false;
@@ -1318,19 +1316,8 @@ function renderActiveProfileModal(loading = false) {
     }
   }
 
-  if (profileBodyEl) {
-    const hasAnyBody = Boolean(
-      loading ||
-      card.bio ||
-      (profilePinWrap && profilePinWrap.style.display !== 'none') ||
-      worlds.length > 0 ||
-      creations.length > 0
-    );
-    profileBodyEl.style.display = hasAnyBody ? 'flex' : 'none';
-  }
-
   if (profilePopoutActive) {
-    updateProfilePopoutPosition(true);
+    clampFixedProfilePopoutIntoView();
   }
 }
 
@@ -1353,128 +1340,108 @@ function isSameProfilePopoutTarget(target) {
   return false;
 }
 
-function resolveLivePopoutPeer(target, activeWorld) {
-  if (!target || !runtime.remotePeers || runtime.remotePeers.size === 0) return null;
-  const myArea = activeWorld ? getWorldCanonicalAreaKey(activeWorld) : '';
-  let peer = null;
-  if (target.peerId && runtime.remotePeers.has(target.peerId)) {
-    peer = runtime.remotePeers.get(target.peerId);
-  } else if (target.userId) {
-    for (const p of runtime.remotePeers.values()) {
-      if (p && p.userId && p.userId === target.userId) {
-        peer = p;
-        break;
-      }
-    }
-  }
-  if (!peer) return null;
-  if (myArea && peer.areaName !== myArea) return null;
-  return peer;
+function getProfilePopoutBounds() {
+  const stageLeft = viewport.stageLeft || 0;
+  const stageTop = viewport.stageTop || 0;
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
+  const topH = state.menusHidden ? 0 : viewport.topbarH;
+  return {
+    stageLeft,
+    stageTop,
+    playLeft: stageLeft,
+    playRight: stageLeft + Math.max(160, viewport.width - sideW),
+    playTop: stageTop + topH,
+    playBottom: stageTop + viewport.height
+  };
 }
 
-export function updateProfilePopoutPosition(force = false) {
-  if (!isWorldProfilePopoutOpen() || !profileModalBox || !activeProfileTarget) return;
+function applyFixedProfilePopoutPos(left, top) {
+  if (!profileModalBox) return;
+  const rx = Math.round(left);
+  const ry = Math.round(top);
+  popoutFixedLeft = rx;
+  popoutFixedTop = ry;
+  profileModalBox.style.left = `${rx}px`;
+  profileModalBox.style.top = `${ry}px`;
+}
 
-  // Auto-dismiss unfocused world pop-out if any blocking modal opens
-  if (isAnyModalOpen()) {
-    closePlayerProfile();
-    return;
-  }
+function clampFixedProfilePopoutIntoView() {
+  if (!isWorldProfilePopoutOpen() || !profileModalBox) return;
+  if (!Number.isFinite(popoutFixedLeft) || !Number.isFinite(popoutFixedTop)) return;
+  const { playLeft, playRight, playTop, playBottom } = getProfilePopoutBounds();
+  const boxW = profileModalBox.offsetWidth || 332;
+  const boxH = profileModalBox.offsetHeight || 160;
+  const minX = playLeft + 10;
+  const maxX = Math.max(minX, playRight - boxW - 10);
+  const minY = playTop + 10;
+  const maxY = Math.max(minY, playBottom - boxH - 10);
+  applyFixedProfilePopoutPos(
+    clamp(popoutFixedLeft, minX, maxX),
+    clamp(popoutFixedTop, minY, maxY)
+  );
+}
 
-  const activeWorld = getActiveWorld();
-  const curAreaKey = activeWorld ? getWorldCanonicalAreaKey(activeWorld) : '';
+function placeInitialProfilePopout(target) {
+  if (!isWorldProfilePopoutOpen() || !profileModalBox || !target) return;
+  const { stageLeft, stageTop, playLeft, playRight, playTop, playBottom } = getProfilePopoutBounds();
+  const boxW = profileModalBox.offsetWidth || 332;
+  const boxH = profileModalBox.offsetHeight || 160;
 
   let wx = 0;
   let wy = 0;
   let drawDim = TILE;
 
-  if (activeProfileTarget.isSelf) {
-    if (activeProfileTarget.areaKey && curAreaKey && activeProfileTarget.areaKey !== curAreaKey) {
-      closePlayerProfile();
-      return;
-    }
+  if (target.isSelf) {
     const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
     drawDim = bodySp ? (bodySp.size || TILE) : TILE;
     wx = player.x + player.w * 0.5;
     wy = player.y + player.h - drawDim * 0.5;
   } else {
-    const peer = resolveLivePopoutPeer(activeProfileTarget, activeWorld);
-    if (!peer) {
-      closePlayerProfile();
-      return;
+    const peer = findLivePeerForTarget(target);
+    if (peer) {
+      const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
+      drawDim = bodySp ? (bodySp.size || TILE) : TILE;
+      wx = peer.x + TILE * 0.5;
+      wy = peer.y + TILE - drawDim * 0.5;
+    } else {
+      wx = camera.x;
+      wy = camera.y;
     }
-    activeProfileTarget.peer = peer;
-    const bodySp = peer.bodyId ? getSpriteById(peer.bodyId) : null;
-    drawDim = bodySp ? (bodySp.size || TILE) : TILE;
-    wx = peer.x + TILE * 0.5;
-    wy = peer.y + TILE - drawDim * 0.5;
   }
 
   const scr = worldToScreen(wx, wy);
-  const stageLeft = viewport.stageLeft || 0;
-  const stageTop = viewport.stageTop || 0;
   const anchorX = stageLeft + scr.sx;
   const anchorY = stageTop + scr.sy;
-
-  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
-  const topH = state.menusHidden ? 0 : viewport.topbarH;
-  const playLeft = stageLeft;
-  const playRight = stageLeft + Math.max(160, viewport.width - sideW);
-  const playTop = stageTop + topH;
-  const playBottom = stageTop + viewport.height;
-
-  if (force || _lastPopW <= 0 || _lastPopH <= 0) {
-    _lastPopW = profileModalBox.offsetWidth || 332;
-    _lastPopH = profileModalBox.offsetHeight || 160;
-  }
-  const boxW = _lastPopW;
-  const boxH = _lastPopH;
-
   const gapX = Math.round(clamp((drawDim * 0.5 + 8) * camera.zoom, 20, 48));
   const rightX = anchorX + gapX;
   const leftX = anchorX - gapX - boxW;
 
-  // Choose left/right side once on open (or window resize) so it stays calm and never flip-flops while walking
-  if (!popoutSide) {
-    if (rightX + boxW <= playRight - 10) {
-      popoutSide = 'right';
-    } else if (leftX >= playLeft + 10) {
-      popoutSide = 'left';
-    } else {
-      popoutSide = (playRight - anchorX) >= (anchorX - playLeft) ? 'right' : 'left';
-    }
-  }
-
-  const bx = Math.round(popoutSide === 'left' ? leftX : rightX);
-
-  const idealBy = anchorY - Math.round(boxH * 0.36);
-  const minY = playTop + 8;
-  const maxY = Math.max(minY, playBottom - boxH - 10);
-  let by;
-  if (anchorY < playTop - 20) {
-    by = Math.round(minY + (anchorY - (playTop - 20)));
-  } else if (anchorY > playBottom + 20) {
-    by = Math.round(maxY + (anchorY - (playBottom + 20)));
+  let rawBx;
+  if (rightX + boxW <= playRight - 10) {
+    rawBx = rightX;
+  } else if (leftX >= playLeft + 10) {
+    rawBx = leftX;
   } else {
-    by = Math.round(clamp(idealBy, minY, maxY));
+    rawBx = (playRight - anchorX) >= (anchorX - playLeft) ? rightX : leftX;
   }
 
-  // Once the card scrolls completely outside the play viewport, auto-close cleanly
-  if (
-    !activeProfileTarget.isSelf &&
-    (bx + boxW < playLeft - 36 || bx > playRight + 36 || by + boxH < playTop - 36 || by > playBottom + 36)
-  ) {
+  const minX = playLeft + 10;
+  const maxX = Math.max(minX, playRight - boxW - 10);
+  const minY = playTop + 10;
+  const maxY = Math.max(minY, playBottom - boxH - 10);
+  const rawBy = anchorY - Math.round(boxH * 0.36);
+
+  applyFixedProfilePopoutPos(
+    clamp(rawBx, minX, maxX),
+    clamp(rawBy, minY, maxY)
+  );
+}
+
+export function updateProfilePopoutPosition() {
+  if (!isWorldProfilePopoutOpen()) return;
+  // Unfocused popup stays pinned right where it opened; only dismiss if a blocking modal opens
+  if (isAnyModalOpen()) {
     closePlayerProfile();
-    return;
-  }
-
-  if (bx !== _lastPopLeft) {
-    _lastPopLeft = bx;
-    profileModalBox.style.left = `${bx}px`;
-  }
-  if (by !== _lastPopTop) {
-    _lastPopTop = by;
-    profileModalBox.style.top = `${by}px`;
   }
 }
 
@@ -1489,7 +1456,6 @@ export async function openPlayerProfile(target) {
 
   const uid = target.userId ? String(target.userId).trim() : '';
   const isSelf = Boolean(target.isSelf) || Boolean(cloudState.user && uid && uid === cloudState.user.id);
-  const activeWorld = getActiveWorld();
 
   activeProfileTarget = {
     userId: uid || (isSelf && cloudState.user ? cloudState.user.id : ''),
@@ -1499,16 +1465,13 @@ export async function openPlayerProfile(target) {
     peer: target.peer || null,
     isSelf,
     previewCard: target.previewCard || null,
-    popout: usePopout,
-    areaKey: activeWorld ? getWorldCanonicalAreaKey(activeWorld) : ''
+    popout: usePopout
   };
   activeProfileData = null;
   profilePopoutActive = usePopout;
-  popoutSide = null;
-  _lastPopLeft = null;
-  _lastPopTop = null;
-  _lastPopW = 0;
-  _lastPopH = 0;
+  popoutFixedLeft = null;
+  popoutFixedTop = null;
+  popoutDragState = null;
 
   if (usePopout) {
     profileModal.classList.add('is-popout');
@@ -1520,6 +1483,7 @@ export async function openPlayerProfile(target) {
     profileModal.classList.remove('is-popout');
     profileModal.setAttribute('aria-modal', 'true');
     if (profileModalBox) {
+      profileModalBox.classList.remove('is-dragging');
       profileModalBox.style.left = '';
       profileModalBox.style.top = '';
     }
@@ -1530,8 +1494,8 @@ export async function openPlayerProfile(target) {
   profileModal.classList.add('open');
   renderActiveProfileModal(needsFetch);
   if (usePopout) {
-    updateProfilePopoutPosition(true);
-    requestAnimationFrame(() => updateProfilePopoutPosition(true));
+    placeInitialProfilePopout(activeProfileTarget);
+    requestAnimationFrame(() => clampFixedProfilePopoutIntoView());
   }
 
   if (!needsFetch) return;
@@ -1543,7 +1507,7 @@ export async function openPlayerProfile(target) {
   }
   renderActiveProfileModal(false);
   if (usePopout) {
-    requestAnimationFrame(() => updateProfilePopoutPosition(true));
+    requestAnimationFrame(() => clampFixedProfilePopoutIntoView());
   }
 }
 
@@ -1552,14 +1516,13 @@ export function closePlayerProfile() {
   activeProfileTarget = null;
   activeProfileData = null;
   profilePopoutActive = false;
-  popoutSide = null;
-  _lastPopLeft = null;
-  _lastPopTop = null;
-  _lastPopW = 0;
-  _lastPopH = 0;
+  popoutFixedLeft = null;
+  popoutFixedTop = null;
+  popoutDragState = null;
   modalAnimSpec = null;
   modalBgAnimSpec = null;
   modalDynSpec = null;
+  if (profileModalBox) profileModalBox.classList.remove('is-dragging');
   if (profileModal) profileModal.classList.remove('open');
 }
 
@@ -2255,6 +2218,45 @@ export function initProfileUI() {
         try { t.blur(); } catch (_) {}
       }
     });
+    // Allow dragging the unfocused popup by its header bar to tuck it anywhere on screen
+    const cardHead = profileModalBox.querySelector('.profile-card-head');
+    if (cardHead) {
+      cardHead.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || !isWorldProfilePopoutOpen()) return;
+        if (e.target && e.target.closest && e.target.closest('button, a')) return;
+        e.preventDefault();
+        popoutDragState = {
+          pointerId: e.pointerId,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startLeft: Number.isFinite(popoutFixedLeft) ? popoutFixedLeft : profileModalBox.offsetLeft,
+          startTop: Number.isFinite(popoutFixedTop) ? popoutFixedTop : profileModalBox.offsetTop
+        };
+        profileModalBox.classList.add('is-dragging');
+        try { cardHead.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      cardHead.addEventListener('pointermove', e => {
+        if (!popoutDragState || popoutDragState.pointerId !== e.pointerId || !isWorldProfilePopoutOpen()) return;
+        const { playLeft, playRight, playTop, playBottom } = getProfilePopoutBounds();
+        const boxW = profileModalBox.offsetWidth || 332;
+        const boxH = profileModalBox.offsetHeight || 160;
+        const nx = popoutDragState.startLeft + (e.clientX - popoutDragState.startClientX);
+        const ny = popoutDragState.startTop + (e.clientY - popoutDragState.startClientY);
+        const minX = playLeft + 6;
+        const maxX = Math.max(minX, playRight - boxW - 6);
+        const minY = playTop + 6;
+        const maxY = Math.max(minY, playBottom - boxH - 6);
+        applyFixedProfilePopoutPos(clamp(nx, minX, maxX), clamp(ny, minY, maxY));
+      });
+      const endPopDrag = e => {
+        if (!popoutDragState || popoutDragState.pointerId !== e.pointerId) return;
+        popoutDragState = null;
+        profileModalBox.classList.remove('is-dragging');
+        try { cardHead.releasePointerCapture(e.pointerId); } catch (_) {}
+      };
+      cardHead.addEventListener('pointerup', endPopDrag);
+      cardHead.addEventListener('pointercancel', endPopDrag);
+    }
   }
 
   // Floating side popout triggers (Icon, Tile, Dynamic, Pinned, Accent Color, Back Color)
@@ -2461,8 +2463,7 @@ export function initProfileUI() {
   });
   window.addEventListener('resize', () => {
     if (isWorldProfilePopoutOpen()) {
-      popoutSide = null;
-      updateProfilePopoutPosition(true);
+      clampFixedProfilePopoutIntoView();
     }
     if (!isProfilePopoutOpen() || !activePopAnchor) return;
     if (profColorPopover && profColorPopover.style.display !== 'none') {

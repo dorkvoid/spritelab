@@ -1414,7 +1414,21 @@ export const MOTION_FX_DIRS = ['UPWARD', 'FORWARD', 'DIAGONAL', 'BACKWARD', 'DOW
 export const MOTION_FX_SPEEDS = ['NORMAL', 'SLOW', 'FAST'];
 export const MOTION_FX_LIFETIMES = ['NORMAL', 'BRIEF', 'VERY BRIEF'];
 export const MOTION_FX_AMOUNTS = ['NORMAL', 'SINGULAR', 'MORE'];
-export const MOTION_BAR_SLOTS = 8;
+export const MOTION_BAR_SLOTS = 8; // Legacy default constant; motion bar itself has no slot limit
+
+export function sanitizeMotionBarIds(raw, isValidId = null) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < raw.length; i++) {
+    const sid = raw[i];
+    if (typeof sid !== 'string' || !sid || seen.has(sid)) continue;
+    if (typeof isValidId === 'function' && !isValidId(sid)) continue;
+    seen.add(sid);
+    out.push(sid);
+  }
+  return out;
+}
 
 export function defaultMotionOpts() {
   return {

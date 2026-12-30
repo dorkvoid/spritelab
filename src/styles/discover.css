@@ -2031,6 +2031,12 @@ button.discover-creator-tag.is-clickable {
 .profile-backdrop.is-popout .profile-card-head {
   gap: 11px;
   padding: 12px 36px 11px 13px;
+  cursor: var(--cur-grab);
+  user-select: none;
+}
+
+.profile-backdrop.is-popout .profile-modal.is-dragging .profile-card-head {
+  cursor: var(--cur-grabbing);
 }
 
 .profile-backdrop.is-popout .profile-avatar-frame {

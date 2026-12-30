@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MAX_SAVED_STRUCTURES, MOTION_BAR_SLOTS, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MAX_SAVED_STRUCTURES, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -1431,29 +1431,20 @@ async function runSyncCloudNow(opts = null) {
       }
     }
 
-    // Safely merge cloud motion bar assignments per-body (fills in missing bodies without clobbering local ones)
+    // Safely merge cloud motion bar assignments per-body (fills in missing bodies without clobbering local ones; unbounded)
     if (profile && profile.prefs && profile.prefs.bodyMotionBars && typeof profile.prefs.bodyMotionBars === 'object') {
       const mergedBars = {};
       if (!wasFreshLocal && state.bodyMotionBars && typeof state.bodyMotionBars === 'object') {
         for (const [bKey, arr] of Object.entries(state.bodyMotionBars)) {
-          if (!Array.isArray(arr)) continue;
-          const slots = new Array(MOTION_BAR_SLOTS).fill(null);
-          for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
-            const sid = arr[i];
-            if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
-          }
-          if (slots.some(Boolean)) mergedBars[bKey] = slots;
+          const slots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
+          if (slots.length > 0) mergedBars[bKey] = slots;
         }
       }
       let addedFromCloud = false;
       for (const [bKey, arr] of Object.entries(profile.prefs.bodyMotionBars)) {
-        if (mergedBars[bKey] || !Array.isArray(arr)) continue;
-        const slots = new Array(MOTION_BAR_SLOTS).fill(null);
-        for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
-          const sid = arr[i];
-          if (typeof sid === 'string' && getSpriteById(sid)) slots[i] = sid;
-        }
-        if (slots.some(Boolean)) {
+        if (mergedBars[bKey]) continue;
+        const slots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
+        if (slots.length > 0) {
           mergedBars[bKey] = slots;
           addedFromCloud = true;
         }

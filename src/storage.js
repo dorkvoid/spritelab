@@ -14,10 +14,10 @@ import {
   LIGHT_GLOW_SIZE,
   maxSizeForType,
   migrateLegacyType,
-  MOTION_BAR_SLOTS,
   sanitizeActOpts,
   sanitizeBackOpts,
   sanitizeBigOpts,
+  sanitizeMotionBarIds,
   sanitizeCamOpts,
   sanitizeChangingOpts,
   sanitizeDynamicOpts,
@@ -1352,15 +1352,8 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (p.bodyMotionBars && typeof p.bodyMotionBars === 'object') {
           const cleanBars = {};
           for (const [bKey, arr] of Object.entries(p.bodyMotionBars)) {
-            if (!Array.isArray(arr)) continue;
-            const slots = new Array(MOTION_BAR_SLOTS).fill(null);
-            for (let i = 0; i < Math.min(MOTION_BAR_SLOTS, arr.length); i++) {
-              const sid = arr[i];
-              if (typeof sid === 'string' && getSpriteById(sid)) {
-                slots[i] = sid;
-              }
-            }
-            if (slots.some(Boolean)) cleanBars[bKey] = slots;
+            const slots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
+            if (slots.length > 0) cleanBars[bKey] = slots;
           }
           state.bodyMotionBars = cleanBars;
         }

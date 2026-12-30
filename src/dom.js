@@ -852,9 +852,12 @@ export const motionBar = document.getElementById('motionBar');
 export const motionBarBodyName = document.getElementById('motionBarBodyName');
 export const motionBarHint = document.getElementById('motionBarHint');
 export const motionBarSlots = document.getElementById('motionBarSlots');
+export const motionBarScrollLeft = document.getElementById('motionBarScrollLeft');
+export const motionBarScrollRight = document.getElementById('motionBarScrollRight');
 export const motionBarCloseBtn = document.getElementById('motionBarCloseBtn');
 export const motionPickerPop = document.getElementById('motionPickerPop');
 export const motionPickerList = document.getElementById('motionPickerList');
+export const motionPickerCloseBtn = document.getElementById('motionPickerCloseBtn');
 
 export const editorMotionOptsWrap = document.getElementById('editorMotionOptsWrap');
 export const motionCelTabs = document.getElementById('motionCelTabs');
