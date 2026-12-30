@@ -649,12 +649,12 @@ function buildHubSpritesOnce() {
     imageSrc: 'assets/hub/studio_lamp.png'
   });
 
-  // 14. Arched Wooden Home Doorway (36x36 TRANSPORTING -> HOME WORLD)
+  // 14. Arched Wooden Home Doorway (36x36 TRANSPORTING -> HOME WORLD; press Space to enter)
   registerHubSprite({
     id: '__hub_portal_home__',
     name: 'HOME DOOR',
     type: 'TRANSPORTING',
-    subType: 'ON TOUCH',
+    subType: 'PORTAL',
     size: 36,
     customText: HUB_HOME_DEST_TOKEN,
     fxColors: { main: '#7a583d', light: '#d6b48b', secondary: PAL.K },

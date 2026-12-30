@@ -1268,7 +1268,7 @@ export function isAnyModalOpen() {
     (textStudioModal && textStudioModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
     (discoverModal && discoverModal.classList.contains('open')) ||
-    (profileModal && profileModal.classList.contains('open')) ||
+    (profileModal && profileModal.classList.contains('open') && !profileModal.classList.contains('is-popout')) ||
     (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||

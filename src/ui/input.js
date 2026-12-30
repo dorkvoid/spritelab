@@ -93,7 +93,7 @@ import {
 import { savePrefsNow, scheduleWorldAutoSave, sessionGuard } from '../storage.js';
 import { captureWorldStructure, getStructureById, MAX_SAVED_STRUCTURES, placeStructureAt } from '../structures.js';
 import { closeChatBar, openChatBar } from './chat.js';
-import { closePlayerProfile, openPlayerProfile } from './profileModal.js';
+import { closePlayerProfile, isWorldProfilePopoutOpen, openPlayerProfile } from './profileModal.js';
 import {
   clearInstrumentDockShift,
   closeInstrumentDock,
@@ -173,9 +173,9 @@ function findRemotePeerAtWorld(world, wx, wy) {
     const drawDim = bodySp ? (bodySp.size || TILE) : TILE;
     const footCx = peer.x + TILE * 0.5;
     const footY = peer.y + TILE;
-    const halfW = Math.max(12, drawDim * 0.56);
+    const halfW = Math.max(15, drawDim * 0.58);
     const topY = footY - Math.max(TILE + 6, drawDim + 4);
-    const botY = footY + 12;
+    const botY = footY + 20;
     if (wx >= footCx - halfW && wx <= footCx + halfW && wy >= topY && wy <= botY) {
       const cy = (topY + footY) * 0.5;
       const d = Math.hypot(wx - footCx, wy - cy);
@@ -186,6 +186,17 @@ function findRemotePeerAtWorld(world, wx, wy) {
     }
   }
   return best;
+}
+
+function isSelfAtWorld(wx, wy) {
+  if (player.dead) return false;
+  const bodySp = state.equippedBodyId ? getSpriteById(state.equippedBodyId) : null;
+  const drawDim = bodySp ? (bodySp.size || TILE) : TILE;
+  const footCx = player.x + player.w * 0.5;
+  const footY = player.y + player.h;
+  const halfW = Math.max(11, drawDim * 0.48);
+  const topY = footY - Math.max(TILE + 4, drawDim + 2);
+  return wx >= footCx - halfW && wx <= footCx + halfW && wy >= topY && wy <= footY;
 }
 
 export function updatePointerCoords(e) {
@@ -524,20 +535,36 @@ export function initWorldPointerEvents() {
         return;
       }
 
-      // Empty-handed Left-Click over another live player in the world -> open their Profile Card!
-      if (!state.selectedSpriteId && !state.selectedStructureId) {
-        const hitPeer = findRemotePeerAtWorld(playWorld, wPos.wx, wPos.wy);
-        if (hitPeer) {
-          SFX.playButton('soft');
-          openPlayerProfile({
-            userId: hitPeer.userId || '',
-            peerId: hitPeer.id || '',
-            name: hitPeer.name || 'PLAYER',
-            color: hitPeer.color || '',
-            peer: hitPeer
-          });
-          return;
-        }
+      // Left-Click over another live player in PLAY mode -> open unfocused Profile Pop-Out right beside them!
+      const hitPeer = findRemotePeerAtWorld(playWorld, wPos.wx, wPos.wy);
+      if (hitPeer) {
+        SFX.playButton('soft');
+        openPlayerProfile({
+          userId: hitPeer.userId || '',
+          peerId: hitPeer.id || '',
+          name: hitPeer.name || 'PLAYER',
+          color: hitPeer.color || '',
+          peer: hitPeer,
+          popout: true,
+          toggleIfSame: true
+        });
+        return;
+      }
+
+      // Empty-handed Left-Click over your own character in PLAY mode -> open your own unfocused Profile Pop-Out!
+      if (!state.selectedSpriteId && !state.selectedStructureId && isSelfAtWorld(wPos.wx, wPos.wy)) {
+        SFX.playButton('soft');
+        openPlayerProfile({
+          isSelf: true,
+          popout: true,
+          toggleIfSame: true
+        });
+        return;
+      }
+
+      // Left-clicking elsewhere in the world cleanly dismisses any open unfocused profile pop-out
+      if (isWorldProfilePopoutOpen()) {
+        closePlayerProfile();
       }
 
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
@@ -613,6 +640,9 @@ export function initWorldPointerEvents() {
     }
 
     // Space + Left drag pans camera in BUILD mode
+    if (e.button === 0 && isWorldProfilePopoutOpen()) {
+      closePlayerProfile();
+    }
     if (e.button === 0 && keys.space) {
       e.preventDefault();
       pointer.action = 'pan';
@@ -903,30 +933,37 @@ export function initWorldPointerEvents() {
       return;
     }
 
-    // Highlight hovered in-world Media Badge, remote peer, or DYNAMIC physics body in PLAY mode when empty-handed
-    if (state.mode === 'PLAY' && !pointer.action && !state.selectedSpriteId && !state.selectedStructureId && !pointer.ctrlKey && !e.altKey) {
-      const hitMedia = hitTestMediaBadge(pointer.screenX, pointer.screenY);
+    // Highlight hovered in-world Media Badge, live player, or DYNAMIC physics body in PLAY mode
+    if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && !e.altKey) {
+      const emptyHand = !state.selectedSpriteId && !state.selectedStructureId;
+      const hitMedia = emptyHand && hitTestMediaBadge(pointer.screenX, pointer.screenY);
       pointer.hoverMediaBadge = hitMedia;
       worldStage.classList.toggle('play-media-ready', hitMedia);
       if (hitMedia) {
+        pointer.hoverPeer = false;
         worldStage.classList.remove('play-peer-ready');
         runtime.hoverDynKey = null;
         worldStage.classList.remove('play-grab-ready');
       } else {
         const wPos = screenToWorld(pointer.screenX, pointer.screenY);
-        const hPeer = findRemotePeerAtWorld(getActiveWorld(), wPos.wx, wPos.wy);
-        worldStage.classList.toggle('play-peer-ready', Boolean(hPeer));
+        const hPeer = Boolean(findRemotePeerAtWorld(getActiveWorld(), wPos.wx, wPos.wy)) || (emptyHand && isSelfAtWorld(wPos.wx, wPos.wy));
+        pointer.hoverPeer = hPeer;
+        worldStage.classList.toggle('play-peer-ready', hPeer);
         if (hPeer) {
           runtime.hoverDynKey = null;
           worldStage.classList.remove('play-grab-ready');
-        } else {
+        } else if (emptyHand) {
           const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
           runtime.hoverDynKey = hDyn ? hDyn.key : null;
           worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+        } else {
+          runtime.hoverDynKey = null;
+          worldStage.classList.remove('play-grab-ready');
         }
       }
     } else if (pointer.action !== 'grabDyn') {
       pointer.hoverMediaBadge = false;
+      pointer.hoverPeer = false;
       worldStage.classList.remove('play-media-ready');
       worldStage.classList.remove('play-peer-ready');
       runtime.hoverDynKey = null;
@@ -987,6 +1024,7 @@ export function initWorldPointerEvents() {
   worldCanvas.addEventListener('pointerleave', () => {
     pointer.inWorld = false;
     pointer.hoverMediaBadge = false;
+    pointer.hoverPeer = false;
     worldStage.classList.remove('play-media-ready', 'play-peer-ready');
   });
 }
@@ -1368,7 +1406,9 @@ export function initGlobalInputEvents() {
         closePlayerProfile();
         return;
       }
-      return;
+      if (!profileModal.classList.contains('is-popout')) {
+        return;
+      }
     }
 
     if (discoverModal && discoverModal.classList.contains('open')) {

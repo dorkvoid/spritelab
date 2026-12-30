@@ -2000,6 +2000,53 @@ button.discover-creator-tag.is-clickable {
   z-index: 140;
 }
 
+/* Unfocused in-world floating pop-out anchored beside a clicked person */
+.profile-backdrop.is-popout,
+.profile-backdrop.is-popout.open {
+  background: transparent;
+  display: block;
+  padding: 0;
+  z-index: 24;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+}
+
+.profile-backdrop.is-popout .profile-modal {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 332px;
+  max-width: calc(100vw - 24px);
+  max-height: min(410px, calc(100vh - 76px));
+  pointer-events: auto;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transform: translateY(4px) scale(0.985);
+  transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.profile-backdrop.is-popout.open .profile-modal {
+  transform: translateY(0) scale(1);
+}
+
+.profile-backdrop.is-popout .profile-card-head {
+  gap: 11px;
+  padding: 12px 36px 11px 13px;
+}
+
+.profile-backdrop.is-popout .profile-avatar-frame {
+  width: 56px;
+  height: 56px;
+}
+
+.profile-backdrop.is-popout .profile-actions-bar {
+  padding: 7px 13px;
+}
+
+.profile-backdrop.is-popout .profile-body {
+  padding: 10px 13px 12px;
+  gap: 9px;
+}
+
 .profile-modal {
   --prof-accent: var(--accent);
   --prof-bg: var(--bg-panel);

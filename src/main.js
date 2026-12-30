@@ -56,7 +56,7 @@ import { initPocketBarUI } from './ui/pocketBar.js';
 import { initCloudSync, tickCloudHangout } from './cloud.js';
 import { initCloudUI } from './ui/cloudUI.js';
 import { initDiscoverUI, tickDiscoverAnimations } from './ui/discoverUI.js';
-import { initProfileUI, tickProfileAnimations } from './ui/profileModal.js';
+import { initProfileUI, tickProfileAnimations, updateProfilePopoutPosition } from './ui/profileModal.js';
 import { initInvitePingsUI } from './ui/invitePings.js';
 import { initWelcomeUI, openFirstTimeStartScreen } from './ui/welcome.js';
 import { clamp } from './utils.js';
@@ -187,6 +187,7 @@ function mainLoop(now) {
   tickSceneryStudioPreview(frameDt);
   tickWorldMap();
   tickDiscoverAnimations();
+  updateProfilePopoutPosition();
   tickProfileAnimations();
   tickCloudHangout(frameDt);
   // Auto-clear brief on-canvas brush size indicator after timeout

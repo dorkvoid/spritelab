@@ -8204,6 +8204,7 @@ function drawBlueprintScreenFrame() {
 
 export function drawBrushPreview() {
   if (!pointer.inWorld || isAnyModalOpen() || runtime.spriteDragActive) return;
+  if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && pointer.hoverPeer) return;
   const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId || state.selectedStructureId) || pointer.ctrlKey || pointer.action === 'erase');
   if (state.mode !== 'BUILD' && !playQuickEdit) return;
   if (pointer.action === 'pan') return;
@@ -8671,17 +8672,15 @@ function drawLiveCreationBubble(ctx, scrX, scrY, playW, clipTopY, peer, now) {
   const headH = 18;
   const bw = wellSize + pad * 2;
   const bh = headH + wellSize + pad;
-  const minX = 10;
-  const maxX = Math.max(minX, playW - 10 - bw);
-  const bx = Math.round(clamp(scrX - bw * 0.5, minX, maxX));
-  const minHoldY = clipTopY + 10;
   const bob = Math.round(Math.sin(now * 2.4 + (peer.id ? peer.id.charCodeAt(0) : 0)) * 1.5);
   const age = live && Number.isFinite(live.startedAt) ? Math.max(0, now - live.startedAt) : 1;
   const popIn = clamp(age / 0.2, 0, 1);
   const popEase = 1 - Math.pow(1 - popIn, 3);
   const popLift = Math.round((1 - popEase) * 6);
-  const by = Math.round(clamp(scrY - bh - 10, minHoldY, viewport.height - bh - 16)) + bob + popLift;
-  if (by + bh + 6 < clipTopY || by > viewport.height + 20) return;
+  // Pure world-anchored position directly above the creator (never clamped/stuck to screen edges)
+  const bx = Math.round(scrX - bw * 0.5);
+  const by = Math.round(scrY - bh - 10) + bob + popLift;
+  if (bx + bw + 6 < 0 || bx - 4 > playW || by + bh + 6 < clipTopY || by - 4 > viewport.height) return;
 
   const strokeAge = live && Number.isFinite(live.updatedAt) ? Math.max(0, now - live.updatedAt) : 9;
   const strokePulse = strokeAge < 0.38 ? (1 - strokeAge / 0.38) : 0;

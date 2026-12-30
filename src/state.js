@@ -339,6 +339,7 @@ export const pointer = {
   wireStartKey: null,         // 'tx,ty' while dragging WIRE tool
   wirePickKey: null,          // 'tx,ty' for two-click wiring in Blueprint mode
   hoverWireIdx: -1,           // index into world.wires under cursor in Blueprint mode
+  hoverPeer: false,           // hovering a live player in PLAY mode
   jointStartKey: null         // 'tx,ty' while dragging LINK physics joint tool
 };
 
