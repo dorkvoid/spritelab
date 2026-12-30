@@ -3119,7 +3119,7 @@ export const SFX = (() => {
     if (!unlocked) unlock(false);
     if (!ensureContext()) return;
     const nowMs = performance.now();
-    if (nowMs - throttle.libTab < 85) return;
+    if (nowMs - throttle.libTab < 320) return;
     throttle.libTab = nowMs;
 
     const kind = String(lib || 'CREATIONS').toUpperCase();

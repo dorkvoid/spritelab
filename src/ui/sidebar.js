@@ -601,6 +601,7 @@ export function initSidebarUI() {
           return;
         }
       }
+      if (lib === state.sidebarLibrary) return;
       SFX.playLibraryTab(lib);
       setSidebarLibrary(lib);
     });
