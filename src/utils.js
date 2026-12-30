@@ -843,6 +843,12 @@ export function createLightBlendBucket() {
   };
 }
 
+export function resetLightBlendBucket(bucket) {
+  bucket.wSum = 0;
+  if (bucket.sources.size > 0) bucket.sources.clear();
+  return bucket;
+}
+
 /* Accumulates a light into a blend bucket:
    - Sums coverage `wSum` (clamped 0..1 on resolve) so repeating the same light up to
      coreR + maxR tiles apart keeps 100% seamless brightness with zero dip or flicker.

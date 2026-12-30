@@ -59,7 +59,7 @@ import {
   worldFX,
   worldTileCache
 } from './state.js';
-import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalEmergingHazard, evalLightProximityWeights, evalLivelyFrameIndex, evalSparklingFadeAlpha, getCameraGadgetCanvas, getSpriteStateFps, getTileFxColors, hexToRgb, orientToTransform, resetLightBlendBucket, resolveLightBlendBucket, seedFromTileKey, spriteHasCustomPixels, starterTileCanvas, transformOrientVec } from './utils.js';
 import {
   findNearbySeat,
   getMainTileInfo,
@@ -347,6 +347,13 @@ function isLightTileEnabled(key) {
   return !runtime.wiredTargets.has(key) || runtime.poweredTargets.has(key);
 }
 
+/* Reusable scratch light-blending buckets (zero per-frame Map allocations) */
+const _stdLightBucket = createLightBlendBucket();
+const _topLightBucket = createLightBlendBucket();
+const _surLightBucket = createLightBlendBucket();
+const _fillLightPool = new Map();
+const _activeFillModes = new Set();
+
 export function drawBackgroundLights(world) {
   const bgIdx = getBgEffectIndex(world);
   const entries = bgIdx.bgLights;
@@ -357,9 +364,9 @@ export function drawBackgroundLights(world) {
 
   // Continuous proximity-weighted blending buckets (zero winner-take-all snaps, zero flicker,
   // seamless continuation up to coreR + maxR tiles apart, smooth color crossfades)
-  const stdBucket = createLightBlendBucket();
-  const topBucket = createLightBlendBucket();
-  const fillBuckets = new Map();
+  const stdBucket = resetLightBlendBucket(_stdLightBucket);
+  const topBucket = resetLightBlendBucket(_topLightBucket);
+  _activeFillModes.clear();
   let stdBaseASum = 0;
   let stdScrX = 0;
   let stdScrY = 0;
@@ -381,11 +388,14 @@ export function drawBackgroundLights(world) {
       addLightBlendSample(topBucket, srcId, rgb, w, cw);
     } else if (sub === 'FILL LIGHT') {
       const mode = opts.fillMode || 'FULL SCREEN';
-      let fb = fillBuckets.get(mode);
+      let fb = _fillLightPool.get(mode);
       if (!fb) {
         fb = createLightBlendBucket();
-        fillBuckets.set(mode, fb);
+        _fillLightPool.set(mode, fb);
+      } else if (!_activeFillModes.has(mode)) {
+        resetLightBlendBucket(fb);
       }
+      _activeFillModes.add(mode);
       addLightBlendSample(fb, srcId, rgb, w, cw);
     } else {
       const seed = tx * 0.7 + ty * 1.1;
@@ -413,7 +423,7 @@ export function drawBackgroundLights(world) {
 
   const stdRes = stdInstCW > 1e-6 ? resolveLightBlendBucket(stdBucket) : null;
   const topRes = resolveLightBlendBucket(topBucket);
-  if (!stdRes && !topRes && fillBuckets.size === 0) return;
+  if (!stdRes && !topRes && _activeFillModes.size === 0) return;
 
   wCtx.save();
   wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
@@ -437,12 +447,13 @@ export function drawBackgroundLights(world) {
   }
 
   // 2. FILL LIGHT (smooth per-mode blending in deterministic order — zero order-snapping or radius fighting)
-  if (fillBuckets.size > 0) {
+  if (_activeFillModes.size > 0) {
     const vw = viewport.width;
     const vh = viewport.height;
     for (let mi = 0; mi < LIGHT_FILL_MODES.length; mi++) {
       const m = LIGHT_FILL_MODES[mi];
-      const fb = fillBuckets.get(m);
+      if (!_activeFillModes.has(m)) continue;
+      const fb = _fillLightPool.get(m);
       if (!fb) continue;
       const res = resolveLightBlendBucket(fb);
       if (!res) continue;
@@ -514,7 +525,7 @@ export function drawSurroundLights(world) {
   if (entries.length === 0 && !hasFadeOuts) return;
 
   const ref = getLightRefPoint();
-  const surBucket = createLightBlendBucket();
+  const surBucket = resetLightBlendBucket(_surLightBucket);
 
   const consider = (sp, tx, ty, fade) => {
     if (!sp || sp.type !== 'LIGHT' || sp.subType !== 'SURROUND LIGHT' || fade <= 0.002) return;
@@ -921,8 +932,9 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
   setMediaBadgeScreenRect(null);
   const bgIdx = getBgEffectIndex(world);
 
-  // 1a. Localized world-space radial illumination pools around placed standard LIGHT tiles
+  // 1a. Localized world-space radial illumination pools around placed standard LIGHT tiles (single batched blend state)
   const bgLights = bgIdx.bgLights;
+  let lightPoolOpen = false;
   for (let i = 0; i < bgLights.length; i++) {
     const e = bgLights[i];
     if (!e.sp || e.sp.subType !== 'LIGHT') continue;
@@ -939,13 +951,16 @@ export function drawLightsAndLabels(world, minTx, maxTx, minTy, maxTy) {
     const radius = TILE * (opts.thick ? 5.2 : 3.7) * (0.94 + pulse * 0.08);
     const coreA = clamp((opts.thick ? 0.30 : 0.22) * fade * pulse, 0, 0.45);
     const haloImg = getRadialHaloSprite(rgb.r, rgb.g, rgb.b, 0.45, 0.38);
-    wCtx.save();
-    wCtx.globalCompositeOperation = 'lighter';
+    if (!lightPoolOpen) {
+      wCtx.save();
+      wCtx.globalCompositeOperation = 'lighter';
+      wCtx.imageSmoothingEnabled = true;
+      lightPoolOpen = true;
+    }
     wCtx.globalAlpha = coreA;
-    wCtx.imageSmoothingEnabled = true;
     wCtx.drawImage(haloImg, lx - radius, ly - radius, radius * 2, radius * 2);
-    wCtx.restore();
   }
+  if (lightPoolOpen) wCtx.restore();
 
   // 1b. Placed 38x38 LIGHT GLOW overlays with dominant-color halo bloom
   const glows = bgIdx.lightGlows;
@@ -1810,6 +1825,9 @@ function drawThingParticles(targetLayer) {
   wCtx.restore();
 }
 
+const _liqTopY = new Int16Array(64);
+const _liqCrest = new Float32Array(64);
+
 /* Gently bobbing pixel water surface for exposed top-row LIQUID tiles */
 export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY, scale, orient = 0) {
   const rawLiqAlpha = getLiquidOpacity(sp);
@@ -1864,38 +1882,92 @@ export function drawLiquidSurfaceTile(ctx, canvas, tx, ty, sp, originX, originY,
   liquidScratchCtx.clearRect(0, 0, baseSz, totalH);
   liquidScratchCtx.imageSmoothingEnabled = false;
 
-  const stepW = baseSz / srcW;
-  for (let cx = 0; cx < baseSz; cx++) {
-    const worldPx = baseX + cx;
-    const wave1 = Math.sin(worldPx * 0.13 + t * 1.65);
-    const wave2 = Math.sin(worldPx * 0.24 - t * 1.15 + 1.3);
-    const splashWave = rippleEnergy > 0.02 ? Math.sin(worldPx * 0.52 - t * 10.5) * Math.min(1.45, rippleEnergy) : 0;
-    // Positive crestAmt lifts the waterline UPWARD (smaller Y) for natural rolling wave crests
-    const crestAmt = wave1 * 0.56 + wave2 * 0.32 + splashWave;
-    const bob = -Math.round(clamp(crestAmt, -1.5, 1.5));
-    const localTopY = clamp(LIQUID_PAD_TOP + 1 + bob, 1, totalH - 1);
-    const remainH = totalH - localTopY;
-    const visibleH = Math.min(baseSz, remainH);
-    const sx = clamp(Math.floor(cx / stepW), 0, srcW - 1);
-    const srcSliceH = clamp(Math.round((visibleH / baseSz) * srcH), 1, srcH);
+  const hasRipple = rippleEnergy > 0.02;
+  const clampedRip = hasRipple ? Math.min(1.45, rippleEnergy) : 0;
+  const tWave1 = t * 1.65;
+  const tWave2 = -t * 1.15 + 1.3;
+  const tRip = -t * 10.5;
+  const tGlint = t * 2.2;
 
-    // 1:1 non-stretched body draw + seamless bottom fill when wave lifts above base top edge
-    liquidScratchCtx.drawImage(srcCanvas, sx, 0, 1, srcSliceH, cx, localTopY, 1, visibleH);
-    if (remainH > visibleH) {
-      liquidScratchCtx.drawImage(srcCanvas, sx, srcH - 1, 1, 1, cx, localTopY + visibleH, 1, remainH - visibleH);
+  if (baseSz <= 64 && srcW === baseSz && srcH === baseSz) {
+    // Fast horizontal-run batched path (typically 2-4 drawImage calls instead of 19-38 per water tile!)
+    for (let cx = 0; cx < baseSz; cx++) {
+      const worldPx = baseX + cx;
+      const wave1 = Math.sin(worldPx * 0.13 + tWave1);
+      const wave2 = Math.sin(worldPx * 0.24 + tWave2);
+      const splashWave = hasRipple ? Math.sin(worldPx * 0.52 + tRip) * clampedRip : 0;
+      const crestAmt = wave1 * 0.56 + wave2 * 0.32 + splashWave;
+      const bob = -Math.round(clamp(crestAmt, -1.5, 1.5));
+      _liqCrest[cx] = crestAmt;
+      _liqTopY[cx] = clamp(LIQUID_PAD_TOP + 1 + bob, 1, totalH - 1);
     }
 
-    // Soft translucent waterline meniscus directly on the crisp surface edge (brighter on crests, delicate in troughs)
-    liquidScratchCtx.fillStyle = crestAmt > 0.15 ? cols.crest : cols.edge;
-    liquidScratchCtx.fillRect(cx, localTopY, 1, 1);
-    if (remainH > 2 && crestAmt > 0.05) {
-      liquidScratchCtx.fillStyle = cols.sub;
-      liquidScratchCtx.fillRect(cx, localTopY + 1, 1, 1);
+    let runX = 0;
+    while (runX < baseSz) {
+      const localTopY = _liqTopY[runX];
+      let runEnd = runX + 1;
+      while (runEnd < baseSz && _liqTopY[runEnd] === localTopY) runEnd++;
+      const runW = runEnd - runX;
+      const remainH = totalH - localTopY;
+      const visibleH = Math.min(baseSz, remainH);
+      liquidScratchCtx.drawImage(srcCanvas, runX, 0, runW, visibleH, runX, localTopY, runW, visibleH);
+      if (remainH > visibleH) {
+        liquidScratchCtx.drawImage(srcCanvas, runX, srcH - 1, runW, 1, runX, localTopY + visibleH, runW, remainH - visibleH);
+      }
+      runX = runEnd;
     }
-    // Gentle slow-drifting specular highlight on broad wave peaks
-    if (crestAmt > 0.64 && ((Math.floor(worldPx * 0.5 + t * 2.2)) % 9 === 0)) {
-      liquidScratchCtx.fillStyle = cols.glint;
+
+    let lastStyle = '';
+    for (let cx = 0; cx < baseSz; cx++) {
+      const localTopY = _liqTopY[cx];
+      const crestAmt = _liqCrest[cx];
+      const remainH = totalH - localTopY;
+      const topCol = (crestAmt > 0.64 && ((Math.floor((baseX + cx) * 0.5 + tGlint)) % 9 === 0))
+        ? cols.glint
+        : (crestAmt > 0.15 ? cols.crest : cols.edge);
+      if (topCol !== lastStyle) {
+        liquidScratchCtx.fillStyle = topCol;
+        lastStyle = topCol;
+      }
       liquidScratchCtx.fillRect(cx, localTopY, 1, 1);
+      if (remainH > 2 && crestAmt > 0.05) {
+        if (cols.sub !== lastStyle) {
+          liquidScratchCtx.fillStyle = cols.sub;
+          lastStyle = cols.sub;
+        }
+        liquidScratchCtx.fillRect(cx, localTopY + 1, 1, 1);
+      }
+    }
+  } else {
+    const stepW = baseSz / srcW;
+    for (let cx = 0; cx < baseSz; cx++) {
+      const worldPx = baseX + cx;
+      const wave1 = Math.sin(worldPx * 0.13 + tWave1);
+      const wave2 = Math.sin(worldPx * 0.24 + tWave2);
+      const splashWave = hasRipple ? Math.sin(worldPx * 0.52 + tRip) * clampedRip : 0;
+      const crestAmt = wave1 * 0.56 + wave2 * 0.32 + splashWave;
+      const bob = -Math.round(clamp(crestAmt, -1.5, 1.5));
+      const localTopY = clamp(LIQUID_PAD_TOP + 1 + bob, 1, totalH - 1);
+      const remainH = totalH - localTopY;
+      const visibleH = Math.min(baseSz, remainH);
+      const sx = clamp(Math.floor(cx / stepW), 0, srcW - 1);
+      const srcSliceH = clamp(Math.round((visibleH / baseSz) * srcH), 1, srcH);
+
+      liquidScratchCtx.drawImage(srcCanvas, sx, 0, 1, srcSliceH, cx, localTopY, 1, visibleH);
+      if (remainH > visibleH) {
+        liquidScratchCtx.drawImage(srcCanvas, sx, srcH - 1, 1, 1, cx, localTopY + visibleH, 1, remainH - visibleH);
+      }
+
+      liquidScratchCtx.fillStyle = crestAmt > 0.15 ? cols.crest : cols.edge;
+      liquidScratchCtx.fillRect(cx, localTopY, 1, 1);
+      if (remainH > 2 && crestAmt > 0.05) {
+        liquidScratchCtx.fillStyle = cols.sub;
+        liquidScratchCtx.fillRect(cx, localTopY + 1, 1, 1);
+      }
+      if (crestAmt > 0.64 && ((Math.floor(worldPx * 0.5 + tGlint)) % 9 === 0)) {
+        liquidScratchCtx.fillStyle = cols.glint;
+        liquidScratchCtx.fillRect(cx, localTopY, 1, 1);
+      }
     }
   }
 
@@ -2171,7 +2243,7 @@ function evaluateWorldDynamic(world, sp, key) {
   const dur = getDynamicDuration(prog, 'DEFAULT', opts.loopSec);
   let t = 0;
   if (state.mode === 'PLAY') {
-    const isWired = Boolean(world && Array.isArray(world.wires) && world.wires.some(w => w.to === key));
+    const isWired = runtime.wiredTargets.has(key);
     const powered = !isWired || runtime.poweredTargets.has(key);
     if (powered) {
       const trig = runtime.dynamicTriggers.get(key);
@@ -2309,11 +2381,14 @@ function drawLayeredDynamic(ctx, sp, evalRes, footCx, footY, cfg = null) {
       const lg = Array.isArray(cState.light) ? cState.light[1] : (cState.light.g ?? 226);
       const lb = Array.isArray(cState.light) ? cState.light[2] : (cState.light.b ?? 160);
       const glowRad = Math.max(12, s * 0.68);
-      const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, glowRad);
-      grad.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, 0.42)`);
-      grad.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, 0)`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(-glowRad, -glowRad, glowRad * 2, glowRad * 2);
+      const haloImg = getRadialHaloSprite(lr, lg, lb, 0.50, 0.50);
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      const prevAlpha = ctx.globalAlpha;
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = prevAlpha * 0.42;
+      ctx.drawImage(haloImg, -glowRad, -glowRad, glowRad * 2, glowRad * 2);
+      ctx.globalAlpha = prevAlpha;
+      ctx.imageSmoothingEnabled = prevSmooth;
     }
 
     if (canvas) {
@@ -5762,6 +5837,9 @@ const objShadowCache = {
   bakedAtMs: 0
 };
 
+const _shadowReceivers = [];
+const _shadowBgProps = [];
+
 /* Stage drop-shadow for all world objects (main, runtime, bg props, fg) onto BACK walls */
 export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, maxTy, topLeft, botRight) {
   if (!world || !world.layers) return;
@@ -5776,6 +5854,19 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   const vpMinY = Math.floor(topLeft.wy) - 4;
   const vpMaxX = Math.ceil(botRight.wx) + 4;
   const vpMaxY = Math.ceil(botRight.wy) + 4;
+
+  const nowMs = performance.now();
+  const sameWorldAndTiles =
+    objShadowCache.world === world &&
+    objShadowCache.mode === state.mode &&
+    objShadowCache.tileVer === worldTileCache.version &&
+    objShadowCache.bgVer === bgIdx.version &&
+    objShadowCache.doorsOpenCount === runtime.doorsOpen.size;
+  const insideCachedBounds =
+    vpMinX >= objShadowCache.vpOx &&
+    vpMinY >= objShadowCache.vpOy &&
+    vpMaxX <= objShadowCache.vpEx &&
+    vpMaxY <= objShadowCache.vpEy;
 
   let hasActiveDynTrigger = false;
   if (state.mode === 'PLAY') {
@@ -5797,38 +5888,79 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     }
   }
 
-  // Fast-moving / interactive entities must rebake shadows in lockstep at full 60fps (0ms lag!)
-  const hasFastExternal =
+  // Only force 60fps shadow rebakes when entities that actually moved/changed overlap visible BACK walls!
+  const hasBackArea = objShadowCache.w > 0 && objShadowCache.h > 0;
+  const shMinX = hasBackArea ? (objShadowCache.ox - 64) : (vpMinX - 48);
+  const shMaxX = hasBackArea ? (objShadowCache.ox + objShadowCache.w + 64) : (vpMaxX + 48);
+  const shMinY = hasBackArea ? (objShadowCache.oy - 64) : (vpMinY - 48);
+  const shMaxY = hasBackArea ? (objShadowCache.oy + objShadowCache.h + 64) : (vpMaxY + 48);
+
+  let hasFastExternal =
     worldFX.buildPops.size > 0 ||
     worldFX.bounceTimers.size > 0 ||
-    runtime.moving.size > 0 ||
-    runtime.living.size > 0 ||
-    runtime.deadlyMoving.size > 0 ||
-    runtime.dynamics.size > 0 ||
-    runtime.pistons.size > 0 ||
     runtime.crumbling.size > 0 ||
     runtime.flexOffsets.size > 0 ||
-    runtime.doorAnim.size > 0 ||
-    Boolean(state.equippedDynamicId && !player.dead) ||
     hasActiveDynTrigger;
+
+  if (!hasFastExternal && runtime.doorAnim.size > 0) {
+    for (const v of runtime.doorAnim.values()) {
+      if (v > 0.002 && v < 0.998) { hasFastExternal = true; break; }
+    }
+  }
+  if (!hasFastExternal && runtime.pistons.size > 0) {
+    for (const st of runtime.pistons.values()) {
+      if (st && Math.abs((st.ext || 0) - (st.prevExt || 0)) > 0.0005) { hasFastExternal = true; break; }
+    }
+  }
+  if (!hasFastExternal && hasBackArea && runtime.moving.size > 0) {
+    for (const m of runtime.moving.values()) {
+      if (m.x >= shMinX && m.x <= shMaxX && m.y >= shMinY && m.y <= shMaxY) { hasFastExternal = true; break; }
+    }
+  }
+  if (!hasFastExternal && hasBackArea && runtime.deadlyMoving.size > 0) {
+    for (const dm of runtime.deadlyMoving.values()) {
+      if (dm.x >= shMinX && dm.x <= shMaxX && dm.y >= shMinY && dm.y <= shMaxY) { hasFastExternal = true; break; }
+    }
+  }
+  if (!hasFastExternal && hasBackArea && runtime.living.size > 0) {
+    for (const lv of runtime.living.values()) {
+      if (lv.x < shMinX || lv.x > shMaxX || lv.y < shMinY || lv.y > shMaxY) continue;
+      if (lv.subType === 'CHANGING' || Math.abs(lv.x - (lv.prevX ?? lv.x)) > 0.005 || Math.abs(lv.y - (lv.prevY ?? lv.y)) > 0.005) {
+        hasFastExternal = true;
+        break;
+      }
+    }
+  }
+  if (!hasFastExternal && hasBackArea && runtime.dynamics.size > 0) {
+    for (const d of runtime.dynamics.values()) {
+      if (d.exploded || d.x < shMinX || d.x > shMaxX || d.y < shMinY || d.y > shMaxY) continue;
+      if (
+        Math.abs(d.x - (d.prevX ?? d.x)) > 0.005 ||
+        Math.abs(d.y - (d.prevY ?? d.y)) > 0.005 ||
+        Math.abs((d.rot || 0) - (d.prevRot ?? (d.rot || 0))) > 0.002 ||
+        Math.abs((d.scaleX || 1) - 1) > 0.004 ||
+        Math.abs((d.scaleY || 1) - 1) > 0.004
+      ) {
+        hasFastExternal = true;
+        break;
+      }
+    }
+  }
+  if (!hasFastExternal && hasBackArea && state.equippedDynamicId && !player.dead) {
+    const comp = runtime.companionDyn;
+    const cx = (comp && comp.id === state.equippedDynamicId && Number.isFinite(comp.x)) ? comp.x : (player.x + player.w * 0.5);
+    const cy = (comp && comp.id === state.equippedDynamicId && Number.isFinite(comp.y)) ? comp.y : (player.y + player.h);
+    if (cx >= shMinX && cx <= shMaxX && cy >= shMinY && cy <= shMaxY) {
+      hasFastExternal = true;
+    }
+  }
+
   const hasFastDynamics = hasFastExternal || objShadowCache.hasFastCaster;
 
   // Force one clean final rebake the exact frame fast motion stops (e.g. ON TOUCH Dynamic finishes & resets to 0s!)
   const needsFinalResetBake = !hasFastDynamics && objShadowCache.hadFastDynamics;
   const hasSlowAmbient = objShadowCache.hasAnimated;
 
-  const nowMs = performance.now();
-  const sameWorldAndTiles =
-    objShadowCache.world === world &&
-    objShadowCache.mode === state.mode &&
-    objShadowCache.tileVer === worldTileCache.version &&
-    objShadowCache.bgVer === bgIdx.version &&
-    objShadowCache.doorsOpenCount === runtime.doorsOpen.size;
-  const insideCachedBounds =
-    vpMinX >= objShadowCache.vpOx &&
-    vpMinY >= objShadowCache.vpOy &&
-    vpMaxX <= objShadowCache.vpEx &&
-    vpMaxY <= objShadowCache.vpEy;
   if (
     sameWorldAndTiles &&
     insideCachedBounds &&
@@ -5848,8 +5980,10 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   const mainEntries = _frameVisReady ? _visMain : collectVisibleLayerTiles(world, 'main', minTx, maxTx, minTy, maxTy, _visMain);
   const fgEntries = _frameVisReady ? _visFg : collectVisibleLayerTiles(world, 'fg', minTx, maxTx, minTy, maxTy, _visFg);
 
-  const receivers = [];
-  const bgPropsVisible = [];
+  const receivers = _shadowReceivers;
+  const bgPropsVisible = _shadowBgProps;
+  receivers.length = 0;
+  bgPropsVisible.length = 0;
   let minRx = Infinity;
   let minRy = Infinity;
   let maxRx = -Infinity;
@@ -5926,6 +6060,7 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
     objShadowCache.hasFastCaster = false;
     objShadowCache.hadFastDynamics = false;
     objShadowCache.bakedAtMs = nowMs;
+    bgPropsVisible.length = 0;
     return;
   }
 
@@ -5938,7 +6073,11 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   const originY = Math.max(padMinY, Math.floor(minRy) - 2);
   const endX = Math.min(padMaxX, Math.ceil(maxRx) + 2);
   const endY = Math.min(padMaxY, Math.ceil(maxRy) + 2);
-  if (endX <= originX || endY <= originY) return;
+  if (endX <= originX || endY <= originY) {
+    receivers.length = 0;
+    bgPropsVisible.length = 0;
+    return;
+  }
 
   const { w: logW, h: logH } = ensureObjShadowBufferSize(endX - originX, endY - originY);
   const viewR = originX + logW;
@@ -6437,6 +6576,8 @@ export function drawObjectBackdropShadows(world, alpha, minTx, maxTx, minTy, max
   objShadowCache.hasFastCaster = foundFastCaster;
   objShadowCache.hadFastDynamics = hasFastExternal || foundFastCaster;
   objShadowCache.bakedAtMs = nowMs;
+  receivers.length = 0;
+  bgPropsVisible.length = 0;
 
   if (!hasCaster) {
     objShadowCtx.restore();

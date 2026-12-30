@@ -23,7 +23,7 @@ import {
   worldFX
 } from './state.js';
 import { decodeFrame } from './storage.js';
-import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, hexToRgb, resolveLightBlendBucket } from './utils.js';
+import { addLightBlendSample, clamp, createLightBlendBucket, evalLightProximityWeights, hexToRgb, resetLightBlendBucket, resolveLightBlendBucket } from './utils.js';
 
 /* =========================================================================
    WORLD SCENERY PARALLAX ENGINE (WIDE-CANVAS BACKDROPS & ATMOSPHERIC TINT)
@@ -233,6 +233,9 @@ export function getTintedSceneryLayerCanvas(layer, skyRgb) {
 
 /* Sample the active world's live sky tone (TOP LIGHT / FILL LIGHT / LIGHT over dark studio abyss) */
 const _skyColorCache = { world: null, sig: '', result: null };
+const _skyStdBucket = createLightBlendBucket();
+const _skyTopBucket = createLightBlendBucket();
+const _skyFillBucket = createLightBlendBucket();
 export function sampleWorldSkyColor(world) {
   const customBg = (world && world.backdropColor) ? hexToRgb(world.backdropColor) : null;
   const baseR = customBg ? customBg.r : 19;
@@ -267,9 +270,9 @@ export function sampleWorldSkyColor(world) {
     }
   }
 
-  const stdBucket = createLightBlendBucket();
-  const topBucket = createLightBlendBucket();
-  const fillBucket = createLightBlendBucket();
+  const stdBucket = resetLightBlendBucket(_skyStdBucket);
+  const topBucket = resetLightBlendBucket(_skyTopBucket);
+  const fillBucket = resetLightBlendBucket(_skyFillBucket);
 
   const consider = (sp, tx, ty, fade) => {
     if (!sp || sp.type !== 'LIGHT' || fade <= 0.002) return;

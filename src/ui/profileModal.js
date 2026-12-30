@@ -719,7 +719,9 @@ export function tickProfileAnimations(force = false) {
       renderAnimSpecFrame(profileAvatarCanvas, modalAnimSpec, t, force);
     }
     if (modalDynSpec && modalDynSpec.canvas && modalDynSpec.sp) {
-      renderCardDynamicOverlay(modalDynSpec.canvas, modalDynSpec.hostEl, modalDynSpec.sp, modalDynSpec.card, t, modalDynSpec.displayName, false);
+      if (force || modalDynSpec.animated !== false) {
+        renderCardDynamicOverlay(modalDynSpec.canvas, modalDynSpec.hostEl, modalDynSpec.sp, modalDynSpec.card, t, modalDynSpec.displayName, false);
+      }
     }
     if (modalBgAnimSpec && modalBgAnimSpec.el && modalBgAnimSpec.urls.length > 1) {
       const idx = Math.floor(t * Math.max(1, modalBgAnimSpec.fps)) % modalBgAnimSpec.urls.length;
@@ -735,7 +737,9 @@ export function tickProfileAnimations(force = false) {
       renderAnimSpecFrame(profPreviewAvatarCanvas, previewAnimSpec, t, force);
     }
     if (previewDynSpec && previewDynSpec.canvas && previewDynSpec.sp) {
-      renderCardDynamicOverlay(previewDynSpec.canvas, previewDynSpec.hostEl, previewDynSpec.sp, previewDynSpec.card, t, previewDynSpec.displayName, true);
+      if (force || previewDynSpec.animated !== false) {
+        renderCardDynamicOverlay(previewDynSpec.canvas, previewDynSpec.hostEl, previewDynSpec.sp, previewDynSpec.card, t, previewDynSpec.displayName, true);
+      }
     }
     if (previewBgAnimSpec && previewBgAnimSpec.el && previewBgAnimSpec.urls.length > 1) {
       const idx = Math.floor(t * Math.max(1, previewBgAnimSpec.fps)) % previewBgAnimSpec.urls.length;
@@ -1101,7 +1105,7 @@ function renderActiveProfileModal(loading = false) {
       profileDynCanvas.classList.toggle('is-back', isBack);
       profileDynCanvas.classList.toggle('is-front', !isBack);
       profileDynCanvas.style.display = 'block';
-      modalDynSpec = { canvas: profileDynCanvas, hostEl: profileModalBox, sp: dynSp, card, displayName };
+      modalDynSpec = { canvas: profileDynCanvas, hostEl: profileModalBox, sp: dynSp, card, displayName, animated: shouldAnimateDynamicThumb(dynSp) };
       renderCardDynamicOverlay(profileDynCanvas, profileModalBox, dynSp, card, state.uiTime, displayName, false);
       requestAnimationFrame(() => {
         if (modalDynSpec && modalDynSpec.canvas === profileDynCanvas) {
@@ -1956,7 +1960,7 @@ function renderCustomizerPreview() {
       profPreviewDynCanvas.classList.toggle('is-back', isBack);
       profPreviewDynCanvas.classList.toggle('is-front', !isBack);
       profPreviewDynCanvas.style.display = 'block';
-      previewDynSpec = { canvas: profPreviewDynCanvas, hostEl: profMiniCard, sp: dynSp, card: draftCard, displayName: dispName };
+      previewDynSpec = { canvas: profPreviewDynCanvas, hostEl: profMiniCard, sp: dynSp, card: draftCard, displayName: dispName, animated: shouldAnimateDynamicThumb(dynSp) };
       renderCardDynamicOverlay(profPreviewDynCanvas, profMiniCard, dynSp, draftCard, state.uiTime, dispName, true);
     } else {
       profPreviewDynCanvas.style.display = 'none';

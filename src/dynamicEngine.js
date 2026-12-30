@@ -476,6 +476,79 @@ export function getDynamicDuration(program, markerName = 'DEFAULT', fallbackSec 
   return Number.isFinite(fb) && fb > 0.02 ? fb : 3;
 }
 
+function applyDynamicCmdToCel(cel, cmd, p, t, ctxInfo, dateRef) {
+  switch (cmd.op) {
+    case 'opacity':
+      cel.opacity = cel.opacity + (cmd.val - cel.opacity) * p;
+      break;
+    case 'moveRel':
+      cel.x += cmd.dx * p;
+      cel.y += cmd.dy * p;
+      break;
+    case 'posAbs':
+      cel.x = cel.x + (cmd.x - cel.x) * p;
+      cel.y = cel.y + (cmd.y - cel.y) * p;
+      break;
+    case 'rotRel':
+      cel.rot += cmd.deg * p;
+      break;
+    case 'rotAbs':
+      cel.rot = cel.rot + (cmd.deg - cel.rot) * p;
+      break;
+    case 'scale':
+      cel.scale = cel.scale + (cmd.val - cel.scale) * p;
+      break;
+    case 'pivot':
+      cel.pivotX = cmd.x;
+      cel.pivotY = cmd.y;
+      break;
+    case 'flipH':
+      cel.flipH = !cel.flipH;
+      break;
+    case 'flipV':
+      cel.flipV = !cel.flipV;
+      break;
+    case 'zIndex':
+      cel.z = cmd.val;
+      return true;
+    case 'bright':
+      cel.bright = cmd.val;
+      break;
+    case 'light':
+      cel.light = [cmd.r, cmd.g, cmd.b, p];
+      break;
+    case 'accel': {
+      const dtAcc = Math.max(0, t - cmd.start);
+      cel.x += 0.5 * cmd.ax * dtAcc * dtAcc;
+      cel.y += 0.5 * cmd.ay * dtAcc * dtAcc;
+      break;
+    }
+    case 'clock': {
+      if (!dateRef.now) dateRef.now = new Date();
+      const nowDate = dateRef.now;
+      const secVal = nowDate.getSeconds() + (cmd.stepped ? 0 : nowDate.getMilliseconds() / 1000);
+      const minVal = nowDate.getMinutes() + (cmd.stepped ? 0 : secVal / 60);
+      const hrVal = (nowDate.getHours() % 12) + (cmd.stepped ? 0 : minVal / 60);
+      if (cmd.unit === 'sec') cel.rot = secVal * 6;
+      else if (cmd.unit === 'min') cel.rot = minVal * 6;
+      else cel.rot = hrVal * 30;
+      break;
+    }
+    case 'text':
+      cel.text = expandPlaceholders(cmd.text, ctxInfo);
+      break;
+    case 'font':
+      cel.font = cmd.font;
+      break;
+    case 'align':
+      cel.align = cmd.align;
+      break;
+  }
+  return false;
+}
+
+const _clockDateRef = { now: null };
+
 export function evaluateDynamicFrame(program, markerName, rawTime, celCount, size, pivots = null, ctxInfo = null) {
   const count = clamp(celCount || 1, 1, 9);
   const half = (size || 29) * 0.5;
@@ -514,7 +587,8 @@ export function evaluateDynamicFrame(program, markerName, rawTime, celCount, siz
   let shouldRemove = false;
   let activeSay = null;
   let activeSoundKey = null;
-  let nowDate = null;
+  let zModified = false;
+  _clockDateRef.now = null;
 
   const cmds = sec.commands;
   for (let i = 0; i < cmds.length; i++) {
@@ -544,89 +618,30 @@ export function evaluateDynamicFrame(program, markerName, rawTime, celCount, siz
       ? tgt.cels
       : null;
 
-    const applyTo = cel => {
-      switch (cmd.op) {
-        case 'opacity':
-          cel.opacity = cel.opacity + (cmd.val - cel.opacity) * p;
-          break;
-        case 'moveRel':
-          cel.x += cmd.dx * p;
-          cel.y += cmd.dy * p;
-          break;
-        case 'posAbs':
-          cel.x = cel.x + (cmd.x - cel.x) * p;
-          cel.y = cel.y + (cmd.y - cel.y) * p;
-          break;
-        case 'rotRel':
-          cel.rot += cmd.deg * p;
-          break;
-        case 'rotAbs':
-          cel.rot = cel.rot + (cmd.deg - cel.rot) * p;
-          break;
-        case 'scale':
-          cel.scale = cel.scale + (cmd.val - cel.scale) * p;
-          break;
-        case 'pivot':
-          cel.pivotX = cmd.x;
-          cel.pivotY = cmd.y;
-          break;
-        case 'flipH':
-          cel.flipH = !cel.flipH;
-          break;
-        case 'flipV':
-          cel.flipV = !cel.flipV;
-          break;
-        case 'zIndex':
-          cel.z = cmd.val;
-          break;
-        case 'bright':
-          cel.bright = cmd.val;
-          break;
-        case 'light':
-          cel.light = [cmd.r, cmd.g, cmd.b, p];
-          break;
-        case 'accel': {
-          const dtAcc = Math.max(0, t - cmd.start);
-          cel.x += 0.5 * cmd.ax * dtAcc * dtAcc;
-          cel.y += 0.5 * cmd.ay * dtAcc * dtAcc;
-          break;
-        }
-        case 'clock': {
-          if (!nowDate) nowDate = new Date();
-          const secVal = nowDate.getSeconds() + (cmd.stepped ? 0 : nowDate.getMilliseconds() / 1000);
-          const minVal = nowDate.getMinutes() + (cmd.stepped ? 0 : secVal / 60);
-          const hrVal = (nowDate.getHours() % 12) + (cmd.stepped ? 0 : minVal / 60);
-          if (cmd.unit === 'sec') cel.rot = secVal * 6;
-          else if (cmd.unit === 'min') cel.rot = minVal * 6;
-          else cel.rot = hrVal * 30;
-          break;
-        }
-        case 'text':
-          cel.text = expandPlaceholders(cmd.text, ctxInfo);
-          break;
-        case 'font':
-          cel.font = cmd.font;
-          break;
-        case 'align':
-          cel.align = cmd.align;
-          break;
-      }
-    };
-
     if (indices) {
       for (let j = 0; j < indices.length; j++) {
         const ci = indices[j] - 1;
-        if (ci >= 0 && ci < count) applyTo(cels[ci]);
+        if (ci >= 0 && ci < count) {
+          if (applyDynamicCmdToCel(cels[ci], cmd, p, t, ctxInfo, _clockDateRef)) zModified = true;
+        }
       }
     } else {
-      for (let ci = 0; ci < count; ci++) applyTo(cels[ci]);
+      for (let ci = 0; ci < count; ci++) {
+        if (applyDynamicCmdToCel(cels[ci], cmd, p, t, ctxInfo, _clockDateRef)) zModified = true;
+      }
     }
   }
+  _clockDateRef.now = null;
 
-  // Sort visible cels cleanly by z-index (1..9, stable tie-breaker by cel index)
-  const drawList = cels
-    .filter(c => c.opacity > 0.004 || c.text || c.light)
-    .sort((a, b) => (a.z - b.z) || (a.idx - b.idx));
+  // Compact visible cels in one pass and only sort if a z-index command actually modified ordering
+  const drawList = [];
+  for (let i = 0; i < count; i++) {
+    const c = cels[i];
+    if (c.opacity > 0.004 || c.text || c.light) drawList.push(c);
+  }
+  if (zModified && drawList.length > 1) {
+    drawList.sort((a, b) => (a.z - b.z) || (a.idx - b.idx));
+  }
 
   return { cels: drawList, shouldRemove, activeSay, activeSoundKey, loopLen, t };
 }

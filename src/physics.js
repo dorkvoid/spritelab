@@ -1496,6 +1496,8 @@ const _liveLogicKeys = new Set();
 const _gateState = new Map();
 const _unwiredSources = [];
 const _curSwitches = new Set();
+const _curChangingTouch = new Set();
+const _wireArrPool = [];
 
 /* =========================================================================
    MULTI-HOP MACHINE SIGNAL & LOGIC GATE EVALUATOR
@@ -1507,7 +1509,13 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
   const wires = Array.isArray(world.wires) ? world.wires : [];
   _wiredTargets.clear();
   _wiredSources.clear();
-  _incomingByTarget.clear();
+  if (_incomingByTarget.size > 0) {
+    for (const arr of _incomingByTarget.values()) {
+      arr.length = 0;
+      _wireArrPool.push(arr);
+    }
+    _incomingByTarget.clear();
+  }
   runtime.wiredTargets.clear();
   for (let i = 0; i < wires.length; i++) {
     const w = wires[i];
@@ -1516,7 +1524,7 @@ export function evaluateWireNetwork(world, dt = 0, blueprintPreview = false) {
     runtime.wiredTargets.add(w.to);
     let list = _incomingByTarget.get(w.to);
     if (!list) {
-      list = [];
+      list = _wireArrPool.length > 0 ? _wireArrPool.pop() : [];
       _incomingByTarget.set(w.to, list);
     }
     list.push(w);
@@ -3884,7 +3892,8 @@ export function stepPhysics(dt) {
     return false;
   };
 
-  const curChangingTouch = new Set();
+  _curChangingTouch.clear();
+  const curChangingTouch = _curChangingTouch;
   for (let ty = pTop; ty <= pBot; ty++) {
     for (let tx = pLeft; tx <= pRight; tx++) {
       const info = getMainTileInfo(world, tx, ty);

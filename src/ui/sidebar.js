@@ -1222,7 +1222,7 @@ export function renderSidebar() {
     } else if (sp.type === 'DYNAMIC' && sp._canvases && sp._canvases.length > 0) {
       drawDynamicSpriteToThumb(tCtx, sp, state.uiTime);
       if (shouldAnimateDynamicThumb(sp)) {
-        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: -1 });
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, cardEl: card, spriteId: sp.id, lastFrame: -1 });
       }
     } else if (sp.type === 'BODY' && sp.subType === 'MOTION' && sp._canvases && sp._canvases.length > 0) {
       const f0 = hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
@@ -1231,7 +1231,7 @@ export function renderSidebar() {
       const initialCanvas = f0 || f1 || f2 || sp._canvases[0];
       if (initialCanvas) tCtx.drawImage(initialCanvas, 0, 0);
       if (f0 && f1) {
-        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, cardEl: card, spriteId: sp.id, lastFrame: 0 });
       }
     } else if (sp.type === 'INTERACTING' && sp._canvases && sp._canvases.length > 0) {
       const f0 = hasCanvasPixels(sp._canvases[0]) ? sp._canvases[0] : null;
@@ -1239,7 +1239,7 @@ export function renderSidebar() {
       const initialCanvas = f0 || f1 || sp._canvases[0];
       if (initialCanvas) tCtx.drawImage(initialCanvas, 0, 0);
       if (f0 && f1 && sp.subType !== 'TOGGLE' && sp.subType !== 'CYCLE') {
-        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, cardEl: card, spriteId: sp.id, lastFrame: 0 });
       }
     } else if (sp._canvases && sp._canvases[0]) {
       const thumbAlpha = sp.type === 'LIQUID' ? Math.max(0.15, getLiquidOpacity(sp)) : 1;
@@ -1248,7 +1248,7 @@ export function renderSidebar() {
       if (sp.type === 'BIG_THING' && sp.subType === 'BACK + FRONT' && sp._canvases[1]) {
         tCtx.drawImage(sp._canvases[1], 0, 0);
       } else if (!isSingleCelType(sp.type, sp.subType) && sp._canvases.length > 1) {
-        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, spriteId: sp.id, lastFrame: 0 });
+        animatedDockThumbs.push({ canvas: thumbCanvas, ctx: tCtx, cardEl: card, spriteId: sp.id, lastFrame: 0 });
       }
       if (thumbAlpha < 0.999) tCtx.globalAlpha = 1;
     }
@@ -1481,8 +1481,15 @@ export function updateDockThumbAnimations() {
   const nowMs = performance.now();
   if (nowMs - lastDockAnimAt < 50) return;
   lastDockAnimAt = nowMs;
+  const scrollParent = spriteGrid ? spriteGrid.parentElement : null;
+  const viewTop = scrollParent ? (scrollParent.scrollTop - 72) : -Infinity;
+  const viewBot = scrollParent ? (scrollParent.scrollTop + scrollParent.clientHeight + 72) : Infinity;
   for (let i = 0; i < animatedDockThumbs.length; i++) {
     const entry = animatedDockThumbs[i];
+    if (entry.cardEl && scrollParent) {
+      const top = entry.cardEl.offsetTop;
+      if (top > viewBot || (top + 96) < viewTop) continue;
+    }
     const sp = getSpriteById(entry.spriteId);
     if (!sp || !sp._canvases || sp._canvases.length === 0) continue;
     if (sp.type === 'DYNAMIC') {

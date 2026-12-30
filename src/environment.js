@@ -1281,7 +1281,7 @@ export const envSys = (() => {
     }
     wCtx.globalAlpha = 1;
 
-    // Ultra-deep parallax starfield (far slower than the farthest Farback layer and farthest Cloud band)
+    // Ultra-deep parallax starfield (integer bit-mix hash — zero per-cell Math.sin trig!)
     const cell = 60;
     const parX = camera.x * 0.012;
     const parY = camera.y * 0.008;
@@ -1289,16 +1289,22 @@ export const envSys = (() => {
     const endCx = Math.ceil((parX + viewport.width + cell) / cell);
     const startCy = Math.floor((parY - cell) / cell);
     const endCy = Math.ceil((parY + viewport.height + cell) / cell);
+    const invU32 = 2.3283064365386963e-10;
+    let lastStarFill = '';
 
     for (let cy = startCy; cy <= endCy; cy++) {
+      const cyMix = Math.imul(cy | 0, 0x85ebca6b);
       for (let cx = startCx; cx <= endCx; cx++) {
-        const h1 = Math.sin(cx * 127.1 + cy * 311.7) * 43758.5453;
-        const f1 = h1 - Math.floor(h1);
+        let h = (Math.imul(cx | 0, 0x27d4eb2d) ^ cyMix) | 0;
+        h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+        h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+        const u1 = (h ^ (h >>> 15)) >>> 0;
+        const f1 = u1 * invU32;
         if (f1 < 0.30) continue;
-        const h2 = Math.sin(cx * 269.5 + cy * 183.3) * 43758.5453;
-        const f2 = h2 - Math.floor(h2);
-        const h3 = Math.sin(cx * 419.2 + cy * 73.1) * 43758.5453;
-        const f3 = h3 - Math.floor(h3);
+        const u2 = Math.imul(u1 ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+        const u3 = Math.imul(u2 ^ 0xc2b2ae35, 0x27d4eb2d) >>> 0;
+        const f2 = u2 * invU32;
+        const f3 = u3 * invU32;
 
         const sx = Math.round(cx * cell + f1 * cell - parX);
         const sy = Math.round(cy * cell + f2 * cell - parY);
@@ -1310,7 +1316,10 @@ export const envSys = (() => {
         const sz = isHero ? 2 : 1;
         const hex = f3 > 0.72 ? '#ffe8bc' : (f3 < 0.28 ? '#aed4ff' : '#eef3ff');
         wCtx.globalAlpha = alpha;
-        wCtx.fillStyle = hex;
+        if (hex !== lastStarFill) {
+          wCtx.fillStyle = hex;
+          lastStarFill = hex;
+        }
         wCtx.fillRect(sx, sy, sz, sz);
         // Hero 4-point pixel diamond twinkle flare
         if (isHero && twinkle > 0.68) {
@@ -1321,6 +1330,7 @@ export const envSys = (() => {
           wCtx.fillRect(sx, sy - arm, 1, sz + arm * 2);
           wCtx.globalAlpha = alpha * 0.85;
           wCtx.fillStyle = '#ffffff';
+          lastStarFill = '#ffffff';
           wCtx.fillRect(sx, sy, 2, 2);
         }
       }
@@ -1396,6 +1406,12 @@ export const envSys = (() => {
     wCtx.restore();
   }
 
+  const _veilGradCache = {
+    rainKey: '', rainGrad: null,
+    snowKey: '', snowGrad: null,
+    mistKey: '', mistGrad: null
+  };
+
   /* Screen-space atmospheric veils: MIST fog banks, RAIN haze, SNOW chill, RISING HEAT underglow */
   function drawMistOverlay() {
     const mistA = clamp(levels.MIST, 0, 1);
@@ -1407,42 +1423,57 @@ export const envSys = (() => {
     wCtx.save();
     wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
     wCtx.imageSmoothingEnabled = false;
+    const vh = viewport.height;
 
-    // Subtle cool atmospheric rain depth haze
+    // Subtle cool atmospheric rain depth haze (cached gradient)
     if (rainA > 0.08) {
-      const rGrad = wCtx.createLinearGradient(0, 0, 0, viewport.height);
-      rGrad.addColorStop(0, `rgba(96, 136, 178, ${rainA * 0.07})`);
-      rGrad.addColorStop(0.65, `rgba(118, 158, 196, ${rainA * 0.035})`);
-      rGrad.addColorStop(1, `rgba(134, 176, 214, ${rainA * 0.10})`);
-      wCtx.fillStyle = rGrad;
-      wCtx.fillRect(0, 0, viewport.width, viewport.height);
+      const rq = Math.round(rainA * 200);
+      const rKey = `${vh}|${rq}`;
+      if (_veilGradCache.rainKey !== rKey) {
+        const ra = rq / 200;
+        const rGrad = wCtx.createLinearGradient(0, 0, 0, vh);
+        rGrad.addColorStop(0, `rgba(96, 136, 178, ${ra * 0.07})`);
+        rGrad.addColorStop(0.65, `rgba(118, 158, 196, ${ra * 0.035})`);
+        rGrad.addColorStop(1, `rgba(134, 176, 214, ${ra * 0.10})`);
+        _veilGradCache.rainKey = rKey;
+        _veilGradCache.rainGrad = rGrad;
+      }
+      wCtx.fillStyle = _veilGradCache.rainGrad;
+      wCtx.fillRect(0, 0, viewport.width, vh);
     }
 
-    // Subtle crisp pale-ice winter chill wash when snowing
+    // Subtle crisp pale-ice winter chill wash when snowing (cached gradient)
     if (snowA > 0.08) {
-      const sGrad = wCtx.createLinearGradient(0, 0, 0, viewport.height);
-      sGrad.addColorStop(0, `rgba(190, 220, 250, ${snowA * 0.055})`);
-      sGrad.addColorStop(0.55, 'rgba(190, 220, 250, 0)');
-      sGrad.addColorStop(1, `rgba(176, 210, 245, ${snowA * 0.07})`);
-      wCtx.fillStyle = sGrad;
-      wCtx.fillRect(0, 0, viewport.width, viewport.height);
+      const sq = Math.round(snowA * 200);
+      const sKey = `${vh}|${sq}`;
+      if (_veilGradCache.snowKey !== sKey) {
+        const sa = sq / 200;
+        const sGrad = wCtx.createLinearGradient(0, 0, 0, vh);
+        sGrad.addColorStop(0, `rgba(190, 220, 250, ${sa * 0.055})`);
+        sGrad.addColorStop(0.55, 'rgba(190, 220, 250, 0)');
+        sGrad.addColorStop(1, `rgba(176, 210, 245, ${sa * 0.07})`);
+        _veilGradCache.snowKey = sKey;
+        _veilGradCache.snowGrad = sGrad;
+      }
+      wCtx.fillStyle = _veilGradCache.snowGrad;
+      wCtx.fillRect(0, 0, viewport.width, vh);
     }
 
     // Warm pulsing area-wide furnace/desert mirage glow + horizontal rising thermal shimmer bands
     if (heatA > 0.06) {
       const pulse = 0.86 + 0.14 * Math.sin(envTime * 2.4);
-      const hGrad = wCtx.createLinearGradient(0, viewport.height * 0.52, 0, viewport.height);
+      const hGrad = wCtx.createLinearGradient(0, vh * 0.52, 0, vh);
       hGrad.addColorStop(0, 'rgba(242, 128, 48, 0)');
       hGrad.addColorStop(0.58, `rgba(246, 138, 56, ${(heatA * 0.06 * pulse).toFixed(4)})`);
       hGrad.addColorStop(1, `rgba(255, 158, 72, ${(heatA * 0.14 * pulse).toFixed(4)})`);
       wCtx.fillStyle = hGrad;
-      wCtx.fillRect(0, viewport.height * 0.52, viewport.width, viewport.height * 0.48);
+      wCtx.fillRect(0, vh * 0.52, viewport.width, vh * 0.48);
 
       // Soft full-width rising mirage shimmer bands across the lower viewport (area-wide, zero single-tile clustering)
       const bandCount = 3;
       for (let b = 0; b < bandCount; b++) {
         const prog = ((envTime * (0.20 + b * 0.04) + b / bandCount) % 1);
-        const by = Math.round(viewport.height * (0.98 - prog * 0.44));
+        const by = Math.round(vh * (0.98 - prog * 0.44));
         const bh = 28 + b * 10;
         const env = Math.sin(prog * Math.PI);
         const shimmerA = heatA * env * 0.055;
@@ -1456,15 +1487,22 @@ export const envSys = (() => {
       }
     }
 
-    // Layered organic feathered pixel-art MIST banks
+    // Layered organic feathered pixel-art MIST banks (cached base veil gradient)
     if (mistA > 0.002) {
-      const baseGrad = wCtx.createLinearGradient(0, viewport.height * 0.28, 0, viewport.height);
-      baseGrad.addColorStop(0, 'rgba(178, 198, 222, 0)');
-      baseGrad.addColorStop(0.45, `rgba(182, 202, 226, ${mistA * 0.09})`);
-      baseGrad.addColorStop(0.78, `rgba(194, 214, 236, ${mistA * 0.21})`);
-      baseGrad.addColorStop(1, `rgba(206, 224, 244, ${mistA * 0.34})`);
-      wCtx.fillStyle = baseGrad;
-      wCtx.fillRect(0, viewport.height * 0.28, viewport.width, viewport.height * 0.72);
+      const mq = Math.round(mistA * 200);
+      const mKey = `${vh}|${mq}`;
+      if (_veilGradCache.mistKey !== mKey) {
+        const ma = mq / 200;
+        const baseGrad = wCtx.createLinearGradient(0, vh * 0.28, 0, vh);
+        baseGrad.addColorStop(0, 'rgba(178, 198, 222, 0)');
+        baseGrad.addColorStop(0.45, `rgba(182, 202, 226, ${ma * 0.09})`);
+        baseGrad.addColorStop(0.78, `rgba(194, 214, 236, ${ma * 0.21})`);
+        baseGrad.addColorStop(1, `rgba(206, 224, 244, ${ma * 0.34})`);
+        _veilGradCache.mistKey = mKey;
+        _veilGradCache.mistGrad = baseGrad;
+      }
+      wCtx.fillStyle = _veilGradCache.mistGrad;
+      wCtx.fillRect(0, vh * 0.28, viewport.width, vh * 0.72);
 
       const stretch = 1 + clamp(Math.abs(windX) / 95, 0, 0.75);
       for (let band = 0; band < 3; band++) {

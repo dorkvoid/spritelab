@@ -1857,8 +1857,11 @@ export function hideDialogue() {
   _lastDlgHasTail = null;
 }
 
+let _lastViewableIdx = -1;
+
 export function openViewable(sp) {
   runtime.activeViewableId = sp.id;
+  _lastViewableIdx = 0;
   viewableTitle.textContent = sp.name || 'VIEWABLE';
   viewableCaption.textContent = sp.customText || '';
   viewableCanvas.width = sp.size;
@@ -1875,6 +1878,8 @@ export function updateViewableAnimation() {
   if (!sp || !sp._canvases || sp._canvases.length <= 1) return;
   const fps = sp.fps || 6;
   const idx = Math.floor(state.uiTime * fps) % sp._canvases.length;
+  if (idx === _lastViewableIdx) return;
+  _lastViewableIdx = idx;
   vCtx.imageSmoothingEnabled = false;
   vCtx.clearRect(0, 0, viewableCanvas.width, viewableCanvas.height);
   if (sp._canvases[idx]) vCtx.drawImage(sp._canvases[idx], 0, 0);
@@ -1882,6 +1887,7 @@ export function updateViewableAnimation() {
 
 export function closeViewable() {
   runtime.activeViewableId = null;
+  _lastViewableIdx = -1;
   viewableModal.classList.remove('open');
 }
 

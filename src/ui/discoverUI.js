@@ -124,17 +124,19 @@ function formatDiscoverAge(iso) {
   return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-function drawCreationThumb(canvas, sp, nowTime = state.uiTime) {
+function drawCreationThumb(canvas, sp, nowTime = state.uiTime, stateObj = null) {
   if (!canvas || !sp) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const cw = canvas.width;
-  const ch = canvas.height;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, cw, ch);
 
   if (sp.type === 'FARBACK' && sp.farbackOpts && farbackHasArt(sp.farbackOpts)) {
+    if (stateObj && stateObj.lastFrame === 0) return;
+    if (stateObj) stateObj.lastFrame = 0;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, cw, ch);
     renderFarbackPreviewToCanvas(ctx, cw, ch, sp.farbackOpts.layers);
     return;
   }
@@ -148,8 +150,16 @@ function drawCreationThumb(canvas, sp, nowTime = state.uiTime) {
 
   const fps = Math.max(1, Number(sp.fps) || 6);
   const idx = frames.length > 1 ? (Math.floor(nowTime * fps) % frames.length) : 0;
+  if (stateObj && stateObj.lastFrame === idx) return;
+  if (stateObj) stateObj.lastFrame = idx;
   const src = frames[idx] || frames[0];
   if (!src) return;
+
+  const cw = canvas.width;
+  const ch = canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cw, ch);
 
   const sw = src.width || 19;
   const sh = src.height || 19;
@@ -170,14 +180,22 @@ export function tickDiscoverAnimations() {
   if (nowMs - lastDiscoverAnimAt < 50) return;
   lastDiscoverAnimAt = nowMs;
   const now = state.uiTime;
-  for (let i = 0; i < animatedThumbs.length; i++) {
-    const item = animatedThumbs[i];
-    if (item && item.canvas && item.sprite) {
-      drawCreationThumb(item.canvas, item.sprite, now);
+  if (!publishMode && activeTab === 'creations' && animatedThumbs.length > 0) {
+    const scrollParent = discoverGrid ? discoverGrid.parentElement : null;
+    const viewTop = scrollParent ? (scrollParent.scrollTop - 160) : -Infinity;
+    const viewBot = scrollParent ? (scrollParent.scrollTop + scrollParent.clientHeight + 160) : Infinity;
+    for (let i = 0; i < animatedThumbs.length; i++) {
+      const item = animatedThumbs[i];
+      if (!item || !item.canvas || !item.sprite) continue;
+      if (item.cardEl && scrollParent) {
+        const top = item.cardEl.offsetTop;
+        if (top > viewBot || (top + 220) < viewTop) continue;
+      }
+      drawCreationThumb(item.canvas, item.sprite, now, item);
     }
   }
   if (inspectedRow && inspectedRow.sprite && discoverInspector && discoverInspector.style.display !== 'none') {
-    drawCreationThumb(discoverInspCanvas, inspectedRow.sprite, now);
+    drawCreationThumb(discoverInspCanvas, inspectedRow.sprite, now, inspectedRow);
   }
 }
 
@@ -269,6 +287,7 @@ function closeInspector() {
 
 function openInspector(row) {
   if (!row || !row.sprite || !discoverInspector) return;
+  row.lastFrame = -1;
   inspectedRow = row;
   const sp = row.sprite;
   const td = getTypeDef(sp.type);
@@ -699,7 +718,7 @@ function buildCreationCard(row) {
   c.height = 76;
   drawCreationThumb(c, sp, state.uiTime);
   if ((sp._canvases && sp._canvases.length > 1) || (sp.type === 'BODY' && sp._stateCanvases)) {
-    animatedThumbs.push({ canvas: c, sprite: sp });
+    animatedThumbs.push({ canvas: c, cardEl: card, sprite: sp, lastFrame: -1 });
   }
   stage.appendChild(c);
 

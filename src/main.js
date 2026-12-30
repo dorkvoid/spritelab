@@ -6,8 +6,11 @@ import {
   edBrushHud,
   editorModal,
   isAnyModalOpen,
+  loadingScreen,
   mediaWatchModal,
   sceneryModal,
+  sessionLockOverlay,
+  welcomeOverlay,
   worldCanvas,
   worldMapModal,
   worldsModal,
@@ -135,6 +138,9 @@ function mainLoop(now) {
   }
 
   const heavyModalOpen =
+    Boolean(welcomeOverlay && welcomeOverlay.classList.contains('open')) ||
+    Boolean(loadingScreen && loadingScreen.classList.contains('open')) ||
+    Boolean(sessionLockOverlay && sessionLockOverlay.classList.contains('open')) ||
     editorModal.classList.contains('open') ||
     Boolean(sceneryModal && sceneryModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
