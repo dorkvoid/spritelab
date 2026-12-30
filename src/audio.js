@@ -81,6 +81,7 @@ export const SFX = (() => {
     place: 0,
     step: 0,
     btn: 0,
+    libTab: 0,
     err: -1000,
     swim: 0,
     splash: 0
@@ -3112,6 +3113,76 @@ export const SFX = (() => {
     playWoodBar(opening ? 587.33 : 440, t, 0.085, 0.065, 0.16, 0, opening ? 1.14 : 0.86);
   }
 
+  // 10e. Quiet Sidebar Library Tab Foley (Creations = pencil sketch, Builds = ratchet/screw, Collection = bag rustle)
+  function playLibraryTab(lib = 'CREATIONS') {
+    if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
+    if (!unlocked) unlock(false);
+    if (!ensureContext()) return;
+    const nowMs = performance.now();
+    if (nowMs - throttle.libTab < 85) return;
+    throttle.libTab = nowMs;
+
+    const kind = String(lib || 'CREATIONS').toUpperCase();
+    if (kind === 'BUILDS') {
+      if (playSfxSample('tab_builds', {
+        vol: 0.14,
+        rate: 1.12,
+        rateJitter: 0.04,
+        filterType: 'lowpass',
+        filterFreq: 3200,
+        pan: 0,
+        wet: 0.12,
+        echo: 0.02,
+        fadeIn: 0.008,
+        maxDur: 0.40
+      })) return;
+      const t = safeStartTime(ctx.currentTime);
+      for (let i = 0; i < 4; i++) {
+        const st = t + i * 0.036;
+        playFilteredNoise(false, st, 0.016, 2800 + i * 180, 1700, 3.2, 0.038, 0.06, 'bandpass', 0, 0.002);
+        playWoodBar(860 + i * 55, st, 0.028, 0.022, 0.06, 0, 0.78);
+      }
+      return;
+    }
+
+    if (kind === 'COLLECTION') {
+      if (playSfxSample('tab_collection', {
+        vol: 0.17,
+        rate: 1.06,
+        rateJitter: 0.04,
+        filterType: 'lowpass',
+        filterFreq: 2100,
+        pan: 0.06,
+        wet: 0.14,
+        echo: 0.02,
+        fadeIn: 0.012,
+        maxDur: 0.42
+      })) return;
+      const t = safeStartTime(ctx.currentTime);
+      playFilteredNoise(true, t, 0.14, 720, 1180, 0.9, 0.046, 0.10, 'bandpass', 0.06, 0.022);
+      playFilteredNoise(true, t + 0.055, 0.12, 540, 320, 1.1, 0.036, 0.08, 'lowpass', 0.06, 0.018);
+      return;
+    }
+
+    // CREATIONS: quiet graphite pencil sketch stroke
+    if (playSfxSample('tab_creations', {
+      vol: 0.16,
+      rate: 1.04,
+      rateJitter: 0.04,
+      filterType: 'bandpass',
+      filterFreq: 2200,
+      filterQ: 0.65,
+      pan: -0.06,
+      wet: 0.12,
+      echo: 0.02,
+      fadeIn: 0.008,
+      maxDur: 0.36
+    })) return;
+    const t = safeStartTime(ctx.currentTime);
+    playFilteredNoise(false, t, 0.085, 2400, 3200, 2.4, 0.036, 0.08, 'bandpass', -0.06, 0.010);
+    playFilteredNoise(false, t + 0.065, 0.075, 2900, 2100, 2.6, 0.030, 0.07, 'bandpass', -0.04, 0.010);
+  }
+
   // 10b. PLAY <-> BUILD Mode Switch Sounds (BUILD = equipping a toolbelt; PLAY = crisp ready-to-play chime)
   function playModeSwitch(nextMode = 'PLAY') {
     if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
@@ -5097,6 +5168,7 @@ export const SFX = (() => {
     playMenuSwipe,
     playMapFold,
     playMotionBar,
+    playLibraryTab,
     playModeSwitch,
     playBodyEquip,
     playGearEquip,

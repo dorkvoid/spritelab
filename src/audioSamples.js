@@ -44,6 +44,9 @@ export const SAMPLE_FILES = {
   map_unfold: 'map_unfold.ogg',
   map_refold: 'map_refold.ogg',
   map_fold_leaf: 'map_fold_leaf.ogg',
+  tab_creations: 'tab_creations.mp3',
+  tab_builds: 'tab_builds.mp3',
+  tab_collection: 'tab_collection.mp3',
 
   // Building & Blocks
   build_place_1: 'build_place_1.ogg',
@@ -129,6 +132,7 @@ const PRIORITY_KEYS = [
   'ui_click_1', 'ui_click_2', 'ui_click_soft', 'ui_mouse_click', 'ui_tick',
   'ui_error', 'ui_swipe', 'ui_switch_on', 'ui_switch_off', 'ui_lock', 'ui_flip',
   'map_unfold', 'map_refold', 'map_fold_leaf',
+  'tab_creations', 'tab_builds', 'tab_collection',
   'fx_mode_play', 'fx_toolbelt_strap', 'fx_toolbelt_tools', 'fx_save_shutter', 'fx_pop_clean', 'fx_delete', 'fx_cheer',
   'step_default_1', 'step_default_2', 'step_default_3', 'step_default_4',
   'step_stone', 'step_wood_1', 'step_wood_2',
