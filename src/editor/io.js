@@ -138,7 +138,7 @@ import {
   saveSpritesNow,
   saveWorldsNow
 } from '../storage.js';
-import { renderSidebar } from '../ui/sidebar.js';
+import { renderSidebar, setSidebarLibrary } from '../ui/sidebar.js';
 import { closeInstrumentDock } from '../ui/instrumentPlay.js';
 import { pruneMotionBars } from '../ui/motionBar.js';
 import { closeOpenCustomSelect } from '../ui/selects.js';
@@ -909,7 +909,7 @@ export function openEditor(spriteId = null, launchOpts = null) {
     const initTd = getTypeDef(initType);
     const safeType = initTd ? initTd.id : 'SOLID';
     const safeSub = (launchOpts && launchOpts.initialSubType) || (initTd && initTd.subTypes && initTd.subTypes[0]) || 'SOLID';
-    const initSize = safeType === 'DYNAMIC' ? 29 : 19;
+    const initSize = (safeType === 'DYNAMIC' || safeType === 'BODY') ? 29 : 19;
     editor.size = initSize;
     editor.type = safeType;
     editor.subType = safeSub;
@@ -951,7 +951,10 @@ export function openEditor(spriteId = null, launchOpts = null) {
     editor.stateFrames = {};
     editor.stateFps = {};
     editor.stateModes = defaultBodyStateModes();
-    spriteNameInput.value = generateUniqueName(editor.type === 'DYNAMIC' ? 'DYNAMIC' : 'SPRITE', state.sprites.map(s => s.name), 20, true);
+    const baseDefaultName = editor.type === 'DYNAMIC'
+      ? 'DYNAMIC'
+      : (editor.type === 'BODY' && editor.subType === 'MOTION' ? 'MOTION' : 'SPRITE');
+    spriteNameInput.value = generateUniqueName(baseDefaultName, state.sprites.map(s => s.name), 20, true);
   }
 
   editor.frameIdx = 0;
@@ -1504,9 +1507,8 @@ export function saveCurrentSprite(asCopy = false) {
   const savedOriginCreator = editor.originCreatorName || '';
   pruneMotionBars();
   clearEditorDraft();
-  state.sidebarLibrary = 'CREATIONS';
   updateTopUI();
-  renderSidebar();
+  setSidebarLibrary('CREATIONS');
   closeEditor(true);
   notifyPixoEvent('editorSave');
   SFX.playCreateSuccess();

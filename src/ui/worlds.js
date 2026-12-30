@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeMotionBarIds, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -1740,7 +1740,9 @@ export function initWorldsUI() {
       exportedAt: new Date().toISOString(),
       sprites: serializeSprites(),
       worlds: state.worlds,
-      bodyMotionBars: state.bodyMotionBars || {}
+      bodyMotionBars: state.bodyMotionBars || {},
+      structures: sanitizeStructuresList(state.structures),
+      profileCard: sanitizeProfileCard(state.profileCard)
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1823,6 +1825,15 @@ export function initWorldsUI() {
           } else {
             pruneMotionBars();
           }
+        }
+        if (Array.isArray(data.structures)) {
+          state.structures = sanitizeStructuresList(data.structures);
+          state.selectedStructureId = null;
+          state.structureFlipX = false;
+        }
+        if (data.profileCard && typeof data.profileCard === 'object') {
+          state.profileCard = sanitizeProfileCard(data.profileCard);
+          emitWorldEvent('cloud:profile-updated');
         }
         if (Array.isArray(data.worlds) && data.worlds.length > 0) {
           const totalW = data.worlds.length;

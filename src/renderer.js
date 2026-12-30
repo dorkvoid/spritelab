@@ -9969,6 +9969,77 @@ function drawWorldBackdrop(world) {
   wCtx.fillRect(0, 0, vw, vh);
 }
 
+function drawPortalInteractHint(world) {
+  if (!world || state.mode !== 'PLAY' || player.dead || state.chatOpen || state.motionBarOpen || isAnyModalOpen()) return;
+  const cx = player.x + player.w * 0.5;
+  const cy = player.y + player.h * 0.5;
+  const ptx = Math.floor(cx / TILE);
+  const pty = Math.floor(cy / TILE);
+
+  let best = null;
+  let bestDist = Infinity;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const tx = ptx + dx;
+      const ty = pty + dy;
+      const info = getMainTileInfo(world, tx, ty);
+      if (!info || !info.sp || info.type !== 'TRANSPORTING' || info.subType !== 'PORTAL') continue;
+      const dist = Math.hypot((tx + 0.5) * TILE - cx, (ty + 0.5) * TILE - cy);
+      if (dist <= TILE * 1.18 && dist < bestDist) {
+        bestDist = dist;
+        best = { tx, ty, info };
+      }
+    }
+  }
+  if (!best) return;
+
+  const sp = best.info.sp;
+  const locked = Boolean(runtime.wiredTargets && runtime.wiredTargets.has(best.info.key) && !runtime.poweredTargets.has(best.info.key));
+  const rawDest = String((sp && sp.customText) || '').replace(/\r?\n/g, ' ').trim();
+  let label = 'SPACE';
+  if (locked) {
+    label = 'LOCKED';
+  } else if (rawDest === '__HOME_WORLD__' || sp.id === '__hub_portal_home__') {
+    label = 'SPACE · HOME';
+  } else if (rawDest) {
+    label = `SPACE · ${rawDest.toUpperCase().slice(0, 14)}`;
+  }
+
+  const drawSz = getSpriteWorldDrawSize(sp);
+  const anchor = worldToScreen((best.tx + 0.5) * TILE, (best.ty + 1) * TILE - drawSz - 6);
+  const sideW = state.menusHidden ? 0 : viewport.sidebarW;
+  const topH = state.menusHidden ? 0 : viewport.topbarH;
+  const playW = Math.max(160, viewport.width - sideW);
+  const bob = Math.round(Math.sin(state.uiTime * 3.4) * 1.5);
+
+  wCtx.save();
+  wCtx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+  wCtx.imageSmoothingEnabled = false;
+  wCtx.font = '12px "ArkPixel12", monospace';
+  wCtx.textBaseline = 'middle';
+  wCtx.textAlign = 'center';
+
+  const tw = Math.ceil(wCtx.measureText(label).width);
+  const bw = tw + 14;
+  const bh = 22;
+  const bx = Math.round(clamp(anchor.sx - bw * 0.5, 8, Math.max(8, playW - bw - 8)));
+  const by = Math.round(clamp(anchor.sy - bh - 4, topH + 8, Math.max(topH + 8, viewport.height - bh - 8))) + bob;
+
+  wCtx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+  wCtx.fillRect(bx + 2, by + 2, bw, bh);
+  wCtx.fillStyle = 'rgba(18, 20, 26, 0.94)';
+  wCtx.fillRect(bx, by, bw, bh);
+  wCtx.fillStyle = locked ? '#d96b6b' : '#f28c38';
+  wCtx.fillRect(bx, by, bw, 2);
+  wCtx.fillRect(bx, by + bh - 2, bw, 2);
+  wCtx.fillRect(bx, by, 2, bh);
+  wCtx.fillRect(bx + bw - 2, by, 2, bh);
+
+  wCtx.fillStyle = locked ? '#f6c2c2' : '#f6efe6';
+  wCtx.fillText(label, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+  wCtx.restore();
+}
+
 export function renderWorld(alpha) {
   const world = getActiveWorld();
   pruneBgEffectFades();
@@ -10068,6 +10139,7 @@ export function renderWorld(alpha) {
   drawCameraLetterbox();
   drawSpeechBubbles(alpha);
   drawOnlinePlayerOverlays(world, alpha);
+  drawPortalInteractHint(world);
   drawBreathBar(alpha);
 
   // Guard zoom readout DOM write so it only mutates when formatted zoom changes

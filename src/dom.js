@@ -857,6 +857,7 @@ export const motionBarScrollRight = document.getElementById('motionBarScrollRigh
 export const motionBarCloseBtn = document.getElementById('motionBarCloseBtn');
 export const motionPickerPop = document.getElementById('motionPickerPop');
 export const motionPickerList = document.getElementById('motionPickerList');
+export const motionPickerNewBtn = document.getElementById('motionPickerNewBtn');
 export const motionPickerCloseBtn = document.getElementById('motionPickerCloseBtn');
 
 export const editorMotionOptsWrap = document.getElementById('editorMotionOptsWrap');

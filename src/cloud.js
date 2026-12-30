@@ -1431,7 +1431,7 @@ async function runSyncCloudNow(opts = null) {
       }
     }
 
-    // Safely merge cloud motion bar assignments per-body (fills in missing bodies without clobbering local ones; unbounded)
+    // Safely merge cloud motion bar assignments per-body (unions local + cloud motions per body without duplicates or caps)
     if (profile && profile.prefs && profile.prefs.bodyMotionBars && typeof profile.prefs.bodyMotionBars === 'object') {
       const mergedBars = {};
       if (!wasFreshLocal && state.bodyMotionBars && typeof state.bodyMotionBars === 'object') {
@@ -1442,11 +1442,18 @@ async function runSyncCloudNow(opts = null) {
       }
       let addedFromCloud = false;
       for (const [bKey, arr] of Object.entries(profile.prefs.bodyMotionBars)) {
-        if (mergedBars[bKey]) continue;
-        const slots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
-        if (slots.length > 0) {
-          mergedBars[bKey] = slots;
+        const cloudSlots = sanitizeMotionBarIds(arr, sid => Boolean(getSpriteById(sid)));
+        if (cloudSlots.length === 0) continue;
+        if (!mergedBars[bKey]) {
+          mergedBars[bKey] = cloudSlots;
           addedFromCloud = true;
+        } else {
+          const prevLen = mergedBars[bKey].length;
+          const combined = sanitizeMotionBarIds([...mergedBars[bKey], ...cloudSlots], sid => Boolean(getSpriteById(sid)));
+          if (combined.length > prevLen) {
+            mergedBars[bKey] = combined;
+            addedFromCloud = true;
+          }
         }
       }
       if (addedFromCloud) {

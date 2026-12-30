@@ -101,7 +101,7 @@ import {
   handleInstrumentDockKeyup,
   isInstrumentDockOpen
 } from './instrumentPlay.js';
-import { closeMotionBar, closeMotionPicker, isMotionPickerOpen, navigateMotionBar, openMotionBar, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
+import { closeMotionBar, closeMotionPicker, isMotionPickerOpen, navigateMotionBar, openMotionBar, removeSelectedMotionSlot, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
 import { beginSpriteDragToCreate, renderSidebar, setSidebarLibrary } from './sidebar.js';
@@ -234,6 +234,57 @@ function isSelfAtScreen(sx, sy) {
   const topY = footScr.sy - (rawH + 10);
   const botY = footScr.sy + 6;
   return sx >= footScr.sx - halfW && sx <= footScr.sx + halfW && sy >= topY && sy <= botY;
+}
+
+export function refreshWorldHoverState() {
+  if (!pointer.inWorld || isAnyModalOpen()) {
+    if (pointer.hoverMediaBadge || pointer.hoverPeer || pointer.hoverPeerId || runtime.hoverDynKey) {
+      pointer.hoverMediaBadge = false;
+      pointer.hoverPeer = false;
+      pointer.hoverPeerId = null;
+      runtime.hoverDynKey = null;
+      worldStage.classList.remove('play-media-ready', 'play-peer-ready', 'play-grab-ready');
+    }
+    return;
+  }
+  if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && !pointer.altKey) {
+    const emptyHand = !state.selectedSpriteId && !state.selectedStructureId;
+    const hitMedia = emptyHand && hitTestMediaBadge(pointer.screenX, pointer.screenY);
+    pointer.hoverMediaBadge = hitMedia;
+    worldStage.classList.toggle('play-media-ready', hitMedia);
+    if (hitMedia) {
+      pointer.hoverPeer = false;
+      pointer.hoverPeerId = null;
+      worldStage.classList.remove('play-peer-ready');
+      runtime.hoverDynKey = null;
+      worldStage.classList.remove('play-grab-ready');
+    } else {
+      const remoteHit = findRemotePeerAtScreen(getActiveWorld(), pointer.screenX, pointer.screenY);
+      const selfHit = !remoteHit && emptyHand && isSelfAtScreen(pointer.screenX, pointer.screenY);
+      const hPeer = Boolean(remoteHit || selfHit);
+      pointer.hoverPeer = hPeer;
+      pointer.hoverPeerId = remoteHit ? (remoteHit.id || null) : (selfHit ? '__self__' : null);
+      worldStage.classList.toggle('play-peer-ready', hPeer);
+      if (hPeer) {
+        runtime.hoverDynKey = null;
+        worldStage.classList.remove('play-grab-ready');
+      } else if (emptyHand) {
+        const wPos = screenToWorld(pointer.screenX, pointer.screenY);
+        const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
+        runtime.hoverDynKey = hDyn ? hDyn.key : null;
+        worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
+      } else {
+        runtime.hoverDynKey = null;
+        worldStage.classList.remove('play-grab-ready');
+      }
+    }
+  } else if (pointer.action !== 'grabDyn') {
+    pointer.hoverMediaBadge = false;
+    pointer.hoverPeer = false;
+    pointer.hoverPeerId = null;
+    worldStage.classList.remove('play-media-ready', 'play-peer-ready', 'play-grab-ready');
+    runtime.hoverDynKey = null;
+  }
 }
 
 export function updatePointerCoords(e) {
@@ -946,6 +997,7 @@ export function initWorldPointerEvents() {
     pointer.inWorld = true;
     pointer.shiftKey = e.shiftKey;
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
+    pointer.altKey = Boolean(e.altKey);
     worldStage.classList.toggle('eyedrop-ready', Boolean(e.altKey && !pointer.action));
     worldStage.classList.toggle('ctrl-erase-ready', Boolean(pointer.ctrlKey && !pointer.action));
     const prevTx = pointer.tileX;
@@ -963,46 +1015,7 @@ export function initWorldPointerEvents() {
     }
 
     // Highlight hovered in-world Media Badge, live player, or DYNAMIC physics body in PLAY mode
-    if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && !e.altKey) {
-      const emptyHand = !state.selectedSpriteId && !state.selectedStructureId;
-      const hitMedia = emptyHand && hitTestMediaBadge(pointer.screenX, pointer.screenY);
-      pointer.hoverMediaBadge = hitMedia;
-      worldStage.classList.toggle('play-media-ready', hitMedia);
-      if (hitMedia) {
-        pointer.hoverPeer = false;
-        pointer.hoverPeerId = null;
-        worldStage.classList.remove('play-peer-ready');
-        runtime.hoverDynKey = null;
-        worldStage.classList.remove('play-grab-ready');
-      } else {
-        const remoteHit = findRemotePeerAtScreen(getActiveWorld(), pointer.screenX, pointer.screenY);
-        const selfHit = !remoteHit && emptyHand && isSelfAtScreen(pointer.screenX, pointer.screenY);
-        const hPeer = Boolean(remoteHit || selfHit);
-        pointer.hoverPeer = hPeer;
-        pointer.hoverPeerId = remoteHit ? (remoteHit.id || null) : (selfHit ? '__self__' : null);
-        worldStage.classList.toggle('play-peer-ready', hPeer);
-        if (hPeer) {
-          runtime.hoverDynKey = null;
-          worldStage.classList.remove('play-grab-ready');
-        } else if (emptyHand) {
-          const wPos = screenToWorld(pointer.screenX, pointer.screenY);
-          const hDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
-          runtime.hoverDynKey = hDyn ? hDyn.key : null;
-          worldStage.classList.toggle('play-grab-ready', Boolean(hDyn));
-        } else {
-          runtime.hoverDynKey = null;
-          worldStage.classList.remove('play-grab-ready');
-        }
-      }
-    } else if (pointer.action !== 'grabDyn') {
-      pointer.hoverMediaBadge = false;
-      pointer.hoverPeer = false;
-      pointer.hoverPeerId = null;
-      worldStage.classList.remove('play-media-ready');
-      worldStage.classList.remove('play-peer-ready');
-      runtime.hoverDynKey = null;
-      worldStage.classList.remove('play-grab-ready');
-    }
+    refreshWorldHoverState();
 
     // Track hovered wire in Blueprint WIRE mode for click-to-invert & RMB single-wire cut
     if (state.mode === 'BUILD' && state.buildTool === 'WIRE' && !pointer.action) {
@@ -1075,6 +1088,7 @@ export function initGlobalInputEvents() {
     SFX.unlock();
     pointer.shiftKey = Boolean(e.shiftKey);
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
+    pointer.altKey = Boolean(e.altKey);
 
     const tag = document.activeElement && document.activeElement.tagName;
     const inpType = tag === 'INPUT' ? (document.activeElement.type || '').toLowerCase() : '';
@@ -1725,6 +1739,11 @@ export function initGlobalInputEvents() {
           if (!e.repeat) triggerSelectedMotionSlot(parseInt(e.key, 10) - 1);
           return;
         }
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          if (!e.repeat) removeSelectedMotionSlot();
+          return;
+        }
         if (e.code === 'KeyS' || e.code === 'ArrowDown' || e.key === 'ArrowDown' || kLow === 's') {
           e.preventDefault();
           if (!e.repeat) closeMotionBar();
@@ -1833,6 +1852,7 @@ export function initGlobalInputEvents() {
   window.addEventListener('keyup', e => {
     pointer.shiftKey = Boolean(e.shiftKey);
     pointer.ctrlKey = Boolean(e.ctrlKey || e.metaKey);
+    pointer.altKey = Boolean(e.altKey);
     if (e.key === 'Shift' || !e.shiftKey) keys.run = false;
     if (handleSceneryKeyup(e)) return;
     if (handleInstrumentStudioKeyup(e)) return;

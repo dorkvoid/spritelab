@@ -2011,6 +2011,15 @@ button.discover-creator-tag.is-clickable {
   transition: opacity 0.1s ease;
 }
 
+.profile-backdrop.is-popout.is-menus-hidden,
+.profile-backdrop.is-popout.open.is-menus-hidden {
+  opacity: 0;
+}
+
+.profile-backdrop.is-popout.is-menus-hidden .profile-modal {
+  pointer-events: none;
+}
+
 .profile-backdrop.is-popout .profile-modal {
   position: fixed;
   left: 0;

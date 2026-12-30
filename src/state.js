@@ -331,6 +331,7 @@ export const pointer = {
   lastTy: 0,
   shiftKey: false,
   ctrlKey: false,
+  altKey: false,
   lastLeftClick: null,        // { tx, ty, time, layers: { bg, main, fg }, orient: { bg, main, fg }, dragged }
   panStartScreenX: 0,
   panStartScreenY: 0,

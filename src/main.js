@@ -31,9 +31,9 @@ import { preloadHubItemImages } from './hubworld.js';
 import { initInteractingRuntime } from './interactingRuntime.js';
 import { evaluateWireNetwork, loadWorldPlayerPos, stepPhysics } from './physics.js';
 import { renderWorld, triggerPlayerTransition } from './renderer.js';
-import { camera, getActiveWorld, player, runtime, state, viewport } from './state.js';
+import { camera, getActiveWorld, player, pointer, runtime, state, viewport } from './state.js';
 import { loadAllFromStorageAsync, savePrefsNow, saveWorldsNow, sessionGuard } from './storage.js';
-import { initGlobalInputEvents, initWorldPointerEvents } from './ui/input.js';
+import { initGlobalInputEvents, initWorldPointerEvents, refreshWorldHoverState } from './ui/input.js';
 import { hideLoadingScreen, setLoadingProgress, yieldFrame } from './ui/loading.js';
 import { initPixoUI } from './ui/pixo.js';
 import { initChatUI } from './ui/chat.js';
@@ -180,6 +180,9 @@ function mainLoop(now) {
     worldBackdropDirty = false;
   }
   if (!heavyModalOpen) {
+    if (pointer.inWorld && state.mode === 'PLAY' && !pointer.action) {
+      refreshWorldHoverState();
+    }
     updateDialoguePosition();
     updateViewableAnimation();
     updateDockThumbAnimations();

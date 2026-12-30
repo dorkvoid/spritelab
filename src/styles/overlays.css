@@ -2039,6 +2039,20 @@
   letter-spacing: 0.6px;
 }
 
+.motion-picker-head-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.motion-picker-new {
+  height: 24px;
+  padding: 0 8px;
+  font-family: var(--font-px-sm);
+  font-size: 12px;
+  color: var(--accent-light);
+}
+
 .motion-picker-close {
   width: 24px;
   height: 24px;

@@ -888,7 +888,8 @@ function renderProfileActions(target, isSelf, onlineMatch) {
     editBtn.type = 'button';
     editBtn.className = 'btn primary';
     editBtn.textContent = 'Edit Profile';
-    editBtn.addEventListener('click', () => {
+    editBtn.addEventListener('click', e => {
+      e.stopPropagation();
       SFX.playButton('soft');
       closePlayerProfile();
       emitWorldEvent('discover:open-account', { focusProfile: true });
@@ -1215,7 +1216,8 @@ function renderActiveProfileModal(loading = false) {
         : null;
       profilePinWrap.classList.toggle('is-clickable', Boolean(matchedPub));
       profilePinWrap.onclick = matchedPub
-        ? () => {
+        ? e => {
+            if (e) e.stopPropagation();
             SFX.playButton('soft');
             closePlayerProfile();
             emitWorldEvent('discover:inspect-creation', { row: matchedPub });
@@ -1265,7 +1267,8 @@ function renderActiveProfileModal(loading = false) {
 
       item.appendChild(thumb);
       item.appendChild(meta);
-      item.addEventListener('click', async () => {
+      item.addEventListener('click', async e => {
+        e.stopPropagation();
         item.disabled = true;
         SFX.playButton('soft');
         const mode = cloudState.user ? 'public' : 'private';
@@ -1307,7 +1310,8 @@ function renderActiveProfileModal(loading = false) {
 
       btn.appendChild(c);
       btn.appendChild(lbl);
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
         SFX.playButton('soft');
         closePlayerProfile();
         emitWorldEvent('discover:inspect-creation', { row });
@@ -1475,12 +1479,13 @@ export async function openPlayerProfile(target) {
 
   if (usePopout) {
     profileModal.classList.add('is-popout');
+    profileModal.classList.toggle('is-menus-hidden', Boolean(state.menusHidden));
     profileModal.setAttribute('aria-modal', 'false');
     if (document.activeElement && profileModalBox && profileModalBox.contains(document.activeElement)) {
       try { document.activeElement.blur(); } catch (_) {}
     }
   } else {
-    profileModal.classList.remove('is-popout');
+    profileModal.classList.remove('is-popout', 'is-menus-hidden');
     profileModal.setAttribute('aria-modal', 'true');
     if (profileModalBox) {
       profileModalBox.classList.remove('is-dragging');
@@ -2189,7 +2194,8 @@ export function syncProfileCustomizerFromState(force = false) {
 
 export function initProfileUI() {
   if (closeProfileX) {
-    closeProfileX.addEventListener('click', () => {
+    closeProfileX.addEventListener('click', e => {
+      e.stopPropagation();
       SFX.playButton('soft');
       closePlayerProfile();
     });
@@ -2705,6 +2711,18 @@ export function initProfileUI() {
     renderCustomizerPreview();
     if (activeItemPopMode && profItemPopover && profItemPopover.style.display !== 'none') {
       renderItemPopoutGrid();
+    }
+  });
+  onWorldEvent('ui:menus-toggled', payload => {
+    if (!profileModal) return;
+    const hidden = Boolean(payload && payload.hidden);
+    if (isWorldProfilePopoutOpen()) {
+      profileModal.classList.toggle('is-menus-hidden', hidden);
+      if (!hidden) {
+        requestAnimationFrame(() => clampFixedProfilePopoutIntoView());
+      }
+    } else {
+      profileModal.classList.remove('is-menus-hidden');
     }
   });
 

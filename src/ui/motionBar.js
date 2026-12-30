@@ -17,10 +17,12 @@ import {
   motionBarSlots,
   motionPickerCloseBtn,
   motionPickerList,
+  motionPickerNewBtn,
   motionPickerPop,
   showToast,
   worldCanvas
 } from '../dom.js';
+import { openEditor } from '../editor/io.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
 import { drawDynamicSpriteToThumb } from '../dynamicEngine.js';
 import { spawnBurstParticles, spawnParticle } from '../fx.js';
@@ -84,11 +86,14 @@ export function pruneMotionBars() {
   }
 }
 
-export function addMotionToBar(spriteId, insertIdx = -1) {
+export function addMotionToBar(spriteId, insertIdx = -1, opts = null) {
+  const silent = Boolean(opts && opts.silent);
   const sp = getSpriteById(spriteId);
   if (!isMotionBarEligible(sp)) {
-    SFX.playError();
-    showToast('ONLY MOTIONS & ATTACHABLE DYNAMICS FIT HERE');
+    if (!silent) {
+      SFX.playError();
+      showToast('ONLY MOTIONS & ATTACHABLE DYNAMICS FIT HERE');
+    }
     return false;
   }
   const slots = getBodyMotionSlots();
@@ -104,10 +109,18 @@ export function addMotionToBar(spriteId, insertIdx = -1) {
   slots.splice(targetIdx, 0, spriteId);
   state.motionBarSlot = targetIdx;
   savePrefsNow();
-  SFX.playPickup();
-  renderMotionBar(true);
+  if (!silent) SFX.playPickup();
+  if (state.motionBarOpen) renderMotionBar(true);
   if (pickerOpen) renderMotionPickerList();
   return true;
+}
+
+export function removeSelectedMotionSlot() {
+  if (!state.motionBarOpen) return false;
+  const slots = getBodyMotionSlots();
+  const idx = Math.floor(state.motionBarSlot || 0);
+  if (idx < 0 || idx >= slots.length) return false;
+  return removeMotionFromBar(idx);
 }
 
 export function removeMotionFromBar(slotIdx) {
@@ -454,7 +467,26 @@ function renderMotionPickerList() {
   if (eligible.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'motion-picker-empty';
-    empty.textContent = 'Create a Motion or Attachable Dynamic first.';
+    empty.style.display = 'flex';
+    empty.style.alignItems = 'center';
+    empty.style.justifyContent = 'space-between';
+    empty.style.gap = '10px';
+    const msg = document.createElement('span');
+    msg.textContent = 'No motions yet.';
+    const makeBtn = document.createElement('button');
+    makeBtn.type = 'button';
+    makeBtn.className = 'btn primary';
+    makeBtn.style.height = '26px';
+    makeBtn.style.padding = '0 10px';
+    makeBtn.textContent = '+ Create Motion';
+    makeBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      closeMotionBar(true);
+      openEditor(null, { initialType: 'BODY', initialSubType: 'MOTION' });
+    });
+    empty.appendChild(msg);
+    empty.appendChild(makeBtn);
     motionPickerList.appendChild(empty);
     return;
   }
@@ -868,6 +900,14 @@ export function initMotionBarUI() {
     motionBarCloseBtn.addEventListener('click', e => {
       e.stopPropagation();
       closeMotionBar();
+    });
+  }
+  if (motionPickerNewBtn) {
+    motionPickerNewBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      SFX.playButton('soft');
+      closeMotionBar(true);
+      openEditor(null, { initialType: 'BODY', initialSubType: 'MOTION' });
     });
   }
   if (motionPickerCloseBtn) {

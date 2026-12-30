@@ -495,6 +495,7 @@ export function initAudioUI() {
       target.id === 'tabCreationsBtn' ||
       target.id === 'tabBuildsBtn' ||
       target.id === 'tabCollectionBtn' ||
+      target.id === 'closeProfileX' ||
       target.classList.contains('cel-locked') ||
       target.classList.contains('disabled-soft') ||
       Boolean(target.closest('.ed-stepper.locked'))
