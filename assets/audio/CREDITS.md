@@ -53,14 +53,14 @@ All sound effect files in `assets/audio/` are genuine recorded foley and studio 
 - **10 Book Page Flips** — StarNinjas (OpenGameArt)
   - https://opengameart.org/content/10-book-page-flips
   - Files: `map_unfold.ogg`, `map_refold.ogg`, `map_fold_leaf.ogg`
-- **Pencil Scribble (9)** — JellyDaisies (Freesound)
-  - https://freesound.org/s/761665/
+- **Scribble.wav** — TiesWijnen (Freesound)
+  - https://freesound.org/s/341738/
   - Files: `tab_creations.mp3`
-- **Ratchet drill - Unbranded - Tighten fast and short** — ldezem (Freesound)
-  - https://freesound.org/s/386209/
+- **Sawing wood** — JappeHallunken (Freesound)
+  - https://freesound.org/s/501316/
   - Files: `tab_builds.mp3`
-- **BackpackJumpRustle.wav** — JamGrif (Freesound)
-  - https://freesound.org/s/556319/
+- **Inventory Open** — Fission9 (Freesound)
+  - https://freesound.org/s/568992/
   - Files: `tab_collection.mp3`
 
 ## Ambient Music (User-Provided Track)

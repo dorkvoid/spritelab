@@ -3113,7 +3113,7 @@ export const SFX = (() => {
     playWoodBar(opening ? 587.33 : 440, t, 0.085, 0.065, 0.16, 0, opening ? 1.14 : 0.86);
   }
 
-  // 10e. Quiet Sidebar Library Tab Foley (Creations = pencil sketch, Builds = ratchet/screw, Collection = bag rustle)
+  // 10e. Quiet Sidebar Library Tab Foley (Creations = pencil sketch, Builds = wood hand-saw, Collection = bag open/rustle)
   function playLibraryTab(lib = 'CREATIONS') {
     if (cfg.sfxMuted || cfg.sfxVol <= 0.001) return;
     if (!unlocked) unlock(false);
@@ -3124,63 +3124,59 @@ export const SFX = (() => {
 
     const kind = String(lib || 'CREATIONS').toUpperCase();
     if (kind === 'BUILDS') {
-      if (playSfxSample('tab_builds', {
-        vol: 0.14,
-        rate: 1.12,
+      if (playSfxSampleSoon('tab_builds', {
+        vol: 0.30,
+        rate: 1.16,
         rateJitter: 0.04,
-        filterType: 'lowpass',
-        filterFreq: 3200,
+        airRollOff: 5400,
         pan: 0,
-        wet: 0.12,
+        wet: 0.14,
         echo: 0.02,
-        fadeIn: 0.008,
-        maxDur: 0.40
+        fadeIn: 0.010,
+        maxDur: 0.54,
+        fadeOut: 0.16
       })) return;
       const t = safeStartTime(ctx.currentTime);
-      for (let i = 0; i < 4; i++) {
-        const st = t + i * 0.036;
-        playFilteredNoise(false, st, 0.016, 2800 + i * 180, 1700, 3.2, 0.038, 0.06, 'bandpass', 0, 0.002);
-        playWoodBar(860 + i * 55, st, 0.028, 0.022, 0.06, 0, 0.78);
-      }
+      playFilteredNoise(true, t, 0.16, 1350, 920, 1.8, 0.085, 0.10, 'bandpass', 0, 0.012);
+      playFilteredNoise(true, t + 0.15, 0.14, 1150, 800, 1.9, 0.070, 0.09, 'bandpass', 0, 0.012);
       return;
     }
 
     if (kind === 'COLLECTION') {
-      if (playSfxSample('tab_collection', {
-        vol: 0.17,
-        rate: 1.06,
+      if (playSfxSampleSoon('tab_collection', {
+        vol: 0.34,
+        rate: 1.14,
         rateJitter: 0.04,
-        filterType: 'lowpass',
-        filterFreq: 2100,
-        pan: 0.06,
-        wet: 0.14,
+        airRollOff: 6400,
+        pan: 0.05,
+        wet: 0.16,
         echo: 0.02,
-        fadeIn: 0.012,
-        maxDur: 0.42
+        fadeIn: 0.008,
+        maxDur: 0.58,
+        fadeOut: 0.16
       })) return;
       const t = safeStartTime(ctx.currentTime);
-      playFilteredNoise(true, t, 0.14, 720, 1180, 0.9, 0.046, 0.10, 'bandpass', 0.06, 0.022);
-      playFilteredNoise(true, t + 0.055, 0.12, 540, 320, 1.1, 0.036, 0.08, 'lowpass', 0.06, 0.018);
+      playFilteredNoise(true, t, 0.16, 840, 1320, 0.9, 0.090, 0.12, 'bandpass', 0.05, 0.016);
+      playFilteredNoise(true, t + 0.06, 0.14, 620, 380, 1.0, 0.075, 0.10, 'lowpass', 0.05, 0.014);
       return;
     }
 
-    // CREATIONS: quiet graphite pencil sketch stroke
-    if (playSfxSample('tab_creations', {
-      vol: 0.16,
-      rate: 1.04,
+    // CREATIONS: crisp quiet graphite pencil sketch on paper
+    if (playSfxSampleSoon('tab_creations', {
+      vol: 0.36,
+      rate: 1.18,
       rateJitter: 0.04,
-      filterType: 'bandpass',
-      filterFreq: 2200,
-      filterQ: 0.65,
-      pan: -0.06,
-      wet: 0.12,
+      airRollOff: 7200,
+      pan: -0.05,
+      wet: 0.14,
       echo: 0.02,
       fadeIn: 0.008,
-      maxDur: 0.36
+      maxDur: 0.52,
+      fadeOut: 0.14
     })) return;
     const t = safeStartTime(ctx.currentTime);
-    playFilteredNoise(false, t, 0.085, 2400, 3200, 2.4, 0.036, 0.08, 'bandpass', -0.06, 0.010);
-    playFilteredNoise(false, t + 0.065, 0.075, 2900, 2100, 2.6, 0.030, 0.07, 'bandpass', -0.04, 0.010);
+    playFilteredNoise(false, t, 0.11, 2400, 3200, 2.0, 0.085, 0.10, 'bandpass', -0.05, 0.008);
+    playFilteredNoise(false, t + 0.085, 0.10, 2900, 2100, 2.2, 0.075, 0.09, 'bandpass', -0.03, 0.008);
   }
 
   // 10b. PLAY <-> BUILD Mode Switch Sounds (BUILD = equipping a toolbelt; PLAY = crisp ready-to-play chime)
