@@ -3161,22 +3161,22 @@ export const SFX = (() => {
       return;
     }
 
-    // CREATIONS: crisp quiet graphite pencil sketch on paper
+    // CREATIONS: crisp studio marker cap uncapping pop (CC0 Sharpie cap pop — clear, tactile & unmistakably creative)
     if (playSfxSampleSoon('tab_creations', {
-      vol: 0.36,
-      rate: 1.18,
-      rateJitter: 0.04,
-      airRollOff: 7200,
+      vol: 0.44,
+      rate: 1.04,
+      rateJitter: 0.03,
+      airRollOff: 9600,
       pan: -0.05,
-      wet: 0.14,
+      wet: 0.16,
       echo: 0.02,
-      fadeIn: 0.008,
-      maxDur: 0.52,
-      fadeOut: 0.14
+      fadeIn: 0.004,
+      maxDur: 0.62,
+      fadeOut: 0.12
     })) return;
     const t = safeStartTime(ctx.currentTime);
-    playFilteredNoise(false, t, 0.11, 2400, 3200, 2.0, 0.085, 0.10, 'bandpass', -0.05, 0.008);
-    playFilteredNoise(false, t + 0.085, 0.10, 2900, 2100, 2.2, 0.075, 0.09, 'bandpass', -0.03, 0.008);
+    playFilteredNoise(false, t, 0.045, 2200, 3400, 2.2, 0.085, 0.08, 'bandpass', -0.05, 0.004);
+    playWoodBar(520, t + 0.038, 0.14, 0.06, 0.14, -0.05, 1.32);
   }
 
   // 10b. PLAY <-> BUILD Mode Switch Sounds (BUILD = equipping a toolbelt; PLAY = crisp ready-to-play chime)

@@ -41,6 +41,7 @@ import {
   worldFX
 } from './state.js';
 import {
+  markWorldEdited,
   normalizeWorldHierarchy,
   sanitizeSprite,
   sanitizeWorld,
@@ -57,7 +58,7 @@ import { updatePhysUI, updateTopUI } from './ui/topbar.js';
 import { renderWorldsModal } from './ui/worlds.js';
 import { captureEditorLivePreview } from './editor/render.js';
 import { eraseTileAt, getMainTileInfo, placeTileAt, syncRuntimeEntities, syncWiredTargets, tileKey } from './world.js';
-import { getSpriteStateFps, getTileFxColors } from './utils.js';
+import { generateUniqueName, getSpriteStateFps, getTileFxColors } from './utils.js';
 
 /* =========================================================================
    OFFLINE-FIRST SUPABASE CLOUD SAVES & REALTIME LIVE HANGOUTS
@@ -70,6 +71,7 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_apiCYkWgtKKuma8RrGTMRQ_v
 const SUPABASE_ESM_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 const GUEST_NAME_KEY = 'spritelab_guest_name_v1';
 const PENDING_DELETES_KEY = 'spritelab_pending_deletes_v1';
+const CLOUD_SYNC_META_KEY = 'spritelab_cloud_sync_meta_v1';
 const PENDING_OAUTH_KEY = 'spritelab_pending_oauth_v1';
 const PENDING_JOIN_KEY = 'spritelab_pending_join_v1';
 const ONLINE_LOBBY_TOPIC = 'spritelab:lobby:online';
@@ -88,6 +90,7 @@ let pendingUrlAuthCallback = false;
 let consumingPendingJoin = false;
 let promptedPendingJoinAuth = false;
 let syncInFlight = null;
+let cloudSyncedUserId = '';
 let isApplyingCloud = false;
 let isApplyingRemoteTile = false;
 let autoSyncTimer = null;
@@ -963,12 +966,13 @@ export async function ensureSupabaseClient() {
             completeUrlAuthCallback(nextUser, supabaseClient);
           }
           if (nextId !== prevId) {
+            cloudSyncedUserId = '';
             const suggested = extractDefaultDisplayName(nextUser);
             if (!cloudState.displayName || cloudState.displayName.startsWith('PLAYER ')) {
               cloudState.displayName = suggested;
             }
             if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') {
-              syncCloudNow({ silent: event === 'INITIAL_SESSION' });
+              syncCloudNow({ silent: event === 'INITIAL_SESSION', fromSignIn: event === 'SIGNED_IN' });
             }
             connectOnlineLobby();
             loadFriendsList(true);
@@ -977,6 +981,7 @@ export async function ensureSupabaseClient() {
             }
           }
         } else {
+          cloudSyncedUserId = '';
           cloudState.identities = [];
           cloudState.lastSyncedAt = 0;
           clearFriendsState();
@@ -1001,7 +1006,7 @@ export async function ensureSupabaseClient() {
         applyCloudIdentity(data.session.user.id, cloudState.displayName);
         if (pendingUrlAuthCallback || peekPendingOAuth()) {
           completeUrlAuthCallback(data.session.user, supabaseClient);
-          await syncCloudNow({ silent: true });
+          await syncCloudNow({ silent: true, fromSignIn: true });
         } else {
           await syncCloudNow({ silent: true });
         }
@@ -1043,10 +1048,7 @@ export async function ensureSupabaseClient() {
   return loadClientPromise;
 }
 
-function isUntouchedDefaultStarterOnly() {
-  if (state.sprites.length > 0) return false;
-  if (state.worlds.length !== 1) return false;
-  const w = state.worlds[0];
+function isStarterOnlyWorld(w) {
   if (!w || w.parentWorldId) return false;
   const bgKeys = Object.keys((w.layers && w.layers.bg) || {});
   const fgKeys = Object.keys((w.layers && w.layers.fg) || {});
@@ -1058,6 +1060,94 @@ function isUntouchedDefaultStarterOnly() {
     if (main[mainKeys[i]] !== STARTER_TILE_ID) return false;
   }
   return true;
+}
+
+function isUntouchedDefaultStarterOnly() {
+  if (state.sprites.length > 0) return false;
+  if (state.worlds.length !== 1) return false;
+  return isStarterOnlyWorld(state.worlds[0]);
+}
+
+/* Deterministic content fingerprint for a world (ignores volatile playerPos / timestamps) */
+function computeWorldContentHash(w) {
+  if (!w || typeof w !== 'object') return '0';
+  const parts = [
+    String(w.name || ''),
+    String(w.parentWorldId || ''),
+    String(w.bgmSpriteId || ''),
+    String(sanitizeWorldGravity(w.gravityScale)),
+    String(w.buildPolicy || 'owner'),
+    `${(w.spawn && w.spawn.x) || 0},${(w.spawn && w.spawn.y) || 0}`
+  ];
+  const eds = Array.isArray(w.editors) ? w.editors.map(e => (e && e.userId) || '').filter(Boolean).sort() : [];
+  if (eds.length) parts.push('E:' + eds.join(','));
+  const layers = (w.layers && typeof w.layers === 'object') ? w.layers : {};
+  const orient = (w.orient && typeof w.orient === 'object') ? w.orient : {};
+  for (const lname of ['bg', 'main', 'fg']) {
+    const lmap = layers[lname] || {};
+    const omap = orient[lname] || {};
+    const keys = Object.keys(lmap).sort();
+    parts.push(lname + ':');
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      const o = omap[k] ? `@${omap[k]}` : '';
+      parts.push(`${k}=${lmap[k]}${o}`);
+    }
+  }
+  if (Array.isArray(w.wires) && w.wires.length > 0) {
+    parts.push('W:' + w.wires.map(x => `${x.from}>${x.to}${x.invert ? '!' : ''}`).sort().join(','));
+  }
+  if (Array.isArray(w.joints) && w.joints.length > 0) {
+    parts.push('J:' + w.joints.map(x => `${x.a}-${x.b}:${x.kind}:${Math.round(Number(x.len) || 0)}`).sort().join(','));
+  }
+  const str = parts.join('|');
+  // 2x 32-bit FNV-1a mix for low-collision fast content fingerprint
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= (c + (i & 255));
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${str.length.toString(36)}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
+}
+
+function loadCloudSyncMeta() {
+  try {
+    const raw = localStorage.getItem(CLOUD_SYNC_META_KEY);
+    if (!raw) return { userId: '', syncedAt: 0, worlds: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      userId: (parsed && typeof parsed.userId === 'string') ? parsed.userId : '',
+      syncedAt: (parsed && Number.isFinite(Number(parsed.syncedAt))) ? Number(parsed.syncedAt) : 0,
+      worlds: (parsed && parsed.worlds && typeof parsed.worlds === 'object') ? parsed.worlds : {}
+    };
+  } catch (_) {
+    return { userId: '', syncedAt: 0, worlds: {} };
+  }
+}
+
+function saveCloudSyncMeta(userId, worldsList) {
+  if (!userId) return;
+  try {
+    const worldsMap = {};
+    const list = Array.isArray(worldsList) ? worldsList : [];
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i];
+      if (!w || !w.id || isHubWorld(w) || isVisitingWorld(w)) continue;
+      worldsMap[w.id] = {
+        hash: computeWorldContentHash(w),
+        ts: Number(w.editedAt || w.updatedAt) || Date.now()
+      };
+    }
+    localStorage.setItem(CLOUD_SYNC_META_KEY, JSON.stringify({
+      userId,
+      syncedAt: Date.now(),
+      worlds: worldsMap
+    }));
+  } catch (_) {}
 }
 
 function buildCloudPrefsPayload() {
@@ -1198,7 +1288,7 @@ async function upsertWorldsBatch(sb, userId, worldsList) {
         parent_world_id: w.parentWorldId || null,
         name: w.name || 'WORLD 1',
         data: payload,
-        client_updated_at: Number(w.updatedAt) || Date.now()
+        client_updated_at: Number(w.editedAt || w.updatedAt) || Date.now()
       };
     });
     const { error } = await sb.from('user_worlds').upsert(batch, { onConflict: 'user_id,world_id' });
@@ -1217,10 +1307,13 @@ async function runSyncCloudNow(opts = null) {
   if (!isBrowserOnline()) return false;
   const silent = Boolean(opts && opts.silent);
   const forcePush = Boolean(opts && opts.forcePush);
+  const fromSignIn = Boolean(opts && opts.fromSignIn);
   const sb = await ensureSupabaseClient();
   if (!sb || !cloudState.user) return false;
 
   const user = cloudState.user;
+  const syncMeta = loadCloudSyncMeta();
+  const isAccountSignIn = Boolean(fromSignIn || !syncMeta.userId || syncMeta.userId !== user.id);
   setCloudStatus('syncing', forcePush ? 'UPLOADING TO CLOUD...' : 'SYNCING CLOUD...');
 
   try {
@@ -1248,6 +1341,8 @@ async function runSyncCloudNow(opts = null) {
       cloudState.cloudSpriteCount = state.sprites.length;
       cloudState.cloudWorldCount = state.worlds.length;
       cloudState.lastSyncedAt = Date.now();
+      cloudSyncedUserId = user.id;
+      saveCloudSyncMeta(user.id, state.worlds);
       dirtySprites = false;
       dirtyWorlds = false;
       dirtyPrefs = false;
@@ -1327,16 +1422,28 @@ async function runSyncCloudNow(opts = null) {
 
     if (localChanged) rebuildSpriteIndex();
 
-    // 2. Merge Worlds & Subareas
+    // 2. Merge Worlds & Subareas (Cloud-safe: stale setups NEVER overwrite newer cloud placements)
     let worldsChanged = false;
+    let worldMetaUpgraded = false;
+    let preservedLocalConflictCopies = 0;
     const worldsToPush = [];
+    const cloudWonIds = new Set();
+    const identicalWorldIds = new Set();
 
     if (wasFreshLocal && cloudWorlds.length > 0) {
       // Fresh device with untouched empty WORLD 1: cleanly adopt cloud worlds without duplicating WORLD 1
       const adopted = [];
       for (let i = 0; i < cloudWorlds.length; i++) {
-        const w = sanitizeWorld(cloudWorlds[i].data, i + 1);
-        if (w) adopted.push(w);
+        const row = cloudWorlds[i];
+        const w = sanitizeWorld(row.data, i + 1);
+        if (w) {
+          const cTs = Math.max(Number(w.editedAt) || 0, Number(row.client_updated_at) || 0);
+          if (cTs > 0) {
+            w.editedAt = cTs;
+            w.updatedAt = Math.max(Number(w.updatedAt) || 0, cTs);
+          }
+          adopted.push(w);
+        }
       }
       if (adopted.length > 0) {
         state.worlds = adopted;
@@ -1351,36 +1458,109 @@ async function runSyncCloudNow(opts = null) {
     } else {
       const localWMap = new Map(state.worlds.map(w => [w.id, w]));
       const cloudWMap = new Map(cloudWorlds.map(r => [r.world_id, r]));
+      const syncedMap = (syncMeta.userId === user.id && syncMeta.worlds && typeof syncMeta.worlds === 'object')
+        ? syncMeta.worlds
+        : {};
+      const conflictBackupCopies = [];
 
       for (let i = 0; i < cloudWorlds.length; i++) {
         const row = cloudWorlds[i];
         if (pendingDelWorlds.has(row.world_id)) continue;
         const local = localWMap.get(row.world_id);
-        const cloudTs = Number(row.client_updated_at) || 0;
-        const localTs = local ? (Number(local.updatedAt) || 0) : -1;
-        if (!local || cloudTs > localTs) {
-          const w = sanitizeWorld(row.data, state.worlds.length + 1);
-          if (w) {
-            if (local) {
-              const idx = state.worlds.findIndex(item => item.id === w.id);
-              if (idx !== -1) state.worlds[idx] = w;
-            } else {
-              state.worlds.push(w);
-            }
-            localWMap.set(w.id, w);
-            worldsChanged = true;
-          }
+        const cloudW = sanitizeWorld(row.data, state.worlds.length + 1);
+        if (!cloudW) continue;
+        const cloudEditTs = Math.max(Number(cloudW.editedAt) || 0, Number(row.client_updated_at) || 0);
+        if (cloudEditTs > 0) {
+          cloudW.editedAt = cloudEditTs;
+          cloudW.updatedAt = Math.max(Number(cloudW.updatedAt) || 0, cloudEditTs);
         }
+
+        if (!local) {
+          state.worlds.push(cloudW);
+          localWMap.set(cloudW.id, cloudW);
+          cloudWonIds.add(cloudW.id);
+          worldsChanged = true;
+          continue;
+        }
+
+        const localHash = computeWorldContentHash(local);
+        const cloudHash = computeWorldContentHash(cloudW);
+        if (localHash === cloudHash) {
+          // Already identical content: align timestamps silently without pushing back up
+          if (cloudEditTs > (Number(local.editedAt) || 0)) {
+            local.editedAt = cloudEditTs;
+            worldMetaUpgraded = true;
+          }
+          if (cloudEditTs > (Number(local.updatedAt) || 0)) {
+            local.updatedAt = cloudEditTs;
+            worldMetaUpgraded = true;
+          }
+          identicalWorldIds.add(local.id);
+          continue;
+        }
+
+        const localEditTs = Number(local.editedAt) || 0;
+        const prevSync = syncedMap[row.world_id] || null;
+        const localUntouchedSinceSync = Boolean(prevSync && prevSync.hash === localHash);
+        const cloudHasRealContent = !isStarterOnlyWorld(cloudW);
+        const localHasRealContent = !isStarterOnlyWorld(local);
+        // Legacy pre-fix localStorage worlds had no editedAt (updatedAt could be bumped by pagehide/OAuth redirect)
+        const legacyUntrustedLocal = localEditTs === 0 && cloudHasRealContent;
+        const cloudIsNewerOrEqual = cloudEditTs >= localEditTs;
+        // On fresh sign-in from another setup, never overwrite unseen cloud placements with local edits
+        const divergedOnSignIn = isAccountSignIn && cloudHasRealContent && (!prevSync || prevSync.hash !== cloudHash);
+
+        const cloudWins = localUntouchedSinceSync || legacyUntrustedLocal || cloudIsNewerOrEqual || divergedOnSignIn;
+        if (cloudWins) {
+          // If the user genuinely made newer offline edits during a sign-in conflict, preserve them safely as a copy
+          if (divergedOnSignIn && !localUntouchedSinceSync && !legacyUntrustedLocal && localEditTs > cloudEditTs && localHasRealContent) {
+            const copyId = 'w_' + Date.now() + '_' + Math.floor(Math.random() * 99999) + '_' + conflictBackupCopies.length;
+            const takenNames = state.worlds.map(item => item && item.name).filter(Boolean);
+            const baseCopyName = `${String(local.name || 'WORLD').slice(0, 16)} (LOCAL)`;
+            const copyName = takenNames.includes(baseCopyName)
+              ? generateUniqueName(baseCopyName, takenNames, 24, false)
+              : baseCopyName;
+            const copyWorld = sanitizeWorld({
+              ...JSON.parse(JSON.stringify(local)),
+              id: copyId,
+              name: copyName,
+              updatedAt: localEditTs,
+              editedAt: localEditTs
+            }, state.worlds.length + 1);
+            if (copyWorld) {
+              conflictBackupCopies.push(copyWorld);
+              preservedLocalConflictCopies++;
+            }
+          }
+          const idx = state.worlds.findIndex(item => item.id === cloudW.id);
+          if (idx !== -1) state.worlds[idx] = cloudW;
+          localWMap.set(cloudW.id, cloudW);
+          cloudWonIds.add(cloudW.id);
+          worldsChanged = true;
+        }
+      }
+
+      if (conflictBackupCopies.length > 0) {
+        for (let i = 0; i < conflictBackupCopies.length; i++) {
+          state.worlds.push(conflictBackupCopies[i]);
+          localWMap.set(conflictBackupCopies[i].id, conflictBackupCopies[i]);
+        }
+        worldsChanged = true;
       }
 
       normalizeWorldHierarchy(state.worlds);
 
       for (let i = 0; i < state.worlds.length; i++) {
         const w = state.worlds[i];
+        if (!w || !w.id || isHubWorld(w) || isVisitingWorld(w)) continue;
+        if (cloudWonIds.has(w.id) || identicalWorldIds.has(w.id)) continue;
         const cRow = cloudWMap.get(w.id);
-        const localTs = Number(w.updatedAt) || 0;
-        const cloudTs = cRow ? (Number(cRow.client_updated_at) || 0) : -1;
-        if (!cRow || localTs > cloudTs) {
+        if (!cRow) {
+          // Local-only world not yet in cloud -> push cleanly unless it's an unedited blank starter alongside existing cloud worlds
+          if (cloudWorlds.length > 0 && isStarterOnlyWorld(w) && !(Number(w.editedAt) > 0)) continue;
+          worldsToPush.push(w);
+        } else {
+          // Local won a verified newer edit on an already-synced world -> push up
           worldsToPush.push(w);
         }
       }
@@ -1502,26 +1682,30 @@ async function runSyncCloudNow(opts = null) {
     }
 
     // Persist any cloud-pulled changes straight to localStorage without bouncing back
-    if (localChanged || worldsChanged || prefsChanged) {
+    if (localChanged || worldsChanged || prefsChanged || worldMetaUpgraded) {
       isApplyingCloud = true;
       try {
         if (localChanged) saveSpritesNow();
         if (worldsChanged) {
-          saveWorldsNow(false);
           invalidateBgEffectIndex();
           loadWorldPlayerPos(getActiveWorld());
+          saveWorldsNow(false);
+        } else if (worldMetaUpgraded) {
+          saveWorldsNow(false);
         }
-        savePrefsNow();
+        if (localChanged || worldsChanged || prefsChanged) savePrefsNow();
       } finally {
         isApplyingCloud = false;
       }
-      renderSidebar();
-      if (state.motionBarOpen) renderMotionBar();
-      updateTopUI();
-      if (prefsChanged) updatePhysUI();
-      renderWorld(1);
-      renderWorldsModal();
-      emitWorldEvent('pocket:sync');
+      if (localChanged || worldsChanged || prefsChanged) {
+        renderSidebar();
+        if (state.motionBarOpen) renderMotionBar();
+        updateTopUI();
+        if (prefsChanged) updatePhysUI();
+        renderWorld(1);
+        renderWorldsModal();
+        emitWorldEvent('pocket:sync');
+      }
     }
 
     // Push any local-only or newer local creations/worlds up to Supabase
@@ -1537,11 +1721,17 @@ async function runSyncCloudNow(opts = null) {
     cloudState.cloudSpriteCount = state.sprites.length;
     cloudState.cloudWorldCount = state.worlds.length;
     cloudState.lastSyncedAt = Date.now();
+    cloudSyncedUserId = user.id;
+    saveCloudSyncMeta(user.id, state.worlds);
     dirtySprites = false;
     dirtyWorlds = false;
     dirtyPrefs = false;
     setCloudStatus('synced', getCloudSummaryText());
-    if (!silent) showToast('CLOUD SYNCED', { tone: 'success' });
+    if (preservedLocalConflictCopies > 0) {
+      showToast('SYNCED CLOUD · KEPT LOCAL COPY', { tone: 'success' });
+    } else if (!silent) {
+      showToast('CLOUD SYNCED', { tone: 'success' });
+    }
     return true;
   } catch (err) {
     const c = classifyCloudError(err);
@@ -1556,6 +1746,11 @@ function scheduleBackgroundPush() {
   clearTimeout(autoSyncTimer);
   autoSyncTimer = setTimeout(async () => {
     if (!cloudState.user || isApplyingCloud || !isBrowserOnline()) return;
+    // Never blindly push local worlds before initial cloud merge has completed for this account!
+    if (syncInFlight || cloudSyncedUserId !== cloudState.user.id) {
+      if (!syncInFlight) syncCloudNow({ silent: true });
+      return;
+    }
     const sb = await ensureSupabaseClient();
     if (!sb || !cloudState.user) return;
     const needS = dirtySprites;
@@ -1568,7 +1763,19 @@ function scheduleBackgroundPush() {
     setCloudStatus('syncing', 'SYNCING...');
     try {
       if (needS) await upsertSpritesBatch(sb, cloudState.user.id, state.sprites);
-      if (needW) await upsertWorldsBatch(sb, cloudState.user.id, state.worlds);
+      if (needW) {
+        const meta = loadCloudSyncMeta();
+        const prevMap = (meta.userId === cloudState.user.id && meta.worlds) ? meta.worlds : {};
+        const changedWorlds = state.worlds.filter(w => {
+          if (!w || !w.id || isHubWorld(w) || isVisitingWorld(w)) return false;
+          const prev = prevMap[w.id];
+          return !prev || prev.hash !== computeWorldContentHash(w);
+        });
+        if (changedWorlds.length > 0) {
+          await upsertWorldsBatch(sb, cloudState.user.id, changedWorlds);
+        }
+        saveCloudSyncMeta(cloudState.user.id, state.worlds);
+      }
       if (needP) {
         await sb.from('profiles').upsert({
           user_id: cloudState.user.id,
@@ -1659,7 +1866,7 @@ export async function cloudSignIn(email, password) {
       try { sb.realtime.setAuth(data.session.access_token); } catch (_) {}
     }
     applyCloudIdentity(data.user ? data.user.id : '', cloudState.displayName);
-    await syncCloudNow({ silent: true });
+    await syncCloudNow({ silent: true, fromSignIn: true });
     connectOnlineLobby();
     loadFriendsList(true);
     return { ok: true, message: 'SIGNED IN' };
@@ -1764,6 +1971,7 @@ export async function cloudSignOut() {
   if (sb) {
     try { await sb.auth.signOut(); } catch (_) {}
   }
+  cloudSyncedUserId = '';
   cloudState.user = null;
   cloudState.profileCreatedAt = null;
   cloudState.identities = [];
@@ -5890,7 +6098,8 @@ export function setRoomBuildPolicy(policy) {
   rootW.buildPolicy = next;
   cloudState.roomBuildPolicy = next;
   cloudState.roomBuildMode = next === 'owner' ? 'view' : 'build';
-  saveWorldsNow(false);
+  markWorldEdited(rootW);
+  saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
   if (cloudState.isRoomHost && !cloudState.isPublicHub && isHangoutSocketLive()) {
     broadcastCurrentRoomPolicy();
   }
@@ -5939,7 +6148,8 @@ export function toggleWorldEditor(userId, displayName = 'EDITOR') {
     }
   }
   syncHostedWorldPolicyFromRoot();
-  saveWorldsNow(false);
+  markWorldEdited(rootW);
+  saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
   broadcastCurrentRoomPolicy();
   notifyCloudUI();
   showToast(added ? `${cleanName} IS NOW A WORLD EDITOR` : `REMOVED ${cleanName} AS EDITOR`);
@@ -5956,7 +6166,8 @@ export function removeWorldEditor(userId) {
   const removedName = (rootW.editors[idx] && rootW.editors[idx].name) || 'EDITOR';
   rootW.editors.splice(idx, 1);
   syncHostedWorldPolicyFromRoot();
-  saveWorldsNow(false);
+  markWorldEdited(rootW);
+  saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
   broadcastCurrentRoomPolicy();
   notifyCloudUI();
   showToast(`REMOVED ${removedName} AS EDITOR`);

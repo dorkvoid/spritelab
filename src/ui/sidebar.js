@@ -70,7 +70,7 @@ import {
   unequipWearableSprite,
   worldFX
 } from '../state.js';
-import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow, serializeSprite } from '../storage.js';
+import { markWorldEdited, sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow, serializeSprite } from '../storage.js';
 import { MAX_SAVED_STRUCTURES, renderStructureThumb } from '../structures.js';
 import { exportTilesetAsPng, getTilesetById, getTilesetFilledCount, renderTilesetThumb } from '../tilesets.js';
 import { openTilesetStudio } from './tilesetStudio.js';
@@ -853,6 +853,7 @@ export function deleteSprite(spriteId) {
   const activeWorld = getActiveWorld();
   let removedAny = false;
   for (const w of state.worlds) {
+    let removedInWorld = false;
     for (const layer of ['bg', 'main', 'fg']) {
       for (const k in w.layers[layer]) {
         if (w.layers[layer][k] === spriteId) {
@@ -872,16 +873,18 @@ export function deleteSprite(spriteId) {
             }
           }
           removedAny = true;
+          removedInWorld = true;
         }
       }
     }
+    if (removedInWorld) markWorldEdited(w);
   }
   pruneSpriteFromWorldHistory(spriteId);
   cleanupRuntimeSpriteRefs(spriteId, null);
   closeInstrumentDock(true);
   if (removedAny) invalidateBgEffectIndex();
   saveSpritesNow();
-  saveWorldsNow(false);
+  if (removedAny) saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
   SFX.playDelete();
   emitWorldEvent('storage:sprite-deleted', { spriteId });
   syncRuntimeEntities(activeWorld, true);

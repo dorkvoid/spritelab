@@ -132,6 +132,7 @@ import {
 import {
   decodeFrame,
   encodeFrame,
+  markWorldEdited,
   rebuildSpriteCanvases,
   sanitizeSprite,
   savePrefsNow,
@@ -1008,6 +1009,7 @@ export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubTyp
     const w = state.worlds[i];
     if (!w || !w.layers) continue;
     const isAct = w === activeWorld;
+    let migratedInWorld = false;
 
     for (const layer of ['bg', 'main', 'fg']) {
       if (layer === targetLayer) continue;
@@ -1039,6 +1041,7 @@ export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubTyp
           }
         }
         migratedTotal++;
+        migratedInWorld = true;
         if (isAct) {
           migratedActive = true;
           runtime.crumbling.delete(k);
@@ -1098,6 +1101,7 @@ export function migrateSpritePlacementsAcrossWorlds(spriteId, newType, newSubTyp
         }
       }
     }
+    if (migratedInWorld) markWorldEdited(w);
   }
 
   if (isNonPlaceableGear) {
@@ -1410,7 +1414,7 @@ export function saveCurrentSprite(asCopy = false) {
         syncWorldToolCursorClass();
       }
       if (migratedCount > 0) {
-        saveWorldsNow(false);
+        saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
       }
       if (isGearType(target.type)) {
         if (migratedCount > 0 && rtClean.dismounted) {

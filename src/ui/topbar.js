@@ -83,7 +83,7 @@ import {
 import { isHubWorld } from '../hubworld.js';
 import { canEditWorldNow } from '../integrity.js';
 import { emitWorldEvent, onWorldEvent } from '../events.js';
-import { savePrefsNow, saveWorldsNow } from '../storage.js';
+import { markWorldEdited, savePrefsNow, saveWorldsNow } from '../storage.js';
 import { syncCustomSelect } from './selects.js';
 import { closeChatBar } from './chat.js';
 import { closeInstrumentDock } from './instrumentPlay.js';
@@ -560,7 +560,7 @@ export function initAudioUI() {
       }
       const val = audioAreaBgmSelect.value || null;
       world.bgmSpriteId = val;
-      world.updatedAt = Date.now();
+      markWorldEdited(world);
       saveWorldsNow(true);
       emitWorldEvent('world:meta-changed', { kind: 'bgm', bgmSpriteId: val });
       const curId = SFX.getCustomMusicId();
@@ -831,7 +831,7 @@ export function initTopbarUI() {
       const nextG = sanitizeWorldGravity(parseFloat(btn.dataset.grav));
       const changed = Math.abs(sanitizeWorldGravity(world.gravityScale) - nextG) > 0.001;
       world.gravityScale = nextG;
-      world.updatedAt = Date.now();
+      markWorldEdited(world);
       state.gravityScale = nextG;
       saveWorldsNow(true);
       emitWorldEvent('world:rules-changed', { worldId: world.id, gravityScale: nextG });

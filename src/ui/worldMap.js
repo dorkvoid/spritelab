@@ -45,7 +45,7 @@ import {
   player,
   state
 } from '../state.js';
-import { saveWorldsNow } from '../storage.js';
+import { markWorldEdited, saveWorldsNow } from '../storage.js';
 import { clamp, getTileFxColors, orientToTransform, starterTileCanvas } from '../utils.js';
 import { getTileOrient } from '../world.js';
 import { closeOpenCustomSelect, syncCustomSelect } from './selects.js';
@@ -1071,7 +1071,7 @@ export function initWorldMapUI() {
       }
       const val = mapBgmSelect.value || null;
       w.bgmSpriteId = val;
-      w.updatedAt = Date.now();
+      markWorldEdited(w);
       saveWorldsNow(true);
       if (w.id === state.activeWorldId) {
         const curId = SFX.getCustomMusicId();

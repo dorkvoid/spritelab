@@ -667,18 +667,20 @@ export const sessionGuard = (() => {
   };
 })();
 
-export function createStarterWorld(name, parentWorldId = null) {
+export function createStarterWorld(name, parentWorldId = null, markEdited = Boolean(parentWorldId)) {
   const main = {};
   for (let tx = -5; tx <= 5; tx++) {
     main[tileKey(tx, 2)] = STARTER_TILE_ID;
   }
+  const now = Date.now();
   return {
-    id: 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+    id: 'w_' + now + '_' + Math.floor(Math.random() * 9999),
     name: (name || 'WORLD 1').toUpperCase().slice(0, 24),
     parentWorldId: (typeof parentWorldId === 'string' && parentWorldId.trim()) ? parentWorldId.trim() : null,
     bgmSpriteId: null,
     gravityScale: 1,
-    updatedAt: Date.now(),
+    updatedAt: now,
+    editedAt: markEdited ? now : 0,
     spawn: { x: 0, y: 0 },
     playerPos: { x: 0, y: 0 },
     layers: { bg: {}, main, fg: {} },
@@ -1124,6 +1126,7 @@ export function sanitizeWorld(raw, fallbackIdx = 1) {
     buildPolicy,
     editors,
     updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : Date.now(),
+    editedAt: (Number.isFinite(Number(raw.editedAt)) && Number(raw.editedAt) > 0) ? Number(raw.editedAt) : 0,
     spawn: { x: spawnX, y: spawnY },
     playerPos: { x: playerX, y: playerY },
     layers: { bg, main, fg },
@@ -1238,18 +1241,30 @@ export function saveSpritesNow() {
   }
 }
 
-export function saveWorldsNow(flash = true) {
+export function markWorldEdited(world = getActiveWorld()) {
+  if (!world || isHubWorld(world) || isVisitingWorld(world)) return 0;
+  const now = Date.now();
+  world.updatedAt = now;
+  world.editedAt = now;
+  return now;
+}
+
+export function saveWorldsNow(flash = true, opts = null) {
   if (!sessionGuard.isOwner()) return;
   try {
+    const touchEdit = (opts && typeof opts.touchEdit === 'boolean') ? opts.touchEdit : Boolean(flash);
+    const notifyCloud = (opts && typeof opts.notifyCloud === 'boolean') ? opts.notifyCloud : Boolean(flash || touchEdit);
     const active = getActiveWorld();
     if (active && !isHubWorld(active) && !isVisitingWorld(active)) {
       active.playerPos = { x: Math.round(player.x * 10) / 10, y: Math.round(player.y * 10) / 10 };
-      active.updatedAt = Date.now();
+      if (touchEdit) {
+        markWorldEdited(active);
+      }
     }
     const personalWorlds = state.worlds.filter(w => w && !isHubWorld(w) && !isVisitingWorld(w));
     localStorage.setItem(KEY_WORLDS, JSON.stringify(personalWorlds));
     if (flash) flashSavedDot();
-    emitWorldEvent('storage:worlds-saved');
+    if (notifyCloud) emitWorldEvent('storage:worlds-saved');
   } catch (err) {
     SFX.playError();
     showToast('STORAGE FULL');
@@ -1258,8 +1273,10 @@ export function saveWorldsNow(flash = true) {
 
 export function scheduleWorldAutoSave(flash = true) {
   if (!sessionGuard.isOwner()) return;
+  // Stamp real edit timestamp immediately so even an instant tab close/redirect preserves the true edit time
+  markWorldEdited(getActiveWorld());
   clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => saveWorldsNow(flash), 320);
+  autoSaveTimer = setTimeout(() => saveWorldsNow(flash, { touchEdit: true, notifyCloud: true }), 320);
 }
 
 export function savePrefsNow() {
@@ -1589,12 +1606,13 @@ export function migrateLegacyWorldSceneryToFarbacks() {
     if (!placeKey) placeKey = tileKey(sx, sy - 4);
     w.layers.bg[placeKey] = sp.id;
     w.scenery.layers = [];
+    markWorldEdited(w);
     migrated = true;
   }
   if (migrated) {
     rebuildSpriteIndex();
     saveSpritesNow();
-    saveWorldsNow(false);
+    saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
   }
   return migrated;
 }

@@ -48,6 +48,7 @@ import {
 } from '../state.js';
 import {
   createStarterWorld,
+  markWorldEdited,
   migrateLegacyWorldSceneryToFarbacks,
   normalizeWorldHierarchy,
   sanitizeSprite,
@@ -758,9 +759,9 @@ export function createSubareaForWorld(parentWorld, customName = '') {
   const nextName = base
     ? (siblings.includes(base) ? generateUniqueName(base, siblings, 24, false) : base)
     : generateUniqueName('SUBAREA', siblings, 24, true);
-  const created = createStarterWorld(nextName, root.id);
+  const created = createStarterWorld(nextName, root.id, true);
   state.worlds.push(created);
-  root.updatedAt = Date.now();
+  markWorldEdited(root);
   saveWorldsNow(true);
   updateTopUI();
   return created;
@@ -1030,7 +1031,7 @@ function startInlineWorldRename(w, nameEl) {
         showToast('WORLD NAME CANNOT BE EMPTY');
       } else if (val !== w.name) {
         w.name = val;
-        w.updatedAt = Date.now();
+        markWorldEdited(w);
         saveWorldsNow(true);
         updateTopUI();
         if (w.id === state.activeWorldId) {
@@ -1201,20 +1202,23 @@ export function renderWorldsModal() {
       e.stopPropagation();
       const copyName = generateUniqueName(w.name, state.worlds.map(item => item.name), 24, false);
       const copyId = 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+      const nowDup = Date.now();
       const copy = sanitizeWorld({
         ...JSON.parse(JSON.stringify(w)),
         id: copyId,
         parentWorldId: null,
         name: copyName,
-        updatedAt: Date.now()
+        updatedAt: nowDup,
+        editedAt: nowDup
       }, state.worlds.length + 1);
       state.worlds.push(copy);
       for (let si = 0; si < subs.length; si++) {
         const subCopy = sanitizeWorld({
           ...JSON.parse(JSON.stringify(subs[si])),
-          id: 'w_' + Date.now() + '_' + Math.floor(Math.random() * 9999) + '_' + si,
+          id: 'w_' + nowDup + '_' + Math.floor(Math.random() * 9999) + '_' + si,
           parentWorldId: copyId,
-          updatedAt: Date.now()
+          updatedAt: nowDup,
+          editedAt: nowDup
         }, state.worlds.length + 1);
         state.worlds.push(subCopy);
       }
@@ -1617,7 +1621,9 @@ async function importWorldsAdditive(rawWorlds, rawSprites) {
     } else {
       clone.name = rawName;
     }
-    clone.updatedAt = Date.now();
+    const nowImp = Date.now();
+    clone.updatedAt = nowImp;
+    clone.editedAt = nowImp;
 
     const sanitized = sanitizeWorld(clone, state.worlds.length + 1);
     state.worlds.push(sanitized);
@@ -1718,7 +1724,7 @@ export function initWorldsUI() {
   newWorldBtn.addEventListener('click', () => {
     saveWorldsNow(false);
     const nextName = generateUniqueName('WORLD', state.worlds.map(w => w.name), 24, true);
-    const created = createStarterWorld(nextName);
+    const created = createStarterWorld(nextName, null, true);
     state.worlds.push(created);
     state.activeWorldId = created.id;
     clearWorldHistory();
@@ -1845,7 +1851,9 @@ export function initWorldsUI() {
           const totalW = data.worlds.length;
           const importedWorlds = [];
           for (let i = 0; i < totalW; i++) {
-            importedWorlds.push(sanitizeWorld(data.worlds[i], i + 1));
+            const impW = sanitizeWorld(data.worlds[i], i + 1);
+            markWorldEdited(impW);
+            importedWorlds.push(impW);
             setLoadingProgress(56 + Math.round(((i + 1) / totalW) * 20), `IMPORTING WORLDS (${i + 1}/${totalW})...`);
             await yieldFrame();
           }
