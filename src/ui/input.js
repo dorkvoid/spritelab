@@ -92,6 +92,7 @@ import {
 } from '../state.js';
 import { savePrefsNow, scheduleWorldAutoSave, sessionGuard } from '../storage.js';
 import { captureWorldStructure, getStructureById, MAX_SAVED_STRUCTURES, placeStructureAt } from '../structures.js';
+import { getTilesetById, placeAutoTileAt, placeAutoTileBatch, retileAutoTileNeighborsAround } from '../tilesets.js';
 import { closeChatBar, openChatBar } from './chat.js';
 import { closePlayerProfile, isWorldProfilePopoutOpen, openPlayerProfile } from './profileModal.js';
 import {
@@ -104,6 +105,7 @@ import {
 import { closeMotionBar, closeMotionPicker, isMotionPickerOpen, navigateMotionBar, openMotionBar, removeSelectedMotionSlot, stopActiveMotion, triggerSelectedMotionSlot } from './motionBar.js';
 import { notifyPixoEvent } from './pixo.js';
 import { closeSceneryModal, handleSceneryKeydown, handleSceneryKeyup } from './scenery.js';
+import { handleTilesetStudioKeydown } from './tilesetStudio.js';
 import { beginSpriteDragToCreate, renderSidebar, setSidebarLibrary } from './sidebar.js';
 import { closeTopbarPopovers, setBuildTool, setMode, syncWorldToolCursorClass, toggleMenusHidden, updateBlueprintUI } from './topbar.js';
 import { handleDiscoverEscape } from './discoverUI.js';
@@ -146,6 +148,38 @@ import {
 } from '../world.js';
 
 let lastManualRespawnUiTime = -10;
+
+function getActiveAutoTileset() {
+  if (!state.selectedTilesetId || state.selectedTilesetSlot !== -1) return null;
+  const ts = getTilesetById(state.selectedTilesetId);
+  return (ts && ts.mode === 'AUTOTILE') ? ts : null;
+}
+
+function deselectHeldTileset(playSfx = true) {
+  if (!state.selectedTilesetId) return false;
+  state.selectedTilesetId = null;
+  state.selectedTilesetSlot = -1;
+  syncWorldToolCursorClass();
+  if (playSfx) SFX.playDeselect();
+  renderSidebar();
+  return true;
+}
+
+function eraseAndRetileAt(tx, ty, withFx = true) {
+  const world = getActiveWorld();
+  const k = tileKey(tx, ty);
+  let removedId = null;
+  if (world && world.layers) {
+    if (world.layers.fg && world.layers.fg[k]) removedId = world.layers.fg[k];
+    else if (world.layers.main && world.layers.main[k]) removedId = world.layers.main[k];
+    else if (world.layers.bg && world.layers.bg[k]) removedId = world.layers.bg[k];
+  }
+  const erased = eraseTileAt(tx, ty, withFx);
+  if (erased && removedId) {
+    retileAutoTileNeighborsAround(tx, ty, [removedId]);
+  }
+  return erased;
+}
 
 function findDynamicAtWorld(wx, wy) {
   let best = null;
@@ -248,7 +282,7 @@ export function refreshWorldHoverState() {
     return;
   }
   if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && !pointer.altKey) {
-    const emptyHand = !state.selectedSpriteId && !state.selectedStructureId;
+    const emptyHand = !state.selectedSpriteId && !state.selectedStructureId && !getActiveAutoTileset();
     const hitMedia = emptyHand && hitTestMediaBadge(pointer.screenX, pointer.screenY);
     pointer.hoverMediaBadge = hitMedia;
     worldStage.classList.toggle('play-media-ready', hitMedia);
@@ -351,7 +385,7 @@ export function finishWorldPointer(e) {
   }
 
   if (act === 'midPending') {
-    // Single middle mouse click without drag -> deselect held block or structure
+    // Single middle mouse click without drag -> deselect held block, structure, or tileset
     if (state.selectedSpriteId) {
       deselectHeldBlock(true);
     } else if (state.selectedStructureId) {
@@ -360,6 +394,8 @@ export function finishWorldPointer(e) {
       syncWorldToolCursorClass();
       SFX.playDeselect();
       renderSidebar();
+    } else if (state.selectedTilesetId) {
+      deselectHeldTileset(true);
     }
     return;
   }
@@ -389,30 +425,39 @@ export function finishWorldPointer(e) {
     return;
   }
 
-  if (act === 'rect' && state.selectedSpriteId) {
-    beginWorldBatch(true);
+  const autoTsFinish = getActiveAutoTileset();
+  if (act === 'rect' && (state.selectedSpriteId || autoTsFinish)) {
     const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, pointer.shiftKey);
-    let changed = false;
-    for (const [tx, ty] of pts) {
-      if (placeTileAt(tx, ty, state.selectedSpriteId, true)) changed = true;
+    if (autoTsFinish) {
+      if (placeAutoTileBatch(pts, autoTsFinish, true)) scheduleWorldAutoSave();
+    } else {
+      beginWorldBatch(true);
+      let changed = false;
+      for (const [tx, ty] of pts) {
+        if (placeTileAt(tx, ty, state.selectedSpriteId, true)) changed = true;
+      }
+      commitWorldBatch();
+      if (changed) scheduleWorldAutoSave();
     }
-    commitWorldBatch();
-    if (changed) scheduleWorldAutoSave();
-  } else if (act === 'line' && state.selectedSpriteId) {
-    beginWorldBatch(true);
+  } else if (act === 'line' && (state.selectedSpriteId || autoTsFinish)) {
     const pts = getWorldLineTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY);
-    let changed = false;
-    for (const [tx, ty] of pts) {
-      if (placeTileAt(tx, ty, state.selectedSpriteId, true)) changed = true;
+    if (autoTsFinish) {
+      if (placeAutoTileBatch(pts, autoTsFinish, true)) scheduleWorldAutoSave();
+    } else {
+      beginWorldBatch(true);
+      let changed = false;
+      for (const [tx, ty] of pts) {
+        if (placeTileAt(tx, ty, state.selectedSpriteId, true)) changed = true;
+      }
+      commitWorldBatch();
+      if (changed) scheduleWorldAutoSave();
     }
-    commitWorldBatch();
-    if (changed) scheduleWorldAutoSave();
   } else if (act === 'eraseBox') {
     beginWorldBatch(true);
     const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, false);
     let changed = false;
     for (const [tx, ty] of pts) {
-      if (eraseTileAt(tx, ty, true)) changed = true;
+      if (eraseAndRetileAt(tx, ty, true)) changed = true;
     }
     commitWorldBatch();
     if (changed) scheduleWorldAutoSave();
@@ -561,6 +606,8 @@ export function initWorldPointerEvents() {
           syncWorldToolCursorClass();
           SFX.playDeselect();
           renderSidebar();
+        } else if (state.selectedTilesetId) {
+          deselectHeldTileset(true);
         }
         return;
       }
@@ -595,7 +642,7 @@ export function initWorldPointerEvents() {
         pointer.lastTy = pointer.tileY;
         pointer.lastLeftClick = null;
         beginWorldBatch();
-        if (eraseTileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
+        if (eraseAndRetileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
         try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
         return;
       }
@@ -615,9 +662,10 @@ export function initWorldPointerEvents() {
       const playNow = performance.now();
       const playTx = pointer.tileX;
       const playTy = pointer.tileY;
+      const playAutoTs = getActiveAutoTileset();
 
       // Empty-handed Left-Click over the in-world Media Badge above an active INTERACTING -> open Watch Modal!
-      if (!state.selectedSpriteId && !state.selectedStructureId && hitTestMediaBadge(pointer.screenX, pointer.screenY)) {
+      if (!state.selectedSpriteId && !state.selectedStructureId && !playAutoTs && hitTestMediaBadge(pointer.screenX, pointer.screenY)) {
         SFX.playButton('soft');
         openMediaWatchModal();
         return;
@@ -640,7 +688,7 @@ export function initWorldPointerEvents() {
       }
 
       // Empty-handed Left-Click over your own character in PLAY mode -> open your own unfocused Profile Popup!
-      if (!state.selectedSpriteId && !state.selectedStructureId && isSelfAtScreen(pointer.screenX, pointer.screenY)) {
+      if (!state.selectedSpriteId && !state.selectedStructureId && !playAutoTs && isSelfAtScreen(pointer.screenX, pointer.screenY)) {
         SFX.playButton('soft');
         openPlayerProfile({
           isSelf: true,
@@ -651,7 +699,7 @@ export function initWorldPointerEvents() {
       }
 
       // Double-click any placed block (or live physics prop) in PLAY mode picks it up just like BUILD mode!
-      if (!state.selectedStructureId && tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
+      if (!state.selectedStructureId && !playAutoTs && tryDoubleClickPickup(playWorld, playTx, playTy, playNow, wPos, e.clientX, e.clientY)) {
         return;
       }
       recordLeftClickSnapshot(playWorld, playTx, playTy, playNow, pointer.screenX, pointer.screenY);
@@ -668,7 +716,7 @@ export function initWorldPointerEvents() {
       }
 
       // Empty-handed Left-Click over any PHYSICS PROP body -> GRAB, LIFT & FLING!
-      if (!state.selectedSpriteId) {
+      if (!state.selectedSpriteId && !playAutoTs) {
         const hitDyn = findDynamicAtWorld(wPos.wx, wPos.wy);
         if (hitDyn) {
           pointer.action = 'grabDyn';
@@ -689,7 +737,7 @@ export function initWorldPointerEvents() {
         return;
       }
 
-      // Left click/drag stamps held creation directly into the live world
+      // Left click/drag stamps held creation or auto-tileset directly into the live world
       // (In view-only visited worlds, allow double-clicking placed blocks to pick up without a spurious error buzz on click 1)
       const editGuard = canEditWorldNow(playWorld);
       if (!editGuard.allowed) {
@@ -705,7 +753,11 @@ export function initWorldPointerEvents() {
       pointer.lastTx = playTx;
       pointer.lastTy = playTy;
       beginWorldBatch();
-      if (placeTileAt(playTx, playTy, state.selectedSpriteId, true)) scheduleWorldAutoSave();
+      if (playAutoTs) {
+        if (placeAutoTileAt(playTx, playTy, playAutoTs, true)) scheduleWorldAutoSave();
+      } else if (placeTileAt(playTx, playTy, state.selectedSpriteId, true)) {
+        scheduleWorldAutoSave();
+      }
       try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
@@ -785,7 +837,7 @@ export function initWorldPointerEvents() {
       pointer.lastTx = pointer.tileX;
       pointer.lastTy = pointer.tileY;
       beginWorldBatch();
-      if (eraseTileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
+      if (eraseAndRetileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
       try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
@@ -830,7 +882,7 @@ export function initWorldPointerEvents() {
       pointer.lastTy = pointer.tileY;
       pointer.lastLeftClick = null;
       beginWorldBatch();
-      if (eraseTileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
+      if (eraseAndRetileAt(pointer.tileX, pointer.tileY)) scheduleWorldAutoSave();
       try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
       return;
     }
@@ -847,10 +899,11 @@ export function initWorldPointerEvents() {
     const tx = pointer.tileX;
     const ty = pointer.tileY;
     const world = getActiveWorld();
+    const buildAutoTs = getActiveAutoTileset();
 
-    // BUILD mode double-click pickup (disabled in WIRE/CAPTURE mode or while stamping a saved Structure)
+    // BUILD mode double-click pickup (disabled in WIRE/CAPTURE mode or while stamping a saved Structure or Auto-Tileset)
     const now = performance.now();
-    if (state.buildTool !== 'WIRE' && state.buildTool !== 'CAPTURE' && !state.selectedStructureId && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY), e.clientX, e.clientY)) {
+    if (state.buildTool !== 'WIRE' && state.buildTool !== 'CAPTURE' && !state.selectedStructureId && !buildAutoTs && tryDoubleClickPickup(world, tx, ty, now, screenToWorld(pointer.screenX, pointer.screenY), e.clientX, e.clientY)) {
       return;
     }
 
@@ -949,7 +1002,7 @@ export function initWorldPointerEvents() {
     }
 
     if (state.buildTool === 'RECT') {
-      if (!state.selectedSpriteId) {
+      if (!state.selectedSpriteId && !buildAutoTs) {
         SFX.playError();
         showToast('SELECT A SPRITE FIRST');
         return;
@@ -963,7 +1016,7 @@ export function initWorldPointerEvents() {
     }
 
     if (state.buildTool === 'LINE') {
-      if (!state.selectedSpriteId) {
+      if (!state.selectedSpriteId && !buildAutoTs) {
         SFX.playError();
         showToast('SELECT A SPRITE FIRST');
         return;
@@ -977,7 +1030,7 @@ export function initWorldPointerEvents() {
     }
 
     // STAMP brush
-    if (!state.selectedSpriteId) {
+    if (!state.selectedSpriteId && !buildAutoTs) {
       const hasTile = Boolean(world.layers.main[key] || world.layers.bg[key] || world.layers.fg[key]);
       if (!hasTile) {
         SFX.playError();
@@ -989,7 +1042,11 @@ export function initWorldPointerEvents() {
     pointer.lastTx = tx;
     pointer.lastTy = ty;
     beginWorldBatch();
-    if (placeTileAt(tx, ty, state.selectedSpriteId, true)) scheduleWorldAutoSave();
+    if (buildAutoTs) {
+      if (placeAutoTileAt(tx, ty, buildAutoTs, true)) scheduleWorldAutoSave();
+    } else if (placeTileAt(tx, ty, state.selectedSpriteId, true)) {
+      scheduleWorldAutoSave();
+    }
     try { worldCanvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
 
@@ -1046,11 +1103,16 @@ export function initWorldPointerEvents() {
       if (pointer.lastLeftClick) pointer.lastLeftClick.dragged = true;
     }
 
-    if (pointer.action === 'stamp' && state.selectedSpriteId) {
+    const dragAutoTs = getActiveAutoTileset();
+    if (pointer.action === 'stamp' && (state.selectedSpriteId || dragAutoTs)) {
       const pts = getWorldLineTiles(pointer.lastTx, pointer.lastTy, pointer.tileX, pointer.tileY);
       let changed = false;
       for (const [tx, ty] of pts) {
-        if (placeTileAt(tx, ty, state.selectedSpriteId, true)) changed = true;
+        if (dragAutoTs) {
+          if (placeAutoTileAt(tx, ty, dragAutoTs, true)) changed = true;
+        } else if (placeTileAt(tx, ty, state.selectedSpriteId, true)) {
+          changed = true;
+        }
       }
       pointer.lastTx = pointer.tileX;
       pointer.lastTy = pointer.tileY;
@@ -1059,7 +1121,7 @@ export function initWorldPointerEvents() {
       const pts = getWorldLineTiles(pointer.lastTx, pointer.lastTy, pointer.tileX, pointer.tileY);
       let changed = false;
       for (const [tx, ty] of pts) {
-        if (eraseTileAt(tx, ty, true)) changed = true;
+        if (eraseAndRetileAt(tx, ty, true)) changed = true;
       }
       pointer.lastTx = pointer.tileX;
       pointer.lastTy = pointer.tileY;
@@ -1157,11 +1219,13 @@ export function initGlobalInputEvents() {
       return;
     }
 
-    // Handle Pop-Out Farback Studio, Dynamic Studio & Text Writer before Sprite Editor shortcuts
+    // Handle Pop-Out Farback Studio, Tileset Studio, Dynamic Studio & Text Writer before Sprite Editor shortcuts
     if (sceneryModal && sceneryModal.classList.contains('open')) {
       handleSceneryKeydown(e, inTextField);
       return;
     }
+
+    if (handleTilesetStudioKeydown(e)) return;
 
     if (isDynamicStudioOpen()) {
       if (isCustomSelectOpen()) return;
@@ -1601,6 +1665,11 @@ export function initGlobalInputEvents() {
         renderSidebar();
         return;
       }
+      if (state.selectedTilesetId && state.selectedTilesetSlot === -1) {
+        e.preventDefault();
+        deselectHeldTileset(true);
+        return;
+      }
       if (state.selectedSpriteId) {
         e.preventDefault();
         deselectHeldBlock(true);
@@ -1768,6 +1837,11 @@ export function initGlobalInputEvents() {
           renderSidebar();
           return;
         }
+        if (state.selectedTilesetId && state.selectedTilesetSlot === -1) {
+          e.preventDefault();
+          deselectHeldTileset(true);
+          return;
+        }
         if (state.selectedSpriteId) {
           e.preventDefault();
           deselectHeldBlock(true);
@@ -1789,6 +1863,11 @@ export function initGlobalInputEvents() {
         syncWorldToolCursorClass();
         SFX.playDeselect();
         renderSidebar();
+        return;
+      }
+      if (state.selectedTilesetId && state.selectedTilesetSlot === -1) {
+        e.preventDefault();
+        deselectHeldTileset(true);
         return;
       }
       if (state.selectedSpriteId) {

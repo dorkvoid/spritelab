@@ -1,5 +1,5 @@
 import { SFX } from './audio.js';
-import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MAX_SAVED_STRUCTURES, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
+import { defaultProfileCard, formatGravityLabel, isDynamicCompanion, MAX_SAVED_STRUCTURES, MAX_TILESETS, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeTilesetsList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from './constants.js';
 import { isAnyModalOpen, showToast } from './dom.js';
 import { emitWorldEvent, onWorldEvent } from './events.js';
 import {
@@ -1073,6 +1073,7 @@ function buildCloudPrefsPayload() {
     equippedDynamicId: state.equippedDynamicId,
     bodyMotionBars: state.bodyMotionBars || {},
     structures: sanitizeStructuresList(state.structures),
+    tilesets: sanitizeTilesetsList(state.tilesets),
     showLiveCreateView: Boolean(state.showLiveCreateView),
     shareLiveCreate: Boolean(state.shareLiveCreate),
     targetZoom: camera.targetZoom
@@ -1477,6 +1478,25 @@ async function runSyncCloudNow(opts = null) {
       }
       if (addedStruct || (wasFreshLocal && cloudStructs.length > 0)) {
         state.structures = localStructs;
+        prefsChanged = true;
+      }
+    }
+
+    // Safely merge cloud tilesets (union by id without clobbering local tilesets)
+    if (profile && profile.prefs && Array.isArray(profile.prefs.tilesets)) {
+      const cloudSets = sanitizeTilesetsList(profile.prefs.tilesets);
+      const localSets = wasFreshLocal ? [] : sanitizeTilesetsList(state.tilesets);
+      const seenTs = new Set(localSets.map(t => t.id));
+      let addedTs = false;
+      for (let i = 0; i < cloudSets.length && localSets.length < MAX_TILESETS; i++) {
+        if (!seenTs.has(cloudSets[i].id)) {
+          seenTs.add(cloudSets[i].id);
+          localSets.push(cloudSets[i]);
+          addedTs = true;
+        }
+      }
+      if (addedTs || (wasFreshLocal && cloudSets.length > 0)) {
+        state.tilesets = localSets;
         prefsChanged = true;
       }
     }

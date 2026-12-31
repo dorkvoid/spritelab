@@ -371,6 +371,11 @@
         </button>
       </div>
 
+      <div class="builds-sub-bar" id="buildsSubBar" role="tablist" aria-label="Builds Mode">
+        <button type="button" class="btn active" id="buildsSubStructuresBtn" data-bsub="STRUCTURES" role="tab" aria-selected="true">Structures</button>
+        <button type="button" class="btn" id="buildsSubTilesetsBtn" data-bsub="TILESETS" role="tab" aria-selected="false">Tilesets</button>
+      </div>
+
       <div class="filter-bar" id="filterBar">
         <button class="btn active" data-filter="ALL">All</button>
         <button class="btn" data-filter="TILES">Tiles</button>
@@ -386,9 +391,12 @@
       <div class="sidebar-sub">
         <span><span id="sidebarCountLabel">Creations</span> (<span id="spriteCount">0</span>)</span>
         <button class="btn capture-build-btn" id="captureStructureBtn" style="display:none;" data-tip="Drag a box over blocks to save a reusable structure">+ Capture</button>
+        <button class="btn capture-build-btn" id="newTilesetBtn" style="display:none;" data-tip="Create a new auto-tile or palette tileset">+ Tileset</button>
         <button class="btn wireframe-btn" id="wireframeResetBtn" data-tip="Unequip all gear">Reset Gear</button>
       </div>
     </div>
+
+    <div class="ts-palette-dock" id="tilesetPaletteDock" aria-label="Active Tileset Palette"></div>
 
     <div class="sprite-list-wrap" id="spriteListWrap">
       <div class="collect-drop-overlay" id="collectDropOverlay" aria-hidden="true">
@@ -1056,6 +1064,131 @@
           <span class="profile-sec-count" id="profileCreationsCount">0</span>
         </div>
         <div class="profile-creations-grid" id="profileCreationsGrid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================================
+     ASEPRITE / GAMEMAKER-STYLE TILESET STUDIO MODAL
+     ========================================================================= -->
+<div class="modal-backdrop" id="tilesetModal" role="dialog" aria-modal="true" aria-label="Tileset Studio">
+  <div class="modal-box tileset-modal">
+    <div class="ts-head">
+      <div class="ts-head-left">
+        <input type="text" class="ts-name-input" id="tsNameInput" maxlength="24" placeholder="TILESET NAME" spellcheck="false" aria-label="Tileset Name">
+        <div class="seg-group" role="group" aria-label="Tileset Mode">
+          <button type="button" class="btn active" id="tsModeAutoBtn" data-tip="16-tile GameMaker cardinal auto-tiling">Auto-Tile 16</button>
+          <button type="button" class="btn" id="tsModePaletteBtn" data-tip="Custom Aseprite-style tile grid palette">Palette Grid</button>
+        </div>
+        <select class="ts-type-select" id="tsTypeSelect" aria-label="Tile Type"></select>
+        <div class="ts-cols-wrap" id="tsColsWrap">
+          <span>Cols</span>
+          <button type="button" class="btn btn-icon" id="tsColsDecBtn" style="width:24px;height:24px;" title="Fewer columns">-</button>
+          <span class="ts-cols-val" id="tsColsVal">4</span>
+          <button type="button" class="btn btn-icon" id="tsColsIncBtn" style="width:24px;height:24px;" title="More columns">+</button>
+        </div>
+      </div>
+      <div class="ts-head-right">
+        <input type="file" id="tsSheetFileInput" accept="image/png,image/webp,image/gif,image/jpeg" style="display:none;">
+        <button type="button" class="btn" id="tsImportSheetBtn" data-tip="Slice a PNG tileset grid into tiles">Import PNG</button>
+        <button type="button" class="btn" id="tsExportSheetBtn" data-tip="Export tileset as Aseprite/GameMaker PNG sheet">Export PNG</button>
+        <button type="button" class="btn primary" id="tsSaveBtn">Save</button>
+        <button type="button" class="btn btn-icon" id="closeTilesetX" title="Close (Esc)" aria-label="Close Tileset Studio">
+          <svg class="px-ico px-ico-12" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ts-workspace">
+      <!-- Left: Atlas Grid + Interactive Auto-Tile Test Pad -->
+      <div class="ts-atlas-pane">
+        <div class="ts-sec-bar">
+          <span class="ts-sec-title" id="tsAtlasCountLabel">Tiles (0 / 16)</span>
+          <div class="row-inline" style="gap:4px;">
+            <button type="button" class="btn" id="tsAddRowBtn" style="height:22px;padding:0 7px;font-size:11px;display:none;">+ Row</button>
+            <button type="button" class="btn" id="tsTrimRowsBtn" style="height:22px;padding:0 7px;font-size:11px;display:none;">- Trim</button>
+          </div>
+        </div>
+        <div class="ts-atlas-grid" id="tsAtlasGrid"></div>
+
+        <div class="ts-test-wrap" id="tsTestWrap">
+          <div class="ts-sec-bar">
+            <span class="ts-sec-title">Auto-Tile Test Pad</span>
+            <div class="row-inline" style="gap:4px;">
+              <button type="button" class="btn" id="tsTestDemoBtn" style="height:22px;padding:0 7px;font-size:11px;">Demo</button>
+              <button type="button" class="btn" id="tsTestClearBtn" style="height:22px;padding:0 7px;font-size:11px;">Clear</button>
+            </div>
+          </div>
+          <canvas class="ts-test-canvas" id="tsTestCanvas" width="133" height="76"></canvas>
+        </div>
+      </div>
+
+      <!-- Right: Built-In 19x19 Pixel Tile Painter + 3x3 Seam Preview + Creation Picker -->
+      <div class="ts-painter-pane">
+        <div class="ts-slot-toolbar">
+          <span class="ts-slot-label" id="tsSlotLabel">1 · Top-Left</span>
+          <div class="ts-slot-acts">
+            <button type="button" class="btn" id="tsPickCreationBtn" title="Assign an existing Creation to this tile">Pick Creation</button>
+            <button type="button" class="btn" id="tsCopyTileBtn" title="Copy tile pixels">Copy</button>
+            <button type="button" class="btn" id="tsPasteTileBtn" title="Paste tile pixels">Paste</button>
+            <button type="button" class="btn" id="tsFlipHBtn" title="Flip Horizontal">Flip H</button>
+            <button type="button" class="btn" id="tsFlipVBtn" title="Flip Vertical">Flip V</button>
+            <button type="button" class="btn" id="tsRotBtn" title="Rotate 90°">Rot</button>
+            <button type="button" class="btn danger" id="tsClearTileBtn" title="Clear tile">Clear</button>
+          </div>
+        </div>
+
+        <div class="ts-editor-row">
+          <div class="ts-tools-col">
+            <button type="button" class="btn ts-tool-btn active" id="tsToolPencil" data-tstool="pencil" title="Pencil (B)">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="4" height="2"/><rect x="9" y="3" width="4" height="2"/><rect x="7" y="5" width="4" height="2"/><rect x="5" y="7" width="4" height="2"/><rect x="3" y="9" width="4" height="2"/><rect x="2" y="11" width="3" height="2"/><rect x="2" y="13" width="2" height="1"/></svg>
+            </button>
+            <button type="button" class="btn ts-tool-btn" id="tsToolEraser" data-tstool="eraser" title="Eraser (E)">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="6" y="3" width="6" height="4"/><rect x="4" y="5" width="6" height="5"/><rect x="3" y="8" width="6" height="4"/><rect x="2" y="12" width="12" height="2"/></svg>
+            </button>
+            <button type="button" class="btn ts-tool-btn" id="tsToolFill" data-tstool="fill" title="Fill Bucket (G)">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="2" width="4" height="2"/><rect x="4" y="4" width="6" height="2"/><rect x="3" y="6" width="8" height="4"/><rect x="4" y="10" width="6" height="2"/><rect x="11" y="9" width="2" height="4"/><rect x="12" y="12" width="2" height="2"/></svg>
+            </button>
+            <button type="button" class="btn ts-tool-btn" id="tsToolDropper" data-tstool="eyedrop" title="Eyedropper (I / Alt)">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="10" y="2" width="4" height="3"/><rect x="8" y="4" width="4" height="3"/><rect x="6" y="6" width="4" height="3"/><rect x="4" y="8" width="3" height="3"/><rect x="2" y="11" width="3" height="3"/></svg>
+            </button>
+            <button type="button" class="btn ts-tool-btn active" id="tsGridToggleBtn" title="Toggle pixel grid">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="2" y="5" width="12" height="1"/><rect x="2" y="10" width="12" height="1"/><rect x="5" y="2" width="1" height="12"/><rect x="10" y="2" width="1" height="12"/></svg>
+            </button>
+            <button type="button" class="btn ts-tool-btn" id="tsUndoBtn" title="Undo (Ctrl+Z)">
+              <svg class="px-ico" viewBox="0 0 16 16"><rect x="5" y="3" width="2" height="2"/><rect x="3" y="5" width="2" height="2"/><rect x="5" y="7" width="2" height="2"/><rect x="5" y="5" width="7" height="2"/><rect x="10" y="7" width="2" height="4"/><rect x="6" y="11" width="6" height="2"/></svg>
+            </button>
+          </div>
+
+          <div class="ts-canvas-frame">
+            <canvas class="ts-paint-canvas" id="tsPaintCanvas" width="247" height="247"></canvas>
+          </div>
+
+          <div class="ts-preview-col">
+            <span class="ts-sec-title" id="tsSeamTitle">Neighbor Seam Preview</span>
+            <canvas class="ts-seam-canvas" id="tsSeamCanvas" width="57" height="57"></canvas>
+          </div>
+        </div>
+
+        <div class="ts-palette-section">
+          <div class="ts-palette-bar">
+            <input type="color" class="ts-color-input" id="tsColorInput" value="#6ba354" aria-label="Brush Color">
+            <span class="ts-color-hex" id="tsColorHex">#6BA354</span>
+          </div>
+          <div class="ts-swatch-grid" id="tsSwatchGrid"></div>
+        </div>
+
+        <!-- Inline Creation Library Picker -->
+        <div class="ts-pick-overlay" id="tsPickOverlay">
+          <div class="ts-pick-head">
+            <input type="text" class="ts-pick-search" id="tsPickSearch" placeholder="Search creations..." spellcheck="false">
+            <button type="button" class="btn btn-icon" id="tsPickCloseBtn" style="width:26px;height:26px;" aria-label="Close picker">
+              <svg class="px-ico px-ico-12" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>
+            </button>
+          </div>
+          <div class="ts-pick-grid" id="tsPickGrid"></div>
+        </div>
       </div>
     </div>
   </div>

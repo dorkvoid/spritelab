@@ -38,6 +38,7 @@ import {
   sanitizeStructuresList,
   sanitizeSurfaceSound,
   sanitizeThingOpts,
+  sanitizeTilesetsList,
   sanitizeWorldGravity,
   SCENERY_MAX_LAYERS,
   supportsBehindPlayer,
@@ -986,7 +987,8 @@ export function sanitizeSprite(raw) {
     originId: typeof raw.originId === 'string' && raw.originId.trim() ? raw.originId.trim().slice(0, 64) : undefined,
     originName: typeof raw.originName === 'string' && raw.originName.trim() ? raw.originName.trim().toUpperCase().slice(0, 20) : undefined,
     originCreatorId: typeof raw.originCreatorId === 'string' && raw.originCreatorId.trim() ? raw.originCreatorId.trim().slice(0, 64) : undefined,
-    originCreatorName: typeof raw.originCreatorName === 'string' && raw.originCreatorName.trim() ? raw.originCreatorName.trim().toUpperCase().slice(0, 20) : undefined
+    originCreatorName: typeof raw.originCreatorName === 'string' && raw.originCreatorName.trim() ? raw.originCreatorName.trim().toUpperCase().slice(0, 20) : undefined,
+    fromTilesetId: typeof raw.fromTilesetId === 'string' && raw.fromTilesetId.trim() ? raw.fromTilesetId.trim().slice(0, 64) : undefined
   };
   rebuildSpriteCanvases(sp);
   return sp;
@@ -1215,7 +1217,8 @@ export function serializeSprite(sp) {
     originId: sp.originId || undefined,
     originName: sp.originName || undefined,
     originCreatorId: sp.originCreatorId || undefined,
-    originCreatorName: sp.originCreatorName || undefined
+    originCreatorName: sp.originCreatorName || undefined,
+    fromTilesetId: sp.fromTilesetId || undefined
   };
 }
 
@@ -1277,6 +1280,7 @@ export function savePrefsNow() {
       equippedDynamicId: state.equippedDynamicId,
       bodyMotionBars: state.bodyMotionBars || {},
       structures: sanitizeStructuresList(state.structures),
+      tilesets: sanitizeTilesetsList(state.tilesets),
       profileCard: sanitizeProfileCard(state.profileCard),
       targetZoom: camera.targetZoom,
       menusHidden: state.menusHidden,
@@ -1362,6 +1366,9 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         }
         if (Array.isArray(p.structures)) {
           state.structures = sanitizeStructuresList(p.structures);
+        }
+        if (Array.isArray(p.tilesets)) {
+          state.tilesets = sanitizeTilesetsList(p.tilesets);
         }
         if (Number.isFinite(p.targetZoom)) {
           camera.targetZoom = clamp(p.targetZoom, 1.0, 5.0);

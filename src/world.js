@@ -2544,6 +2544,8 @@ export function pickupTileAt(tx, ty, worldPos = null) {
   state.selectedSpriteId = sp.id;
   state.selectedStructureId = null;
   state.structureFlipX = false;
+  state.selectedTilesetId = null;
+  state.selectedTilesetSlot = -1;
   runtime.worldPickedSpriteId = sp.id;
   resetBrushOrient(pickedOrient, pickedOrient !== 0);
   if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
@@ -2571,6 +2573,8 @@ export function deselectHeldBlock(withFx = false) {
   const heldAngle = state.brushAnim.angle;
   const heldScaleX = state.brushAnim.scaleX;
   state.selectedSpriteId = null;
+  state.selectedTilesetId = null;
+  state.selectedTilesetSlot = -1;
   runtime.heldForeignSprite = null;
   runtime.worldPickedSpriteId = null;
   resetBrushOrient(0);

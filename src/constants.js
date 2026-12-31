@@ -1384,6 +1384,119 @@ export function sanitizeStructuresList(rawList) {
   return out;
 }
 
+/* =========================================================================
+   ASEPRITE / GAMEMAKER-STYLE TILESETS & 16-TILE 4-BIT AUTO-TILE MATRIX
+   Cardinal bitmask: N = 1, E = 2, S = 4, W = 8 (16 exact combinations).
+   4x4 visual layout: top-left 3x3 is standard box (TL/Top/TR, L/Mid/R, BL/Bot/BR),
+   right column is 1-wide vertical pillar, bottom row is 1-tall horizontal bridge + island.
+   ========================================================================= */
+export const MAX_TILESETS = 32;
+export const MAX_TILESET_SLOTS = 64;
+
+export const TILESET_TILE_PRESETS = [
+  { id: 'SOLID:SOLID', type: 'SOLID', subType: 'SOLID', label: 'Solid' },
+  { id: 'SOLID:ONE-WAY', type: 'SOLID', subType: 'ONE-WAY', label: 'One-Way' },
+  { id: 'SOLID:STICKY', type: 'SOLID', subType: 'STICKY', label: 'Sticky' },
+  { id: 'BACK:BACK', type: 'BACK', subType: 'BACK', label: 'Back Wall' },
+  { id: 'SLIDEY:SLIDEY', type: 'SLIDEY', subType: 'SLIDEY', label: 'Ice / Slidey' },
+  { id: 'BOUNCY:BOUNCY', type: 'BOUNCY', subType: 'BOUNCY', label: 'Bouncy' },
+  { id: 'CRUMBLING:CRUMBLING', type: 'CRUMBLING', subType: 'CRUMBLING', label: 'Crumbling' },
+  { id: 'CLIMBABLE:CLIMBABLE', type: 'CLIMBABLE', subType: 'CLIMBABLE', label: 'Climbable' },
+  { id: 'THING:THING', type: 'THING', subType: 'THING', label: 'Thing (Prop)' },
+  { id: 'LIQUID:LIQUID', type: 'LIQUID', subType: 'LIQUID', label: 'Liquid' },
+  { id: 'HARMFUL:HARMFUL', type: 'HARMFUL', subType: 'HARMFUL', label: 'Harmful' }
+];
+
+export const AUTOTILE_16_SLOTS = [
+  // Row 0: 3x3 top edge + vertical pillar top
+  { idx: 0,  mask: 6,  key: 'TL',   label: 'Top-Left' },       // E | S
+  { idx: 1,  mask: 14, key: 'T',    label: 'Top Edge' },       // E | S | W
+  { idx: 2,  mask: 12, key: 'TR',   label: 'Top-Right' },      // S | W
+  { idx: 3,  mask: 4,  key: 'PT',   label: 'Pillar Top' },     // S
+  // Row 1: 3x3 middle + vertical pillar middle
+  { idx: 4,  mask: 7,  key: 'L',    label: 'Left Edge' },      // N | E | S
+  { idx: 5,  mask: 15, key: 'C',    label: 'Center Fill' },    // N | E | S | W
+  { idx: 6,  mask: 13, key: 'R',    label: 'Right Edge' },     // N | S | W
+  { idx: 7,  mask: 5,  key: 'PM',   label: 'Pillar Mid' },     // N | S
+  // Row 2: 3x3 bottom edge + vertical pillar bottom
+  { idx: 8,  mask: 3,  key: 'BL',   label: 'Bottom-Left' },    // N | E
+  { idx: 9,  mask: 11, key: 'B',    label: 'Bottom Edge' },    // N | E | W
+  { idx: 10, mask: 9,  key: 'BR',   label: 'Bottom-Right' },   // N | W
+  { idx: 11, mask: 1,  key: 'PB',   label: 'Pillar Bottom' },  // N
+  // Row 3: horizontal 1-tall bridge + isolated single island
+  { idx: 12, mask: 2,  key: 'HL',   label: 'Bridge Left' },    // E
+  { idx: 13, mask: 10, key: 'HM',   label: 'Bridge Mid' },     // E | W
+  { idx: 14, mask: 8,  key: 'HR',   label: 'Bridge Right' },   // W
+  { idx: 15, mask: 0,  key: 'ISO',  label: 'Single / Island' } // none
+];
+
+export const AUTOTILE_MASK_TO_INDEX = (() => {
+  const arr = new Array(16).fill(15);
+  for (let i = 0; i < AUTOTILE_16_SLOTS.length; i++) {
+    arr[AUTOTILE_16_SLOTS[i].mask] = AUTOTILE_16_SLOTS[i].idx;
+  }
+  return arr;
+})();
+
+export function sanitizeTileset(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = (typeof raw.id === 'string' && raw.id.trim())
+    ? raw.id.trim().slice(0, 64)
+    : ('ts_' + Date.now() + '_' + Math.floor(Math.random() * 9999));
+  const nameRaw = typeof raw.name === 'string' ? raw.name.replace(/[\r\n]+/g, ' ').trim() : '';
+  const name = (nameRaw || 'TILESET').toUpperCase().slice(0, 24);
+  const mode = raw.mode === 'PALETTE' ? 'PALETTE' : 'AUTOTILE';
+  const cols = mode === 'AUTOTILE'
+    ? 4
+    : Math.max(2, Math.min(8, Math.round(Number(raw.cols) || 4)));
+
+  const presetKey = `${String(raw.tileType || 'SOLID').toUpperCase()}:${String(raw.tileSubType || raw.tileType || 'SOLID').toUpperCase()}`;
+  const matchedPreset = TILESET_TILE_PRESETS.find(p => p.id === presetKey)
+    || TILESET_TILE_PRESETS.find(p => p.type === String(raw.tileType || '').toUpperCase())
+    || TILESET_TILE_PRESETS[0];
+
+  const rawSlots = Array.isArray(raw.slots) ? raw.slots : [];
+  let slots;
+  if (mode === 'AUTOTILE') {
+    slots = new Array(16).fill(null);
+    for (let i = 0; i < Math.min(16, rawSlots.length); i++) {
+      const sid = rawSlots[i];
+      if (typeof sid === 'string' && sid.trim()) slots[i] = sid.trim().slice(0, 64);
+    }
+  } else {
+    const cap = Math.min(MAX_TILESET_SLOTS, Math.max(cols * 2, rawSlots.length));
+    slots = [];
+    for (let i = 0; i < cap; i++) {
+      const sid = rawSlots[i];
+      slots.push((typeof sid === 'string' && sid.trim()) ? sid.trim().slice(0, 64) : null);
+    }
+  }
+
+  return {
+    id,
+    name,
+    mode,
+    cols,
+    tileType: matchedPreset.type,
+    tileSubType: matchedPreset.subType,
+    slots,
+    createdAt: Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0 ? Number(raw.createdAt) : Date.now()
+  };
+}
+
+export function sanitizeTilesetsList(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < rawList.length && out.length < MAX_TILESETS; i++) {
+    const clean = sanitizeTileset(rawList[i]);
+    if (!clean || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    out.push(clean);
+  }
+  return out;
+}
+
 export function getPhysicsSpec(subType) {
   switch (subType) {
     case 'BOUNCY BALL':

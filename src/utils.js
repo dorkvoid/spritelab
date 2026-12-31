@@ -421,13 +421,19 @@ export function getSpriteStateFps(sp, stateName) {
 
 
 export function pixelsToCanvas(pixels, size) {
+  const s = Math.max(1, Math.round(Number(size) || 1));
   const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
+  c.width = s;
+  c.height = s;
+  if (!pixels || !pixels.length) return c;
   const ctx = c.getContext('2d');
-  for (let y = 0; y < size; y++) {
-    const row = y * size;
-    for (let x = 0; x < size; x++) {
+  if (!ctx) return c;
+  ctx.imageSmoothingEnabled = false;
+  const len = pixels.length;
+  for (let y = 0; y < s; y++) {
+    const row = y * s;
+    if (row >= len) break;
+    for (let x = 0; x < s; x++) {
       const hex = pixels[row + x];
       if (hex) {
         ctx.fillStyle = hex;
@@ -436,6 +442,52 @@ export function pixelsToCanvas(pixels, size) {
     }
   }
   return c;
+}
+
+export function downloadCanvasAsPng(canvas, filename = 'sprite.png') {
+  if (!canvas || canvas.width <= 0 || canvas.height <= 0) return false;
+  const safeFile = String(filename || 'sprite.png');
+  const triggerLink = (href, revokeAfter = false) => {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = safeFile;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      try { a.remove(); } catch (_) {}
+      if (revokeAfter) {
+        try { URL.revokeObjectURL(href); } catch (_) {}
+      }
+    }, 2500);
+  };
+  try {
+    // Synchronous Blob creation preserves browser user-gesture token (Firefox/Safari) while avoiding data-URI limits
+    const dataUrl = canvas.toDataURL('image/png');
+    const comma = dataUrl.indexOf(',');
+    if (comma > 0) {
+      const bin = atob(dataUrl.slice(comma + 1));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: 'image/png' });
+      const url = URL.createObjectURL(blob);
+      triggerLink(url, true);
+      return true;
+    }
+    triggerLink(dataUrl, false);
+    return true;
+  } catch (_) {
+    try {
+      if (typeof canvas.toBlob === 'function') {
+        canvas.toBlob(blob => {
+          if (blob) triggerLink(URL.createObjectURL(blob), true);
+        }, 'image/png');
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
 }
 
 export function layerForType(type, subType, opts = null) {

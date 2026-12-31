@@ -1,5 +1,5 @@
 import { SFX } from '../audio.js';
-import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
+import { defaultLightOpts, formatGravityLabel, getBigThingTileMult, getLiquidOpacity, getSpriteWorldDrawSize, isDynamicCompanion, isGearType, LIGHT_CORE_RADIUS, LIGHT_FILL_MODES, LIGHT_PROXIMITY_RADIUS, PLAYER_CAM_Y_OFFSET, sanitizeMotionBarIds, sanitizeProfileCard, sanitizeStructuresList, sanitizeTilesetsList, sanitizeWorldGravity, STARTER_TILE_ID, TILE, WEARABLE_SLOTS } from '../constants.js';
 import {
   closeWorldsBtn,
   closeWorldsX,
@@ -1742,6 +1742,7 @@ export function initWorldsUI() {
       worlds: state.worlds,
       bodyMotionBars: state.bodyMotionBars || {},
       structures: sanitizeStructuresList(state.structures),
+      tilesets: sanitizeTilesetsList(state.tilesets),
       profileCard: sanitizeProfileCard(state.profileCard)
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1830,6 +1831,11 @@ export function initWorldsUI() {
           state.structures = sanitizeStructuresList(data.structures);
           state.selectedStructureId = null;
           state.structureFlipX = false;
+        }
+        if (Array.isArray(data.tilesets)) {
+          state.tilesets = sanitizeTilesetsList(data.tilesets);
+          state.selectedTilesetId = null;
+          state.selectedTilesetSlot = -1;
         }
         if (data.profileCard && typeof data.profileCard === 'object') {
           state.profileCard = sanitizeProfileCard(data.profileCard);

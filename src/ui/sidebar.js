@@ -1,8 +1,11 @@
 import { SFX } from '../audio.js';
-import { farbackHasArt, getLiquidOpacity, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, TILE, WEARABLE_SLOTS } from '../constants.js';
+import { AUTOTILE_16_SLOTS, farbackHasArt, getLiquidOpacity, getTypeDef, getWearableSlot, isAnimatedHarmSubType, isDynamicCompanion, isGearType, isHoldableInstrument, isMotionBarEligible, isSingleCelType, MAX_TILESETS, TILE, WEARABLE_SLOTS } from '../constants.js';
 import { renderFarbackPreviewToCanvas } from '../farback.js';
 import {
   buildsCountBadge,
+  buildsSubBar,
+  buildsSubStructuresBtn,
+  buildsSubTilesetsBtn,
   captureStructureBtn,
   collectionCountBadge,
   collectDropOverlay,
@@ -22,6 +25,7 @@ import {
   heldPickupThumb,
   isAnyModalOpen,
   libraryTabBar,
+  newTilesetBtn,
   openCreateBtn,
   openCreateBtnLabel,
   showToast,
@@ -35,6 +39,7 @@ import {
   tabBuildsBtn,
   tabCollectionBtn,
   tabCreationsBtn,
+  tilesetPaletteDock,
   wireframeResetBtn,
   worldCanvas
 } from '../dom.js';
@@ -67,6 +72,8 @@ import {
 } from '../state.js';
 import { sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow, serializeSprite } from '../storage.js';
 import { MAX_SAVED_STRUCTURES, renderStructureThumb } from '../structures.js';
+import { exportTilesetAsPng, getTilesetById, getTilesetFilledCount, renderTilesetThumb } from '../tilesets.js';
+import { openTilesetStudio } from './tilesetStudio.js';
 import { setBuildTool, setMode, syncWorldToolCursorClass, updateTopUI } from './topbar.js';
 import { evalLivelyFrameIndex, evalSparklingFadeAlpha, generateUniqueName, getCameraGadgetCanvas, spriteHasCustomPixels } from '../utils.js';
 import {
@@ -166,10 +173,27 @@ export function startCaptureStructureMode() {
   state.selectedSpriteId = null;
   state.selectedStructureId = null;
   state.structureFlipX = false;
+  state.selectedTilesetId = null;
+  state.selectedTilesetSlot = -1;
   setBuildTool('CAPTURE');
   SFX.playButton('soft');
   renderSidebar();
   showToast('DRAG OVER BLOCKS TO SAVE BUILD');
+}
+
+export function setBuildsSubTab(sub) {
+  state.buildsSubTab = sub === 'TILESETS' ? 'TILESETS' : 'STRUCTURES';
+  if (buildsSubStructuresBtn) {
+    const isSt = state.buildsSubTab === 'STRUCTURES';
+    buildsSubStructuresBtn.classList.toggle('active', isSt);
+    buildsSubStructuresBtn.setAttribute('aria-selected', isSt ? 'true' : 'false');
+  }
+  if (buildsSubTilesetsBtn) {
+    const isTs = state.buildsSubTab === 'TILESETS';
+    buildsSubTilesetsBtn.classList.toggle('active', isTs);
+    buildsSubTilesetsBtn.setAttribute('aria-selected', isTs ? 'true' : 'false');
+  }
+  renderSidebar();
 }
 
 export function setSidebarLibrary(lib) {
@@ -586,6 +610,21 @@ export function initSidebarUI() {
   if (captureStructureBtn) {
     captureStructureBtn.addEventListener('click', () => {
       startCaptureStructureMode();
+    });
+  }
+  if (newTilesetBtn) {
+    newTilesetBtn.addEventListener('click', () => {
+      openTilesetStudio(null);
+    });
+  }
+  if (buildsSubBar) {
+    buildsSubBar.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-bsub]');
+      if (!btn) return;
+      const next = btn.dataset.bsub === 'TILESETS' ? 'TILESETS' : 'STRUCTURES';
+      if (next === state.buildsSubTab) return;
+      SFX.playButton('soft');
+      setBuildsSubTab(next);
     });
   }
   if (libraryTabBar) {
@@ -1054,10 +1093,305 @@ function renderBuildsSidebar(rawQuery) {
       } else {
         state.selectedStructureId = st.id;
         state.structureFlipX = false;
+        state.selectedTilesetId = null;
+        state.selectedTilesetSlot = -1;
         state.selectedSpriteId = null;
         runtime.heldForeignSprite = null;
         runtime.worldPickedSpriteId = null;
         if (state.mode === 'BUILD' && state.buildTool !== 'STAMP') {
+          setBuildTool('STAMP');
+        }
+        SFX.playButton('soft');
+      }
+      syncWorldToolCursorClass();
+      renderSidebar();
+    });
+
+    spriteGrid.appendChild(card);
+  }
+}
+
+function renderActiveTilesetPaletteDock(showDock) {
+  if (!tilesetPaletteDock) return;
+  const ts = showDock && state.selectedTilesetId ? getTilesetById(state.selectedTilesetId) : null;
+  if (!ts) {
+    tilesetPaletteDock.classList.remove('visible');
+    tilesetPaletteDock.innerHTML = '';
+    return;
+  }
+
+  tilesetPaletteDock.classList.add('visible');
+  tilesetPaletteDock.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'ts-palette-dock-head';
+
+  const title = document.createElement('span');
+  title.className = 'ts-palette-dock-title';
+  title.textContent = ts.name;
+  head.appendChild(title);
+
+  const acts = document.createElement('div');
+  acts.className = 'ts-palette-dock-acts';
+
+  if (ts.mode === 'AUTOTILE') {
+    const autoBtn = document.createElement('button');
+    autoBtn.type = 'button';
+    autoBtn.className = 'btn ts-palette-auto-btn' + (state.selectedTilesetSlot === -1 ? ' active' : '');
+    autoBtn.textContent = 'AUTO';
+    autoBtn.title = 'Live 16-tile Auto-Tile brush';
+    autoBtn.addEventListener('click', () => {
+      state.selectedTilesetSlot = -1;
+      state.selectedSpriteId = null;
+      state.selectedStructureId = null;
+      if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
+        setBuildTool('STAMP');
+      }
+      SFX.playButton('soft');
+      syncWorldToolCursorClass();
+      renderSidebar();
+    });
+    acts.appendChild(autoBtn);
+  }
+
+  const editBtn = document.createElement('button');
+  editBtn.type = 'button';
+  editBtn.className = 'btn ts-palette-auto-btn';
+  editBtn.textContent = 'Edit';
+  editBtn.title = 'Edit tileset in Tileset Studio';
+  editBtn.addEventListener('click', () => openTilesetStudio(ts.id));
+  acts.appendChild(editBtn);
+
+  head.appendChild(acts);
+  tilesetPaletteDock.appendChild(head);
+
+  const grid = document.createElement('div');
+  grid.className = 'ts-palette-mini-grid';
+  const cols = ts.mode === 'AUTOTILE' ? 4 : Math.max(2, Math.min(6, ts.cols || 4));
+  grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+
+  for (let i = 0; i < ts.slots.length; i++) {
+    const sid = ts.slots[i];
+    const sp = sid ? getSpriteById(sid) : null;
+    const isActiveTile = Boolean(sp && state.selectedTilesetSlot === i && state.selectedSpriteId === sp.id);
+
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'ts-palette-cell' + (isActiveTile ? ' active' : '') + (!sp ? ' empty' : '');
+    const autoMeta = ts.mode === 'AUTOTILE' ? AUTOTILE_16_SLOTS[i] : null;
+    cell.title = sp
+      ? `${autoMeta ? autoMeta.label : `Tile ${i + 1}`} · Click to stamp manually`
+      : (autoMeta ? `${autoMeta.label} (empty)` : `Slot ${i + 1} (empty)`);
+
+    if (autoMeta) {
+      const tag = document.createElement('span');
+      tag.className = 'ts-palette-cell-tag';
+      tag.textContent = autoMeta.key;
+      cell.appendChild(tag);
+    }
+
+    if (sp && sp._canvases && sp._canvases[0]) {
+      const c = document.createElement('canvas');
+      c.width = sp.size || TILE;
+      c.height = sp.size || TILE;
+      const cCtx = c.getContext('2d');
+      cCtx.imageSmoothingEnabled = false;
+      cCtx.drawImage(sp._canvases[0], 0, 0);
+      cell.appendChild(c);
+
+      cell.addEventListener('click', () => {
+        state.selectedTilesetId = ts.id;
+        state.selectedTilesetSlot = i;
+        state.selectedSpriteId = sp.id;
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        resetBrushOrient(0);
+        if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
+          setBuildTool('STAMP');
+        }
+        SFX.playButton('soft');
+        syncWorldToolCursorClass();
+        renderSidebar();
+      });
+    } else {
+      cell.disabled = true;
+    }
+
+    grid.appendChild(cell);
+  }
+
+  tilesetPaletteDock.appendChild(grid);
+}
+
+function renderTilesetsSidebar(rawQuery) {
+  const allSets = Array.isArray(state.tilesets) ? state.tilesets : [];
+  const tokens = rawQuery ? rawQuery.split(/\s+/).filter(Boolean) : [];
+  const filtered = allSets
+    .filter(ts => {
+      if (!ts) return false;
+      if (tokens.length === 0) return true;
+      const hay = `${ts.name} ${ts.mode} ${ts.tileType} ${ts.tileSubType}`.toUpperCase();
+      for (let i = 0; i < tokens.length; i++) {
+        if (!hay.includes(tokens[i])) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+  spriteCount.textContent = String(filtered.length);
+
+  if (filtered.length === 0) {
+    emptyState.innerHTML = '';
+    const wrap = document.createElement('div');
+    wrap.className = 'struct-empty-wrap';
+    const msg = document.createElement('span');
+    msg.textContent = allSets.length > 0
+      ? 'No matching tilesets'
+      : 'Build auto-tiling terrain & tile palettes like Aseprite or GameMaker';
+    wrap.appendChild(msg);
+    if (allSets.length === 0) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn primary struct-capture-cta';
+      btn.textContent = '+ New Tileset';
+      btn.addEventListener('click', () => openTilesetStudio(null));
+      wrap.appendChild(btn);
+    }
+    emptyState.appendChild(wrap);
+    emptyState.style.display = 'flex';
+    spriteGrid.style.display = 'none';
+    spriteGrid.innerHTML = '';
+    return;
+  }
+
+  emptyState.style.display = 'none';
+  spriteGrid.style.display = 'grid';
+  spriteGrid.innerHTML = '';
+
+  for (let i = 0; i < filtered.length; i++) {
+    const ts = filtered[i];
+    const isSelected = state.selectedTilesetId === ts.id;
+    const filled = getTilesetFilledCount(ts);
+    const card = document.createElement('div');
+    card.className = 'sprite-card' + (isSelected ? ' selected' : '');
+
+    const thumbBox = document.createElement('div');
+    thumbBox.className = 'sprite-thumb-box';
+    const thumbCanvas = document.createElement('canvas');
+    thumbCanvas.width = 56;
+    thumbCanvas.height = 56;
+    renderTilesetThumb(thumbCanvas, ts);
+    thumbBox.appendChild(thumbCanvas);
+
+    const meta = document.createElement('div');
+    meta.className = 'sprite-meta';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'sprite-name';
+    nameEl.textContent = ts.name;
+    meta.appendChild(nameEl);
+
+    const tagsEl = document.createElement('div');
+    tagsEl.className = 'sprite-tags';
+    const modeTag = document.createElement('span');
+    modeTag.className = 'type-tag';
+    modeTag.textContent = ts.mode === 'AUTOTILE'
+      ? `AUTO · ${filled}/16`
+      : `GRID · ${filled}`;
+    tagsEl.appendChild(modeTag);
+    meta.appendChild(tagsEl);
+
+    const acts = document.createElement('div');
+    acts.className = 'card-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'mini-act';
+    editBtn.title = 'Edit Tileset';
+    editBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="3" height="1"/><rect x="4" y="2" width="5" height="1"/><rect x="3" y="3" width="7" height="1"/><rect x="4" y="4" width="7" height="1"/><rect x="8" y="5" width="3" height="1"/><rect x="9" y="6" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="4" y="6" width="2" height="1"/><rect x="3" y="7" width="2" height="1"/><rect x="2" y="8" width="2" height="1"/><rect x="1" y="9" width="2" height="2"/></svg>';
+    editBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      openTilesetStudio(ts.id);
+    });
+
+    const expBtn = document.createElement('button');
+    expBtn.type = 'button';
+    expBtn.className = 'mini-act';
+    expBtn.title = 'Export Tileset PNG Sheet';
+    expBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="6"/><rect x="3" y="5" width="6" height="1"/><rect x="4" y="6" width="4" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="1" y="9" width="10" height="2"/></svg>';
+    expBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const info = exportTilesetAsPng(ts);
+      if (info) {
+        SFX.playCreateSuccess();
+        showToast(`EXPORTED ${info.width}×${info.height} TILESET PNG`, { tone: 'success' });
+      } else {
+        SFX.playError();
+        showToast('TILESET IS EMPTY');
+      }
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mini-act danger';
+    delBtn.title = 'Delete Tileset';
+    delBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
+    delBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (delBtn.dataset.armed !== '1') {
+        delBtn.dataset.armed = '1';
+        card.classList.add('confirming-del');
+        delBtn.textContent = '?';
+        setTimeout(() => {
+          if (delBtn.isConnected && delBtn.dataset.armed === '1') {
+            delBtn.dataset.armed = '';
+            card.classList.remove('confirming-del');
+            delBtn.innerHTML = '<svg class="px-ico" style="width:11px;height:11px" viewBox="0 0 12 12"><rect x="2" y="2" width="2" height="2"/><rect x="4" y="4" width="4" height="4"/><rect x="8" y="2" width="2" height="2"/><rect x="2" y="8" width="2" height="2"/><rect x="8" y="8" width="2" height="2"/></svg>';
+          }
+        }, 2600);
+        return;
+      }
+      state.tilesets = (state.tilesets || []).filter(x => x && x.id !== ts.id);
+      if (state.selectedTilesetId === ts.id) {
+        state.selectedTilesetId = null;
+        state.selectedTilesetSlot = -1;
+        state.selectedSpriteId = null;
+        syncWorldToolCursorClass();
+      }
+      savePrefsNow();
+      SFX.playDelete();
+      renderSidebar();
+    });
+
+    acts.appendChild(editBtn);
+    acts.appendChild(expBtn);
+    acts.appendChild(delBtn);
+
+    card.appendChild(thumbBox);
+    card.appendChild(meta);
+    card.appendChild(acts);
+
+    card.addEventListener('click', () => {
+      if (state.selectedTilesetId === ts.id) {
+        state.selectedTilesetId = null;
+        state.selectedTilesetSlot = -1;
+        state.selectedSpriteId = null;
+        SFX.playDeselect();
+      } else {
+        state.selectedTilesetId = ts.id;
+        state.selectedStructureId = null;
+        state.structureFlipX = false;
+        runtime.heldForeignSprite = null;
+        runtime.worldPickedSpriteId = null;
+        if (ts.mode === 'AUTOTILE') {
+          state.selectedTilesetSlot = -1;
+          state.selectedSpriteId = null;
+        } else {
+          const firstIdx = (ts.slots || []).findIndex(sid => sid && getSpriteById(sid));
+          state.selectedTilesetSlot = firstIdx >= 0 ? firstIdx : 0;
+          state.selectedSpriteId = firstIdx >= 0 ? ts.slots[firstIdx] : null;
+        }
+        if (state.mode === 'BUILD' && (state.buildTool === 'ERASE' || state.buildTool === 'SPAWN' || state.buildTool === 'CAPTURE')) {
           setBuildTool('STAMP');
         }
         SFX.playButton('soft');
@@ -1076,6 +1410,8 @@ export function renderSidebar() {
   const activeLib = (state.sidebarLibrary === 'COLLECTION' || state.sidebarLibrary === 'BUILDS')
     ? state.sidebarLibrary
     : 'CREATIONS';
+  const buildsSub = state.buildsSubTab === 'TILESETS' ? 'TILESETS' : 'STRUCTURES';
+
   if (tabCreationsBtn) {
     tabCreationsBtn.classList.toggle('active', activeLib === 'CREATIONS');
     tabCreationsBtn.setAttribute('aria-selected', activeLib === 'CREATIONS' ? 'true' : 'false');
@@ -1088,27 +1424,47 @@ export function renderSidebar() {
     tabCollectionBtn.classList.toggle('active', activeLib === 'COLLECTION');
     tabCollectionBtn.setAttribute('aria-selected', activeLib === 'COLLECTION' ? 'true' : 'false');
   }
+  if (buildsSubBar) {
+    buildsSubBar.classList.toggle('visible', activeLib === 'BUILDS');
+  }
+  if (buildsSubStructuresBtn) {
+    buildsSubStructuresBtn.classList.toggle('active', buildsSub === 'STRUCTURES');
+    buildsSubStructuresBtn.setAttribute('aria-selected', buildsSub === 'STRUCTURES' ? 'true' : 'false');
+  }
+  if (buildsSubTilesetsBtn) {
+    buildsSubTilesetsBtn.classList.toggle('active', buildsSub === 'TILESETS');
+    buildsSubTilesetsBtn.setAttribute('aria-selected', buildsSub === 'TILESETS' ? 'true' : 'false');
+  }
 
   let totalOwned = 0;
   let totalCollected = 0;
   for (let i = 0; i < state.sprites.length; i++) {
-    if (isCollectedSprite(state.sprites[i])) totalCollected++;
-    else totalOwned++;
+    const sp = state.sprites[i];
+    if (isCollectedSprite(sp)) totalCollected++;
+    else if (!sp.fromTilesetId) totalOwned++;
   }
-  if (buildsCountBadge) buildsCountBadge.textContent = String((state.structures || []).length);
+  const totalBuilds = (state.structures || []).length + (state.tilesets || []).length;
+  if (buildsCountBadge) buildsCountBadge.textContent = String(totalBuilds);
   if (collectionCountBadge) collectionCountBadge.textContent = String(totalCollected);
   if (sidebarCountLabel) {
     sidebarCountLabel.textContent = activeLib === 'BUILDS'
-      ? 'Builds'
+      ? (buildsSub === 'TILESETS' ? 'Tilesets' : 'Structures')
       : (activeLib === 'COLLECTION' ? 'Collection' : 'Creations');
   }
   if (filterBar) filterBar.style.display = activeLib === 'BUILDS' ? 'none' : '';
-  if (captureStructureBtn) captureStructureBtn.style.display = activeLib === 'BUILDS' ? 'inline-flex' : 'none';
+  if (captureStructureBtn) captureStructureBtn.style.display = (activeLib === 'BUILDS' && buildsSub === 'STRUCTURES') ? 'inline-flex' : 'none';
+  if (newTilesetBtn) newTilesetBtn.style.display = (activeLib === 'BUILDS' && buildsSub === 'TILESETS') ? 'inline-flex' : 'none';
   if (wireframeResetBtn) wireframeResetBtn.style.display = activeLib === 'BUILDS' ? 'none' : '';
+
+  renderActiveTilesetPaletteDock(activeLib === 'BUILDS' && buildsSub === 'TILESETS');
 
   const rawQuery = String(state.sidebarSearch || '').trim().toUpperCase();
   if (activeLib === 'BUILDS') {
-    renderBuildsSidebar(rawQuery);
+    if (buildsSub === 'TILESETS') {
+      renderTilesetsSidebar(rawQuery);
+    } else {
+      renderBuildsSidebar(rawQuery);
+    }
     return;
   }
 
@@ -1119,7 +1475,7 @@ export function renderSidebar() {
     const sp = state.sprites[idx];
     const inCollection = isCollectedSprite(sp);
     if (activeLib === 'COLLECTION' && !inCollection) continue;
-    if (activeLib === 'CREATIONS' && inCollection) continue;
+    if (activeLib === 'CREATIONS' && (inCollection || sp.fromTilesetId)) continue;
 
     const isCharItem = isGearType(sp.type) || isDynamicCompanion(sp) || isHoldableInstrument(sp);
     if (state.sidebarFilter === 'TILES' && isCharItem) continue;
@@ -1458,6 +1814,8 @@ export function renderSidebar() {
         state.selectedSpriteId = sp.id;
         state.selectedStructureId = null;
         state.structureFlipX = false;
+        state.selectedTilesetId = null;
+        state.selectedTilesetSlot = -1;
         runtime.worldPickedSpriteId = null;
         if (isOwnedByCurrentUser(sp)) runtime.heldForeignSprite = null;
         hideDragGhost();

@@ -10,6 +10,7 @@ import {
   mediaWatchModal,
   sceneryModal,
   sessionLockOverlay,
+  tilesetModal,
   welcomeOverlay,
   worldCanvas,
   worldMapModal,
@@ -40,6 +41,7 @@ import { initChatUI } from './ui/chat.js';
 import { initInstrumentPlayUI } from './ui/instrumentPlay.js';
 import { initMotionBarUI } from './ui/motionBar.js';
 import { initSceneryUI, tickSceneryStudioPreview } from './ui/scenery.js';
+import { initTilesetStudioUI } from './ui/tilesetStudio.js';
 import { initSidebarUI, renderSidebar, updateDockThumbAnimations } from './ui/sidebar.js';
 import {
   initAudioUI,
@@ -143,6 +145,7 @@ function mainLoop(now) {
     Boolean(sessionLockOverlay && sessionLockOverlay.classList.contains('open')) ||
     editorModal.classList.contains('open') ||
     Boolean(sceneryModal && sceneryModal.classList.contains('open')) ||
+    Boolean(tilesetModal && tilesetModal.classList.contains('open')) ||
     worldsModal.classList.contains('open') ||
     Boolean(discoverModal && discoverModal.classList.contains('open')) ||
     Boolean(worldMapModal && worldMapModal.classList.contains('open')) ||
@@ -417,6 +420,7 @@ async function init() {
     initProfileUI();
     initInvitePingsUI();
     initSceneryUI();
+    initTilesetStudioUI();
     initChatUI();
     initInstrumentPlayUI();
     initInteractingRuntime();

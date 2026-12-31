@@ -33,12 +33,16 @@ export const state = {
   shareLiveCreate: true,      // Broadcast your live canvas strokes to nearby players while the Create Editor is open
   wireInvertMode: false,      // Blueprint Wire tool polarity toggle (false = normal, true = inverted !)
   sidebarLibrary: 'CREATIONS', // 'CREATIONS' | 'BUILDS' | 'COLLECTION'
+  buildsSubTab: 'STRUCTURES',  // 'STRUCTURES' | 'TILESETS' inside BUILDS tab
   sidebarFilter: 'ALL',       // 'ALL' | 'TILES' | 'BODIES'
   sidebarSearch: '',          // Live search query across sprite name & creation type/subtype
   selectedSpriteId: null,
   structures: [],             // Saved multi-tile structures ("Builds"): [{ id, name, w, h, tiles, wires, joints, createdAt }]
   selectedStructureId: null,  // Active saved structure held on cursor for one-click auto-placement
   structureFlipX: false,      // Horizontal mirror toggle for held structure (R / X / RMB)
+  tilesets: [],               // Aseprite/GameMaker-style Tilesets: [{ id, name, mode, cols, tileType, tileSubType, slots, createdAt }]
+  selectedTilesetId: null,    // Active tileset selected in Builds -> Tilesets
+  selectedTilesetSlot: -1,    // -1 = Auto-Tile brush (for AUTOTILE sets), >= 0 = manual tile slot index
   brushOrient: 0,             // 0..7 (0/90/180/270 CW, then horizontal flip + CCW 0/-90/-180/-270)
   brushAnim: {
     angle: 0,

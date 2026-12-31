@@ -205,6 +205,11 @@ export function setMode(nextMode, persist = true) {
       state.selectedStructureId = null;
       state.structureFlipX = false;
     }
+    if (state.selectedTilesetId) {
+      state.selectedTilesetId = null;
+      state.selectedTilesetSlot = -1;
+    }
+    syncWorldToolCursorClass();
     notifyPixoEvent('play');
   }
 
@@ -228,7 +233,7 @@ export function syncWorldToolCursorClass() {
     CAPTURE: 'btool-capture'
   }[state.buildTool] || 'btool-stamp';
   worldStage.classList.add(cls);
-  if (state.mode === 'PLAY' && (state.selectedSpriteId || state.selectedStructureId)) {
+  if (state.mode === 'PLAY' && (state.selectedSpriteId || state.selectedStructureId || state.selectedTilesetId)) {
     worldStage.classList.add('play-holding');
   }
 }

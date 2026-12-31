@@ -7,9 +7,11 @@ import {
   getTypeDef,
   inferPoseActionFromName,
   inferSurfaceSoundFromName,
+  LIGHT_GLOW_SIZE,
   sanitizeSoundOpts,
   supportsPoseAction,
   supportsSurfaceSound,
+  TILE,
   TYPE_DEFS
 } from '../constants.js';
 import {
@@ -351,8 +353,9 @@ import { notifyPixoEvent } from '../ui/pixo.js';
 import { closeOpenCustomSelect, initCustomSelects } from '../ui/selects.js';
 import { handleCreateButtonClick } from '../ui/sidebar.js';
 import { initTooltipSystem } from '../ui/tooltips.js';
+import { getSceneryLayerRawCanvas, renderFarbackPreviewToCanvas } from '../farback.js';
 import { getSpriteById, state } from '../state.js';
-import { clamp, computeOverlayFollowOffsets, createEmptyPixels, createWheelStepper, formatUiLabel, hasAnyPixel, normalizeHex, normalizeWheelDelta, pixelsToCanvas, shiftPixelBuffer } from '../utils.js';
+import { clamp, computeOverlayFollowOffsets, createEmptyPixels, createWheelStepper, downloadCanvasAsPng, formatUiLabel, hasAnyPixel, normalizeHex, normalizeWheelDelta, pixelsToCanvas, shiftPixelBuffer } from '../utils.js';
 import { closeViewable, hideDialogue } from '../world.js';
 
 const TYPE_CATEGORY_MAP = {
@@ -1920,26 +1923,139 @@ export function initEditorStaticUI() {
     return true;
   };
 
+  const getSafeExportName = () => (
+    (spriteNameInput.value || 'sprite').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'sprite'
+  );
+
   exportPngBtn.addEventListener('click', () => {
     if (!guardEditorExport()) return;
+    const safeName = getSafeExportName();
+    if (editor.type === 'FARBACK') {
+      const layers = (editor.farbackOpts && Array.isArray(editor.farbackOpts.layers)) ? editor.farbackOpts.layers : [];
+      const firstL = layers.find(l => l && l.pixels && l.pixels.w > 0 && l.pixels.h > 0);
+      const fw = firstL ? firstL.pixels.w : 256;
+      const fh = firstL ? firstL.pixels.h : 128;
+      const c = document.createElement('canvas');
+      c.width = fw;
+      c.height = fh;
+      const cCtx = c.getContext('2d');
+      cCtx.imageSmoothingEnabled = false;
+      renderFarbackPreviewToCanvas(cCtx, fw, fh, layers, null);
+      downloadCanvasAsPng(c, `${safeName}.png`);
+      SFX.playCreateSuccess();
+      setEditorMsg(`EXPORTED ${fw}×${fh} PNG`);
+      return;
+    }
     const c = pixelsToCanvas(getCompositeFramePixels(), editor.size);
-    const url = c.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    const safeName = (spriteNameInput.value || 'sprite').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'sprite';
-    a.download = `${safeName}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    downloadCanvasAsPng(c, `${safeName}.png`);
+    SFX.playCreateSuccess();
+    setEditorMsg(`EXPORTED ${c.width}×${c.height} PNG`);
   });
 
   if (exportSheetBtn) {
     exportSheetBtn.addEventListener('click', () => {
       if (!guardEditorExport()) return;
+      const safeName = getSafeExportName();
+
+      // 1. BODY rigs: export all populated animation states as a clean Aseprite/GameMaker grid (1 row per state)
+      if (isBodyRigMode()) {
+        const sz = editor.size;
+        const activeComposite = editor.frames.map((fr, idx) => (idx === editor.frameIdx ? getCompositeFramePixels() : fr));
+
+        const rows = [];
+        for (let s = 0; s < BODY_STATES.length; s++) {
+          const st = BODY_STATES[s];
+          const list = st === editor.bodyState ? activeComposite : editor.stateFrames[st];
+          if (Array.isArray(list) && list.length > 0 && list.some(fr => Array.isArray(fr) && hasAnyPixel(fr))) {
+            rows.push({ state: st, frames: list });
+          }
+        }
+        if (rows.length === 0) {
+          rows.push({ state: editor.bodyState || 'STAND', frames: activeComposite.length ? activeComposite : [createEmptyPixels(sz)] });
+        }
+
+        const cols = Math.max(1, ...rows.map(r => r.frames.length));
+        const sheet = document.createElement('canvas');
+        sheet.width = sz * cols;
+        sheet.height = sz * rows.length;
+        const sCtx = sheet.getContext('2d');
+        sCtx.imageSmoothingEnabled = false;
+        for (let r = 0; r < rows.length; r++) {
+          const list = rows[r].frames;
+          for (let c = 0; c < list.length; c++) {
+            const fr = list[c];
+            if (!Array.isArray(fr) || !hasAnyPixel(fr)) continue;
+            const fc = pixelsToCanvas(fr, sz);
+            sCtx.drawImage(fc, c * sz, r * sz, sz, sz);
+          }
+        }
+        downloadCanvasAsPng(sheet, `${safeName}_sheet_${cols}x${rows.length}_${sz}px.png`);
+        SFX.playCreateSuccess();
+        setEditorMsg(`EXPORTED ${sheet.width}×${sheet.height} SHEET (${cols}×${rows.length} · ${sz}PX)`);
+        return;
+      }
+
+      // 2. LIGHT GLOW: export both 19x19 fixture (centered in 38x38) + 38x38 glow halo side-by-side
+      if (isLightGlowMode()) {
+        const basePx = editor.lightGlowCell === 0 ? getCompositeFramePixels() : editor.baseLightPixels;
+        const glowPx = editor.lightGlowCell === 1 ? getCompositeFramePixels() : editor.glowPixels;
+        const cellSz = LIGHT_GLOW_SIZE;
+        const sheet = document.createElement('canvas');
+        sheet.width = cellSz * 2;
+        sheet.height = cellSz;
+        const sCtx = sheet.getContext('2d');
+        sCtx.imageSmoothingEnabled = false;
+        const baseC = pixelsToCanvas(basePx, TILE);
+        const pad = Math.floor((cellSz - TILE) * 0.5);
+        sCtx.drawImage(baseC, pad, pad, TILE, TILE);
+        const glowC = pixelsToCanvas(glowPx, cellSz);
+        sCtx.drawImage(glowC, cellSz, 0, cellSz, cellSz);
+        downloadCanvasAsPng(sheet, `${safeName}_sheet_2f_${cellSz}px.png`);
+        SFX.playCreateSuccess();
+        setEditorMsg(`EXPORTED ${sheet.width}×${sheet.height} SHEET (2F · ${cellSz}PX)`);
+        return;
+      }
+
+      // 3. FARBACK: export all painted parallax layers side-by-side in a horizontal strip
+      if (editor.type === 'FARBACK') {
+        const layers = (editor.farbackOpts && Array.isArray(editor.farbackOpts.layers)) ? editor.farbackOpts.layers : [];
+        const rawCanvases = [];
+        for (let i = 0; i < layers.length; i++) {
+          const lc = getSceneryLayerRawCanvas(layers[i]);
+          if (lc && lc.width > 0 && lc.height > 0) rawCanvases.push(lc);
+        }
+        if (rawCanvases.length === 0) {
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 128;
+          renderFarbackPreviewToCanvas(c.getContext('2d'), 256, 128, layers, null);
+          downloadCanvasAsPng(c, `${safeName}_sheet_1f.png`);
+          SFX.playCreateSuccess();
+          setEditorMsg(`EXPORTED 256×128 SHEET`);
+          return;
+        }
+        const cellW = Math.max(...rawCanvases.map(c => c.width));
+        const cellH = Math.max(...rawCanvases.map(c => c.height));
+        const sheet = document.createElement('canvas');
+        sheet.width = cellW * rawCanvases.length;
+        sheet.height = cellH;
+        const sCtx = sheet.getContext('2d');
+        sCtx.imageSmoothingEnabled = false;
+        for (let i = 0; i < rawCanvases.length; i++) {
+          sCtx.drawImage(rawCanvases[i], i * cellW, 0, cellW, cellH);
+        }
+        downloadCanvasAsPng(sheet, `${safeName}_sheet_${rawCanvases.length}l.png`);
+        SFX.playCreateSuccess();
+        setEditorMsg(`EXPORTED ${sheet.width}×${sheet.height} SHEET (${rawCanvases.length} LAYERS)`);
+        return;
+      }
+
+      // 4. Standard multi-cel sprites (SOLID, MOTION, DYNAMIC, INTERACTING, CHANGING, BIG_THING, etc.)
       const frames = editor.frames.map((fr, idx) => (idx === editor.frameIdx ? getCompositeFramePixels() : fr));
       const sz = editor.size;
+      const count = Math.max(1, frames.length);
       const sheet = document.createElement('canvas');
-      sheet.width = sz * Math.max(1, frames.length);
+      sheet.width = sz * count;
       sheet.height = sz;
       const sCtx = sheet.getContext('2d');
       sCtx.imageSmoothingEnabled = false;
@@ -1947,15 +2063,9 @@ export function initEditorStaticUI() {
         const fc = pixelsToCanvas(frames[i], sz);
         sCtx.drawImage(fc, i * sz, 0, sz, sz);
       }
-      const url = sheet.toDataURL('image/png');
-      const a = document.createElement('a');
-      a.href = url;
-      const safeName = (spriteNameInput.value || 'sprite').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '_') || 'sprite';
-      a.download = `${safeName}_sheet_${frames.length}f.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      downloadCanvasAsPng(sheet, `${safeName}_sheet_${count}f_${sz}px.png`);
       SFX.playCreateSuccess();
+      setEditorMsg(`EXPORTED ${sheet.width}×${sheet.height} SHEET (${count}F · ${sz}PX)`);
     });
   }
 

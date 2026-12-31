@@ -39,6 +39,7 @@ import {
 import { getActiveMediaInfo, setMediaBadgeScreenRect } from './mediaPlayer.js';
 import { drawMotionEffectList, hasCanvasPixels, resolveSpriteMotionFrameState } from './motionEngine.js';
 import { countTilesInBox, drawStructureGhost, getStructureById, MAX_STRUCTURE_SPAN } from './structures.js';
+import { drawAutoTileGhost, getTilesetById } from './tilesets.js';
 import {
   camera,
   collectVisibleLayerTiles,
@@ -8205,7 +8206,13 @@ function drawBlueprintScreenFrame() {
 export function drawBrushPreview() {
   if (!pointer.inWorld || isAnyModalOpen() || runtime.spriteDragActive) return;
   if (state.mode === 'PLAY' && !pointer.action && !pointer.ctrlKey && pointer.hoverPeer) return;
-  const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId || state.selectedStructureId) || pointer.ctrlKey || pointer.action === 'erase');
+  const activeAutoTs = (state.selectedTilesetId && state.selectedTilesetSlot === -1)
+    ? (() => {
+        const ts = getTilesetById(state.selectedTilesetId);
+        return (ts && ts.mode === 'AUTOTILE') ? ts : null;
+      })()
+    : null;
+  const playQuickEdit = state.mode === 'PLAY' && (Boolean(state.selectedSpriteId || state.selectedStructureId || activeAutoTs) || pointer.ctrlKey || pointer.action === 'erase');
   if (state.mode !== 'BUILD' && !playQuickEdit) return;
   if (pointer.action === 'pan') return;
 
@@ -8271,6 +8278,12 @@ export function drawBrushPreview() {
     return;
   }
 
+  if (pointer.action === 'rect' && activeAutoTs) {
+    const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, pointer.shiftKey);
+    drawAutoTileGhost(wCtx, activeAutoTs, pts, drawBrushDimBadge);
+    return;
+  }
+
   if (pointer.action === 'rect' && meta && meta.canvas) {
     const pts = getWorldRectTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY, pointer.shiftKey);
     const minX = Math.min(pointer.dragStartTx, pointer.tileX);
@@ -8293,6 +8306,12 @@ export function drawBrushPreview() {
     wCtx.restore();
 
     drawBrushDimBadge(`${wTiles}x${hTiles}${pointer.shiftKey ? ' BOX' : ''}`, (maxX + 1) * TILE, minY * TILE, false);
+    return;
+  }
+
+  if (pointer.action === 'line' && activeAutoTs) {
+    const pts = getWorldLineTiles(pointer.dragStartTx, pointer.dragStartTy, pointer.tileX, pointer.tileY);
+    drawAutoTileGhost(wCtx, activeAutoTs, pts, drawBrushDimBadge);
     return;
   }
 
@@ -8401,6 +8420,10 @@ export function drawBrushPreview() {
     if (struct) {
       drawStructureGhost(wCtx, struct, tx, ty, Boolean(state.structureFlipX), drawBrushDimBadge);
     }
+    return;
+  } else if (activeAutoTs) {
+    wCtx.restore();
+    drawAutoTileGhost(wCtx, activeAutoTs, [[tx, ty]], drawBrushDimBadge);
     return;
   } else if (meta && meta.canvas) {
     // Draw translucent preview frame (or crisp Farback horizon badge when placing a FARBACK emitter)

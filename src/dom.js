@@ -303,12 +303,63 @@ export const tabBuildsBtn = document.getElementById('tabBuildsBtn');
 export const buildsCountBadge = document.getElementById('buildsCountBadge');
 export const tabCollectionBtn = document.getElementById('tabCollectionBtn');
 export const collectionCountBadge = document.getElementById('collectionCountBadge');
+export const buildsSubBar = document.getElementById('buildsSubBar');
+export const buildsSubStructuresBtn = document.getElementById('buildsSubStructuresBtn');
+export const buildsSubTilesetsBtn = document.getElementById('buildsSubTilesetsBtn');
 export const filterBar = document.getElementById('filterBar');
 export const spriteSearchInput = document.getElementById('spriteSearchInput');
 export const spriteSearchClearBtn = document.getElementById('spriteSearchClearBtn');
 export const sidebarCountLabel = document.getElementById('sidebarCountLabel');
 export const spriteCount = document.getElementById('spriteCount');
 export const captureStructureBtn = document.getElementById('captureStructureBtn');
+export const newTilesetBtn = document.getElementById('newTilesetBtn');
+export const tilesetPaletteDock = document.getElementById('tilesetPaletteDock');
+export const tilesetModal = document.getElementById('tilesetModal');
+export const tsNameInput = document.getElementById('tsNameInput');
+export const tsModeAutoBtn = document.getElementById('tsModeAutoBtn');
+export const tsModePaletteBtn = document.getElementById('tsModePaletteBtn');
+export const tsTypeSelect = document.getElementById('tsTypeSelect');
+export const tsColsWrap = document.getElementById('tsColsWrap');
+export const tsColsDecBtn = document.getElementById('tsColsDecBtn');
+export const tsColsVal = document.getElementById('tsColsVal');
+export const tsColsIncBtn = document.getElementById('tsColsIncBtn');
+export const tsSheetFileInput = document.getElementById('tsSheetFileInput');
+export const tsImportSheetBtn = document.getElementById('tsImportSheetBtn');
+export const tsExportSheetBtn = document.getElementById('tsExportSheetBtn');
+export const tsSaveBtn = document.getElementById('tsSaveBtn');
+export const closeTilesetX = document.getElementById('closeTilesetX');
+export const tsAtlasCountLabel = document.getElementById('tsAtlasCountLabel');
+export const tsAddRowBtn = document.getElementById('tsAddRowBtn');
+export const tsTrimRowsBtn = document.getElementById('tsTrimRowsBtn');
+export const tsAtlasGrid = document.getElementById('tsAtlasGrid');
+export const tsTestWrap = document.getElementById('tsTestWrap');
+export const tsTestDemoBtn = document.getElementById('tsTestDemoBtn');
+export const tsTestClearBtn = document.getElementById('tsTestClearBtn');
+export const tsTestCanvas = document.getElementById('tsTestCanvas');
+export const tsSlotLabel = document.getElementById('tsSlotLabel');
+export const tsPickCreationBtn = document.getElementById('tsPickCreationBtn');
+export const tsCopyTileBtn = document.getElementById('tsCopyTileBtn');
+export const tsPasteTileBtn = document.getElementById('tsPasteTileBtn');
+export const tsFlipHBtn = document.getElementById('tsFlipHBtn');
+export const tsFlipVBtn = document.getElementById('tsFlipVBtn');
+export const tsRotBtn = document.getElementById('tsRotBtn');
+export const tsClearTileBtn = document.getElementById('tsClearTileBtn');
+export const tsToolPencil = document.getElementById('tsToolPencil');
+export const tsToolEraser = document.getElementById('tsToolEraser');
+export const tsToolFill = document.getElementById('tsToolFill');
+export const tsToolDropper = document.getElementById('tsToolDropper');
+export const tsGridToggleBtn = document.getElementById('tsGridToggleBtn');
+export const tsUndoBtn = document.getElementById('tsUndoBtn');
+export const tsPaintCanvas = document.getElementById('tsPaintCanvas');
+export const tsSeamTitle = document.getElementById('tsSeamTitle');
+export const tsSeamCanvas = document.getElementById('tsSeamCanvas');
+export const tsColorInput = document.getElementById('tsColorInput');
+export const tsColorHex = document.getElementById('tsColorHex');
+export const tsSwatchGrid = document.getElementById('tsSwatchGrid');
+export const tsPickOverlay = document.getElementById('tsPickOverlay');
+export const tsPickSearch = document.getElementById('tsPickSearch');
+export const tsPickCloseBtn = document.getElementById('tsPickCloseBtn');
+export const tsPickGrid = document.getElementById('tsPickGrid');
 export const wireframeResetBtn = document.getElementById('wireframeResetBtn');
 export const spriteListWrap = document.getElementById('spriteListWrap');
 export const collectDropOverlay = document.getElementById('collectDropOverlay');
@@ -1275,6 +1326,7 @@ export function isAnyModalOpen() {
     (profileModal && profileModal.classList.contains('open') && !profileModal.classList.contains('is-popout')) ||
     (worldMapModal && worldMapModal.classList.contains('open')) ||
     (sceneryModal && sceneryModal.classList.contains('open')) ||
+    (tilesetModal && tilesetModal.classList.contains('open')) ||
     typePickerModal.classList.contains('open') ||
     viewableModal.classList.contains('open') ||
     (mediaWatchModal && mediaWatchModal.classList.contains('open')) ||
