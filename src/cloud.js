@@ -1161,6 +1161,7 @@ function buildCloudPrefsPayload() {
     equippedWearables: state.equippedWearables,
     equippedHoldableId: state.equippedHoldableId,
     equippedDynamicId: state.equippedDynamicId,
+    prefsUpdatedAt: Number(state.prefsUpdatedAt) || 0,
     bodyMotionBars: state.bodyMotionBars || {},
     structures: sanitizeStructuresList(state.structures),
     tilesets: sanitizeTilesetsList(state.tilesets),
@@ -1400,17 +1401,22 @@ async function runSyncCloudNow(opts = null) {
 
     for (let i = 0; i < state.sprites.length; i++) {
       const sp = state.sprites[i];
-      if (claimPreSignInOwnership(sp, user.id)) {
-        sp.updatedAt = Math.max(Number(sp.updatedAt || sp.createdAt) || 0, Date.now());
-        localChanged = true;
-        migratedSpriteIds.add(sp.id);
-      }
       const cRow = cloudSpMap.get(sp.id);
-      const localTs = Number(sp.updatedAt || sp.createdAt) || 0;
+      const rawLocalTs = Number(sp.updatedAt || sp.createdAt) || 0;
       const cloudTs = cRow ? (Number(cRow.client_updated_at) || 0) : -1;
       const cloudDataCid = cRow && cRow.data && typeof cRow.data.creatorId === 'string'
         ? cRow.data.creatorId.trim()
         : '';
+      const cloudAlreadyOwned = Boolean(cRow && cloudDataCid === user.id);
+      if (claimPreSignInOwnership(sp, user.id)) {
+        // Only bump timestamp & push if cloud didn't already have an owned copy at >= local timestamp
+        if (!cloudAlreadyOwned || rawLocalTs > cloudTs) {
+          sp.updatedAt = Math.max(rawLocalTs, Date.now());
+          migratedSpriteIds.add(sp.id);
+        }
+        localChanged = true;
+      }
+      const localTs = Number(sp.updatedAt || sp.createdAt) || 0;
       const cloudNeedsOwnershipRepair = Boolean(
         cRow && !sp.collected && cloudDataCid !== user.id
         && (!cloudDataCid || (cloudDataCid.startsWith('cr_') && !cloudDataCid.startsWith('cr_ext_')))
@@ -1458,6 +1464,13 @@ async function runSyncCloudNow(opts = null) {
     } else {
       const localWMap = new Map(state.worlds.map(w => [w.id, w]));
       const cloudWMap = new Map(cloudWorlds.map(r => [r.world_id, r]));
+      const blankLocalStarterId = (
+        state.worlds.length === 1
+        && state.worlds[0]
+        && isStarterOnlyWorld(state.worlds[0])
+        && !(Number(state.worlds[0].editedAt) > 0)
+        && !cloudWMap.has(state.worlds[0].id)
+      ) ? state.worlds[0].id : null;
       const syncedMap = (syncMeta.userId === user.id && syncMeta.worlds && typeof syncMeta.worlds === 'object')
         ? syncMeta.worlds
         : {};
@@ -1548,6 +1561,18 @@ async function runSyncCloudNow(opts = null) {
         worldsChanged = true;
       }
 
+      if (blankLocalStarterId && state.worlds.length > 1) {
+        state.worlds = state.worlds.filter(item => item && item.id !== blankLocalStarterId);
+        if (state.activeWorldId === blankLocalStarterId) {
+          const prefWorldId = profile && profile.prefs && profile.prefs.activeWorldId;
+          const chosen = (prefWorldId && state.worlds.find(w => w.id === prefWorldId))
+            || state.worlds.find(w => !w.parentWorldId)
+            || state.worlds[0];
+          if (chosen) state.activeWorldId = chosen.id;
+        }
+        worldsChanged = true;
+      }
+
       normalizeWorldHierarchy(state.worlds);
 
       for (let i = 0; i < state.worlds.length; i++) {
@@ -1567,48 +1592,68 @@ async function runSyncCloudNow(opts = null) {
     }
 
     let prefsChanged = false;
-    // Apply cloud equipped gear & preferences on fresh device if nothing equipped locally
-    if (wasFreshLocal && profile && profile.prefs) {
+    // Apply cloud equipped gear & preferences on fresh device OR when cloud prefs are newer / on sign-in with legacy prefs
+    if (profile && profile.prefs) {
       const p = profile.prefs;
-      if (p.equippedBodyId) {
-        const bSp = getSpriteById(p.equippedBodyId);
-        if (bSp && bSp.type === 'BODY' && bSp.subType !== 'MOTION') {
-          state.equippedBodyId = p.equippedBodyId;
-          prefsChanged = true;
-        }
-      }
-      if (p.equippedHoldableId) {
-        const hSp = getSpriteById(p.equippedHoldableId);
-        if (hSp && (hSp.type === 'HOLDABLE' || (hSp.type === 'INSTRUMENT' && hSp.subType === 'HOLDABLE'))) {
-          state.equippedHoldableId = p.equippedHoldableId;
-          prefsChanged = true;
-        }
-      }
-      if (p.equippedDynamicId) {
-        const dSp = getSpriteById(p.equippedDynamicId);
-        if (dSp && isDynamicCompanion(dSp)) {
-          state.equippedDynamicId = p.equippedDynamicId;
-          prefsChanged = true;
-        }
-      }
-      if (p.equippedWearables && typeof p.equippedWearables === 'object') {
-        clearAllWearables();
-        for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
-          const wid = p.equippedWearables[WEARABLE_SLOTS[i]];
-          const wsp = wid ? getSpriteById(wid) : null;
-          if (wsp && wsp.type === 'WEARABLE') {
-            equipWearableSprite(wsp);
+      const cloudPrefsTs = Number(p.prefsUpdatedAt) || 0;
+      const localPrefsTs = Number(state.prefsUpdatedAt) || 0;
+      const shouldAdoptCloudPrefs = wasFreshLocal
+        || (cloudPrefsTs > localPrefsTs)
+        || (isAccountSignIn && localPrefsTs === 0 && Boolean(p.equippedBodyId || p.equippedHoldableId || p.equippedDynamicId || (p.equippedWearables && Object.values(p.equippedWearables).some(Boolean))));
+
+      if (shouldAdoptCloudPrefs) {
+        if (p.equippedBodyId) {
+          const bSp = getSpriteById(p.equippedBodyId);
+          if (bSp && bSp.type === 'BODY' && bSp.subType !== 'MOTION' && state.equippedBodyId !== p.equippedBodyId) {
+            state.equippedBodyId = p.equippedBodyId;
             prefsChanged = true;
           }
+        } else if (cloudPrefsTs > localPrefsTs && state.equippedBodyId) {
+          state.equippedBodyId = null;
+          prefsChanged = true;
         }
-      }
-      if (typeof p.showLiveCreateView === 'boolean') {
-        state.showLiveCreateView = p.showLiveCreateView;
-        prefsChanged = true;
-      }
-      if (typeof p.shareLiveCreate === 'boolean') {
-        state.shareLiveCreate = p.shareLiveCreate;
-        prefsChanged = true;
+        if (p.equippedHoldableId) {
+          const hSp = getSpriteById(p.equippedHoldableId);
+          if (hSp && (hSp.type === 'HOLDABLE' || (hSp.type === 'INSTRUMENT' && hSp.subType === 'HOLDABLE')) && state.equippedHoldableId !== p.equippedHoldableId) {
+            state.equippedHoldableId = p.equippedHoldableId;
+            prefsChanged = true;
+          }
+        } else if (cloudPrefsTs > localPrefsTs && state.equippedHoldableId) {
+          state.equippedHoldableId = null;
+          prefsChanged = true;
+        }
+        if (p.equippedDynamicId) {
+          const dSp = getSpriteById(p.equippedDynamicId);
+          if (dSp && isDynamicCompanion(dSp) && state.equippedDynamicId !== p.equippedDynamicId) {
+            state.equippedDynamicId = p.equippedDynamicId;
+            prefsChanged = true;
+          }
+        } else if (cloudPrefsTs > localPrefsTs && state.equippedDynamicId) {
+          state.equippedDynamicId = null;
+          prefsChanged = true;
+        }
+        if (p.equippedWearables && typeof p.equippedWearables === 'object') {
+          clearAllWearables();
+          for (let i = 0; i < WEARABLE_SLOTS.length; i++) {
+            const wid = p.equippedWearables[WEARABLE_SLOTS[i]];
+            const wsp = wid ? getSpriteById(wid) : null;
+            if (wsp && wsp.type === 'WEARABLE') {
+              equipWearableSprite(wsp);
+              prefsChanged = true;
+            }
+          }
+        }
+        if (typeof p.showLiveCreateView === 'boolean' && state.showLiveCreateView !== p.showLiveCreateView) {
+          state.showLiveCreateView = p.showLiveCreateView;
+          prefsChanged = true;
+        }
+        if (typeof p.shareLiveCreate === 'boolean' && state.shareLiveCreate !== p.shareLiveCreate) {
+          state.shareLiveCreate = p.shareLiveCreate;
+          prefsChanged = true;
+        }
+        if (cloudPrefsTs > localPrefsTs) {
+          state.prefsUpdatedAt = cloudPrefsTs;
+        }
       }
     }
 
@@ -1643,39 +1688,59 @@ async function runSyncCloudNow(opts = null) {
       }
     }
 
-    // Safely merge cloud saved structures (union by id without clobbering local builds)
+    // Safely merge cloud saved structures (union by id + newest updatedAt wins on edits/renames)
     if (profile && profile.prefs && Array.isArray(profile.prefs.structures)) {
       const cloudStructs = sanitizeStructuresList(profile.prefs.structures);
       const localStructs = wasFreshLocal ? [] : sanitizeStructuresList(state.structures);
-      const seenIds = new Set(localStructs.map(s => s.id));
-      let addedStruct = false;
-      for (let i = 0; i < cloudStructs.length && localStructs.length < MAX_SAVED_STRUCTURES; i++) {
-        if (!seenIds.has(cloudStructs[i].id)) {
-          seenIds.add(cloudStructs[i].id);
-          localStructs.push(cloudStructs[i]);
-          addedStruct = true;
+      const localById = new Map(localStructs.map((s, idx) => [s.id, idx]));
+      let structChanged = false;
+      for (let i = 0; i < cloudStructs.length; i++) {
+        const cs = cloudStructs[i];
+        if (localById.has(cs.id)) {
+          const idx = localById.get(cs.id);
+          const ls = localStructs[idx];
+          const cUp = Number(cs.updatedAt || cs.createdAt) || 0;
+          const lUp = Number(ls.updatedAt) || 0;
+          if (cUp > lUp || (isAccountSignIn && lUp === 0 && JSON.stringify(cs) !== JSON.stringify(ls))) {
+            localStructs[idx] = cs;
+            structChanged = true;
+          }
+        } else if (localStructs.length < MAX_SAVED_STRUCTURES) {
+          localById.set(cs.id, localStructs.length);
+          localStructs.push(cs);
+          structChanged = true;
         }
       }
-      if (addedStruct || (wasFreshLocal && cloudStructs.length > 0)) {
+      if (structChanged || (wasFreshLocal && cloudStructs.length > 0)) {
         state.structures = localStructs;
         prefsChanged = true;
       }
     }
 
-    // Safely merge cloud tilesets (union by id without clobbering local tilesets)
+    // Safely merge cloud tilesets (union by id + newest updatedAt wins so edited tilesets never revert)
     if (profile && profile.prefs && Array.isArray(profile.prefs.tilesets)) {
       const cloudSets = sanitizeTilesetsList(profile.prefs.tilesets);
       const localSets = wasFreshLocal ? [] : sanitizeTilesetsList(state.tilesets);
-      const seenTs = new Set(localSets.map(t => t.id));
-      let addedTs = false;
-      for (let i = 0; i < cloudSets.length && localSets.length < MAX_TILESETS; i++) {
-        if (!seenTs.has(cloudSets[i].id)) {
-          seenTs.add(cloudSets[i].id);
-          localSets.push(cloudSets[i]);
-          addedTs = true;
+      const localById = new Map(localSets.map((t, idx) => [t.id, idx]));
+      let tsChanged = false;
+      for (let i = 0; i < cloudSets.length; i++) {
+        const ct = cloudSets[i];
+        if (localById.has(ct.id)) {
+          const idx = localById.get(ct.id);
+          const lt = localSets[idx];
+          const cUp = Number(ct.updatedAt || ct.createdAt) || 0;
+          const lUp = Number(lt.updatedAt) || 0;
+          if (cUp > lUp || (isAccountSignIn && lUp === 0 && JSON.stringify(ct) !== JSON.stringify(lt))) {
+            localSets[idx] = ct;
+            tsChanged = true;
+          }
+        } else if (localSets.length < MAX_TILESETS) {
+          localById.set(ct.id, localSets.length);
+          localSets.push(ct);
+          tsChanged = true;
         }
       }
-      if (addedTs || (wasFreshLocal && cloudSets.length > 0)) {
+      if (tsChanged || (wasFreshLocal && cloudSets.length > 0)) {
         state.tilesets = localSets;
         prefsChanged = true;
       }

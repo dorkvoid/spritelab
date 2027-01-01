@@ -184,15 +184,17 @@ export function captureWorldStructure(world, x0, y0, x1, y1, customName = null) 
     }
   }
 
+  const nowSt = Date.now();
   const struct = sanitizeStructure({
-    id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+    id: 'st_' + nowSt + '_' + Math.floor(Math.random() * 9999),
     name: customName || nextDefaultStructureName(),
     w,
     h,
     tiles,
     wires,
     joints,
-    createdAt: Date.now()
+    createdAt: nowSt,
+    updatedAt: nowSt
   });
   return struct ? { ok: true, structure: struct } : { ok: false, reason: 'COULD NOT SAVE STRUCTURE' };
 }

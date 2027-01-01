@@ -966,7 +966,10 @@ function renderBuildsSidebar(rawQuery) {
       inp.spellcheck = false;
       const commitRename = () => {
         const nextName = inp.value.replace(/[\r\n]+/g, ' ').trim().toUpperCase().slice(0, 24);
-        if (nextName) st.name = nextName;
+        if (nextName && nextName !== st.name) {
+          st.name = nextName;
+          st.updatedAt = Date.now();
+        }
         editingStructureId = null;
         savePrefsNow();
         renderSidebar();
@@ -1033,14 +1036,16 @@ function renderBuildsSidebar(rawQuery) {
         showToast(`MAX ${MAX_SAVED_STRUCTURES} SAVED BUILDS`);
         return;
       }
+      const nowCopy = Date.now();
       const copy = {
         ...st,
-        id: 'st_' + Date.now() + '_' + Math.floor(Math.random() * 9999),
+        id: 'st_' + nowCopy + '_' + Math.floor(Math.random() * 9999),
         name: generateUniqueName(st.name, state.structures.map(x => x.name), 24, false),
         tiles: st.tiles.map(t => ({ ...t })),
         wires: (st.wires || []).map(w => ({ ...w })),
         joints: (st.joints || []).map(j => ({ ...j })),
-        createdAt: Date.now()
+        createdAt: nowCopy,
+        updatedAt: nowCopy
       };
       state.structures.push(copy);
       savePrefsNow();
@@ -1360,6 +1365,50 @@ function renderTilesetsSidebar(rawQuery) {
         state.selectedTilesetSlot = -1;
         state.selectedSpriteId = null;
         syncWorldToolCursorClass();
+      }
+      // Safely prune unused backing sprites owned exclusively by this deleted tileset
+      // (keep any tile still placed in a world or referenced by a saved structure/other tileset)
+      const ownedIds = state.sprites
+        .filter(s => s && s.fromTilesetId === ts.id)
+        .map(s => s.id);
+      if (ownedIds.length > 0) {
+        const usedIds = new Set();
+        for (let wi = 0; wi < state.worlds.length; wi++) {
+          const w = state.worlds[wi];
+          if (!w || !w.layers) continue;
+          for (const lname of ['bg', 'main', 'fg']) {
+            const map = w.layers[lname];
+            if (!map) continue;
+            for (const k in map) usedIds.add(map[k]);
+          }
+        }
+        for (let si = 0; si < (state.structures || []).length; si++) {
+          const st = state.structures[si];
+          if (!st || !Array.isArray(st.tiles)) continue;
+          for (let ti = 0; ti < st.tiles.length; ti++) {
+            if (st.tiles[ti] && st.tiles[ti].id) usedIds.add(st.tiles[ti].id);
+          }
+        }
+        for (let ti = 0; ti < (state.tilesets || []).length; ti++) {
+          const other = state.tilesets[ti];
+          if (!other || !Array.isArray(other.slots)) continue;
+          for (let si = 0; si < other.slots.length; si++) {
+            if (other.slots[si]) usedIds.add(other.slots[si]);
+          }
+        }
+        const toPrune = ownedIds.filter(id => !usedIds.has(id));
+        if (toPrune.length > 0) {
+          const pruneSet = new Set(toPrune);
+          state.sprites = state.sprites.filter(s => s && !pruneSet.has(s.id));
+          if (state.selectedSpriteId && pruneSet.has(state.selectedSpriteId)) {
+            state.selectedSpriteId = null;
+          }
+          rebuildSpriteIndex();
+          saveSpritesNow();
+          for (let pi = 0; pi < toPrune.length; pi++) {
+            emitWorldEvent('storage:sprite-deleted', { spriteId: toPrune[pi] });
+          }
+        }
       }
       savePrefsNow();
       SFX.playDelete();
@@ -1742,7 +1791,7 @@ export function renderSidebar() {
           state.equippedBodyId = null;
           stopActiveMotion(true);
           triggerBodyAnim('unequip', prevVis, 'body', { sprite: sp });
-          savePrefsNow();
+          savePrefsNow({ touchPrefs: true });
           emitWorldEvent('player:body-change', { bodyId: null });
           if (state.motionBarOpen) renderMotionBar();
         } else {
@@ -1750,7 +1799,7 @@ export function renderSidebar() {
           state.equippedBodyId = sp.id;
           stopActiveMotion(true);
           triggerBodyAnim(kind, prevVis, 'body', { sprite: sp });
-          savePrefsNow();
+          savePrefsNow({ touchPrefs: true });
           emitWorldEvent('player:body-change', { bodyId: sp.id });
           if (state.motionBarOpen) renderMotionBar();
         }
@@ -1769,7 +1818,7 @@ export function renderSidebar() {
           prevSprite: animKind === 'unequip' ? sp : (animKind === 'swap' ? prevSlotSp : null),
           nextSprite: res.equipped ? sp : null
         });
-        savePrefsNow();
+        savePrefsNow({ touchPrefs: true });
         emitWorldEvent('player:gear-change', { slot: res.slot, sprite: res.equipped ? sp : null });
         updateTopUI();
         renderSidebar();
@@ -1785,7 +1834,7 @@ export function renderSidebar() {
           prevSprite: animKind === 'unequip' ? (prevHold || sp) : (animKind === 'swap' ? prevHold : null),
           nextSprite: equipping ? sp : null
         });
-        savePrefsNow();
+        savePrefsNow({ touchPrefs: true });
         updateTopUI();
         renderSidebar();
         return;
@@ -1802,7 +1851,7 @@ export function renderSidebar() {
           prevVis: animKind === 'equip' ? null : prevCompVis,
           nextSprite: equipping ? sp : null
         });
-        savePrefsNow();
+        savePrefsNow({ touchPrefs: true });
         emitWorldEvent('player:dynamic-change', { dynamicId: state.equippedDynamicId, sprite: equipping ? sp : null });
         if (state.motionBarOpen) renderMotionBar();
         updateTopUI();

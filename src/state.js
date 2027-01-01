@@ -61,6 +61,7 @@ export const state = {
   equippedWearables: { BACK: null, BODY: null, FACE: null, HAT: null },
   equippedHoldableId: null,
   equippedDynamicId: null,
+  prefsUpdatedAt: 0,
   bodyMotionBars: {},         // bodyKey ('__wireframe__' | bodySpriteId) -> [id|null x 8]
   profileCard: defaultProfileCard(),
   motionBarOpen: false,

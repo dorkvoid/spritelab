@@ -1367,8 +1367,11 @@ export function sanitizeStructure(raw) {
   const createdAt = Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0
     ? Math.floor(Number(raw.createdAt))
     : Date.now();
+  const updatedAt = Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0
+    ? Math.floor(Number(raw.updatedAt))
+    : 0;
 
-  return { id, name, w, h, tiles, wires, joints, createdAt };
+  return { id, name, w, h, tiles, wires, joints, createdAt, updatedAt };
 }
 
 export function sanitizeStructuresList(rawList) {
@@ -1472,6 +1475,9 @@ export function sanitizeTileset(raw) {
     }
   }
 
+  const createdAt = Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0 ? Math.floor(Number(raw.createdAt)) : Date.now();
+  const updatedAt = Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0 ? Math.floor(Number(raw.updatedAt)) : 0;
+
   return {
     id,
     name,
@@ -1480,7 +1486,8 @@ export function sanitizeTileset(raw) {
     tileType: matchedPreset.type,
     tileSubType: matchedPreset.subType,
     slots,
-    createdAt: Number.isFinite(Number(raw.createdAt)) && Number(raw.createdAt) > 0 ? Number(raw.createdAt) : Date.now()
+    createdAt,
+    updatedAt
   };
 }
 

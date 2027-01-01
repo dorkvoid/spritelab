@@ -3,7 +3,9 @@ import {
   AUTOTILE_16_SLOTS,
   AUTOTILE_MASK_TO_INDEX,
   BASE_PALETTE,
+  isDynamicCompanion,
   isGearType,
+  isHoldableInstrument,
   MAX_TILESETS,
   MAX_TILESET_SLOTS,
   sanitizeTileset,
@@ -61,8 +63,10 @@ import {
 } from '../dom.js';
 import { emitWorldEvent } from '../events.js';
 import { getCurrentCreatorId, getCurrentCreatorName } from '../integrity.js';
-import { getSpriteById, rebuildSpriteIndex, state } from '../state.js';
-import { decodeFrame, encodeFrame, rebuildSpriteCanvases, sanitizeSprite, savePrefsNow, saveSpritesNow } from '../storage.js';
+import { getActiveWorld, getSpriteById, rebuildSpriteIndex, state } from '../state.js';
+import { decodeFrame, encodeFrame, rebuildSpriteCanvases, sanitizeSprite, savePrefsNow, saveSpritesNow, saveWorldsNow } from '../storage.js';
+import { migrateSpritePlacementsAcrossWorlds } from '../editor/io.js';
+import { syncRuntimeEntities } from '../world.js';
 import { getTilesetById, nextDefaultTilesetName } from '../tilesets.js';
 import { clamp, createEmptyPixels, downloadCanvasAsPng, hasAnyPixel, normalizeHex, pixelsToCanvas, rgbaToHex } from '../utils.js';
 import { setBuildsSubTab, setSidebarLibrary } from './sidebar.js';
@@ -686,8 +690,11 @@ function transformCurrentSlot(kind) {
 function renderCreationPickerGrid() {
   if (!tsPickGrid) return;
   const q = String((tsPickSearch && tsPickSearch.value) || '').trim().toUpperCase();
+  const DISALLOWED_PICK_TYPES = new Set(['BIG_THING', 'FARBACK', 'SOUND', 'MUSIC', 'LIGHT', 'ENVIRONMENT', 'CAMERA', 'HOLDER', 'PLACES']);
   const eligible = (state.sprites || []).filter(sp => {
-    if (!sp || isGearType(sp.type) || sp.type === 'FARBACK' || sp.type === 'SOUND' || sp.type === 'MUSIC') return false;
+    if (!sp || isGearType(sp.type) || isDynamicCompanion(sp) || isHoldableInstrument(sp)) return false;
+    if (DISALLOWED_PICK_TYPES.has(sp.type)) return false;
+    if ((sp.size || TILE) !== TILE) return false;
     if (sp.fromTilesetId && (!draft || sp.fromTilesetId !== draft.id)) return false;
     if (!q) return true;
     return `${sp.name} ${sp.type} ${sp.subType}`.toUpperCase().includes(q);
@@ -784,6 +791,16 @@ function importSheetFileIntoDraft(file) {
           rows = Math.max(1, Math.min(4, Math.floor(h / 19)));
           cellW = 19;
           cellH = 19;
+        } else if (w % 16 === 0 && h % 16 === 0 && w / 16 <= 4 && h / 16 <= 4) {
+          cols = Math.max(1, Math.floor(w / 16));
+          rows = Math.max(1, Math.floor(h / 16));
+          cellW = 16;
+          cellH = 16;
+        } else if (w % 32 === 0 && h % 32 === 0 && w / 32 <= 4 && h / 32 <= 4) {
+          cols = Math.max(1, Math.floor(w / 32));
+          rows = Math.max(1, Math.floor(h / 32));
+          cellW = 32;
+          cellH = 32;
         } else if (w % 4 === 0 && h % 4 === 0) {
           cellW = w / 4;
           cellH = h / 4;
@@ -922,8 +939,11 @@ function saveTilesetDraft() {
 
   const creatorId = getCurrentCreatorId();
   const creatorName = getCurrentCreatorName();
+  const nowSave = Date.now();
   const finalSlotIds = [];
+  const editedSpriteIds = [];
   let spritesMutated = false;
+  let migratedWorldTiles = 0;
 
   for (let i = 0; i < draft.slots.length; i++) {
     const sl = draft.slots[i];
@@ -946,18 +966,27 @@ function saveTilesetDraft() {
 
     const existingOwned = (sl.spriteId && !sl.linkedExisting) ? getSpriteById(sl.spriteId) : null;
     if (existingOwned) {
+      const prevType = existingOwned.type;
+      const prevSubType = existingOwned.subType;
       existingOwned.name = tileSpriteName;
       existingOwned.type = draft.tileType;
       existingOwned.subType = draft.tileSubType;
       existingOwned.size = TILE;
       existingOwned.frames = [encoded];
       existingOwned.fromTilesetId = draft.id;
+      existingOwned.updatedAt = nowSave;
       rebuildSpriteCanvases(existingOwned);
+      if (prevType !== draft.tileType || prevSubType !== draft.tileSubType) {
+        migratedWorldTiles += migrateSpritePlacementsAcrossWorlds(existingOwned.id, existingOwned.type, existingOwned.subType);
+      }
       finalSlotIds.push(existingOwned.id);
+      editedSpriteIds.push(existingOwned.id);
       spritesMutated = true;
     } else {
       const created = sanitizeSprite({
-        id: 'sp_ts_' + Date.now() + '_' + i + '_' + Math.floor(Math.random() * 9999),
+        id: 'sp_ts_' + nowSave + '_' + i + '_' + Math.floor(Math.random() * 9999),
+        createdAt: nowSave,
+        updatedAt: nowSave,
         name: tileSpriteName,
         type: draft.tileType,
         subType: draft.tileSubType,
@@ -973,6 +1002,7 @@ function saveTilesetDraft() {
       if (created) {
         state.sprites.push(created);
         finalSlotIds.push(created.id);
+        editedSpriteIds.push(created.id);
         spritesMutated = true;
       } else {
         finalSlotIds.push(null);
@@ -983,6 +1013,10 @@ function saveTilesetDraft() {
   if (spritesMutated) {
     rebuildSpriteIndex();
     saveSpritesNow();
+    if (migratedWorldTiles > 0) {
+      saveWorldsNow(false, { touchEdit: false, notifyCloud: true });
+    }
+    syncRuntimeEntities(getActiveWorld(), true);
   }
 
   const saved = sanitizeTileset({
@@ -993,7 +1027,8 @@ function saveTilesetDraft() {
     tileType: draft.tileType,
     tileSubType: draft.tileSubType,
     slots: finalSlotIds,
-    createdAt: Date.now()
+    createdAt: nowSave,
+    updatedAt: nowSave
   });
   if (!saved) {
     SFX.playError();
@@ -1032,7 +1067,9 @@ function saveTilesetDraft() {
   syncWorldToolCursorClass();
   setBuildsSubTab('TILESETS');
   setSidebarLibrary('BUILDS');
-  emitWorldEvent('world:sprite-edited', { tilesetId: saved.id });
+  for (let i = 0; i < editedSpriteIds.length; i++) {
+    emitWorldEvent('world:sprite-edited', { spriteId: editedSpriteIds[i], tilesetId: saved.id, migrated: migratedWorldTiles > 0 });
+  }
   closeTilesetStudio(true);
   SFX.playCreateSuccess();
   showToast(`SAVED TILESET ${saved.name}`, { tone: 'success' });

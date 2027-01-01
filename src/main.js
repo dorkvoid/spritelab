@@ -495,7 +495,7 @@ window.addEventListener('pagehide', () => {
   if (!sessionGuard.isOwner()) return;
   flushEditorDraftNow(false);
   saveWorldsNow(false);
-  savePrefsNow();
+  savePrefsNow({ silentCloud: true });
   sessionGuard.releaseOnUnload();
 });
 
@@ -508,7 +508,7 @@ window.addEventListener('beforeunload', e => {
     e.returnValue = '';
   }
   saveWorldsNow(false);
-  savePrefsNow();
+  savePrefsNow({ silentCloud: true });
 });
 
 if (document.readyState === 'loading') {

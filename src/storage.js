@@ -521,7 +521,7 @@ export const sessionGuard = (() => {
         // Flush all latest data while still owner, then step down cleanly
         flushEditorDraftNow(false);
         saveWorldsNow(false);
-        savePrefsNow();
+        savePrefsNow({ silentCloud: true });
         clearOwnLock();
         enterLockedMode('TAKEN_OVER');
         const ack = { type: 'TAKEOVER_ACK', from: TAB_ID, to: msg.from };
@@ -1279,9 +1279,12 @@ export function scheduleWorldAutoSave(flash = true) {
   autoSaveTimer = setTimeout(() => saveWorldsNow(flash, { touchEdit: true, notifyCloud: true }), 320);
 }
 
-export function savePrefsNow() {
+export function savePrefsNow(opts = null) {
   if (!sessionGuard.isOwner()) return;
   try {
+    if (opts && opts.touchPrefs) {
+      state.prefsUpdatedAt = Date.now();
+    }
     const isOfflineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
     const persistedWorldId = (isVisitingWorld(state.activeWorldId) || (isOfflineNow && isHubWorld(state.activeWorldId)))
       ? (state.lastPersonalWorldId || (state.worlds[0] && state.worlds[0].id) || null)
@@ -1295,6 +1298,7 @@ export function savePrefsNow() {
       equippedWearables: state.equippedWearables,
       equippedHoldableId: state.equippedHoldableId,
       equippedDynamicId: state.equippedDynamicId,
+      prefsUpdatedAt: Number(state.prefsUpdatedAt) || 0,
       bodyMotionBars: state.bodyMotionBars || {},
       structures: sanitizeStructuresList(state.structures),
       tilesets: sanitizeTilesetsList(state.tilesets),
@@ -1316,7 +1320,9 @@ export function savePrefsNow() {
       musicTrack: SFX.cfg.trackId,
       userPickedTrack: Boolean(SFX.cfg.userPickedTrack)
     }));
-    emitWorldEvent('storage:prefs-saved');
+    if (!(opts && opts.silentCloud)) {
+      emitWorldEvent('storage:prefs-saved');
+    }
   } catch (_) {
     // Ignore storage quota issues for minor prefs
   }
@@ -1369,6 +1375,9 @@ function applyLoadedPrefs(rawPrefs, hasExistingSavedData) {
         if (p.equippedDynamicId) {
           const dSp = getSpriteById(p.equippedDynamicId);
           if (dSp && isDynamicCompanion(dSp)) state.equippedDynamicId = p.equippedDynamicId;
+        }
+        if (Number.isFinite(Number(p.prefsUpdatedAt)) && Number(p.prefsUpdatedAt) > 0) {
+          state.prefsUpdatedAt = Math.floor(Number(p.prefsUpdatedAt));
         }
         if (p.bodyMotionBars && typeof p.bodyMotionBars === 'object') {
           const cleanBars = {};
